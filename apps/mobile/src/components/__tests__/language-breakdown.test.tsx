@@ -62,4 +62,15 @@ describe("LanguageLogo", () => {
 
 		expect(screen.getByText("C#", { includeHiddenElements: true })).toBeOnTheScreen();
 	});
+
+	it("draws a logo with no test id, in its own colours or the theme's", async () => {
+		const { toJSON } = await render(
+			<>
+				<LanguageLogo original={ORIGINAL_SVG} path={TYPESCRIPT.logoPath} monogram="Ty" tint="#3178c629" />
+				<LanguageLogo original={null} path={TYPESCRIPT.logoPath} monogram="Ty" tint="#3178c629" />
+			</>,
+		);
+
+		expect(JSON.stringify(toJSON())).toContain("RNSVG");
+	});
 });

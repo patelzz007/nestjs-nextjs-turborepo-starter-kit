@@ -62,7 +62,10 @@ const StreamFieldsSchema = z.tuple([
 	z.literal("ref"),
 	z.string(),
 ]);
-const StreamEntrySchema = z.tuple([z.string(), StreamFieldsSchema]);
+/** A stream entry id: `<milliseconds>-<sequence>`, so it starts with the time the entry was added. */
+const StreamEntryIdSchema = z.string().regex(/^\d+-\d+$/);
+const StreamEntrySchema = z.tuple([StreamEntryIdSchema, StreamFieldsSchema]);
+const DECIMAL_RADIX = 10;
 /** Entries are parsed one by one: one written by an older version is skipped, never fatal. */
 const RawStreamEntriesSchema = z.array(z.tuple([z.string(), z.array(z.string())]));
 const ReferencedSubjectSchema = z.object({ policyName: z.string(), kind: SubjectKindSchema, id: z.string() });
@@ -88,7 +91,7 @@ export class RateLimitRefusalLog implements RateLimitRefusalsPort {
 	private readonly refKey: Buffer;
 
 	public constructor(
-		private readonly config: TypedConfigService,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "auth" | "redisNamespace">,
 		@Inject(REDIS_PUBLISHER) private readonly redis: Redis | null,
 	) {
 		this.refKey = createHmac("sha256", config.auth.emailVerificationSecret).update(SUBJECT_REF_PURPOSE).digest();
@@ -142,8 +145,8 @@ export class RateLimitRefusalLog implements RateLimitRefusalsPort {
 				return [];
 			}
 			const [id, [, policyName, , subjectKind, , maskedSubject, , penalized, , subjectRef]] = parsed.data;
-			const epochMs = /^(?<epochMs>\d+)-\d+$/.exec(id)?.groups?.epochMs ?? "0";
-			return [{ policyName, subjectKind, maskedSubject, subjectRef, penalized: penalized === "1", atEpochMs: Number(epochMs) }];
+			// The validated id's leading digits are the milliseconds the entry was added at.
+			return [{ policyName, subjectKind, maskedSubject, subjectRef, penalized: penalized === "1", atEpochMs: Number.parseInt(id, DECIMAL_RADIX) }];
 		});
 	}
 

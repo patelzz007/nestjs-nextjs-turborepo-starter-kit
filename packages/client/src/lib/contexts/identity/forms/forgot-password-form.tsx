@@ -1,11 +1,10 @@
 "use client";
 
 import { cn } from "@workspace/ui/lib/core/utils";
-import { LIST_SLOT_INDEX, ForgotPasswordSchema, type ForgotPasswordInput, APP_LINKS } from "@workspace/shared";
+import { firstIssueMessage, ForgotPasswordSchema, type ForgotPasswordInput, APP_LINKS } from "@workspace/shared";
 import { buttonVariants } from "@workspace/ui/components/button";
 import { FormShell } from "@workspace/ui/components/form-shell";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import Link from "next/link";
 import { useCallback, useState, type JSX } from "react";
 
@@ -38,7 +37,7 @@ export function ForgotPasswordForm({ loginHref = APP_LINKS.auth.login }: ForgotP
 
 			const parsed = ForgotPasswordSchema.safeParse({ email });
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Invalid email address");
+				setError(firstIssueMessage(parsed.error, "Invalid email address"));
 				setIsLoading(false);
 				return;
 			}
@@ -74,10 +73,7 @@ export function ForgotPasswordForm({ loginHref = APP_LINKS.auth.login }: ForgotP
 	return (
 		<>
 			<FormShell error={error} isLoading={isLoading} submitLabel="Send reset link" loadingLabel="Sending..." submitClassName="h-11" onSubmit={handleSubmit}>
-				<div className="space-y-2">
-					<Label htmlFor="email">Email</Label>
-					<Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={handleEmailChange} required className="h-11" />
-				</div>
+				<Input id="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={handleEmailChange} required className="h-11" />
 			</FormShell>
 			<p className="mt-6 text-center text-sm text-muted-foreground">
 				Remember your password?{" "}

@@ -1,12 +1,18 @@
 import type { StoredFile } from "@prisma/client";
-import { epochMs, type EpochMs, type FileStatus } from "@workspace/shared";
+import { epochMs, type EpochMs, type FileProcessingResult, type FileStatus } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import type { DomainEvent } from "../../../../platform/domain/domain-event";
 import { bindInTransactionHandler, type InTransactionEventHandler } from "../../../../platform/application/events/in-transaction-event-handler";
 import { UnreadableImageError, type RenderedImage } from "../../../../platform/infrastructure/storage/domain/image-processor.port";
-import { MalwareScannerUnavailableError, type MalwareScanner, type MalwareScanResult } from "../../../../platform/infrastructure/storage/domain/malware-scanner.port";
+import {
+	MalwareScannerUnavailableError,
+	type MalwareScanner,
+	type MalwareScanResult,
+	type MalwareScanSubject,
+} from "../../../../platform/infrastructure/storage/domain/malware-scanner.port";
+import type { PublicAssetWithdrawalInput, PublicAssetWithdrawalResult } from "../../../../platform/infrastructure/storage/domain/public-delivery.port";
 import {
 	FakeImageProcessor,
 	FILE_ID,
@@ -318,6 +324,154 @@ describe("FileProcessingAdapter renditions of an image with pixel rules (REWARD_
 		expect(storage.has(CONTAINER, IMAGE_STAGING_PATH)).toBe(false);
 	});
 });
+
+/** Deletes the file behind the scan, then answers with `result` (or the scanner is down). */
+function deletingScanner(rows: InMemoryStoredFileRows, result: MalwareScanResult | Error): MalwareScanner {
+	return {
+		engine: "scanner",
+		scan: (): Promise<MalwareScanResult> => {
+			rows.deleteBehindTheScan(FILE_ID);
+			return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+		},
+	};
+}
+
+/** Withdrawing the copy at `failingPath` fails (the CDN origin is down for it); every other withdrawal works. */
+class UnpublishFailingStorage extends InMemoryObjectStorage {
+	public constructor(private readonly failingPath: string) {
+		super();
+	}
+
+	public override unpublishAsset(input: PublicAssetWithdrawalInput): Promise<PublicAssetWithdrawalResult> {
+		return input.locator.path === this.failingPath ? Promise.reject(new Error("origin unavailable")) : super.unpublishAsset(input);
+	}
+}
+
+describe("FileProcessingAdapter when the file moves under it", () => {
+	it("reads the bytes through the scanner's own stream", async () => {
+		const opened: boolean[] = [];
+		const scanner: MalwareScanner = {
+			engine: "scanner",
+			scan: async (input: MalwareScanSubject): Promise<MalwareScanResult> => {
+				opened.push((await input.openStream()) !== null);
+				return { outcome: "CLEAN", engine: "scanner", detail: "OK" };
+			},
+		};
+
+		await expect(setup({}, scanner).adapter.scan(scanActor(), FILE_ID, false)).resolves.toBe("READY");
+		expect(opened).toStrictEqual([true]);
+	});
+
+	it("skips a final-attempt outage, a quarantine and a failure for a file deleted while it was scanned", async () => {
+		const outage = setup();
+		await expect(withScanner(outage, deletingScanner(outage.rows, new MalwareScannerUnavailableError("scanner", "timeout"))).scan(scanActor(), FILE_ID, true)).resolves.toBe(
+			"SKIPPED",
+		);
+
+		const infected = setup();
+		await expect(
+			withScanner(infected, deletingScanner(infected.rows, { outcome: "INFECTED", engine: "scanner", signature: "Eicar" })).scan(scanActor(), FILE_ID, false),
+		).resolves.toBe("SKIPPED");
+
+		const unbound = setup({ category: "PRODUCT_IMAGE", visibility: "PUBLIC", productId: null, tenantId: null });
+		await expect(withScanner(unbound, deletingScanner(unbound.rows, { outcome: "CLEAN", engine: "scanner", detail: "OK" })).scan(scanActor(), FILE_ID, false)).resolves.toBe(
+			"SKIPPED",
+		);
+	});
+
+	it("drops a private file's promoted copy when the READY write loses the race", async () => {
+		const { adapter, rows, storage } = setup();
+		rows.loseNextSave = true;
+
+		await expect(adapter.scan(scanActor(), FILE_ID, false)).resolves.toBe("SKIPPED");
+		expect(storage.has(CONTAINER, FINAL_PATH)).toBe(false);
+		expect(storage.unpublished).toStrictEqual([]);
+	});
+
+	it("keeps an already-promoted file's bytes, and its recorded revision, when the verdict lands on the final key", async () => {
+		const { adapter, rows, storage } = setup({ storagePath: FINAL_PATH, objectRevision: "rev-9" });
+
+		await expect(adapter.scan(scanActor(), FILE_ID, false)).resolves.toBe("READY");
+		expect(rows.row(FILE_ID)).toMatchObject({ status: "READY", storagePath: FINAL_PATH, objectRevision: "rev-9" });
+		expect(storage.has(CONTAINER, FINAL_PATH)).toBe(true);
+	});
+
+	it.each([
+		{ undo: "fails", failingPath: `stores/${ORG_ID}/reward-images/${FILE_ID}.webp` },
+		{ undo: "succeeds", failingPath: "nothing/fails.webp" },
+	])("rethrows the attempt's own error when its undo $undo, keeping a copy it did not make", async ({ failingPath }: { readonly failingPath: string }) => {
+		const imagePath = `stores/${ORG_ID}/reward-images/${FILE_ID}.webp`;
+		const rows = new InMemoryStoredFileRows(
+			storedFile({ category: "REWARD_IMAGE", visibility: "PUBLIC", mimeType: "image/webp", originalName: "kuih.webp", storagePath: imagePath }),
+		);
+		const storage = new UnpublishFailingStorage(failingPath);
+		storage.put({ container: CONTAINER, path: imagePath }, PDF_BYTES);
+		const adapter = new FileProcessingAdapter({
+			uow: new FilesUnitOfWorkHarness(rows).uow,
+			rows: rowReader(rows),
+			storage,
+			publicDelivery: storage,
+			scanner: new FixedScanner({ outcome: "NOT_SCANNED", engine: "none", reason: "no scanner" }),
+			renditions: imageRenditionsFor(storage, new CrashOnceProcessor()),
+			clock: new FixedClock(NOW),
+		});
+
+		await expect(adapter.scan(scanActor(), FILE_ID, false)).rejects.toThrow("renderer crashed");
+		expect(storage.has(CONTAINER, imagePath)).toBe(true);
+	});
+});
+
+/** A worker's negative verdict, with or without its own reason, and the reason the row records. */
+interface WorkerVerdictCase {
+	readonly input: Pick<FileProcessingResult, "status" | "scanResult">;
+	readonly scanResult: string;
+}
+
+const WORKER_VERDICTS: readonly WorkerVerdictCase[] = [
+	{ input: { status: "QUARANTINED" }, scanResult: "quarantined by processing worker" },
+	{ input: { status: "QUARANTINED", scanResult: "worker: Eicar" }, scanResult: "worker: Eicar" },
+	{ input: { status: "FAILED" }, scanResult: "processing worker failed" },
+	{ input: { status: "FAILED", scanResult: "worker: timeout" }, scanResult: "worker: timeout" },
+];
+
+describe("FileProcessingAdapter.applyProcessingResult outcomes", () => {
+	it.each(WORKER_VERDICTS)("records $input.status with the worker's reason or a default", async ({ input, scanResult }: WorkerVerdictCase) => {
+		const { adapter, rows } = setup();
+
+		await adapter.applyProcessingResult(scanActor(), { fileId: FILE_ID, ...input });
+
+		expect(rows.row(FILE_ID)).toMatchObject({ status: input.status, scanResult });
+	});
+
+	it("adopts the worker's copy at the file's own final key", async () => {
+		const { adapter, rows, storage } = setup();
+		storage.put({ container: CONTAINER, path: FINAL_PATH }, PDF_BYTES);
+
+		await adapter.applyProcessingResult(scanActor(), { fileId: FILE_ID, status: "READY", scanStatus: "CLEAN", finalStoragePath: FINAL_PATH, scanResult: "worker: clean" });
+
+		expect(rows.row(FILE_ID)).toMatchObject({ status: "READY", storagePath: FINAL_PATH, scanResult: "worker: clean" });
+	});
+
+	it("is a conflict when the verdict loses the race while it is applied", async () => {
+		const { adapter, rows } = setup();
+		rows.loseNextSave = true;
+
+		await expect(adapter.applyProcessingResult(scanActor(), { fileId: FILE_ID, status: "QUARANTINED" })).rejects.toMatchObject({ code: "FILE_STATE_CONFLICT" });
+	});
+});
+
+/** The same fixture's adapter over another scanner. */
+function withScanner(fixture: Fixture, scanner: MalwareScanner): FileProcessingAdapter {
+	return new FileProcessingAdapter({
+		uow: fixture.harness.uow,
+		rows: rowReader(fixture.rows),
+		storage: fixture.storage,
+		publicDelivery: fixture.storage,
+		scanner,
+		renditions: imageRenditionsFor(fixture.storage),
+		clock: new FixedClock(NOW),
+	});
+}
 
 /** The first render crashes as a programming error would (not an unreadable image); every later one works. */
 class CrashOnceProcessor extends FakeImageProcessor {

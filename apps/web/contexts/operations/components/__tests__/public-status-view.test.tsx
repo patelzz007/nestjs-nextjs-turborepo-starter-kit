@@ -77,6 +77,32 @@ describe("PublicStatusView", () => {
 		expect(screen.getByText("We can't load the status right now")).toBeTruthy();
 	});
 
+	it("shows a placeholder, not an error, while the status loads", () => {
+		statusQuery.mockReturnValue({ data: undefined, isError: false });
+		const { container } = render(<PublicStatusView />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText("We can't load the status right now")).toBeNull();
+		expect(container.querySelector("[data-slot=skeleton]")).not.toBeNull();
+	});
+
+	it("lists a resolved incident this week with when it ended, and no check time before the first check", () => {
+		const resolvedAt = epochMs(AT + 3_600_000);
+		const [openIncident] = PAGE.open;
+		statusQuery.mockReturnValue({
+			data: {
+				data: { ...PAGE, overall: "OPERATIONAL", checkedAt: null, open: [], recent: openIncident === undefined ? [] : [{ ...openIncident, state: "RESOLVED", resolvedAt }] },
+			},
+			isError: false,
+		});
+		render(<PublicStatusView />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText(/^Last checked/u)).toBeNull();
+		expect(screen.queryByText("Happening now")).toBeNull();
+		const incident = screen.getByRole("article", { name: "Emails are delayed" });
+		expect(incident.textContent).toMatch(/, resolved .+\./u);
+		expect(screen.queryByText("Nothing went wrong in the last 7 days.")).toBeNull();
+	});
+
 	it("has no serious accessibility problems (enhancement 3.2)", async () => {
 		render(<PublicStatusView />, { wrapper: UiKitTestProviders });
 		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);

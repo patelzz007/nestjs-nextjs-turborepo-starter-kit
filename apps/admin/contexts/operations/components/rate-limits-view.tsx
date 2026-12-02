@@ -6,6 +6,7 @@ import { useAbility } from "@workspace/client/lib/contexts/authorization";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import {
 	describeRateLimitAllowance,
+	firstIssueMessageWithField,
 	SetTenantRateLimitOverrideSchema,
 	TenantRateLimitPolicyNameSchema,
 	type RateLimitedSubject,
@@ -18,7 +19,6 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { DatePicker } from "@workspace/ui/components/date-picker";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, type SelectOption, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
@@ -28,6 +28,7 @@ import { addDays, format } from "date-fns";
 import * as React from "react";
 
 import { toastMutationError } from "@/lib/api/mutation-error";
+import { forwardParsed } from "@/lib/forward-parsed";
 
 import { formatDateTimeShort } from "../lib/ops-format";
 
@@ -77,9 +78,7 @@ export function toOverrideInput(
 	if (parsed.success) {
 		return { ok: true, input: parsed.data };
 	}
-	const [issue] = parsed.error.issues;
-	const field = issue?.path.join(".") ?? "";
-	return { ok: false, message: field.length === 0 ? (issue?.message ?? "Check the form.") : `${field}: ${issue?.message ?? "invalid"}` };
+	return { ok: false, message: firstIssueMessageWithField(parsed.error, "Check the form.") };
 }
 
 /** `/operations/rate-limits` (ADR 071): every policy and its refusals, the subjects hitting them, tenant overrides. */
@@ -315,10 +314,9 @@ function OverrideForm(): React.JSX.Element {
 		setDraft((current) => ({ ...current, [name]: value }));
 	}, []);
 	const handlePolicy = React.useCallback((value: string | null): void => {
-		const parsed = TenantRateLimitPolicyNameSchema.safeParse(value);
-		if (parsed.success) {
-			setDraft((current) => ({ ...current, policyName: parsed.data }));
-		}
+		forwardParsed(TenantRateLimitPolicyNameSchema, value, (policyName): void => {
+			setDraft((current) => ({ ...current, policyName }));
+		});
 	}, []);
 	const handleExpires = React.useCallback((expiresOn: string): void => {
 		setDraft((current) => ({ ...current, expiresOn }));
@@ -342,13 +340,11 @@ function OverrideForm(): React.JSX.Element {
 			<p className="text-sm font-medium">Set an override</p>
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="override-tenant">Tenant ID</Label>
-					<Input id="override-tenant" name="tenantId" value={draft.tenantId} onChange={handleText} placeholder="From the merchant's page" />
+					<Input id="override-tenant" label="Tenant ID" name="tenantId" value={draft.tenantId} onChange={handleText} placeholder="From the merchant's page" />
 				</div>
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="override-policy">Policy</Label>
 					<Select<TenantRateLimitPolicyName> items={POLICY_OPTIONS} value={draft.policyName} onValueChange={handlePolicy}>
-						<SelectTrigger id="override-policy">
+						<SelectTrigger id="override-policy" label="Policy">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -362,29 +358,31 @@ function OverrideForm(): React.JSX.Element {
 				</div>
 				{isBroadcasts ? (
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="override-per-week">Broadcasts per week</Label>
-						<Input id="override-per-week" name="perWeek" type="number" inputMode="numeric" value={draft.perWeek} onChange={handleText} />
+						<Input id="override-per-week" label="Broadcasts per week" name="perWeek" type="number" inputMode="numeric" value={draft.perWeek} onChange={handleText} />
 					</div>
 				) : (
 					<>
 						<div className="flex flex-col gap-1.5">
-							<Label htmlFor="override-rate">Requests per second</Label>
-							<Input id="override-rate" name="ratePerSecond" type="number" inputMode="numeric" value={draft.ratePerSecond} onChange={handleText} />
+							<Input id="override-rate" label="Requests per second" name="ratePerSecond" type="number" inputMode="numeric" value={draft.ratePerSecond} onChange={handleText} />
 						</div>
 						<div className="flex flex-col gap-1.5">
-							<Label htmlFor="override-burst">Burst</Label>
-							<Input id="override-burst" name="burst" type="number" inputMode="numeric" value={draft.burst} onChange={handleText} />
+							<Input id="override-burst" label="Burst" name="burst" type="number" inputMode="numeric" value={draft.burst} onChange={handleText} />
 						</div>
 					</>
 				)}
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="override-expires">Until</Label>
-					<DatePicker id="override-expires" value={draft.expiresOn} onValueChange={handleExpires} placeholder="Pick the last day" />
+					<DatePicker id="override-expires" label="Until" value={draft.expiresOn} onValueChange={handleExpires} placeholder="Pick the last day" />
 				</div>
 			</div>
 			<div className="flex flex-col gap-1.5">
-				<Label htmlFor="override-reason">Why (kept in the audit log)</Label>
-				<Input id="override-reason" name="reason" value={draft.reason} onChange={handleText} placeholder="e.g. Launch week for 40 new tills" />
+				<Input
+					id="override-reason"
+					label="Why (kept in the audit log)"
+					name="reason"
+					value={draft.reason}
+					onChange={handleText}
+					placeholder="e.g. Launch week for 40 new tills"
+				/>
 			</div>
 			{problem === null ? null : (
 				<p role="alert" className="text-sm text-destructive">

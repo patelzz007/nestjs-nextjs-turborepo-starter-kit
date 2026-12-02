@@ -184,11 +184,14 @@ describe("AuthorizationExplanationApplicationService", () => {
 
 		await explanations.explain(root, { action: "READ", resource: "USER" });
 		await explanations.explain(root, { action: "READ", resource: "USER", userId: "user-1", tenantId: "org-1" });
+		await explanations.explain(root, { action: "READ", resource: "REWARD", userId: "root-1", locationId: "store-1", resourceId: "reward-1" });
 
 		expect(kernel.asked.map((request) => request.subject)).toEqual([
 			{ userId: "root-1", isSuperAdmin: true },
 			{ userId: "user-1", isSuperAdmin: false, tenantId: "org-1" },
+			{ userId: "root-1", isSuperAdmin: true, locationId: "store-1" },
 		]);
+		expect(kernel.asked.map((request) => request.resourceId)).toEqual([undefined, undefined, "reward-1"]);
 	});
 });
 

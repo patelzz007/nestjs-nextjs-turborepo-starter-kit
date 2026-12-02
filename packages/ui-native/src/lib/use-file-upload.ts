@@ -15,6 +15,8 @@ import { launchImageLibraryAsync } from "expo-image-picker";
 import * as React from "react";
 import { z } from "zod";
 
+import { itemAt } from "./array";
+
 /** Where a file is in its upload. */
 export type UploadStatus = "ready" | "uploading" | "done" | "error";
 
@@ -57,7 +59,7 @@ export function formatFileSize(bytes: number): string {
 		value /= BYTES_PER_UNIT;
 		unit += 1;
 	}
-	return `${unit === 0 ? String(value) : value.toFixed(1)} ${SIZE_UNITS.at(unit) ?? "B"}`;
+	return `${unit === 0 ? String(value) : value.toFixed(1)} ${itemAt(SIZE_UNITS, unit, "B")}`;
 }
 
 export const DEFAULT_FILE_UPLOAD_LABELS: FileUploadLabels = {
@@ -128,7 +130,8 @@ export const pickImages: PickFiles = async ({ multiple }) => {
 		? []
 		: result.assets.map((asset): PickedFile => ({
 				uri: asset.uri,
-				name: asset.fileName ?? asset.uri.split("/").at(-1) ?? "image",
+				// Without a file name, the last part of its address (the whole address when it has no slash).
+				name: asset.fileName ?? asset.uri.slice(asset.uri.lastIndexOf("/") + 1),
 				size: asset.fileSize ?? null,
 				mimeType: asset.mimeType ?? null,
 			}));

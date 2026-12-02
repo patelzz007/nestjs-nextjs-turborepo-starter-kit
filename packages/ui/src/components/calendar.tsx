@@ -25,6 +25,22 @@ function hasYearDropdown(captionLayout: React.ComponentProps<typeof DayPicker>["
 	return captionLayout === "dropdown" || captionLayout === "dropdown-years";
 }
 
+type ChevronOrientation = NonNullable<ChevronProps["orientation"]>;
+
+/** Each way a chevron points: its icon, and whether it flips in a right-to-left page (the sideways ones do). */
+const CHEVRON_ICONS: Readonly<Record<ChevronOrientation, { readonly icon: typeof ChevronDownIcon; readonly className: string }>> = {
+	left: { icon: ChevronLeftIcon, className: "size-4 rtl:rotate-180" },
+	right: { icon: ChevronRightIcon, className: "size-4 rtl:rotate-180" },
+	up: { icon: ChevronUpIcon, className: "size-4" },
+	down: { icon: ChevronDownIcon, className: "size-4" },
+};
+
+/** The calendar's chevrons: the month arrows point left and right; DayPicker draws up and down ones in its own captions. */
+function CalendarChevron({ className, orientation = "down", ...chevronProps }: ChevronProps): React.JSX.Element {
+	const { icon: Icon, className: iconClassName } = CHEVRON_ICONS[orientation];
+	return <Icon className={cn(iconClassName, className)} {...chevronProps} />;
+}
+
 /** The kit's month grid, on React DayPicker: `mode` `single`, `multiple` or `range`, disabled days, several months, dropdown captions and every other DayPicker prop, styled with the kit's buttons. */
 const Calendar = React.forwardRef<
 	HTMLDivElement,
@@ -69,15 +85,7 @@ const Calendar = React.forwardRef<
 			Root: ({ className: rootClassName, rootRef, ...rootProps }: React.ComponentProps<"div"> & { rootRef?: React.Ref<HTMLDivElement> }): React.JSX.Element => (
 				<div data-slot="calendar" ref={mergeRefs(ref, rootRef)} className={cn(rootClassName)} {...rootProps} />
 			),
-			Chevron: ({ className, orientation, ...chevronProps }: ChevronProps): React.JSX.Element => {
-				if (orientation === "left") return <ChevronLeftIcon className={cn("size-4 rtl:rotate-180", className)} {...chevronProps} />;
-
-				if (orientation === "right") return <ChevronRightIcon className={cn("size-4 rtl:rotate-180", className)} {...chevronProps} />;
-
-				if (orientation === "up") return <ChevronUpIcon className={cn("size-4", className)} {...chevronProps} />;
-
-				return <ChevronDownIcon className={cn("size-4", className)} {...chevronProps} />;
-			},
+			Chevron: CalendarChevron,
 			DayButton: ({ ...dayButtonProps }: React.ComponentProps<typeof DayButton>): React.JSX.Element => <CalendarDayButton locale={locale} {...dayButtonProps} />,
 			WeekNumber: ({ children, ...weekProps }: React.ComponentProps<"td">): React.JSX.Element => (
 				<td {...weekProps}>
@@ -230,4 +238,4 @@ const CalendarDayButton = React.forwardRef<HTMLButtonElement, CalendarDayButtonP
 	);
 });
 
-export { Calendar, CalendarDayButton };
+export { Calendar, CalendarChevron, CalendarDayButton };

@@ -15,7 +15,18 @@ import { GANTT_DEFAULT_COLOR, useGanttGestures, wasRecentDrag } from "./gantt-dn
 import { MS_PER_MINUTE, toZoned } from "./gantt-lib";
 import { DEFAULT_ROW_ALIGN, resolveScheduleMode } from "./gantt-store";
 import type { GanttDragKind, GanttSegment, GanttState } from "./gantt-types";
-import { type HintStop, type TimelineRow, type TimelineRowBars, fractionOfRange, laneBlockRem, laneTopRem, lowestFreeLane, resolveLabelPlacement } from "./gantt-view-layout";
+import {
+	type HintStop,
+	type TimelineRow,
+	type TimelineRowBars,
+	fractionOfRange,
+	laneBlockRem,
+	laneOfOccurrence,
+	laneTopRem,
+	lowestFreeLane,
+	resolveLabelPlacement,
+	segmentPlacement,
+} from "./gantt-view-layout";
 import { COLUMN_ALIGN_CLASS, CONTENT_LAYER_STYLE, GanttSummaryStrip, columnWidthStyle } from "./gantt-view-chrome";
 import {
 	GANTT_LAYER,
@@ -48,6 +59,8 @@ export interface GanttTreeRowProps {
 	readonly isSelected: boolean;
 	readonly onSelectedChange?: ((id: string, isChecked: boolean) => void) | undefined;
 	readonly onGripPointerDown?: ((event: React.PointerEvent<HTMLElement>, row: TimelineRow) => void) | undefined;
+	/** The grip's keyboard path: the arrow keys move the row among its siblings. Only used while the grip is shown. */
+	readonly onGripKeyDown: (event: React.KeyboardEvent<HTMLElement>, row: TimelineRow) => void;
 	readonly onToggle: (row: TimelineRow) => void;
 }
 
@@ -63,6 +76,7 @@ export const GanttTreeRow = React.memo(function GanttTreeRow({
 	isSelected,
 	onSelectedChange,
 	onGripPointerDown,
+	onGripKeyDown,
 	onToggle,
 }: GanttTreeRowProps): React.JSX.Element {
 	const settings = useGanttSettings();
@@ -95,6 +109,12 @@ export const GanttTreeRow = React.memo(function GanttTreeRow({
 			onGripPointerDown?.(event, row);
 		},
 		[onGripPointerDown, row],
+	);
+	const handleGripKey = React.useCallback(
+		(event: React.KeyboardEvent<HTMLElement>): void => {
+			onGripKeyDown(event, row);
+		},
+		[onGripKeyDown, row],
 	);
 	const handleToggle = React.useCallback((): void => {
 		onToggle(row);
@@ -138,8 +158,10 @@ export const GanttTreeRow = React.memo(function GanttTreeRow({
 								type="button"
 								data-slot="gantt-row-grip"
 								aria-label={settings.i18n.labels.reorder}
+								aria-keyshortcuts="ArrowUp ArrowDown"
 								className="-ms-1.5 me-1.5 flex w-3.5 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/60 opacity-0 group-hover/gantt-row:opacity-100 group-data-hover/gantt-row:opacity-100 hover:text-foreground focus-visible:opacity-100 pointer-coarse:opacity-100"
-								onPointerDown={handleGrip}>
+								onPointerDown={handleGrip}
+								onKeyDown={handleGripKey}>
 								<GripVerticalIcon aria-hidden className="size-3" />
 							</button>
 						)}
@@ -433,7 +455,7 @@ export const GanttTimelineRow = React.memo(function GanttTimelineRow({
 		[hintStop, createAt],
 	);
 
-	const ghostLane = ghost === null ? 0 : (segments.find((segment: GanttSegment): boolean => segment.occurrence.key === ghost.occurrenceKey)?.column ?? 0);
+	const ghostLane = ghost === null ? 0 : laneOfOccurrence(segments, ghost.occurrenceKey);
 	const ghostTopRem = laneTopRem(laneOffsetRem, ghostLane, laneHeightRem, laneGapRem) + (laneHeightRem - ghostHeightRem) / 2;
 	const rowStyle: React.CSSProperties = { height: rem(heightRem), minWidth: trackWidth };
 
@@ -527,13 +549,13 @@ export const GanttTimelineRow = React.memo(function GanttTimelineRow({
 					</div>
 				))}
 				{segments.map((segment: GanttSegment, segmentIndex: number): React.JSX.Element | null => {
-					const from = fractionOf(rangeStartMs + (segment.startMin ?? 0) * MS_PER_MINUTE);
-					const to = fractionOf(rangeStartMs + (segment.endMin ?? 0) * MS_PER_MINUTE);
+					const { startMin, endMin, lane } = segmentPlacement(segment);
+					const from = fractionOf(rangeStartMs + startMin * MS_PER_MINUTE);
+					const to = fractionOf(rangeStartMs + endMin * MS_PER_MINUTE);
 					const isMilestone = segment.occurrence.end.getTime() === segment.occurrence.start.getTime();
 					if (to <= from && !isMilestone) {
 						return null;
 					}
-					const lane = segment.column ?? 0;
 					const placement = resolveLabelPlacement({
 						mode: viewConfig.barLabel,
 						isMilestone,

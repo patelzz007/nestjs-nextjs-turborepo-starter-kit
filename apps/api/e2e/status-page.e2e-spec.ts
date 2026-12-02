@@ -11,6 +11,10 @@ const WAIT = { timeout: 20_000, interval: 100 };
 const DataSchema = z.object({ data: z.looseObject({}) });
 const PUBLIC = "/operations/status";
 const INCIDENTS = "/admin/operations/status/incidents";
+const DAY_MS = 86_400_000;
+/** The seed's resolved incident from yesterday, and how long it lasted (as the seed has it). */
+const YESTERDAYS_INCIDENT = "Emails and notifications delayed";
+const RESOLVED_AFTER_MS = 95 * 60_000;
 
 /**
  * Enhancement 4.5: the public status page, fed by the operations monitor and the incidents staff post, over the
@@ -48,6 +52,14 @@ describe("Public status page and its incidents (e2e)", () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
 		await grantSeedUsersFullSession(pool, ["superadmin@example.com", "alice.johnson@example.com"]);
+		// The seed dates its "yesterday" incident from when the seed ran, and a reseed leaves it alone, so on a database
+		// seeded over a week ago it has left the page's window. This run's copy pins it to yesterday by this run's clock.
+		const yesterday = Date.now() - DAY_MS;
+		await pool.query(`UPDATE "StatusIncident" SET "startedAt" = $1, "resolvedAt" = $2 WHERE "title" = $3 AND "isDeleted" = false`, [
+			yesterday,
+			yesterday + RESOLVED_AFTER_MS,
+			YESTERDAYS_INCIDENT,
+		]);
 		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
 		customer = await login(app, "alice.johnson@example.com", "Alice@123");
 	});

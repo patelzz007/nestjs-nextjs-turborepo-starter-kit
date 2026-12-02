@@ -1,11 +1,10 @@
 import { BadRequestException, Injectable, type PipeTransform } from "@nestjs/common";
 import Ajv, { type ErrorObject, type ValidateFunction } from "ajv";
 import type { z as ZodV4 } from "zod/v4";
-import { toJSONSchema, url } from "zod/v4";
+import { array, custom, string, toJSONSchema, union, url } from "zod/v4";
 
 import {
 	EmailAddressSchema,
-	isArrayValue,
 	JsonObjectSchema,
 	JsonPrimitiveSchema,
 	JsonRecordSchema,
@@ -71,16 +70,7 @@ export class ZodValidationPipe implements PipeTransform<JsonValue, JsonValue> {
 			return this.options.engine === "ajv+zod" ? this.parseWithZod(value) : value;
 		}
 
-		const validationErrors = validator.errors;
-		if (validationErrors === null || validationErrors === undefined) {
-			throw new BadRequestException({
-				message: "Validation failed",
-				errors: [],
-				statusCode: 400,
-			});
-		}
-
-		const issues: readonly { readonly path: string; readonly message: string; readonly code: string }[] = validationErrors.map(
+		const issues: readonly { readonly path: string; readonly message: string; readonly code: string }[] = AjvErrorsSchema.parse(validator.errors).map(
 			(error: ErrorObject): { readonly path: string; readonly message: string; readonly code: string } => ({
 				path: error.instancePath.replace(/^\//, "").replace(/\//g, ".") || "root",
 				message: this.formatErrorMessage(error),
@@ -124,7 +114,7 @@ export class ZodValidationPipe implements PipeTransform<JsonValue, JsonValue> {
 	 */
 	private formatErrorMessage(error: ErrorObject): string {
 		const field: string = error.instancePath.replace(/^\//, "").replace(/\//g, ".") || "root";
-		const params = readAjvErrorParams(error.params);
+		const params = AjvErrorParamsSchema.parse(error.params);
 		switch (error.keyword) {
 			case "type": {
 				return `Field '${field}' must be of type ${readAjvParam(params, "type")}`;
@@ -133,8 +123,7 @@ export class ZodValidationPipe implements PipeTransform<JsonValue, JsonValue> {
 				return `Field '${readAjvParam(params, "missingProperty")}' is required`;
 			}
 			case "enum": {
-				const allowed = readAjvParamList(params, "allowedValues");
-				return `Field '${field}' must be one of: ${allowed}`;
+				return `Field '${field}' must be one of: ${readAjvParam(params, "allowedValues", ", ")}`;
 			}
 			case "minLength": {
 				return `Field '${field}' must be at least ${readAjvParam(params, "limit")} characters`;
@@ -158,7 +147,8 @@ export class ZodValidationPipe implements PipeTransform<JsonValue, JsonValue> {
 				return `Field '${field}' has unknown properties: ${readAjvParam(params, "additionalProperty")}`;
 			}
 			default: {
-				return error.message ?? `Validation failed for field '${field}'`;
+				// Ajv writes a message for every rule (its messages are on); a missing one reads as the generic failure.
+				return string().catch(`Validation failed for field '${field}'`).parse(error.message);
 			}
 		}
 	}
@@ -189,31 +179,21 @@ const sharedAjv: Ajv = new Ajv({ strict: false, allErrors: true, coerceTypes: tr
  */
 const sharedCache = new WeakMap<ZodV4.ZodType, ValidateFunction>();
 
-function readAjvErrorParams(params: ErrorObject["params"]): Record<string, JsonValue> {
-	const parsed = JsonRecordSchema.safeParse(params);
-	return parsed.success ? parsed.data : {};
-}
+/** Ajv's errors for a failed check (Ajv always lists at least one; none reads as an empty list). */
+const AjvErrorsSchema = array(custom<ErrorObject>((value) => value instanceof Object)).catch([]);
 
-function readAjvParam(params: Record<string, JsonValue>, key: string): string {
-	const value = params[key];
-	const primitive = JsonPrimitiveSchema.safeParse(value);
-	if (primitive.success) {
-		return primitive.data === null ? "null" : String(primitive.data);
-	}
-	return "unknown";
-}
+/** An Ajv error's parameters (always an object; anything else reads as none). */
+const AjvErrorParamsSchema = JsonRecordSchema.catch({});
 
-function readAjvParamList(params: Record<string, JsonValue>, key: string): string {
-	const value = params[key];
-	if (!isArrayValue(value)) {
-		return "unknown";
-	}
-	return value
-		.map((item): string => {
-			const primitive = JsonPrimitiveSchema.safeParse(item);
-			return primitive.success ? String(primitive.data) : "unknown";
-		})
-		.join(", ");
+/** One Ajv error parameter: a value (a limit, a property name), or a list of them (a nullable field's types, an enum's values). */
+const AjvParamSchema = union([JsonPrimitiveSchema, array(JsonPrimitiveSchema)]).catch("unknown");
+
+/** One parameter of an Ajv error as text; a list's entries are joined with `separator`. */
+function readAjvParam(params: Record<string, JsonValue>, key: string, separator = " or "): string {
+	return [AjvParamSchema.parse(params[key])]
+		.flat()
+		.map((entry): string => String(entry))
+		.join(separator);
 }
 
 const ajvWithFormats = new WeakSet<Ajv>();

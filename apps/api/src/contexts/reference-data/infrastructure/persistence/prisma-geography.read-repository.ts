@@ -139,8 +139,6 @@ async function findCascadeRoot(db: GeoReadClient, entity: GeoParentKind, id: num
 			return db.country.findFirst({ where });
 		case "state":
 			return db.state.findFirst({ where });
-		default:
-			return assertNever(entity);
 	}
 }
 
@@ -154,14 +152,8 @@ async function countLevel(db: GeoReadClient, entity: GeoParentKind, id: number, 
 		case "states":
 			return where.states === undefined ? undefined : db.state.count({ where: { ...LIVE, ...where.states(id) } });
 		case "cities":
-			return where.cities === undefined ? undefined : db.city.count({ where: { ...LIVE, ...where.cities(id) } });
-		default:
-			return assertNever(level);
+			return db.city.count({ where: { ...LIVE, ...where.cities(id) } });
 	}
-}
-
-function assertNever(value: never): never {
-	throw new Error(`Unhandled geo value: ${JSON.stringify(value)}`);
 }
 
 /**

@@ -280,14 +280,10 @@ const Rating = React.forwardRef<HTMLDivElement, RatingProps>(function Rating(
 		[interactive, onRatingChange],
 	);
 
-	const handleHover = React.useCallback(
-		(star: number | null): void => {
-			if (interactive) {
-				setHoveredRating(star);
-			}
-		},
-		[interactive],
-	);
+	// Disabled stars get no pointer events, and `displayRating` ignores a hover while not interactive anyway.
+	const handleHover = React.useCallback((star: number | null): void => {
+		setHoveredRating(star);
+	}, []);
 
 	const value = showValue ? (
 		<span data-slot="rating-value" className={cn(valueVariants({ size }), starClassName)}>

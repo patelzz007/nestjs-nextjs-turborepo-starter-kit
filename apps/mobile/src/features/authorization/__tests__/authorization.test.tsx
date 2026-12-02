@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@workspace/api-client";
 import * as React from "react";
 import { Text } from "react-native";
 
@@ -102,7 +103,7 @@ describe("Can", () => {
 });
 
 describe("SessionCapabilitiesProvider", () => {
-	async function renderSession(): Promise<void> {
+	async function renderSession(): Promise<ReturnType<typeof createTestRuntime>> {
 		const runtime = createTestRuntime({}, { status: "signedIn", session: { scope: "full" } });
 		await runtime.tokenProvider.saveTokens({ accessToken: testAccessToken(), refreshToken: "refresh-1" });
 		await render(
@@ -112,7 +113,41 @@ describe("SessionCapabilitiesProvider", () => {
 				</SessionCapabilitiesProvider>
 			</AppProviders>,
 		);
+		return runtime;
 	}
+
+	it("reads the capabilities again when a read or a change is refused for one the session no longer holds", async () => {
+		const api = stubApi({ "GET /auth/permissions": ok(sessionPermissionsJson([SERVERS])) });
+		const runtime = await renderSession();
+		await screen.findByText("may list servers · 1 held");
+		const refused = new ApiError({ error: "PERMISSION_DENIED", message: "Forbidden", statusCode: 403 });
+
+		// A rejection that is not even an Error tells nothing about capabilities.
+		await act(async (): Promise<void> => {
+			await runtime.queryClient
+				.query({ queryKey: ["odd-read"], queryFn: jest.fn<Promise<string>, []>().mockRejectedValue("offline"), retry: false })
+				.catch((): void => undefined);
+		});
+		expect(api.callsTo("GET /auth/permissions")).toHaveLength(1);
+
+		await act(async (): Promise<void> => {
+			await runtime.queryClient.query({ queryKey: ["refused-read"], queryFn: (): Promise<string> => Promise.reject(refused), retry: false }).catch((): void => undefined);
+		});
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/permissions")).toHaveLength(2);
+		});
+
+		await act(async (): Promise<void> => {
+			await runtime.queryClient
+				.getMutationCache()
+				.build(runtime.queryClient, { mutationFn: (): Promise<string> => Promise.reject(refused) })
+				.execute(undefined)
+				.catch((): void => undefined);
+		});
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/permissions")).toHaveLength(3);
+		});
+	});
 
 	it("grants what GET /auth/permissions lists, nothing before it answers", async () => {
 		stubApi({ "GET /auth/permissions": ok(sessionPermissionsJson([SERVERS])) });

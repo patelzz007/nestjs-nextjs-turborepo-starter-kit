@@ -8,16 +8,23 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Field } from "@workspace/ui/components/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@workspace/ui/components/input-group";
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup12Example(): React.JSX.Element {
 	const [country, setCountry] = useState("+1");
-
-	// The menu items carry their option in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setCountry(value);
-		}
-	}, []);
 
 	return (
 		<Field className="w-full max-w-xs">
@@ -29,15 +36,15 @@ export function InputGroup12Example(): React.JSX.Element {
 							<ChevronDownIcon />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="start" className="min-w-24">
-							<DropdownMenuItem data-value="+1" onClick={handleSelect}>
+							<ChoiceMenuItem choice="+1" onChoose={setCountry}>
 								+1 (US)
-							</DropdownMenuItem>
-							<DropdownMenuItem data-value="+44" onClick={handleSelect}>
+							</ChoiceMenuItem>
+							<ChoiceMenuItem choice="+44" onChoose={setCountry}>
 								+44 (UK)
-							</DropdownMenuItem>
-							<DropdownMenuItem data-value="+61" onClick={handleSelect}>
+							</ChoiceMenuItem>
+							<ChoiceMenuItem choice="+61" onChoose={setCountry}>
 								+61 (AU)
-							</DropdownMenuItem>
+							</ChoiceMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
 				</InputGroupAddon>

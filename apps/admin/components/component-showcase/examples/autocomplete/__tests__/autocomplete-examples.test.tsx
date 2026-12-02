@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Toaster } from "@workspace/ui/components/toast";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import { describe, expect, it } from "vitest";
 
@@ -59,6 +60,55 @@ describe("Autocomplete gallery example interactions", (): void => {
 
 		typeQuery(input, "error");
 		expect(await screen.findByText("Failed to fetch developers. Please try again.")).toBeTruthy();
+	});
+
+	it("counts a single match in the singular", async (): Promise<void> => {
+		render(<Autocomplete9Example />, { wrapper: UiKitTestProviders });
+
+		typeQuery(screen.getByPlaceholderText("e.g. John Smith, React, San Francisco"), "Alex Chen");
+
+		expect(await screen.findByText("1 developer found")).toBeTruthy();
+	});
+
+	it("fills the box with the picked person's name", async (): Promise<void> => {
+		render(<Autocomplete8Example />, { wrapper: UiKitTestProviders });
+		const input = screen.getByPlaceholderText<HTMLInputElement>("e.g. John, Developer, Marketing");
+
+		typeQuery(input, "John Doe");
+		fireEvent.click(await screen.findByRole("option", { name: /John Doe/u, hidden: true }));
+
+		await waitFor((): void => {
+			expect(input.value).toBe("John Doe");
+		});
+	});
+
+	it("fills the box with the picked developer's name", async (): Promise<void> => {
+		render(<Autocomplete9Example />, { wrapper: UiKitTestProviders });
+		const input = screen.getByPlaceholderText<HTMLInputElement>("e.g. John Smith, React, San Francisco");
+
+		typeQuery(input, "Alex Chen");
+		fireEvent.click(await screen.findByRole("option", { name: /Alex Chen/u, hidden: true }));
+
+		await waitFor((): void => {
+			expect(input.value).toBe("Alex Chen");
+		});
+	});
+
+	it("submits a known feature, confirms it, and clears the form", async (): Promise<void> => {
+		render(
+			<>
+				<Autocomplete12Example />
+				<Toaster />
+			</>,
+			{ wrapper: UiKitTestProviders },
+		);
+		const input = screen.getByPlaceholderText<HTMLInputElement>("e.g. feature");
+
+		fireEvent.change(input, { target: { value: "Feature" } });
+		fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+		expect(await screen.findByText("Your form has successfully submitted with feature: Feature")).toBeTruthy();
+		expect(input.value).toBe("");
 	});
 
 	it("validates the feature with the shared schema on submit", async (): Promise<void> => {

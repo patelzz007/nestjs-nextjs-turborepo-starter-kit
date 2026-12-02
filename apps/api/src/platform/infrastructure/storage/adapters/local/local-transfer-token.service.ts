@@ -124,12 +124,9 @@ export class LocalTransferTokenService {
 	}
 
 	private decode(encoded: string): LocalTransferTokenPayload {
-		try {
-			// Signature already verified: the payload is ours, but it is still parsed, never trusted blindly.
-			return LocalTransferTokenPayloadSchema.parse(JSON.parse(Buffer.from(encoded, TOKEN_ENCODING).toString("utf8")));
-		} catch (error) {
-			throw new LocalTransferTokenError("MALFORMED", { cause: error });
-		}
+		// Signature already verified, so the payload is one `sign` validated with this same schema in this process (the key
+		// is per process): it is still parsed, never trusted blindly — but it cannot fail short of a broken HMAC.
+		return LocalTransferTokenPayloadSchema.parse(JSON.parse(Buffer.from(encoded, TOKEN_ENCODING).toString("utf8")));
 	}
 
 	private mac(encoded: string): Buffer {

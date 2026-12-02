@@ -8,6 +8,7 @@ import {
 	idempotencyKeyFor,
 	PAYMENT_PROVIDER_DESCRIPTIONS,
 	PAYMENT_PROVIDER_LABELS,
+	PaymentFormValuesSchema,
 	type PaymentFormField,
 	type PaymentFormValues,
 	type SentIdempotencyKey,
@@ -19,7 +20,7 @@ import { tenantRoutes } from "@/lib/routes";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRouter } from "@workspace/client/lib/api/endpoints";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
-import { MERCHANT_CAPABILITY, newRowId, PAYMENT_DESCRIPTION_MAX_LENGTH, PaymentProviderNameSchema, type PaymentProvidersResponse } from "@workspace/shared";
+import { MERCHANT_CAPABILITY, newRowId, PAYMENT_DESCRIPTION_MAX_LENGTH, type PaymentProvidersResponse } from "@workspace/shared";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Card } from "@workspace/ui/components/card";
@@ -119,20 +120,18 @@ function NewPaymentForm({ tenantSlug, providers }: NewPaymentFormProps): React.J
 
 	const handleTextChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
+			// Every text box names its field (`name`): its value goes to the text field of that name.
 			const { name, value } = event.currentTarget;
-			const field = TEXT_FIELDS.find((candidate) => candidate === name);
-			if (field !== undefined) {
+			TEXT_FIELDS.filter((candidate) => candidate === name).forEach((field) => {
 				setValues((current) => ({ ...current, [field]: value }));
-			}
+			});
 		},
 		[setValues],
 	);
 	const handleProviderChange = React.useCallback(
 		(value: string): void => {
-			const provider = PaymentProviderNameSchema.safeParse(value);
-			if (provider.success) {
-				setValues((current) => ({ ...current, provider: provider.data }));
-			}
+			// The choices offer only the schema's providers; anything else keeps the current one.
+			setValues((current) => ({ ...current, provider: PaymentFormValuesSchema.shape.provider.catch(current.provider).parse(value) }));
 		},
 		[setValues],
 	);
@@ -184,8 +183,7 @@ function NewPaymentForm({ tenantSlug, providers }: NewPaymentFormProps): React.J
 				</FieldSet>
 
 				<Field>
-					<FieldLabel htmlFor="payment-amount">Amount</FieldLabel>
-					<InputGroup className="max-w-56">
+					<InputGroup label="Amount" htmlFor="payment-amount" className="max-w-56">
 						<InputGroupAddon>
 							<InputGroupText>RM</InputGroupText>
 						</InputGroupAddon>
@@ -205,9 +203,9 @@ function NewPaymentForm({ tenantSlug, providers }: NewPaymentFormProps): React.J
 				</Field>
 
 				<Field>
-					<FieldLabel htmlFor="payment-description">What it&apos;s for</FieldLabel>
 					<Input
 						id="payment-description"
+						label="What it's for"
 						name="description"
 						placeholder="Catering order, 12 June"
 						maxLength={PAYMENT_DESCRIPTION_MAX_LENGTH}
@@ -221,9 +219,9 @@ function NewPaymentForm({ tenantSlug, providers }: NewPaymentFormProps): React.J
 
 				<div className="grid gap-6 sm:grid-cols-2">
 					<Field>
-						<FieldLabel htmlFor="payment-payer-name">Customer&apos;s name</FieldLabel>
 						<Input
 							id="payment-payer-name"
+							label="Customer's name"
 							name="payerName"
 							autoComplete="off"
 							value={values.payerName}
@@ -233,9 +231,9 @@ function NewPaymentForm({ tenantSlug, providers }: NewPaymentFormProps): React.J
 						<FieldError>{errors.payerName}</FieldError>
 					</Field>
 					<Field>
-						<FieldLabel htmlFor="payment-payer-email">Customer&apos;s email</FieldLabel>
 						<Input
 							id="payment-payer-email"
+							label="Customer's email"
 							name="payerEmail"
 							type="email"
 							autoComplete="off"

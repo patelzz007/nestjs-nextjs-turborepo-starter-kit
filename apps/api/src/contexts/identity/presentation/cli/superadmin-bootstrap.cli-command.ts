@@ -1,3 +1,4 @@
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 import { z } from "zod";
 
 import { BootstrapPasswordSchema, formatBootstrapUsage, parseBootstrapArgs, type BootstrapCommand, PasswordSource } from "./superadmin-bootstrap.args";
@@ -54,10 +55,7 @@ export class SuperAdminBootstrapCommand {
 			this.ports.log(formatBootstrapSuccess(outcome, this.ports.loginUrl()));
 			return BOOTSTRAP_EXIT_CODES.success;
 		} catch (error) {
-			if (error instanceof Error) {
-				return this.report(error);
-			}
-			throw error;
+			return this.report(caughtValueError(CaughtValueSchema.safeParse(error).data));
 		}
 	}
 

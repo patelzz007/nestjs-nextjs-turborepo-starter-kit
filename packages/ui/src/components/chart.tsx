@@ -1,6 +1,7 @@
 "use client";
 
 import { isNumberPrimitive } from "@workspace/shared";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
 
@@ -115,10 +116,8 @@ interface ChartSizeHoldProps {
 function ChartSizeHold({ children }: ChartSizeHoldProps): React.JSX.Element {
 	const boxRef = React.useRef<HTMLDivElement>(null);
 	const holdSize = React.useCallback((isLayoutMoving: boolean): void => {
-		const box = boxRef.current;
-		if (box === null) {
-			return;
-		}
+		// The listener lives as long as the box: it is added after mount and removed before unmount.
+		const box = mountedElement(boxRef, "The chart's size box");
 		box.style.width = isLayoutMoving ? `${String(box.getBoundingClientRect().width)}px` : "";
 		box.style.flexShrink = isLayoutMoving ? "0" : "";
 		box.parentElement?.style.setProperty("overflow-x", isLayoutMoving ? "clip" : "");
@@ -227,7 +226,7 @@ const ChartTooltipContent = React.forwardRef<HTMLDivElement, ChartTooltipContent
 		}
 
 		const [item] = payload;
-		const key = resolveDisplayKey(labelKey, item?.dataKey, item?.name, "value");
+		const key = resolveDisplayKey(labelKey, item?.dataKey, item?.name);
 		const itemConfig = resolvePayloadConfig(config, item, key);
 		const labelStringParsed = z.string().safeParse(label);
 		const value = !labelKey && labelStringParsed.success ? (config[labelStringParsed.data]?.label ?? labelStringParsed.data) : itemConfig?.label;
@@ -256,7 +255,7 @@ const ChartTooltipContent = React.forwardRef<HTMLDivElement, ChartTooltipContent
 				{payload
 					.filter((item) => item.type !== "none")
 					.map((item, index) => {
-						const key = resolveDisplayKey(nameKey, item.name, item.dataKey, "value");
+						const key = resolveDisplayKey(nameKey, item.name, item.dataKey);
 						const itemConfig = resolvePayloadConfig(config, item, key);
 						const indicatorColor = color ?? item.fill ?? item.color;
 
@@ -342,7 +341,7 @@ const ChartLegendContent = React.forwardRef<HTMLDivElement, ChartLegendContentPr
 			{payload
 				.filter((item) => item.type !== "none")
 				.map((item) => {
-					const key = resolveDisplayKey(nameKey, item.dataKey, "value");
+					const key = resolveDisplayKey(nameKey, item.dataKey);
 					const itemConfig = resolvePayloadConfig(config, item, key);
 
 					return (
@@ -362,20 +361,6 @@ function LegendSwatch({ color }: { readonly color: string | undefined }): React.
 	return <div className="size-2 shrink-0 rounded-xs" style={style} />;
 }
 
-type ChartPayloadPrimitive = string | number | boolean | null;
-
-interface ChartPayloadRecord {
-	readonly [key: string]: ChartPayloadValue | undefined;
-}
-
-type ChartPayloadValue = ChartPayloadPrimitive | readonly ChartPayloadValue[] | ChartPayloadRecord;
-
-const ChartPayloadValueSchema: z.ZodType<ChartPayloadValue> = z.lazy(() =>
-	z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(ChartPayloadValueSchema), z.record(z.string(), ChartPayloadValueSchema)]),
-);
-
-const ChartPayloadRecordSchema: z.ZodType<ChartPayloadRecord> = z.record(z.string(), ChartPayloadValueSchema);
-
 type DisplayKeyCandidate = string | number | boolean | null | object | undefined;
 
 function parseDisplayKeyCandidate(value: DisplayKeyCandidate): string | undefined {
@@ -390,6 +375,7 @@ function parseDisplayKeyCandidate(value: DisplayKeyCandidate): string | undefine
 	return undefined;
 }
 
+/** The first candidate that names a key, else `"value"`: an entry with no key of its own (a bare legend item) is named by its value. */
 function resolveDisplayKey(...candidates: DisplayKeyCandidate[]): string {
 	for (const candidate of candidates) {
 		const parsed = parseDisplayKeyCandidate(candidate);
@@ -400,31 +386,23 @@ function resolveDisplayKey(...candidates: DisplayKeyCandidate[]): string {
 	return "value";
 }
 
-function getPayloadConfigFromPayload(config: ChartConfig, entry: ChartPayloadRecord, key: string): ChartConfig[string] | undefined {
-	let configLabelKey: string = key;
-
-	const directKeyParsed = z.string().safeParse(entry[key]);
-	if (directKeyParsed.success) {
-		configLabelKey = directKeyParsed.data;
-	} else {
-		const nestedParsed = ChartPayloadRecordSchema.safeParse(entry.payload);
-		if (nestedParsed.success) {
-			const nestedKeyParsed = z.string().safeParse(nestedParsed.data[key]);
-			if (nestedKeyParsed.success) {
-				configLabelKey = nestedKeyParsed.data;
-			}
-		}
+/**
+ * The string an entry holds under `key`, else the one its data row (`payload`) holds there. Only those two fields
+ * are read: a recharts entry also carries values that are not plain data (`unit: undefined`, renderers, Dates in
+ * the row), and none of them has a say in which config entry names the series.
+ */
+function readSeriesConfigKey(item: object | undefined, key: string): string | undefined {
+	const direct = z.object({ [key]: z.string() }).safeParse(item);
+	if (direct.success) {
+		return direct.data[key];
 	}
-
-	return configLabelKey in config ? config[configLabelKey] : config[key];
+	const nested = z.object({ payload: z.object({ [key]: z.string() }) }).safeParse(item);
+	return nested.success ? nested.data.payload[key] : undefined;
 }
 
 function resolvePayloadConfig(config: ChartConfig, item: object | undefined, key: string): ChartConfig[string] | undefined {
-	const entryParsed = ChartPayloadRecordSchema.safeParse(item);
-	if (!entryParsed.success) {
-		return undefined;
-	}
-	return getPayloadConfigFromPayload(config, entryParsed.data, key);
+	const configLabelKey = readSeriesConfigKey(item, key) ?? key;
+	return configLabelKey in config ? config[configLabelKey] : config[key];
 }
 
 export {

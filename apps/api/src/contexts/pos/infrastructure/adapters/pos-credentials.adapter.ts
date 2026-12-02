@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { PosPairingCodeSchema, PosTerminalIdSchema, type PosPairingCode } from "@workspace/shared";
 
 import { opensslRandBase64OneLine } from "../../../../platform/infrastructure/crypto/openssl-rand-base64";
@@ -19,7 +19,7 @@ const TERMINAL_ID_PREFIX = "TERM-";
  */
 @Injectable()
 export class PosCredentialsAdapter implements PosCredentialsPort {
-	public constructor(private readonly hasher: RewardCodeHasher) {}
+	public constructor(@Inject(RewardCodeHasher) private readonly hasher: Pick<RewardCodeHasher, "hash" | "lookupCandidates">) {}
 
 	public newPairingCode(): IssuedPairingSecret {
 		const code = PosPairingCodeSchema.parse(unambiguousCode(CODE_LENGTH));

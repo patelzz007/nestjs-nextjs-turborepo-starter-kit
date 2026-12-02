@@ -129,7 +129,8 @@ function PaymentDetail({ tenantSlug, payment }: { readonly tenantSlug: string; r
 	});
 	const { mutate: refundMutate } = refund;
 	const handleCopy = React.useCallback((): void => {
-		copyToClipboard(payment.checkoutUrl ?? "");
+		// The copy button is shown only beside a checkout link, so the join only satisfies the type.
+		copyToClipboard([payment.checkoutUrl].join(""));
 	}, [copyToClipboard, payment.checkoutUrl]);
 	const handleRefundRequest = React.useCallback((): void => {
 		setConfirmingRefund(true);

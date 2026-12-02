@@ -61,8 +61,8 @@ class TransactionalEmailRequests implements EmailRequestTransactionalPort {
 		// 1. Re-validate props — a template constructed with bad props must never be requested.
 		const parsed = template.propsSchema.safeParse(template.props);
 		if (!parsed.success) {
-			const issue = parsed.error.issues.at(0);
-			const detail = issue === undefined ? "props failed validation" : `${issue.path.join(".")}: ${issue.message}`;
+			// A failed parse always carries at least one issue; every one is named.
+			const detail = parsed.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`).join("; ");
 			return EmailSendResultSchema.parse({ ok: false, reason: "invalid-props", detail });
 		}
 		// 1b. A reserved `.invalid` address (every load-test user's, ADR 068) can never receive mail:

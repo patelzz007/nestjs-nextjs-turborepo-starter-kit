@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import {
+	CaughtValueSchema,
 	DYNAMIC_CONFIG_REGISTRY,
 	DynamicConfigKeySchema,
 	epochMs,
@@ -131,7 +132,7 @@ export class PrismaExperimentStore implements ExperimentStore {
 				return { value: toExperiment(row, await namesOf(tx, [row.createdBy])), version: null };
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, EXPERIMENT_KEY_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, EXPERIMENT_KEY_INDEX)) {
 				return null;
 			}
 			throw error;
@@ -152,7 +153,7 @@ export class PrismaExperimentStore implements ExperimentStore {
 				return bumpCatalogVersion(tx);
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, RUNNING_CONFIG_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, RUNNING_CONFIG_INDEX)) {
 				return { kind: "CONFIG_BUSY" };
 			}
 			throw error;
@@ -183,8 +184,9 @@ export class PrismaExperimentStore implements ExperimentStore {
 				return { kind: "WRONG_STATE", status: current.status };
 			}
 			const version = await change(tx);
-			const experiment = await this.findIn(tx, experimentId);
-			return experiment === null ? { kind: "NOT_FOUND" } : { kind: "WRITTEN", written: { value: experiment, version } };
+			// Read back in the same transaction that just found it live and changed it: it is there.
+			const row = await tx.experiment.findUniqueOrThrow({ where: { id: experimentId } });
+			return { kind: "WRITTEN", written: { value: toExperiment(row, await namesOf(tx, [row.createdBy])), version } };
 		});
 	}
 

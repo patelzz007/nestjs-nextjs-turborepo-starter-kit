@@ -141,6 +141,7 @@ describe("TenantBrandingPageView", () => {
 		state.remove?.onSuccess();
 		state.pick?.onRefused("Images must be at least 256 × 256 pixels so they stay sharp on every screen.");
 		state.upload?.onError(new ApiError({ message: "Your tenant role cannot change store branding", error: "FORBIDDEN", statusCode: 403 }));
+		state.remove?.onError(new ApiError({ message: "The logo is still in use", error: "CONFLICT", statusCode: 409 }));
 
 		expect(success.mock.calls).toEqual([[{ title: "Logo updated" }], [{ title: "Logo removed" }]]);
 		expect(failure).toHaveBeenNthCalledWith(1, {
@@ -148,5 +149,6 @@ describe("TenantBrandingPageView", () => {
 			description: "Images must be at least 256 × 256 pixels so they stay sharp on every screen.",
 		});
 		expect(failure).toHaveBeenNthCalledWith(2, { title: "Could not update the logo", description: "Your tenant role cannot change store branding" });
+		expect(failure).toHaveBeenNthCalledWith(3, expect.objectContaining({ title: "Could not remove the logo" }));
 	});
 });

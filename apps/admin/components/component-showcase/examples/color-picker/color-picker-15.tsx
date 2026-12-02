@@ -19,8 +19,7 @@ export function ColorPicker15Example(): React.JSX.Element {
 	const handleSubmit = useCallback((event: React.SubmitEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		/* The picker submits its value under `name`, or "" while empty. */
-		const parsed = BrandFormSchema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
-		const color = parsed.success ? parsed.data.brandColor : "";
+		const { brandColor: color } = BrandFormSchema.parse(Object.fromEntries(new FormData(event.currentTarget)));
 		setInvalid(color === "");
 		setSaved(color === "" ? null : color);
 	}, []);

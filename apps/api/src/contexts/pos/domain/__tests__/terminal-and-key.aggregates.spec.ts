@@ -34,13 +34,13 @@ describe("TenantTerminal", () => {
 			pairingCode: CODE,
 		});
 
-		expect(terminal.registrant).toBe("member-1");
+		expect(terminal.registration).toStrictEqual({ createdByUserId: "member-1", firstCode: CODE });
 		expect(terminal.snapshot()).toMatchObject({ apiKeyId: null, pairedAt: null, pairingCode: CODE });
 		expect(terminal.pendingChange).toBeNull();
 	});
 
-	it("knows no registrant once loaded, and shows its terminal id when it has no label", () => {
-		expect(loaded().registrant).toBeNull();
+	it("knows no registration once loaded, and shows its terminal id when it has no label", () => {
+		expect(loaded().registration).toBeNull();
 		expect(loaded({ label: null }).displayName).toBe("TERM-AAAA2222");
 		expect(loaded().displayName).toBe("Front till");
 	});

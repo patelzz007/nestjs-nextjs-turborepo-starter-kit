@@ -126,6 +126,19 @@ describe("AnalyticsRangeControls", () => {
 		expect(menuTrigger(PICKER_LABELS.range).textContent).toBe("Custom range");
 	});
 
+	it("explains why a half-picked range can't be applied, and keeps it out of the URL", async (): Promise<void> => {
+		renderControls();
+		await choose(PICKER_LABELS.range, "Custom range");
+
+		fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${PICKER_LABELS.customDays} `) }));
+		fireEvent.click(await screen.findByRole("button", { name: /September 10th, 2026/u }));
+
+		expect(await screen.findByText(/./u, { selector: "[role='alert']" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: PICKER_LABELS.apply }));
+		await flushUrlUpdates();
+		expect(currentQuery()).toBe("");
+	});
+
 	it("puts a picked interval in the URL, by keyboard", async (): Promise<void> => {
 		renderControls();
 

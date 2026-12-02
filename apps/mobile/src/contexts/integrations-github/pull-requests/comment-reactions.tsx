@@ -18,12 +18,13 @@ import {
 	type GithubReactionContent,
 	type GithubReactionGroup,
 	type GithubReactionSubject,
+	CaughtValueSchema,
 } from "@workspace/shared";
 import * as React from "react";
 
 import { ReactionBar, type Reaction, type ReactionChoice } from "../../../components/reaction-bar";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { useToast } from "../../../features/toast/facade";
 import { refreshPullRequest } from "./refresh";
 
@@ -64,6 +65,21 @@ export interface CommentReactionsProps {
 
 export function CommentReactions({ reactions, subject, testID }: CommentReactionsProps): React.JSX.Element | null {
 	const pullRequest = React.useContext(PullRequestReactionsContext);
+	if (pullRequest === null || subject === null) {
+		return <ReactionBar reactions={reactions.map(toReaction)} choices={REACTION_CHOICES} testID={testID} />;
+	}
+	return <ReactableComment reactions={reactions} subject={subject} pullRequest={pullRequest} testID={testID} />;
+}
+
+interface ReactableCommentProps {
+	readonly reactions: readonly GithubReactionGroup[];
+	readonly subject: GithubReactionSubject;
+	readonly pullRequest: GithubPullRequestParams;
+	readonly testID: string | undefined;
+}
+
+/** The reactions of a comment GitHub takes reactions on, inside a pull request: yours change with a tap. */
+function ReactableComment({ reactions, subject, pullRequest, testID }: ReactableCommentProps): React.JSX.Element {
 	const api = useApi();
 	const queryClient = useQueryClient();
 	const toast = useToast();
@@ -74,9 +90,6 @@ export function CommentReactions({ reactions, subject, testID }: CommentReaction
 
 	const toggle = React.useCallback(
 		(content: GithubReactionContent, reacted: boolean): void => {
-			if (pullRequest === null || subject === null) {
-				return;
-			}
 			setPending({ base: reactions, groups: withViewerReaction(shown, content, reacted) });
 			setReaction
 				.mutateAsync({ ...pullRequest, subject, content, reacted })
@@ -85,12 +98,11 @@ export function CommentReactions({ reactions, subject, testID }: CommentReaction
 				})
 				.catch((error: unknown): void => {
 					setPending(null);
-					toast.error(errorMessageOf(error instanceof Error ? error : null));
+					toast.error(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 				});
 		},
 		[pullRequest, queryClient, reactions, setReaction, shown, subject, toast],
 	);
 
-	const canReact = pullRequest !== null && subject !== null;
-	return <ReactionBar reactions={shown.map(toReaction)} choices={REACTION_CHOICES} onToggle={canReact ? toggle : undefined} testID={testID} />;
+	return <ReactionBar reactions={shown.map(toReaction)} choices={REACTION_CHOICES} onToggle={toggle} testID={testID} />;
 }

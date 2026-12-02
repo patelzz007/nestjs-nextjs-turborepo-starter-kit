@@ -2,7 +2,6 @@ import type { TenantLifecycleState, Prisma } from "@prisma/client";
 import {
 	adminLocationRequestListQuery,
 	adminMerchantListQuery,
-	assertNever,
 	epochMs,
 	LIST_SLOT_INDEX,
 	type AdminLocationRequestListQuery,
@@ -65,28 +64,22 @@ const ADMIN_MERCHANT_LIST_KEYSET: ListKeyset<TenantAdminListRow, Prisma.TenantWh
 );
 
 /** Public merchant status → the tenant lifecycle state it is stored as. */
+const LIFECYCLE_STATE_OF: Readonly<Record<MerchantTenantStatus, TenantLifecycleState>> = {
+	ONBOARDING: "PROVISIONING",
+	ACTIVE: "ACTIVE",
+	SUSPENDED: "SUSPENDED",
+	BANNED: "BANNED",
+};
+
 function toLifecycleState(status: MerchantTenantStatus): TenantLifecycleState {
-	switch (status) {
-		case "ONBOARDING":
-			return "PROVISIONING";
-		case "ACTIVE":
-			return "ACTIVE";
-		case "SUSPENDED":
-			return "SUSPENDED";
-		case "BANNED":
-			return "BANNED";
-		default:
-			return assertNever(status, "merchant status");
-	}
+	return LIFECYCLE_STATE_OF[status];
 }
 
-/** Maps a translated status filter onto lifecycle states, operator by operator. */
+/** Maps a translated status filter onto lifecycle states: the list offers `eq` and `in` only (adminMerchantListQuery). */
 function toLifecycleStateFilter(filter: PrismaEqualityFilter<MerchantTenantStatus>): PrismaEqualityFilter<TenantLifecycleState> {
 	return {
-		...(filter.equals !== undefined ? { equals: toLifecycleState(filter.equals) } : {}),
-		...(filter.not !== undefined ? { not: toLifecycleState(filter.not) } : {}),
-		...(filter.in !== undefined ? { in: filter.in.map(toLifecycleState) } : {}),
-		...(filter.notIn !== undefined ? { notIn: filter.notIn.map(toLifecycleState) } : {}),
+		...(filter.equals === undefined ? {} : { equals: toLifecycleState(filter.equals) }),
+		...(filter.in === undefined ? {} : { in: filter.in.map(toLifecycleState) }),
 	};
 }
 

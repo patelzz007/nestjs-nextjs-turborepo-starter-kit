@@ -32,11 +32,12 @@ import { TwoFactorLoginChallenge, type TwoFactorLoginChallengeState } from "../.
 import { Passkey, type PasskeyState } from "../../../domain/aggregates/passkey.aggregate";
 import { WebAuthnChallenge, type WebAuthnChallengeState } from "../../../domain/aggregates/web-authn-challenge.aggregate";
 import type { PasskeyRepository, WebAuthnChallengeRepository } from "../../../domain/repositories/passkey.repository";
-import { UserAccount, type UserAccountState } from "../../../domain/aggregates/user-account.aggregate";
+import { UserAccount, type UserAccountChange, type UserAccountState } from "../../../domain/aggregates/user-account.aggregate";
 import type { UserProfile } from "../../../domain/aggregates/user-profile.aggregate";
 import { PasswordResetToken, type PasswordResetTokenState } from "../../../domain/entities/password-reset-token.entity";
 import {
 	EmailAlreadyRegisteredError,
+	EmailAlreadyVerifiedError,
 	MfaRecoveryNotPendingError,
 	PasskeyAlreadyRegisteredError,
 	PasskeyChallengeInvalidError,
@@ -121,7 +122,13 @@ export class InMemoryUserAccounts implements UserAccountRepository {
 		return Promise.resolve();
 	}
 
+	/** Like the Prisma repository: an `email_verified` change is a compare-and-set on the stored row still being unverified. */
 	public save(account: UserAccount): Promise<void> {
+		const stored: UserAccountState | undefined = this.rows.get(account.id);
+		const verifies: boolean = account.pendingChanges.some((change: UserAccountChange): boolean => change.kind === "email_verified");
+		if (verifies && stored !== undefined && stored.emailVerifiedAt !== null) {
+			return Promise.reject(new EmailAlreadyVerifiedError());
+		}
 		this.rows.set(account.id, account.snapshot);
 		return Promise.resolve();
 	}
@@ -598,9 +605,12 @@ export class RecordingIdentityEmails implements IdentityEmailPort {
 		return this.record("passkey_removed", email, passkeyName);
 	}
 
+	/** What the login-code email request answers; `null`: queued. */
+	public loginVerificationRefusal: Extract<EmailSendResult, { readonly ok: false }> | null = null;
+
 	public async sendLoginVerificationEmail(email: string, verificationCode: string): Promise<EmailSendResult> {
 		await this.record("login_verification", email, verificationCode);
-		return { ok: true, id: `email-${String(this.sent.length)}`, mode: "queued" };
+		return this.loginVerificationRefusal ?? { ok: true, id: `email-${String(this.sent.length)}`, mode: "queued" };
 	}
 
 	public sendMfaRecoveryUserNotification(email: string, title: string): Promise<void> {

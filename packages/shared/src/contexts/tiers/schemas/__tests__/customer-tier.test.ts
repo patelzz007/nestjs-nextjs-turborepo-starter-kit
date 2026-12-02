@@ -39,6 +39,8 @@ describe("tier order", () => {
 describe("tierForCount", () => {
 	it("gives the highest tier the count reaches under the default rules (10 / 25 / 50)", () => {
 		expect(tierForCount(DEFAULT_TIER_RULES, 0)).toBe("BRONZE");
+		// Below every threshold (a count corrected down past zero) still lands on the entry tier.
+		expect(tierForCount(DEFAULT_TIER_RULES, -1)).toBe("BRONZE");
 		expect(tierForCount(DEFAULT_TIER_RULES, 9)).toBe("BRONZE");
 		expect(tierForCount(DEFAULT_TIER_RULES, 10)).toBe("SILVER");
 		expect(tierForCount(DEFAULT_TIER_RULES, 24)).toBe("SILVER");

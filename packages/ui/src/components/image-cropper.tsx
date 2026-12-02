@@ -84,10 +84,8 @@ function CropSlider({ label, min, max, step, value, onValueChange, disabled, slo
 	const labelId = React.useId();
 	const handleValueChange = React.useCallback(
 		(next: number | readonly number[]): void => {
-			const parsed = SingleSliderValueSchema.safeParse(next);
-			if (parsed.success) {
-				onValueChange(parsed.data);
-			}
+			// The slider is given one value, so it reports one: a list would be a broken slider.
+			onValueChange(SingleSliderValueSchema.parse(next));
 		},
 		[onValueChange],
 	);

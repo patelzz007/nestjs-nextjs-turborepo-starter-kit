@@ -54,6 +54,7 @@ describe("analytics scope filters", () => {
 		expect(sales.text).toContain('s."userId" =');
 		expect(sales.values).toContain("user-1");
 		expect(sqlOf(claimConditions(customer)).text).toContain('c."userId" =');
+		expect(sqlOf(redemptionConditions(customer)).text).toContain('rd."userId" =');
 		expect(claimSource(customer).sql).not.toContain('JOIN "Reward"');
 		expect(claimSource(allStores).sql).toContain('JOIN "Reward"');
 	});

@@ -11,7 +11,7 @@ const EVENT_STREAM_ACCEPT = "text/event-stream";
  * response stays open for as long as the client listens, and its frames are written to the socket directly, so the
  * interceptors that envelope, time or end responses treat it apart.
  */
-export function isEventStreamRequest(context: ExecutionContext, reflector: Reflector): boolean {
+export function isEventStreamRequest(context: ExecutionContext, reflector: Pick<Reflector, "get">): boolean {
 	const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();
 	// `includes` (not strict equality) tolerates `text/event-stream, */*` and Accept parameters.
 	return request.headers.accept?.includes(EVENT_STREAM_ACCEPT) === true || reflector.get<boolean | undefined>(SSE_METADATA, context.getHandler()) === true;

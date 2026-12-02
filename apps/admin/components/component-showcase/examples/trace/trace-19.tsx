@@ -2,6 +2,7 @@
 
 import { BanIcon, CircleCheckIcon, CircleDashedIcon, KeyRoundIcon } from "lucide-react";
 import * as React from "react";
+import { z } from "zod";
 
 import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
@@ -34,6 +35,9 @@ interface Resource {
 	readonly needsMfa: boolean;
 	readonly sharedWith: readonly string[];
 }
+
+/** A select's picked value; neither select here can be cleared, so it is never null. */
+const PickedValueSchema = z.string();
 
 const MARIA: Member = { value: "maria", label: "Maria Lopez", firstName: "Maria", role: "viewer", mfa: true };
 
@@ -112,7 +116,7 @@ function isDecisive(verdict: Verdict): boolean {
 // Rules run in order and the first allow or deny decides. Everything after the
 // deciding rule is still listed, as pending, so a reader sees which rules never
 // got a say instead of wondering whether they were checked.
-function evaluate(memberId: string, resourceId: string): Evaluation {
+export function evaluate(memberId: string, resourceId: string): Evaluation {
 	const member = MEMBERS.find((candidate: Member): boolean => candidate.value === memberId) ?? MARIA;
 	const resource = RESOURCES.find((candidate: Resource): boolean => candidate.value === resourceId) ?? BILLING_SETTINGS;
 	const { firstName } = member;
@@ -162,16 +166,13 @@ export function Trace19Example(): React.JSX.Element {
 	const { rules, allowed, member, resource } = evaluate(memberId, resourceId);
 	const verdict = `${member.firstName} ${allowed ? "can open" : "cannot open"} ${resource.label}`;
 
+	// Both selects start picked and offer no way to clear, so they only ever report one of their own values.
 	const handleMemberChange = React.useCallback((value: string | null): void => {
-		if (value !== null) {
-			setMemberId(value);
-		}
+		setMemberId(PickedValueSchema.parse(value));
 	}, []);
 
 	const handleResourceChange = React.useCallback((value: string | null): void => {
-		if (value !== null) {
-			setResourceId(value);
-		}
+		setResourceId(PickedValueSchema.parse(value));
 	}, []);
 
 	return (
@@ -246,7 +247,7 @@ interface VerdictGlyphProps {
 	readonly verdict: Verdict;
 }
 
-function VerdictGlyph({ verdict }: VerdictGlyphProps): React.JSX.Element {
+export function VerdictGlyph({ verdict }: VerdictGlyphProps): React.JSX.Element {
 	if (verdict === "deny") {
 		return <BanIcon />;
 	}

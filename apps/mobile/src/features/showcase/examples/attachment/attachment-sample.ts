@@ -29,7 +29,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 
 /** A file's glyph from its extension. */
 export function fileIcon(name: string): LucideIcon {
-	return ICONS[name.split(".").at(-1)?.toLowerCase() ?? ""] ?? FileIcon;
+	return ICONS[name.slice(name.lastIndexOf(".") + 1).toLowerCase()] ?? FileIcon;
 }
 
 const BYTES_PER_KB = 1024;

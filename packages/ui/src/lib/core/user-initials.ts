@@ -4,15 +4,13 @@ export function getUserInitials(name: string): string {
 		.trim()
 		.split(/\s+/)
 		.filter((part) => part.length > 0);
-	if (parts.length === 0) {
+	const [first, ...rest] = parts;
+	if (first === undefined) {
 		return "?";
 	}
-	const [first] = parts;
-	if (parts.length === 1) {
-		return first !== undefined ? first.slice(0, 2).toUpperCase() : "?";
+	const last = rest.at(-1);
+	if (last === undefined) {
+		return first.slice(0, 2).toUpperCase();
 	}
-	const last = parts[parts.length - 1];
-	const firstChar = first !== undefined && first.length > 0 ? first.charAt(0) : "";
-	const lastChar = last !== undefined && last.length > 0 ? last.charAt(0) : "";
-	return `${firstChar}${lastChar}`.toUpperCase();
+	return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }

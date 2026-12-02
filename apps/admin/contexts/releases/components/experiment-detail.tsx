@@ -63,8 +63,9 @@ function MetricResults({ metric, rows, control }: { readonly metric: string; rea
 						<TableCell className="text-right tabular-nums">{figure(row.delta)}</TableCell>
 						<TableCell>
 							{row.ciLow === null || row.ciHigh === null ? "—" : `${figure(row.ciLow)} to ${figure(row.ciHigh)}`}
-							{row.significant ? (
-								<StatusBadge tone={(row.delta ?? 0) > 0 ? "success" : "danger"} className="ml-2">
+							{/* A clear difference is always measured against the control, so it carries a delta. */}
+							{row.significant && row.delta !== null ? (
+								<StatusBadge tone={row.delta > 0 ? "success" : "danger"} className="ml-2">
 									Clear difference
 								</StatusBadge>
 							) : null}

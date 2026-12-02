@@ -8,7 +8,8 @@ export function parseHighlightLines(meta: string): readonly number[] {
 		return [];
 	}
 	const lines: number[] = [];
-	for (const rawPart of (braces.groups?.spec ?? "").split(",")) {
+	// The spec group always matches once the braces did; `join` reads it as a string.
+	for (const rawPart of [braces.groups?.spec].join("").split(",")) {
 		const part = rawPart.trim();
 		const range = /^(?<start>\d+)-(?<end>\d+)$/.exec(part);
 		if (range !== null) {

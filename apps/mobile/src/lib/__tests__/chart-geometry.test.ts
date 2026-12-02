@@ -103,6 +103,21 @@ describe("linePath", () => {
 
 	it("is a lone move for one point and empty for none", () => {
 		expect(linePath([{ x: 5, y: 5 }])).toBe("M 5 5");
+		// A steady climb: the middle point's tangent blends its two slopes instead of levelling off.
+		expect(
+			linePath([
+				{ x: 0, y: 30 },
+				{ x: 10, y: 20 },
+				{ x: 20, y: 0 },
+			]),
+		).toContain("C 3.33 26.67 6.67 24.44 10 20");
+		// Two points one above the other: no run to climb over, so the curve leaves and arrives level.
+		expect(
+			linePath([
+				{ x: 5, y: 5 },
+				{ x: 5, y: 9 },
+			]),
+		).toBe("M 5 5 C 5 5 5 9 5 9");
 		expect(linePath([])).toBe("");
 	});
 });

@@ -366,13 +366,10 @@ async function fetchOptionalJson<T>(base: string, path: string, schema: z.ZodTyp
 	}
 }
 
-/* An optional bundled file, parsed like a fetched one: unreadable or absent reads as nothing. */
+/* An optional bundled file, parsed like a fetched one: absent reads as nothing. The optional schemas catch what they
+   cannot read; a parse that throws anyway lands in `loadBundledOptional`'s catch and reads as nothing too. */
 function parseOptional<T>(value: object | undefined, schema: z.ZodType<T>): T | undefined {
-	if (value === undefined) {
-		return undefined;
-	}
-	const parsed = schema.safeParse(value);
-	return parsed.success ? parsed.data : undefined;
+	return value === undefined ? undefined : schema.parse(value);
 }
 
 async function loadBundledOptional<T>(load: () => Promise<object | undefined>, schema: z.ZodType<T>): Promise<T | undefined> {

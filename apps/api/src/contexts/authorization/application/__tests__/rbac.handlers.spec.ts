@@ -4,13 +4,17 @@ import { epochMs } from "@workspace/shared";
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import {
 	AccessDeniedError,
+	DeletedPermissionNotFoundError,
+	DeletedRoleNotFoundError,
 	PermissionAlreadyExistsError,
 	PermissionNotFoundError,
 	PermissionsNotFoundError,
 	PlatformRoleNotConfiguredError,
 	ProtectedRoleWithoutHolderError,
+	RbacTargetUserNotFoundError,
 	RoleLimitExceededError,
 	RoleNameTakenError,
+	RoleNotFoundError,
 	SeparationOfDutyViolationError,
 	SystemPermissionImmutableError,
 	SystemRoleImmutableError,
@@ -197,6 +201,48 @@ describe("User role assignments", () => {
 	});
 });
 
+describe("RBAC changes aimed at something that isn't there", () => {
+	it("answers a missing account, role or permission with its own not-found error", async () => {
+		await expect(assign(admin, "ghost", "role-child")).rejects.toBeInstanceOf(RbacTargetUserNotFoundError);
+		await expect(assign(admin, "user-2", "role-ghost")).rejects.toBeInstanceOf(RoleNotFoundError);
+		await expect(new AssignDefaultRoleHandler(rbac, guard).execute(new AssignDefaultRoleCommand(anonymousActor(), "ghost"))).rejects.toBeInstanceOf(
+			RbacTargetUserNotFoundError,
+		);
+		await expect(
+			new GrantUserPermissionHandler(rbac, guard).execute(
+				new GrantUserPermissionCommand(admin, { userId: "user-2", permissionId: "p-ghost", effect: "ALLOW", expiresAt: undefined }),
+			),
+		).rejects.toBeInstanceOf(PermissionNotFoundError);
+		await expect(
+			new SyncUserPermissionsHandler(rbac, guard).execute(new SyncUserPermissionsCommand(root, { userId: "user-2", permissionIds: ["p-ghost"] })),
+		).rejects.toBeInstanceOf(PermissionsNotFoundError);
+		await expect(new RemovePermissionHandler(rbac, guard, store.clock).execute(new RemovePermissionCommand(root, "p-ghost"))).rejects.toBeInstanceOf(PermissionNotFoundError);
+	});
+
+	it("restores only what was removed", async () => {
+		await expect(new RestorePermissionHandler(rbac, guard, store.clock).execute(new RestorePermissionCommand(root, "p-read"))).rejects.toBeInstanceOf(
+			DeletedPermissionNotFoundError,
+		);
+		await expect(new RestoreRoleHandler(rbac, guard, store.clock).execute(new RestoreRoleCommand(root, "role-viewer"))).rejects.toBeInstanceOf(DeletedRoleNotFoundError);
+	});
+
+	it("renames a role to a free name and refuses a taken one", async () => {
+		const handler = new ReviseRoleHandler(rbac, guard, store.clock);
+
+		await expect(handler.execute(new ReviseRoleCommand(root, "role-viewer", { name: "Deleter" }))).rejects.toBeInstanceOf(RoleNameTakenError);
+		await expect(handler.execute(new ReviseRoleCommand(root, "role-viewer", { name: "Reader" }))).resolves.toMatchObject({ name: "Reader" });
+	});
+
+	it("adds roles without removing any, and creates a permission with a description but no group", async () => {
+		await new SyncUserRolesHandler(rbac, guard).execute(new SyncUserRolesCommand(admin, { userId: "user-2", roleIds: ["role-viewer", "role-child"] }));
+		expect(rolesOf("user-2")).toEqual(["role-viewer", "role-child"]);
+
+		await expect(
+			new CreatePermissionHandler(rbac, store.clock).execute(new CreatePermissionCommand(admin, { action: "UPDATE", resource: "USER", description: "Edit accounts" })),
+		).resolves.toMatchObject({ description: "Edit accounts", group: null });
+	});
+});
+
 describe("Role catalog changes", () => {
 	it("creates a flat role with no permissions, refusing a taken name", async () => {
 		const handler = new CreateRoleHandler(rbac, store.clock);
@@ -300,9 +346,6 @@ describe("Direct permission overrides", () => {
 		);
 		const expiry = new ExpireTimeBoundPermissionOverridesHandler(rbac, store.clock);
 		const job = systemActor("maintenance.permission_expiry", "cron", null, "expire overrides", null);
-		if (job.kind !== "system") {
-			throw new Error("expected a system actor");
-		}
 
 		await expect(expiry.execute(new ExpireTimeBoundPermissionOverridesCommand(job))).resolves.toBe(0);
 		store.clock.advance(2000);
@@ -325,9 +368,6 @@ describe("Direct permission overrides", () => {
 			);
 		}
 		const job = systemActor("maintenance.permission_expiry", "cron", null, "expire overrides", null);
-		if (job.kind !== "system") {
-			throw new Error("expected a system actor");
-		}
 		const audited = store.permissionAudit.entries.length;
 
 		await expect(new ExpireTimeBoundPermissionOverridesHandler(rbac, store.clock).execute(new ExpireTimeBoundPermissionOverridesCommand(job))).resolves.toBe(accounts);

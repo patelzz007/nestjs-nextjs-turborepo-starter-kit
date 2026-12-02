@@ -36,6 +36,32 @@ const demoTrailSettings: readonly BreadcrumbItem[] = [
 
 type DemoStatus = "loading" | "error" | "ready";
 
+/** The state toggle's buttons, in order. */
+const DEMO_STATUSES: readonly { readonly value: DemoStatus; readonly label: string }[] = [
+	{ value: "ready", label: "Ready" },
+	{ value: "loading", label: "Loading" },
+	{ value: "error", label: "Error" },
+];
+
+interface DemoStatusButtonProps {
+	readonly status: DemoStatus;
+	readonly label: string;
+	readonly isActive: boolean;
+	readonly onSelect: (status: DemoStatus) => void;
+}
+
+/** One state of the demo trail: it switches the trail to the state it stands for. */
+function DemoStatusButton({ status, label, isActive, onSelect }: DemoStatusButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(status);
+	}, [onSelect, status]);
+	return (
+		<Button size="sm" variant={isActive ? "default" : "outline"} aria-pressed={isActive} onClick={handleClick}>
+			{label}
+		</Button>
+	);
+}
+
 interface DemoRowProps {
 	readonly label: string;
 	readonly children: React.ReactNode;
@@ -87,15 +113,6 @@ export function BreadcrumbShowcase(): React.JSX.Element {
 		setStatus("ready");
 	}, []);
 
-	// Delegated status toggle — reads the target from `data-status` so the
-	// three buttons never bind per-item closures (rule 16).
-	const handleStatusChange = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const next = event.currentTarget.dataset.status;
-		if (next === "loading" || next === "error" || next === "ready") {
-			setStatus(next);
-		}
-	}, []);
-
 	return (
 		<section aria-labelledby="breadcrumb-gallery-title" className="rounded-lg border bg-card p-4 text-card-foreground shadow-xs sm:p-6">
 			<h2 id="breadcrumb-gallery-title" className="text-sm font-medium">
@@ -145,15 +162,9 @@ export function BreadcrumbShowcase(): React.JSX.Element {
 							/>
 						</div>
 						<div className="flex shrink-0 flex-wrap gap-2">
-							<Button size="sm" variant={status === "ready" ? "default" : "outline"} data-status="ready" aria-pressed={status === "ready"} onClick={handleStatusChange}>
-								Ready
-							</Button>
-							<Button size="sm" variant={status === "loading" ? "default" : "outline"} data-status="loading" aria-pressed={status === "loading"} onClick={handleStatusChange}>
-								Loading
-							</Button>
-							<Button size="sm" variant={status === "error" ? "default" : "outline"} data-status="error" aria-pressed={status === "error"} onClick={handleStatusChange}>
-								Error
-							</Button>
+							{DEMO_STATUSES.map(({ value, label }) => (
+								<DemoStatusButton key={value} status={value} label={label} isActive={status === value} onSelect={setStatus} />
+							))}
 						</div>
 					</div>
 				</DemoRow>

@@ -8,7 +8,7 @@ import type { SystemOperationName } from "../../../../../platform/application/sy
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { WEBHOOK_ENDPOINT_AUTO_DISABLED_NOTIFICATION } from "../../../../notifications/public-api";
 import type { WebhookEndpoint } from "../../domain/aggregates/webhook-endpoint.aggregate";
-import { WebhookEndpointAutoDisabled } from "../../domain/events/webhook.events";
+import type { WebhookEndpointAutoDisabled } from "../../domain/events/webhook.events";
 import { nextDeliveryState, WEBHOOK_DELIVERY_RETRY_POLICY, type DeliveryRetryPolicy, type DeliveryTransition } from "../../domain/policies/delivery-retry.policy";
 import { signingTimestamp, webhookDeliveryHeaders } from "../../domain/policies/webhook-signature.policy";
 import type { StoredWebhookDelivery } from "../../domain/repositories/webhooks.repositories";
@@ -222,10 +222,9 @@ export class WebhookDeliveryEngine {
 	}
 
 	private async tellOwnersIfTurnedOff(scope: WebhooksScope, endpoint: WebhookEndpoint): Promise<void> {
-		for (const event of endpoint.pullEvents()) {
-			if (!(event instanceof WebhookEndpointAutoDisabled)) {
-				continue;
-			}
+		// The endpoint's only event is its automatic switch-off; a new kind of event stops this assignment compiling.
+		const switchedOff: readonly WebhookEndpointAutoDisabled[] = endpoint.pullEvents();
+		for (const event of switchedOff) {
 			const facts = await scope.tenantOwners.reviewNoticeFacts(event.tenantId);
 			if (facts === null) {
 				return;

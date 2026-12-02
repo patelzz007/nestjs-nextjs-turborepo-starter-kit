@@ -9,6 +9,8 @@ import CircleDashedIcon from "lucide-react-native/icons/circle-dashed";
 import * as React from "react";
 import { z } from "zod";
 
+import type { NonEmpty } from "../example-support";
+
 const sectionStatusSchema = z.enum(["Done", "In Process"]);
 export type SectionStatus = z.output<typeof sectionStatusSchema>;
 
@@ -24,7 +26,7 @@ const documentSectionSchema = z.object({
 
 export type DocumentSection = z.output<typeof documentSectionSchema>;
 
-export const DOCUMENT_SECTIONS: readonly DocumentSection[] = documentSectionSchema.array().parse([
+export const DOCUMENT_SECTIONS: NonEmpty<DocumentSection> = z.tuple([documentSectionSchema], documentSectionSchema).parse([
 	{ id: 1, header: "Cover page", type: "Cover page", status: "In Process", target: "18", limit: "5", reviewer: "Eddie Lake" },
 	{ id: 2, header: "Table of contents", type: "Technical content", status: "Done", target: "29", limit: "24", reviewer: "Eddie Lake" },
 	{ id: 3, header: "Executive summary", type: "Narrative", status: "Done", target: "10", limit: "13", reviewer: "Eddie Lake" },

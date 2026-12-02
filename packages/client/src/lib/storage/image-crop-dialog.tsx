@@ -1,6 +1,6 @@
 "use client";
 
-import type { ImageRules } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, type ImageRules } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { ImageCropper } from "@workspace/ui/components/image-cropper";
@@ -54,7 +54,7 @@ function CropperBody({ source, rules, title, description, confirmLabel, cancelLa
 			onCropped(await exportPreparedImage(source.image, area, rules, source.file.name));
 		} catch (error) {
 			setIsPreparing(false);
-			setError(error instanceof Error ? error.message : "The image could not be prepared. Try another photo.");
+			setError(caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 	}, [area, onCropped, rules, source]);
 
@@ -105,10 +105,9 @@ function CropperBody({ source, rules, title, description, confirmLabel, cancelLa
 export function ImageCropDialog({ source, ...props }: ImageCropDialogProps): React.JSX.Element {
 	const { onSkip } = props;
 	const handleOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onSkip();
-			}
+		// The dialog has no trigger (a picked `source` opens it), so it only ever reports closing.
+		(): void => {
+			onSkip();
 		},
 		[onSkip],
 	);

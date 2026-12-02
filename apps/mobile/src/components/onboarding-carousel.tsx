@@ -23,7 +23,16 @@
 
 import * as React from "react";
 import { Pressable, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import Animated, { Extrapolation, interpolate, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from "react-native-reanimated";
+import Animated, {
+	Extrapolation,
+	interpolate,
+	useAnimatedRef,
+	useAnimatedScrollHandler,
+	useAnimatedStyle,
+	useSharedValue,
+	type ScrollEvent,
+	type SharedValue,
+} from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
 
@@ -87,6 +96,19 @@ export interface OnboardingCarouselProps {
 	readonly testID?: string;
 }
 
+/** The pager's scroll handler (a worklet, run on the UI thread): every slide's animation follows `scrollX`. */
+export function pagerScrollFollower(scrollX: SharedValue<number>): (event: ScrollEvent) => void {
+	return (event: ScrollEvent): void => {
+		"worklet";
+		scrollX.set(event.contentOffset.x);
+	};
+}
+
+// A hook of its own: built inline, the follower call made React Compiler give up on the carousel's memoized callbacks.
+function usePagerScrollFollower(scrollX: SharedValue<number>): ReturnType<typeof useAnimatedScrollHandler> {
+	return useAnimatedScrollHandler(pagerScrollFollower(scrollX));
+}
+
 export function OnboardingCarousel({ brandName, slides, labels, onFinish, testID }: OnboardingCarouselProps): React.JSX.Element {
 	const { width } = useWindowDimensions();
 	const reduceMotion = useReduceMotion();
@@ -95,9 +117,7 @@ export function OnboardingCarousel({ brandName, slides, labels, onFinish, testID
 	const [page, setPage] = React.useState(FIRST_PAGE);
 	const isLastPage = page >= slides.length - NEXT_PAGE;
 
-	const onScroll = useAnimatedScrollHandler((event) => {
-		scrollX.set(event.contentOffset.x);
-	});
+	const onScroll = usePagerScrollFollower(scrollX);
 	const settlePage = React.useCallback(
 		(event: NativeSyntheticEvent<NativeScrollEvent>): void => {
 			setPage(Math.round(event.nativeEvent.contentOffset.x / width));

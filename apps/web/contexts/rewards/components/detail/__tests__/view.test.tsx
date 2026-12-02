@@ -18,6 +18,11 @@ interface CheckoutStub {
 	readonly phone: string | null;
 }
 
+/** What the attribution recorder is told to do when a recording settles. */
+interface AttributionOptions {
+	readonly onSettled?: (data: undefined, error: Error | null) => void;
+}
+
 interface MutationStub {
 	readonly isPending: boolean;
 	readonly mutateAsync: () => Promise<void>;
@@ -50,7 +55,7 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 			readonly legal: { readonly status: { readonly useQuery: typeof legalStatusUseQuery }; readonly accept: { readonly useMutation: () => MutationStub } };
 			readonly claims: { readonly otp: { readonly useMutation: () => MutationStub }; readonly create: { readonly useMutation: () => MutationStub } };
 			readonly referrals: {
-				readonly recordAttribution: { readonly useMutation: () => { readonly mutate: typeof recordAttribution } };
+				readonly recordAttribution: { readonly useMutation: (options?: AttributionOptions) => { readonly mutate: (input: { readonly attributionToken: string }) => void } };
 				readonly createLink: { readonly useMutation: () => { readonly mutate: typeof createLink; readonly isPending: boolean } };
 			};
 			readonly tiers: { readonly me: { readonly useQuery: typeof tierMeUseQuery } };
@@ -61,7 +66,15 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 			legal: { status: { useQuery: legalStatusUseQuery }, accept: { useMutation: mutationStub } },
 			claims: { otp: { useMutation: mutationStub }, create: { useMutation: mutationStub } },
 			referrals: {
-				recordAttribution: { useMutation: (): { readonly mutate: typeof recordAttribution } => ({ mutate: recordAttribution }) },
+				// Recording settles at once, successfully, through the component's own callback.
+				recordAttribution: {
+					useMutation: (options?: AttributionOptions): { readonly mutate: (input: { readonly attributionToken: string }) => void } => ({
+						mutate: (input: { readonly attributionToken: string }): void => {
+							recordAttribution(input);
+							options?.onSettled?.(undefined, null);
+						},
+					}),
+				},
 				createLink: { useMutation: (): { readonly mutate: typeof createLink; readonly isPending: boolean } => ({ mutate: createLink, isPending: false }) },
 			},
 			tiers: { me: { useQuery: tierMeUseQuery } },
@@ -135,6 +148,13 @@ describe("RewardDetailView locked rewards (ADR 085)", () => {
 		expect(screen.getByText("Gold only")).toBeDefined();
 		expect(screen.queryByRole("button", { name: "Accept & continue" })).toBeNull();
 		expect(legalStatusUseQuery).not.toHaveBeenCalled();
+	});
+
+	it("keeps the reward locked for a customer whose tier page is still loading", () => {
+		renderView(signedInSession(), SILVER_VIEWER);
+
+		expect(screen.getByText("Gold only")).toBeDefined();
+		expect(screen.queryByRole("button", { name: "Accept & continue" })).toBeNull();
 	});
 
 	it("asks a signed-out visitor, counted as Bronze, to sign in to see their tier — without reading a tier page", () => {
@@ -400,6 +420,24 @@ describe("RewardDetailView more from the merchant", () => {
 
 		expect(screen.queryByRole("heading", { name: /^More from/u })).toBeNull();
 	});
+
+	it("leaves the section out while the merchant's offers are still loading", () => {
+		rewardListUseQuery.mockReturnValue({ data: undefined });
+		renderView(GUEST_SESSION_STATE);
+
+		expect(screen.queryByRole("heading", { name: /^More from/u })).toBeNull();
+	});
+
+	it("words an unnamed merchant, a dated start, a pictureless offer and one picked for this customer", () => {
+		// The response schema asks for a cover; the gallery still copes with a reward the type allows without one.
+		const unnamed = { ...buildReward({ tenantName: undefined, category: "mystery", startDate: Date.now() - DAY_MS, audienceType: "SELECTED_CUSTOMERS" }), images: [] };
+		rewardUseQuery.mockReturnValue({ data: { data: unnamed }, isLoading: false, refetch: (): Promise<void> => Promise.resolve() });
+		rewardListUseQuery.mockReturnValue({ data: { data: [buildRewardResponse({ id: "00000000-0000-4000-8000-000000000002", title: "Free croissant" })] } });
+		renderView(GUEST_SESSION_STATE);
+
+		expect(screen.getByRole("heading", { name: "More from this merchant" })).toBeDefined();
+		expect(screen.getByText(/^\d{1,2} \w{3} \d{4} to /u)).toBeDefined();
+	});
 });
 
 describe("RewardDetailView referral links", () => {
@@ -420,6 +458,8 @@ describe("RewardDetailView referral links", () => {
 
 		expect(recordAttribution).toHaveBeenCalledTimes(1);
 		expect(recordAttribution).toHaveBeenCalledWith({ attributionToken: REFERRAL_TOKEN });
+		// Once it settles, the link's `ref` leaves the address bar.
+		expect(routerReplace).toHaveBeenCalledWith(`/rewards/${REWARD_ID}`, { scroll: false });
 	});
 
 	it("ignores a ref that is not a token the API could have issued", () => {

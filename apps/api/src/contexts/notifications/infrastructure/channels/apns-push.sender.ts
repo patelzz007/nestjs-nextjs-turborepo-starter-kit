@@ -62,6 +62,8 @@ export class ApnsPushSender {
 	public constructor(
 		private readonly settings: ApnsSettings,
 		private readonly now: () => number = Date.now,
+		/** Opens the HTTP/2 session to an APNs host (a spec points it at a local server). */
+		private readonly connectTo: (authority: string) => ClientHttp2Session = connect,
 	) {}
 
 	public async send(message: PushMessage): Promise<ChannelSendResult> {
@@ -93,7 +95,7 @@ export class ApnsPushSender {
 
 	private client(): ClientHttp2Session {
 		if (this.session === null || this.session.closed || this.session.destroyed) {
-			this.session = connect(APNS_HOSTS[this.settings.environment]);
+			this.session = this.connectTo(APNS_HOSTS[this.settings.environment]);
 			this.session.on("error", (): void => {
 				this.session = null;
 			});

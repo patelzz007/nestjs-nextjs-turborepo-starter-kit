@@ -62,6 +62,18 @@ describe("flag projections", () => {
 		expect(metricRowsOf(EXPOSURE_EVENT)).toStrictEqual([]);
 	});
 
+	it("records a flag served off as the off value", () => {
+		const off: PlatformEventMessage = {
+			...EXPOSURE_EVENT,
+			payload: {
+				app: "web",
+				exposures: [{ kind: "FLAG", key: "web-activity", on: false, source: "DEFAULT", revision: 2, ruleId: null, at: epochMs(NOW), subjectUnit: "USER", subjectId: USER_ID }],
+			},
+		};
+
+		expect(exposureRowsOf(off)).toMatchObject([{ kind: "FLAG", value: "off" }]);
+	});
+
 	it("projects a claim, and a successful sign-in, as metric occurrences of their person", () => {
 		const claim: PlatformEventMessage = {
 			eventId: EVENT_ID,
@@ -102,6 +114,10 @@ describe("experiment statistics", () => {
 		expect(same).toMatchObject({ delta: 0, significant: false });
 		expect(compareVariants("missing", [control])).toMatchObject([{ delta: null }]);
 	});
+
+	it("gives an arm nobody was exposed to a mean of zero, not a division by zero", () => {
+		expect(compareVariants("standard", [control, { valueName: "bold", subjects: 0, total: 0, totalSquares: 0 }])).toMatchObject([{}, { mean: 0, delta: null }]);
+	});
 });
 
 class RecordingStore implements FlagAnalyticsStore {
@@ -113,8 +129,11 @@ class RecordingStore implements FlagAnalyticsStore {
 	public lockHeld = false;
 	/** The store can't be reached. */
 	public failWith: Error | undefined = undefined;
+	/** Called as each purge starts (to act while a run is in flight). */
+	public onPurge: (() => void) | null = null;
 
 	public flagPurgeBatch(ledger: FlagAnalyticsLedger, cutoffEpochMs: number): Promise<LockedBatch> {
+		this.onPurge?.();
 		if (this.failWith !== undefined) {
 			return Promise.reject(this.failWith);
 		}
@@ -235,5 +254,25 @@ describe("FlagAnalyticsScheduler", () => {
 		await vi.advanceTimersByTimeAsync(RETENTION_INITIAL_DELAY_MS + RETENTION_INTERVAL_MS * 2);
 
 		expect(store.purged).toHaveLength(0);
+	});
+
+	it("lets a run stopped mid-flight finish, then schedules nothing more; a second stop() is harmless", async () => {
+		const store = new RecordingStore();
+		const scheduler = new FlagAnalyticsScheduler({ store, logger: silentLogger(), nowMs: clock });
+		const stops: Promise<void>[] = [];
+		store.onPurge = (): void => {
+			if (stops.length === 0) {
+				stops.push(scheduler.stop());
+			}
+		};
+
+		scheduler.start();
+		await vi.advanceTimersByTimeAsync(RETENTION_INITIAL_DELAY_MS);
+		await Promise.all(stops);
+		expect(stops).toHaveLength(1);
+		await scheduler.stop();
+		await vi.advanceTimersByTimeAsync(RETENTION_INTERVAL_MS * 2);
+
+		expect(store.days).toHaveLength(FLAG_ROLLUP_DAYS);
 	});
 });

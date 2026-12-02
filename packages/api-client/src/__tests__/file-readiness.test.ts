@@ -71,6 +71,20 @@ describe("waitForFileReady", () => {
 		await expect(wait).rejects.toThrow("left the page");
 	});
 
+	it.each([
+		["its own reason", new Error("left the page"), "left the page"],
+		["an abort error for a reason that is not an error", "left the screen", "aborted"],
+	])("stops mid-wait with %s", async (_case, reason, message) => {
+		const controller = new AbortController();
+		const wait = waitForFileReady(readerAnswering(["SCANNING"]), FILE_ID, { initialDelayMs: 10_000, signal: controller.signal });
+		// After the first status read, so the abort lands while the backoff timer is pending.
+		setTimeout((): void => {
+			controller.abort(reason);
+		}, 5);
+
+		await expect(wait).rejects.toThrow(message);
+	});
+
 	it("stops with an abort error when the caller aborts with a reason that is not an error", async () => {
 		const controller = new AbortController();
 		controller.abort("left the screen");

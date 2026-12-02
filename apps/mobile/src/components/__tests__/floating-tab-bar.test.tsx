@@ -119,4 +119,11 @@ describe("FloatingTabBar", () => {
 		await fireEvent(screen.getByTestId("bar"), "layout", layoutOf(390, 72));
 		expect(screen.getByRole("tab", { name: "Search" })).toBeSelected();
 	});
+
+	it("draws tabs given no test IDs", async () => {
+		await render(<FloatingTabBar items={[{ key: "home", label: "Home", icon: HouseIcon, selected: true, onPress: jest.fn() }]} bottomInset={0} />);
+
+		expect(screen.getByRole("tab", { name: "Home" })).toBeSelected();
+		expect(screen.queryByTestId(/label-measure$/)).toBeNull();
+	});
 });

@@ -10,6 +10,7 @@ import {
 	type BackupCodesRemainingResponse,
 	type EnableTwoFactorInput,
 	type Envelope,
+	type RotateTwoFactorInput,
 	type Session,
 	type StartTwoFactorSetupInput,
 	type TwoFactorMessageResponse,
@@ -23,6 +24,7 @@ import { ClientTestProviders } from "../../../../../testing/client-test-provider
 
 import { envelopeFixture, META_FIXTURE, userFixture } from "../../../../../testing/auth-fixtures";
 import { ApiError } from "../../../../api/use-api";
+import { markEnrollmentMessage } from "../../session/enrollment-message";
 import { SecuritySettingsPanel } from "../security-settings-panel";
 
 interface QueryStub<Data> {
@@ -36,6 +38,8 @@ const mocks = vi.hoisted(() => ({
 	twoFactorSetupQuery: vi.fn<() => { readonly data: Envelope<TwoFactorSetupResponse> | undefined }>(),
 	twoFactorEnable: vi.fn<(input: EnableTwoFactorInput) => Promise<Envelope<TwoFactorMessageResponse>>>(),
 	refetchRemaining: vi.fn<() => Promise<void>>(),
+	remaining: vi.fn<() => { readonly data: Envelope<BackupCodesRemainingResponse> | undefined; readonly isPending: boolean }>(),
+	twoFactorRotate: vi.fn<(input: RotateTwoFactorInput) => Promise<Envelope<TwoFactorSetupResponse>>>(),
 	noop: vi.fn<() => Promise<void>>(),
 	meData: vi.fn<() => Envelope<UserResponse> | undefined>(),
 }));
@@ -59,9 +63,11 @@ vi.mock("../../index", () => {
 			twoFactorEnable: {
 				useMutation: (): { readonly mutateAsync: typeof mocks.twoFactorEnable; readonly isPending: boolean } => ({ mutateAsync: mocks.twoFactorEnable, isPending: false }),
 			},
-			twoFactorRotate: { useMutation: idleMutation },
+			twoFactorRotate: {
+				useMutation: (): { readonly mutateAsync: typeof mocks.twoFactorRotate; readonly isPending: boolean } => ({ mutateAsync: mocks.twoFactorRotate, isPending: false }),
+			},
 			twoFactorBackupCodesRemaining: {
-				useQuery: (): QueryStub<Envelope<BackupCodesRemainingResponse>> => ({ data: undefined, refetch: mocks.refetchRemaining }),
+				useQuery: (): QueryStub<Envelope<BackupCodesRemainingResponse>> & { readonly isPending: boolean } => ({ ...mocks.remaining(), refetch: mocks.refetchRemaining }),
 			},
 			sessions: {
 				useQuery: (): QueryStub<Envelope<Session[]>> & { readonly isPending: boolean; readonly isError: boolean } => ({
@@ -158,6 +164,7 @@ beforeEach(() => {
 	mocks.meData.mockReturnValue(envelopeFixture(userFixture({ twoFactorEnabled: false })));
 	mocks.noop.mockResolvedValue(undefined);
 	mocks.refetchRemaining.mockResolvedValue(undefined);
+	mocks.remaining.mockReturnValue({ data: undefined, isPending: false });
 	mocks.twoFactorSetupQuery.mockReturnValue({ data: envelopeFixture(setupResponseFixture()) });
 });
 
@@ -288,6 +295,93 @@ describe("SecuritySettingsPanel enabling two-factor", () => {
 		expect(await screen.findByText("Invalid verification code")).toBeDefined();
 		expect(screen.getByText(setup.secret)).toBeDefined();
 		expect(mocks.refetchRemaining).not.toHaveBeenCalled();
+	});
+});
+
+describe("SecuritySettingsPanel backup codes", () => {
+	it("counts the unused codes of an enrolled account, holding their place while they load", () => {
+		mocks.meData.mockReturnValue(envelopeFixture(userFixture({ twoFactorEnabled: true })));
+		mocks.remaining.mockReturnValue({ data: undefined, isPending: true });
+		const { rerender } = render(<SecuritySettingsPanel />, { wrapper: Providers });
+		expect(screen.getByText("Loading your backup codes…")).toBeTruthy();
+
+		mocks.remaining.mockReturnValue({ data: envelopeFixture({ remaining: 1 }), isPending: false });
+		rerender(<SecuritySettingsPanel />);
+		expect(screen.getByText(/unused backup code remaining\./u)).toBeTruthy();
+
+		mocks.remaining.mockReturnValue({ data: envelopeFixture({ remaining: 7 }), isPending: false });
+		rerender(<SecuritySettingsPanel />);
+		expect(screen.getByText(/unused backup codes remaining\./u)).toBeTruthy();
+	});
+
+	it("copies every code, one per line, and downloads them as a text file", async () => {
+		const setup = await startSetup();
+		const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		const createObjectURL = vi.fn<(blob: Blob) => string>().mockReturnValue("blob:codes");
+		const revokeObjectURL = vi.fn<(url: string) => void>();
+		vi.stubGlobal("URL", Object.assign(URL, { createObjectURL, revokeObjectURL }));
+		const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation((): void => undefined);
+
+		fireEvent.click(screen.getByRole("button", { name: "Copy all" }));
+		fireEvent.click(screen.getByRole("button", { name: "Download .txt" }));
+
+		await waitFor((): void => {
+			expect(writeText).toHaveBeenCalledWith(setup.backupCodes.join("\n"));
+		});
+		expect(click).toHaveBeenCalledTimes(1);
+		expect(await createObjectURL.mock.calls.at(0)?.at(0)?.text()).toBe(`${setup.backupCodes.join("\n")}\n`);
+		expect(revokeObjectURL).toHaveBeenCalledWith("blob:codes");
+		click.mockRestore();
+		vi.unstubAllGlobals();
+	});
+});
+
+describe("SecuritySettingsPanel rotation", () => {
+	function rotateButton(): HTMLButtonElement {
+		return screen.getByRole<HTMLButtonElement>("button", { name: "Rotate 2FA" });
+	}
+
+	it("rotates with the password and an authenticator code, then shows the new setup", async () => {
+		mocks.twoFactorRotate.mockResolvedValue(envelopeFixture(setupResponseFixture()));
+		render(<SecuritySettingsPanel />, { wrapper: Providers });
+
+		expect(rotateButton().disabled).toBe(true);
+		fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
+		fireEvent.change(screen.getByLabelText("Current authenticator code"), { target: { value: "12a3456" } });
+		expect(screen.getByLabelText<HTMLInputElement>("Current authenticator code").value).toBe("123456");
+		fireEvent.click(rotateButton());
+
+		expect(await screen.findByText("Two-factor authentication rotated. Scan the new QR code and save your new backup codes.")).toBeTruthy();
+		expect(mocks.twoFactorRotate).toHaveBeenCalledWith({ password: "correct horse", token: "123456" });
+		expect(screen.getByRole("img", { name: "2FA QR code" })).toBeTruthy();
+		expect(mocks.refetchRemaining).toHaveBeenCalledTimes(1);
+	});
+
+	it("rotates with a backup code instead, and can switch back to the authenticator", async () => {
+		const backupCode = "ABCDEFGH23456789";
+		mocks.twoFactorRotate.mockRejectedValue(new ApiError({ message: "Invalid backup code", statusCode: 400 }));
+		render(<SecuritySettingsPanel />, { wrapper: Providers });
+
+		fireEvent.click(screen.getByRole("button", { name: "Use a backup code instead" }));
+		fireEvent.change(screen.getByLabelText("Password"), { target: { value: "correct horse" } });
+		fireEvent.change(screen.getByLabelText("Current backup code"), { target: { value: backupCode.toLowerCase() } });
+		fireEvent.click(rotateButton());
+
+		expect(await screen.findByText("Invalid backup code")).toBeTruthy();
+		expect(mocks.twoFactorRotate).toHaveBeenCalledWith({ password: "correct horse", backupCode });
+
+		fireEvent.click(screen.getByRole("button", { name: "Use authenticator code instead" }));
+		expect(screen.getByLabelText("Current authenticator code")).toBeTruthy();
+	});
+});
+
+describe("SecuritySettingsPanel enrollment message", () => {
+	it("shows the message the sign-in left for this page once, then forgets it", () => {
+		markEnrollmentMessage("Set up two-factor authentication to continue.");
+		render(<SecuritySettingsPanel />, { wrapper: Providers });
+
+		expect(window.sessionStorage.length).toBe(0);
 	});
 });
 

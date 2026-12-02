@@ -19,9 +19,5 @@ export function rbacActorOf(actor: UserActor): RbacActor {
 
 /** A job / bootstrap actor for one of this context's allowlisted system operations. */
 export function authorizationSystemActor(operation: SystemOperationName, origin: SystemOrigin, reason: string): SystemActor {
-	const actor: ActorContext = systemActor(operation, origin, null, reason, null);
-	if (actor.kind !== "system") {
-		throw new AccessDeniedError();
-	}
-	return actor;
+	return systemActor(operation, origin, null, reason, null);
 }

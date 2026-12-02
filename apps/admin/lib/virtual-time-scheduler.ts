@@ -1,5 +1,4 @@
 import { Subscription, type SchedulerAction, type SchedulerLike } from "rxjs";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 
 /**
  * Virtual-time scheduler for tests (the RxJS replacement for the removed
@@ -28,8 +27,8 @@ interface PendingEntry {
 	readonly frame: number;
 	/** Run the action's work (re-scheduling itself as needed). */
 	readonly run: () => void;
-	/** Cancel this pending registration. */
-	readonly cancel: () => void;
+	/** The action this registration belongs to: re-scheduling or cancelling it finds the registration by it. */
+	readonly owner: object;
 }
 
 export class VirtualTimeScheduler implements SchedulerLike {
@@ -49,14 +48,14 @@ export class VirtualTimeScheduler implements SchedulerLike {
 	/** Register (or re-register) an action at `current + delay`. */
 	public pushAction<T>(action: VirtualAction<T>, delay: number): void {
 		// Re-scheduling the same action (rxjs `this.schedule`) replaces its slot.
-		this._queue = this._queue.filter((entry) => entry.cancel !== action.cancelRegistration);
+		this.cancelAction(action);
 		const frame = this._current + Math.max(0, delay);
 		const entry: PendingEntry = {
 			frame,
 			run: (): void => {
 				action.runAction();
 			},
-			cancel: action.cancelRegistration,
+			owner: action,
 		};
 		const index = this._queue.findIndex((e) => e.frame > frame);
 		if (index === -1) {
@@ -68,14 +67,12 @@ export class VirtualTimeScheduler implements SchedulerLike {
 
 	/** Remove a pending action (teardown / leak check). */
 	public cancelAction<T>(action: VirtualAction<T>): void {
-		this._queue = this._queue.filter((entry) => entry.cancel !== action.cancelRegistration);
+		this._queue = this._queue.filter((entry) => entry.owner !== action);
 	}
 
 	/** Run every action scheduled at or before `frame`, in order. */
 	public advanceTo(frame: number): void {
-		while (this._queue.length > 0 && (this._queue[LIST_SLOT_INDEX.first]?.frame ?? Infinity) <= frame) {
-			const entry = this._queue.shift();
-			if (entry === undefined) break;
+		for (let entry = this.takeDue(frame); entry !== undefined; entry = this.takeDue(frame)) {
 			this._current = entry.frame;
 			// Remove the entry from the registry BEFORE running: the action may
 			// re-schedule itself (interval), and its consumed slot must already be
@@ -83,6 +80,16 @@ export class VirtualTimeScheduler implements SchedulerLike {
 			entry.run();
 		}
 		this._current = Math.max(this._current, frame);
+	}
+
+	/** Takes the earliest registration due at or before `frame` off the queue, or none. */
+	private takeDue(frame: number): PendingEntry | undefined {
+		const [first] = this._queue;
+		if (first === undefined || first.frame > frame) {
+			return undefined;
+		}
+		this._queue.shift();
+		return first;
 	}
 
 	/** Advance by `frames` virtual milliseconds. */
@@ -96,7 +103,7 @@ export class VirtualTimeScheduler implements SchedulerLike {
 	 */
 	public flush(): void {
 		this.advanceTo(TEST_MAX_FRAME);
-		const next = this._queue[LIST_SLOT_INDEX.first];
+		const [next] = this._queue;
 		if (next !== undefined) {
 			throw new Error(`VirtualTimeScheduler.flush: ${String(this._queue.length)} action(s) pending past frame ${String(next.frame)}`);
 		}
@@ -117,11 +124,6 @@ class VirtualAction<T> extends Subscription {
 	private readonly _scheduler: VirtualTimeScheduler;
 	private readonly _work: (this: SchedulerAction<T>, state?: T) => void;
 	private _state: T | undefined;
-
-	/** Stable identity used by the scheduler to match pending registrations. */
-	public readonly cancelRegistration: () => void = (): void => {
-		this._scheduler.cancelAction(this);
-	};
 
 	public constructor(scheduler: VirtualTimeScheduler, work: (this: SchedulerAction<T>, state?: T) => void, state: T | undefined) {
 		super();

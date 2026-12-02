@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 
 import { AuthenticationError } from "../../../application/errors/app-error";
@@ -51,7 +51,7 @@ export function actorFromResolution(resolution: RequestActorResolution | undefin
  */
 @Injectable()
 export class ActorContextFactory {
-	public constructor(private readonly requestContext: RequestContextService) {}
+	public constructor(@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "current">) {}
 
 	/** The decision and actor for `request`. */
 	public resolve(request: FastifyRequest): ResolvedRequestActor {

@@ -34,17 +34,9 @@ export function AuditLogDrawer({ recordId, onClose }: AuditLogDrawerProps): Reac
 	const detailQuery = api.auditLogs.detail.useQuery({ id: recordId ?? NO_RECORD_ID }, { enabled: isOpen });
 	const record: HttpAuditLogDetail | undefined = detailQuery.data?.data;
 
-	const handleOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onClose();
-			}
-		},
-		[onClose],
-	);
-
+	// The sheet has no trigger of its own, so its only open-change is a close.
 	return (
-		<Sheet open={isOpen} onOpenChange={handleOpenChange}>
+		<Sheet open={isOpen} onOpenChange={onClose}>
 			<SheetContent side="right" closeLabel="Close audit record" className="w-full overflow-y-auto data-[side=right]:sm:max-w-3xl">
 				<SheetHeader className="border-b pb-4">
 					<SheetTitle>Audit record</SheetTitle>

@@ -1,5 +1,6 @@
 import { KANBAN_ACTIVITY_VALUE_MAX_LENGTH, KANBAN_TASK_ATTACHMENT_LIMIT } from "@workspace/shared";
 
+import type { BindableFile } from "../../../files/public-api";
 import { KanbanAttachmentFileInvalidError, KanbanAttachmentLimitReachedError } from "../../domain/errors/kanban.errors";
 import { kanbanAttachmentKindFor } from "../../domain/policies/kanban-attachment-kind.policy";
 import type { KanbanScope } from "../kanban-scope";
@@ -27,24 +28,55 @@ export async function attachUploadedFiles(scope: KanbanScope, binding: KanbanFil
 	if (binding.fileIds.length === 0) {
 		return [];
 	}
-	const files = await scope.files.lockForBinding({ category: "KANBAN_TASK_ATTACHMENT", tenantId: null, uploadedById: binding.uploaderId, fileIds: [...binding.fileIds] });
-	const attachable = [];
+	const files = await lockFiles(scope, binding.uploaderId, binding.fileIds);
+	const attachable: BindableFile[] = [];
 	for (const fileId of binding.fileIds) {
-		const file = files.find((candidate) => candidate.id === fileId);
-		if (file?.status !== "READY" || (await scope.attachments.isFileAttached(file.id))) {
-			throw new KanbanAttachmentFileInvalidError(fileId);
-		}
-		attachable.push(file);
+		attachable.push(await requireAttachable(scope, files, fileId));
 	}
-	if ((await scope.attachments.countLive(binding.taskId)) + attachable.length > KANBAN_TASK_ATTACHMENT_LIMIT) {
-		throw new KanbanAttachmentLimitReachedError(binding.taskId);
-	}
+	await assertRoomFor(scope, binding.taskId, attachable.length);
 	const attachmentIds: string[] = [];
 	for (const file of attachable) {
-		const id = ids.next();
-		await scope.attachments.create({ id, taskId: binding.taskId, commentId: binding.commentId, fileId: file.id, kind: kanbanAttachmentKindFor(file.mimeType) });
-		history.record(binding.taskId, "ATTACHED", { to: file.originalName.slice(0, KANBAN_ACTIVITY_VALUE_MAX_LENGTH) });
-		attachmentIds.push(id);
+		attachmentIds.push(await attach(scope, binding, file, ids, history));
 	}
 	return attachmentIds;
+}
+
+/** {@link attachUploadedFiles} for one file attached directly to the item: the same checks, answering its attachment id. */
+export async function attachUploadedFile(
+	scope: KanbanScope,
+	binding: Omit<KanbanFileBinding, "fileIds" | "commentId">,
+	fileId: string,
+	ids: KanbanIdGenerator,
+	history: KanbanHistory,
+): Promise<string> {
+	const file = await requireAttachable(scope, await lockFiles(scope, binding.uploaderId, [fileId]), fileId);
+	await assertRoomFor(scope, binding.taskId, 1);
+	return attach(scope, { ...binding, commentId: null }, file, ids, history);
+}
+
+function lockFiles(scope: KanbanScope, uploaderId: string, fileIds: readonly string[]): Promise<readonly BindableFile[]> {
+	return scope.files.lockForBinding({ category: "KANBAN_TASK_ATTACHMENT", tenantId: null, uploadedById: uploaderId, fileIds: [...fileIds] });
+}
+
+/** The caller's own READY upload, not attached anywhere yet. @throws KanbanAttachmentFileInvalidError */
+async function requireAttachable(scope: KanbanScope, files: readonly BindableFile[], fileId: string): Promise<BindableFile> {
+	const file = files.find((candidate) => candidate.id === fileId);
+	if (file?.status !== "READY" || (await scope.attachments.isFileAttached(file.id))) {
+		throw new KanbanAttachmentFileInvalidError(fileId);
+	}
+	return file;
+}
+
+/** @throws KanbanAttachmentLimitReachedError when `count` more would take the item past its limit. */
+async function assertRoomFor(scope: KanbanScope, taskId: string, count: number): Promise<void> {
+	if ((await scope.attachments.countLive(taskId)) + count > KANBAN_TASK_ATTACHMENT_LIMIT) {
+		throw new KanbanAttachmentLimitReachedError(taskId);
+	}
+}
+
+async function attach(scope: KanbanScope, binding: Omit<KanbanFileBinding, "fileIds">, file: BindableFile, ids: KanbanIdGenerator, history: KanbanHistory): Promise<string> {
+	const id = ids.next();
+	await scope.attachments.create({ id, taskId: binding.taskId, commentId: binding.commentId, fileId: file.id, kind: kanbanAttachmentKindFor(file.mimeType) });
+	history.record(binding.taskId, "ATTACHED", { to: file.originalName.slice(0, KANBAN_ACTIVITY_VALUE_MAX_LENGTH) });
+	return id;
 }

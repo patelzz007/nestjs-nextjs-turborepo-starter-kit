@@ -82,7 +82,7 @@ function isBucketStart(epochMs: number, interval: AnalyticsInterval): boolean {
 }
 
 /** The sums a period's KPIs are derived from. */
-interface PeriodSums {
+export interface PeriodSums {
 	readonly spentMinor: number;
 	readonly visits: number;
 	readonly claims: number;
@@ -119,11 +119,13 @@ export function compare(value: number, previous: number): AnalyticsComparison {
 	return { value, previous, change, changePercent: previous === 0 ? null : roundToOneDecimal((change / previous) * PERCENT_SCALE) };
 }
 
-function averageBillOf(sums: PeriodSums): number {
+/** The average bill of a period; nothing for a period with no visits. */
+export function averageBillOf(sums: PeriodSums): number {
 	return sums.visits === 0 ? 0 : Math.round(sums.spentMinor / sums.visits);
 }
 
-function conversionRateOf(sums: PeriodSums): number {
+/** The share of a period's claims redeemed, in percent; nothing for a period with no claims. */
+export function conversionRateOf(sums: PeriodSums): number {
 	return sums.claims === 0 ? 0 : roundToOneDecimal((sums.redemptions / sums.claims) * PERCENT_SCALE);
 }
 

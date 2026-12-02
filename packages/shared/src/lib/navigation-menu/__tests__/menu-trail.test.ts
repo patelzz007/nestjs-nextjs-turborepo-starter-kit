@@ -324,3 +324,23 @@ describe("groupings with no URL of their own (the mobile drawer's branches)", ()
 		expect(trailOf("/settings/language", { menu: MENU, catchAllSectionKey: "Tabs" }).map((crumb) => crumb.label)).toEqual(["Settings", "Language"]);
 	});
 });
+
+describe("resolveMenuTrail, odd menus and segments", () => {
+	it("keeps a segment that has no words as it is written", () => {
+		expect(trailOf("/hub/offers/--").map((crumb) => crumb.label)).toContain("--");
+	});
+
+	it("gives an item listed in two sections the first section's crumb", () => {
+		const shared = { title: "Shared", url: "/shared" };
+		const menu: SidebarMenuTrailData = {
+			sections: [
+				{ title: "First", items: [shared, { title: "One", url: "/one" }] },
+				{ title: "Second", items: [shared, { title: "Two", url: "/two" }] },
+			],
+			bottomItems: [],
+		};
+		const labels = trailOf("/shared", { menu }).map((crumb) => crumb.label);
+		expect(labels).toContain("First");
+		expect(labels).not.toContain("Second");
+	});
+});

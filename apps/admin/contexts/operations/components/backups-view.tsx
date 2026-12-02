@@ -5,12 +5,12 @@
 
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { apiRouter } from "@workspace/client/lib/api/endpoints";
+import { triggerBrowserDownload } from "@workspace/client/lib/storage/browser-download";
 import { OPS_BACKUP_LAST_HOUR, type OpsBackup, type OpsBackupSchedule, type OpsBackupStatus, type OpsRestoreDrill } from "@workspace/shared";
 import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { StatusBadge, type StatusTone } from "@workspace/ui/components/status-badge";
 import { DataTable, type DataTableEmptyState, type DataTableFeatures, type DataTablePreferences, type DataTableRowAction } from "@workspace/ui/components/data-table";
 import { TABLE_DEFAULT_PAGING, toTableStatus } from "@/lib/data-table/capabilities";
@@ -80,14 +80,8 @@ function ScheduleForm({
 			</CardHeader>
 			<CardContent>
 				<form className="flex flex-wrap items-end gap-4" onSubmit={handleSubmit}>
-					<div className="space-y-1">
-						<Label htmlFor="backup-hour">Hour</Label>
-						<Input id="backup-hour" type="number" min={0} max={OPS_BACKUP_LAST_HOUR} className="w-24" value={draft.backupHour} onChange={handleHour} />
-					</div>
-					<div className="space-y-1">
-						<Label htmlFor="backup-retention">Keep for (days)</Label>
-						<Input id="backup-retention" type="number" min={1} className="w-24" value={draft.retentionDays} onChange={handleRetention} />
-					</div>
+					<Input id="backup-hour" label="Hour" type="number" min={0} max={OPS_BACKUP_LAST_HOUR} className="w-24" value={draft.backupHour} onChange={handleHour} />
+					<Input id="backup-retention" label="Keep for (days)" type="number" min={1} className="w-40" value={draft.retentionDays} onChange={handleRetention} />
 					<Button type="submit" disabled={save.isPending}>
 						{save.isPending ? "Saving…" : "Save schedule"}
 					</Button>
@@ -167,7 +161,7 @@ function useBackupActions(): DataTableRowAction<OpsBackup>[] {
 	});
 	const download = api.operations.backupDownload.useMutation({
 		onSuccess: (result): void => {
-			window.location.assign(result.data.url);
+			triggerBrowserDownload(result.data.url, result.data.fileName);
 		},
 		onError: (error): void => {
 			toastMutationError("Could not download the backup", error, {

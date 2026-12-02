@@ -238,6 +238,77 @@ describe("SimpleWebAuthnAdapter registration", () => {
 	});
 });
 
+/** A "packed" self-attestation over the ceremony, signed by `signer` (the credential's own key, or another). */
+function registerPacked(authenticator: Authenticator, challenge: string, signer: KeyObject): PasskeyRegistrationResponse {
+	const data = authenticatorData(RP_ID, VERIFIED_FLAGS | FLAG_ATTESTED_CREDENTIAL, 0, authenticator);
+	const client = clientData("webauthn.create", challenge, ORIGIN);
+	const signature = sign("sha256", Buffer.concat([data, createHash("sha256").update(client).digest()]), signer);
+	const attestationObject = cbor(
+		map([text("fmt"), text("packed")], [text("attStmt"), map([text("alg"), int(COSE_ALG_ES256)], [text("sig"), bytes(signature)])], [text("authData"), bytes(data)]),
+	);
+	const id = authenticator.credentialId.toString("base64url");
+	return {
+		id,
+		rawId: id,
+		response: { clientDataJSON: client.toString("base64url"), attestationObject: attestationObject.toString("base64url") },
+		clientExtensionResults: {},
+		type: "public-key",
+	};
+}
+
+describe("SimpleWebAuthnAdapter optional response fields", () => {
+	it("passes on the optional fields a browser adds, and keeps no transports when none were reported", async () => {
+		const relyingParty = adapter();
+		const authenticator = newAuthenticator();
+		const { challenge } = await relyingParty.registrationOptions(ACCOUNT, []);
+		const expected = (sent: string): boolean => sent === challenge;
+		const plain = register(authenticator, challenge);
+		const detailed: PasskeyRegistrationResponse = {
+			...plain,
+			authenticatorAttachment: "platform",
+			clientExtensionResults: { credProps: { rk: true } },
+			response: {
+				clientDataJSON: plain.response.clientDataJSON,
+				attestationObject: plain.response.attestationObject,
+				authenticatorData: Buffer.from("authenticator-data").toString("base64url"),
+				publicKeyAlgorithm: COSE_ALG_ES256,
+				publicKey: Buffer.from("public-key").toString("base64url"),
+			},
+		};
+
+		await expect(relyingParty.verifyRegistration(detailed, expected)).resolves.toMatchObject({ verified: true, value: { transports: [] } });
+		await expect(relyingParty.verifyRegistration({ ...plain, clientExtensionResults: { credProps: {} } }, expected)).resolves.toMatchObject({ verified: true });
+	});
+
+	it("passes on an assertion's attachment and user handle", async () => {
+		const relyingParty = adapter();
+		const authenticator = newAuthenticator();
+		const key = { ...(await registered(relyingParty, authenticator)), counter: 0, transports: [] };
+		const { challenge } = await relyingParty.authenticationOptions([]);
+		const plain = assert(authenticator, challenge, 1);
+		const detailed: PasskeyAuthenticationResponse = {
+			...plain,
+			authenticatorAttachment: "platform",
+			response: { ...plain.response, userHandle: relyingParty.userHandleOf(ACCOUNT.userId) },
+		};
+
+		await expect(relyingParty.verifyAuthentication(detailed, key, (sent: string): boolean => sent === challenge)).resolves.toMatchObject({ verified: true });
+	});
+
+	it("refuses a self-attestation whose signature the credential's key did not make", async () => {
+		const relyingParty = adapter();
+		const authenticator = newAuthenticator();
+		const { challenge } = await relyingParty.registrationOptions(ACCOUNT, []);
+		const expected = (sent: string): boolean => sent === challenge;
+
+		await expect(relyingParty.verifyRegistration(registerPacked(authenticator, challenge, authenticator.privateKey), expected)).resolves.toMatchObject({ verified: true });
+		await expect(relyingParty.verifyRegistration(registerPacked(authenticator, challenge, newAuthenticator().privateKey), expected)).resolves.toStrictEqual({
+			verified: false,
+			reason: "registration response did not verify",
+		});
+	});
+});
+
 describe("SimpleWebAuthnAdapter sign-in", () => {
 	it("verifies an assertion signed by the registered key and reports its counter", async () => {
 		const relyingParty = adapter();

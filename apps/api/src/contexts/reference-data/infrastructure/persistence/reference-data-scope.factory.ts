@@ -9,7 +9,7 @@ import { PrismaGeographyRepository } from "./prisma-geography.repository";
 
 /** Builds the reference-data scope bound to the unit-of-work transaction. Never cached. */
 export class ReferenceDataScopeFactory implements ScopeFactory<ReferenceDataScope, Prisma.TransactionClient> {
-	public constructor(private readonly auditTrail: AuditTrailService) {}
+	public constructor(private readonly auditTrail: Pick<AuditTrailService, "recordInTransaction">) {}
 
 	public create(db: Prisma.TransactionClient, events: TransactionalEventCollector): ReferenceDataScope {
 		return {

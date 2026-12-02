@@ -5,6 +5,8 @@ import type { CascaderNode } from "@workspace/ui-native/lib/cascader";
 import * as React from "react";
 import { View } from "react-native";
 
+import { lookupOr } from "../example-support";
+
 /** How long the made-up server takes to answer. */
 const LATENCY_MS = 600;
 
@@ -32,7 +34,7 @@ function childrenOf(node: CascaderNode): readonly CascaderNode[] {
 /** The row's tone badge, from its kind. */
 function KindBadge(node: CascaderNode): React.ReactNode {
 	const [kind] = node.keywords ?? [];
-	return kind === undefined ? null : <Badge label={kind} tone={TONES[kind] ?? "neutral"} size="sm" />;
+	return kind === undefined ? null : <Badge label={kind} tone={lookupOr(TONES, kind, "neutral")} size="sm" />;
 }
 
 export function Cascader15Example(): React.JSX.Element {

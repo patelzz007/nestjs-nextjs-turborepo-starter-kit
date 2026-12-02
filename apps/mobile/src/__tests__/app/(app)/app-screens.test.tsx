@@ -245,6 +245,16 @@ describe("Profile (§10.8)", () => {
 		).toBeOnTheScreen();
 	});
 
+	it("says why a save was refused for another reason, keeping the edit", async () => {
+		stubApi({ "GET /auth/profile": ok(profileJson()), "PATCH /auth/profile": fail(403, "FORBIDDEN", "You can't change this profile.") });
+		await renderSignedIn({ profile: ProfileScreen }, "/profile");
+
+		await fireEvent.changeText(await screen.findByLabelText("Full name"), "Alex M.");
+		await fireEvent.press(screen.getByRole("button", { name: "Save changes" }));
+
+		expect(within(await screen.findByTestId("app-toast")).getByText("You can't change this profile.")).toBeOnTheScreen();
+	});
+
 	it("shows the demo date pickers, keeping what is picked on the screen and sending nothing", async () => {
 		const api = stubApi({ "GET /auth/profile": ok(profileJson()) });
 		await renderSignedIn({ profile: ProfileScreen }, "/profile");
@@ -388,6 +398,72 @@ describe("Profile — GitHub contributions", () => {
 		expect(await screen.findByRole("link", { name: /^Website commit\./ })).toBeOnTheScreen();
 		expect(screen.getByRole("combobox", { name: "Repository, octo-org/website" })).toBeOnTheScreen();
 		expect(api.callsTo("GET /github/repositories/octo-org/website")).toHaveLength(1);
+	});
+
+	it("offers a retry when the repositories cannot be listed, and shows them once they can", async () => {
+		let listReads = 0;
+		stubApi({
+			...helloWorldRoutes(),
+			[LIST]: dynamic(() => {
+				listReads += 1;
+				return listReads === 1 ? fail(404, "NOT_FOUND", "The repositories could not be listed.") : ok(githubRepositoriesJson());
+			}),
+		});
+		await renderSignedIn({ profile: ProfileScreen }, "/profile");
+
+		expect(await screen.findByText("The repositories could not be listed.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByLabelText("Stars: 1,204")).toBeOnTheScreen();
+	});
+
+	it("shows a bare repository: no description, no push, no languages, no contributors and no commits yet", async () => {
+		const bare = githubSummaryJson("octo-org/hello-world", { description: null, pushedAt: null, languages: [] });
+		stubApi({ ...helloWorldRoutes(), [SUMMARY]: ok(bare), [CONTRIBUTORS]: ok(githubContributorsJson([])), [NEWEST_COMMITS]: ok(githubCommitPageJson([])) });
+		await renderSignedIn({ profile: ProfileScreen }, "/profile");
+
+		expect(await screen.findByLabelText("Stars: 1,204")).toBeOnTheScreen();
+		expect(screen.queryByText("A hello world repository")).toBeNull();
+		expect(screen.queryByText("Languages")).toBeNull();
+		expect(await screen.findByText("No contributions yet.")).toBeOnTheScreen();
+		expect(await screen.findByText("No commits yet.")).toBeOnTheScreen();
+	});
+
+	it("shows the first contributors, then all of them on request, and fewer again", async () => {
+		const logins = ["one", "two", "three", "four", "five", "six", "seven"];
+		stubApi({ ...helloWorldRoutes(), [CONTRIBUTORS]: ok(githubContributorsJson(logins)) });
+		await renderSignedIn({ profile: ProfileScreen }, "/profile");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Show all 7 contributors" }));
+		expect(screen.getByRole("link", { name: /^seven\./ })).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Show fewer contributors" }));
+
+		expect(screen.queryByRole("link", { name: /^seven\./ })).toBeNull();
+	});
+
+	it("offers a retry for the contributors and the commits when they cannot be read", async () => {
+		let reads = 0;
+		const failOnce = (body: ReturnType<typeof ok>): ReturnType<typeof dynamic> =>
+			dynamic(() => {
+				reads += 1;
+				return reads <= 2 ? fail(404, "NOT_FOUND", "Not readable right now.") : body;
+			});
+		stubApi({
+			...helloWorldRoutes(),
+			[CONTRIBUTORS]: failOnce(ok(githubContributorsJson(["octocat"]))),
+			[NEWEST_COMMITS]: failOnce(ok(githubCommitPageJson([githubCommitJson({ index: 1, headline: "Back again" })]))),
+		});
+		await renderSignedIn({ profile: ProfileScreen }, "/profile");
+
+		await waitFor(() => {
+			expect(screen.getAllByText("Not readable right now.")).toHaveLength(2);
+		});
+		for (const retry of screen.getAllByRole("button", { name: "Try again" })) {
+			await fireEvent.press(retry);
+		}
+
+		expect(await screen.findByRole("link", { name: /^octocat\./ })).toBeOnTheScreen();
+		expect(await screen.findByRole("link", { name: /^Back again\./ })).toBeOnTheScreen();
 	});
 
 	it("says when the contributors were counted from the latest commits only", async () => {

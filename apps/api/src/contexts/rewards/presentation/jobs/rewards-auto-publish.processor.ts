@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Job } from "bullmq";
 import { QUEUE_NAMES, RewardsMaintenanceJobSchema } from "@workspace/shared";
 
@@ -15,7 +15,7 @@ const AUTO_PUBLISH_OPERATION = "queue.rewards.auto_publish";
 @Processor(QUEUE_NAMES.rewardsAutoPublish, MONITORED_WORKER_OPTIONS)
 @Injectable()
 export class RewardsAutoPublishProcessor extends WorkerHost {
-	public constructor(private readonly commands: SystemCommandDispatcher) {
+	public constructor(@Inject(SystemCommandDispatcher) private readonly commands: Pick<SystemCommandDispatcher, "dispatch">) {
 		super();
 	}
 

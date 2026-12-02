@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveAuthErrorMessage } from "../error-messages";
+import { extractAuthErrorMessage, resolveAuthErrorMessage } from "../error-messages";
 import { ApiError } from "../use-api";
 
 describe("ApiError", () => {
@@ -18,6 +18,14 @@ describe("ApiError", () => {
 		const err = new ApiError({ message: "Invalid email or password" });
 		expect(err.error).toBeUndefined();
 		expect(err.statusCode).toBeUndefined();
+	});
+});
+
+describe("extractAuthErrorMessage", () => {
+	it("reads no message from an API error without one, and the message of anything else that carries one", () => {
+		expect(extractAuthErrorMessage(new ApiError({ message: "" }))).toBeNull();
+		expect(extractAuthErrorMessage(new TypeError("Failed to fetch"))).toBe("Failed to fetch");
+		expect(extractAuthErrorMessage(null)).toBeNull();
 	});
 });
 

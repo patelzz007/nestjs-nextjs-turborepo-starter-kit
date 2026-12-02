@@ -27,6 +27,8 @@ export const ALLOCATIONS: readonly Allocation[] = [
 	{ id: "a-3", sku: "DESK-120", warehouse: "Shah Alam", onHand: 65, allocated: 20, reserved: 5 },
 	{ id: "a-4", sku: "LAMP-BRS", warehouse: "Johor Bahru", onHand: 210, allocated: 150, reserved: 0 },
 	{ id: "a-5", sku: "SHELF-5T", warehouse: "Penang", onHand: 18, allocated: 0, reserved: 2 },
+	// Sold through: nothing on hand, so the bar is empty rather than divided by zero.
+	{ id: "a-6", sku: "STOOL-BAR", warehouse: "Johor Bahru", onHand: 0, allocated: 0, reserved: 0 },
 ];
 
 /** What is left to promise: on hand less allocated and reserved. */
@@ -63,6 +65,11 @@ export function commitmentValidator(column: Commitment): (value: CellData, row: 
 export function withAllocationValue(row: Allocation, columnId: string, value: CellData): Allocation {
 	const written = allocationSchema.safeParse({ ...row, [columnId]: value });
 	return written.success ? written.data : row;
+}
+
+/** The rows with one cell edit applied to its own row. A pure step, so it is testable. */
+export function applyAllocationEdit(rows: readonly Allocation[], edit: DataTableCellEdit<Allocation>): Allocation[] {
+	return rows.map((row) => (row.id === edit.rowId ? withAllocationValue(row, edit.columnId, edit.value) : row));
 }
 
 /** A row's share of shelf space as a stacked bar: allocated, reserved, then what is free. */
@@ -142,7 +149,7 @@ export function DataTableRecipeInventoryAllocation(): React.JSX.Element {
 	const editing = React.useMemo(
 		(): DataTableEditing<Allocation> => ({
 			onCellEdit: (edit: DataTableCellEdit<Allocation>): void => {
-				setRows((current) => current.map((row) => (row.id === edit.rowId ? withAllocationValue(row, edit.columnId, edit.value) : row)));
+				setRows((current) => applyAllocationEdit(current, edit));
 			},
 			history: true,
 		}),

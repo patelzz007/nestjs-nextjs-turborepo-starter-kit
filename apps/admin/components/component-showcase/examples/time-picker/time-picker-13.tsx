@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { useCallback, useState } from "react";
+import { itemAt } from "@workspace/shared";
+import { z } from "zod";
 import { TimePicker, TimePickerColumns, TimePickerPanel } from "@workspace/ui/components/time-picker";
 
 import { Button } from "@workspace/ui/components/button";
@@ -19,18 +21,19 @@ const SUGGESTED_DAY = new Date(2026, 9, 14);
 
 const STEP_MINUTES = 15;
 
+/** The picker's `HH:mm` value; this one has no Clear, so it never reports null. */
+const PickedTimeSchema = z.string();
+
 export function TimePicker13Example(): React.JSX.Element {
 	const [date, setDate] = useState(SUGGESTED_DAY);
 	const [time, setTime] = useState("09:00");
 	const [scheduled, setScheduled] = useState<string | null>(null);
 
-	const summary = `${WEEKDAYS.at(date.getDay()) ?? ""}, ${MONTHS.at(date.getMonth()) ?? ""} ${String(date.getDate())} at ${time}`;
+	const summary = `${itemAt(WEEKDAYS, date.getDay(), "")}, ${itemAt(MONTHS, date.getMonth(), "")} ${String(date.getDate())} at ${time}`;
 
 	const handleTimeChange = useCallback((next: string | null): void => {
-		/* No footer means no Clear, so `next` is never null here. */
-		if (next !== null) {
-			setTime(next);
-		}
+		/* No footer means no Clear, so `next` is always a time here. */
+		setTime(PickedTimeSchema.parse(next));
 	}, []);
 	const handleSchedule = useCallback((): void => {
 		setScheduled(summary);

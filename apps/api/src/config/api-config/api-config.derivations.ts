@@ -1,9 +1,9 @@
 // config/api-config/api-config.derivations.ts — Values derived from the environment (docs policy, Redis namespace, log level, cache and storage backends).
 // Part of the API environment contract; `../api-config.schema.ts` is its public entry.
 
-import { NodeEnvSchema, type NodeEnv } from "@workspace/shared";
+import { NodeEnvSchema, type GithubRepositoryParams, type NodeEnv } from "@workspace/shared";
 
-import type { LogLevel, StorageProviderSetting } from "../api-env.fields";
+import { toGithubRepositoryParams, type LogLevel, type StorageProviderSetting } from "../api-env.fields";
 import { DEFAULT_LOG_LEVEL_BY_NODE_ENV, LOCAL_CONTAINER_PREFIX } from "./api-config.defaults";
 import type { ApiDocsPolicy, MalwareScannerConfig, ObserveConfig } from "./api-config.types";
 import type { ApiEnv } from "./api-env.input";
@@ -26,6 +26,14 @@ const ANDROID_APK_KEY_HASH_ORIGIN_PREFIX = "android:apk-key-hash:";
  */
 export function resolveWebAuthnRpId(env: Pick<ApiEnv, "WEBAUTHN_RP_ID" | "COOKIE_DOMAIN" | "APP_URL">): string {
 	return env.WEBAUTHN_RP_ID ?? env.COOKIE_DOMAIN?.replace(COOKIE_DOMAIN_LEADING_DOT, "") ?? new URL(env.APP_URL).hostname;
+}
+
+/** `GITHUB_REPOSITORIES` as owner/repository pairs, in order; an entry that is not one (the env schema refuses it already) is dropped. */
+export function githubRepositoriesOf(fullNames: readonly string[]): GithubRepositoryParams[] {
+	return fullNames.flatMap((fullName: string): GithubRepositoryParams[] => {
+		const params = toGithubRepositoryParams(fullName);
+		return params === null ? [] : [params];
+	});
 }
 
 /** The WebAuthn origin of an Android app signed with the certificate whose SHA-256 fingerprint is `fingerprint` (`AB:CD:…`). */

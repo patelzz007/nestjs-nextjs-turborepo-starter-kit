@@ -5,7 +5,9 @@ import { DropdownMenu, type DropdownMenuItemData } from "@workspace/ui-native/co
 import { IconButton } from "@workspace/ui-native/components/icon-button";
 import * as React from "react";
 
-const STAGES: readonly string[] = ["Lead", "Qualified", "Proposal", "Negotiation", "Won"];
+import { itemAt, type NonEmpty } from "../example-support";
+
+const STAGES: NonEmpty<string> = ["Lead", "Qualified", "Proposal", "Negotiation", "Won"];
 
 export function ButtonGroup44Example(): React.JSX.Element {
 	const [index, setIndex] = React.useState<number>(1);
@@ -26,7 +28,7 @@ export function ButtonGroup44Example(): React.JSX.Element {
 	return (
 		<ButtonGroup accessibilityLabel="Pipeline stage" className="self-start">
 			<IconButton icon={ChevronLeftIcon} label="Previous stage" disabled={index === 0} onPress={back} />
-			<DropdownMenu label={STAGES[index] ?? ""} title="Jump to stage" items={stages} onSelect={jump} />
+			<DropdownMenu label={itemAt(STAGES, index)} title="Jump to stage" items={stages} onSelect={jump} />
 			<IconButton icon={ChevronRightIcon} label="Next stage" disabled={index === STAGES.length - 1} onPress={forward} />
 		</ButtonGroup>
 	);

@@ -15,7 +15,7 @@ import { InvalidAppVersionError } from "../lib/app-version";
 import type { BuildIdentity } from "../lib/build-identity";
 import { buildDeviceHeaders, type DeviceDetails } from "../lib/device-headers";
 import { resolveMobileEnv, type MobileEnv, type RawMobileEnv } from "../lib/env";
-import { clearQueryClient, createMobileQueryClient } from "../lib/query-client";
+import { createMobileQueryClient } from "../lib/query-client";
 import { SecureStoreTokenProvider } from "../lib/secure-store-token-provider";
 import type { ThemePreference } from "../lib/secure-store";
 import { forgetEnrollment, isEnrollmentUnchanged } from "../features/app-lock/app-lock-enrollment";
@@ -101,7 +101,7 @@ export function createAppRuntime(inputs: AppRuntimeInputs): AppRuntime {
 	});
 	const sessionStore: SessionStore = createSessionStore({
 		clearServerState: (): void => {
-			clearQueryClient(queryClient);
+			queryClient.clear();
 		},
 	});
 	const preferencesStore = createPreferencesStore({

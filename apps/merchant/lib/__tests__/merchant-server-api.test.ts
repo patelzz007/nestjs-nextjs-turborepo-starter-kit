@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadMerchantServerContext, loadMerchantServerSession, loadTenantContext } from "@/lib/merchant-server-api";
+import {
+	loadMerchantServerContext,
+	loadMerchantServerSession,
+	loadTenantContext,
+	readLocationCookie,
+	readSidebarOpen,
+	resolveMerchantEntryTenantSlug,
+} from "@/lib/merchant-server-api";
+import { locationCookieName } from "@/contexts/tenancy/lib/tenant/location";
+import { MERCHANT_SIDEBAR_STORAGE_KEY } from "@/lib/navigation/sidebar-menu";
+import { sidebarOpenCookieName } from "@workspace/client/lib/features/sidebar/open-cookie";
 import { UnexpectedServerQueryError } from "@workspace/client/lib/api/server-query-outcome";
 import { membershipFixture, TEST_ORG_SLUG } from "@/testing/authorization";
 import { TWO_STORE_CONTEXT } from "@/testing/tenant-context";
@@ -188,5 +198,32 @@ describe("loadTenantContext", () => {
 		apiAnswers(() => answer(500, null));
 
 		await expect(loadTenantContext(TEST_ORG_SLUG)).rejects.toBeInstanceOf(UnexpectedServerQueryError);
+	});
+});
+
+describe("cookie readers", () => {
+	it("reads the sidebar's remembered state, and nothing from a value it never wrote", async () => {
+		cookieJar.set(sidebarOpenCookieName(MERCHANT_SIDEBAR_STORAGE_KEY), "false");
+		await expect(readSidebarOpen()).resolves.toBe(false);
+
+		cookieJar.set(sidebarOpenCookieName(MERCHANT_SIDEBAR_STORAGE_KEY), "maybe");
+		await expect(readSidebarOpen()).resolves.toBeUndefined();
+	});
+
+	it("reads a store choice only when it is an id", async () => {
+		const storeId = TWO_STORE_CONTEXT.locations.at(0)?.id ?? "";
+		cookieJar.set(locationCookieName(TEST_ORG_SLUG), storeId);
+		await expect(readLocationCookie(TEST_ORG_SLUG)).resolves.toBe(storeId);
+
+		cookieJar.set(locationCookieName(TEST_ORG_SLUG), "not-an-id");
+		await expect(readLocationCookie(TEST_ORG_SLUG)).resolves.toBeNull();
+	});
+});
+
+describe("resolveMerchantEntryTenantSlug", () => {
+	it("opens the member's first store", async () => {
+		apiRoutes(() => membershipsPage([membershipFixture("OWNER")]));
+
+		await expect(resolveMerchantEntryTenantSlug()).resolves.toBe(TEST_ORG_SLUG);
 	});
 });

@@ -101,6 +101,16 @@ function toUpdateInput(input: UpdateSampleCategoryInput): Prisma.SampleCategoryU
 	};
 }
 
+/** The category row with `id`, whatever its soft-delete state. */
+function uniqueCategoryWhere(id: string): Prisma.SampleCategoryWhereUniqueInput {
+	return { id };
+}
+
+/** Brings a soft-deleted category back. */
+function restoreStamp(): Prisma.SampleCategoryUpdateManyMutationInput {
+	return { deletedAt: null, updatedAt: nowEpochMs() };
+}
+
 const SampleCategoryRepositoryPorts = {
 	toDomain,
 	toCreateInput,
@@ -113,7 +123,7 @@ const SampleCategoryRepositoryPorts = {
 	buildFindByIdIncludingDeletedWhere: (id: string): Prisma.SampleCategoryWhereInput => ({ id }),
 	readDeletedAt: (row: Prisma.SampleCategoryGetPayload<Prisma.SampleCategoryDefaultArgs>): number | null => (row.deletedAt === null ? null : Number(row.deletedAt)),
 	buildLiveWhere: (id: string): Prisma.SampleCategoryWhereInput => ({ id, deletedAt: null }),
-	buildUniqueWhere: (id: string): Prisma.SampleCategoryWhereUniqueInput => ({ id }),
+	buildUniqueWhere: uniqueCategoryWhere,
 	// Optimistic locking: the update applies only to the live row still at the version the client read.
 	buildUpdateWhere: (id: string, input: UpdateSampleCategoryInput): Prisma.SampleCategoryWhereInput => ({ id, deletedAt: null, version: input.version }),
 	stampUpdate: (data: Prisma.SampleCategoryUpdateManyMutationInput): Prisma.SampleCategoryUpdateManyMutationInput => ({
@@ -122,7 +132,7 @@ const SampleCategoryRepositoryPorts = {
 		updatedAt: nowEpochMs(),
 	}),
 	stampSoftDelete: (): Prisma.SampleCategoryUpdateManyMutationInput => ({ deletedAt: nowEpochMs(), updatedAt: nowEpochMs() }),
-	stampRestore: (): Prisma.SampleCategoryUpdateManyMutationInput => ({ deletedAt: null, updatedAt: nowEpochMs() }),
+	stampRestore: restoreStamp,
 	cascadeSoftDelete: {
 		softDeleteChildren: async ({ parentId, deletedAt, transaction }: CascadeSoftDeleteMutationArgs): Promise<void> => {
 			await transaction.product.updateMany({
@@ -144,10 +154,7 @@ const SampleCategoryRepositoryPorts = {
 			return result.count;
 		},
 		restoreParent: async ({ parentId, transaction }: CascadeRestoreParentArgs): Promise<void> => {
-			await transaction.sampleCategory.update({
-				where: { id: parentId },
-				data: { deletedAt: null, updatedAt: nowEpochMs() },
-			});
+			await transaction.sampleCategory.update({ where: uniqueCategoryWhere(parentId), data: restoreStamp() });
 		},
 	},
 };

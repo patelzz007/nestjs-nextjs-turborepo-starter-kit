@@ -10,7 +10,7 @@
 // branch never undoes the merge: if GitHub keeps it, the reason is shown.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { MergeGithubPullRequestSchema, type GithubMergeMethod, type GithubMergeOptions, type GithubPullRequestParams } from "@workspace/shared";
+import { CaughtValueSchema, MergeGithubPullRequestSchema, type GithubMergeMethod, type GithubMergeOptions, type GithubPullRequestParams } from "@workspace/shared";
 import * as React from "react";
 import { View } from "react-native";
 
@@ -20,8 +20,9 @@ import { Button } from "@workspace/ui-native/components/button";
 import { Checkbox } from "@workspace/ui-native/components/checkbox";
 import { MutedText } from "@workspace/ui-native/components/text";
 import { TextField } from "@workspace/ui-native/components/text-field";
+import { itemAt } from "@workspace/ui-native/lib/array";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf, firstIssueMessage } from "../../../lib/error-messages";
 import { useIdempotencyKeys } from "../../../lib/idempotency-keys";
 import { useToast } from "../../../features/toast/facade";
 import { defaultMergeTitle, MERGE_METHOD_LABELS, mergedMessage } from "./labels";
@@ -43,7 +44,8 @@ export function MergeSheet({ pullRequest, title, headOwner, options, visible, on
 	const toast = useToast();
 	const keys = useIdempotencyKeys();
 	const merge = api.githubPullRequests.merge.useIdempotentMutation();
-	const initialMethod: GithubMergeMethod = options.defaultMethod ?? options.methods.at(0) ?? "merge";
+	// The sheet opens only when the repository allows a method (`mergeUnavailableReason`), so the first one is there.
+	const initialMethod: GithubMergeMethod = options.defaultMethod ?? itemAt(options.methods, 0, "merge");
 	const titleFor = React.useCallback(
 		(method: GithubMergeMethod): string => defaultMergeTitle(method, { number: pullRequest.number, title, headOwner, headBranch: options.headBranch }),
 		[headOwner, options.headBranch, pullRequest.number, title],
@@ -71,7 +73,7 @@ export function MergeSheet({ pullRequest, title, headOwner, options, visible, on
 			deleteBranch: deleteBranch && options.canDeleteHeadBranch,
 		});
 		if (!parsed.success) {
-			setRequestError(parsed.error.issues.at(0)?.message ?? "Check the commit title and message.");
+			setRequestError(firstIssueMessage(parsed.error.issues, "Check the commit title and message."));
 			return;
 		}
 		setRequestError(null);
@@ -87,7 +89,7 @@ export function MergeSheet({ pullRequest, title, headOwner, options, visible, on
 				await refreshPullRequest(queryClient, pullRequest);
 			})
 			.catch((error: unknown): void => {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			});
 	}, [commitMessage, commitTitle, deleteBranch, keys, merge, method, onClose, options, pullRequest, queryClient, toast]);
 

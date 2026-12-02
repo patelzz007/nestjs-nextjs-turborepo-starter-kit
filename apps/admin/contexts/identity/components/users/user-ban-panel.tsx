@@ -6,7 +6,6 @@ import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-message
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
@@ -123,9 +122,9 @@ export const UserBanPanel = React.forwardRef<HTMLDivElement, UserBanPanelProps>(
 						<p className="text-sm text-muted-foreground">{BLOCKER_COPY[blocker]}</p>
 					) : user.ban === null ? (
 						<div className="space-y-2">
-							<Label htmlFor="user-ban-reason">Reason</Label>
 							<Textarea
 								id="user-ban-reason"
+								label="Reason"
 								value={reason}
 								onChange={handleReasonChange}
 								maxLength={USER_BAN_REASON_MAX_LENGTH}

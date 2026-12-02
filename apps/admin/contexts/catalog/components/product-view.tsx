@@ -18,7 +18,7 @@ import { useAbility } from "@workspace/client/lib/contexts/authorization";
 import { ALL_FILTER_OPTION, parseBooleanFilterOption, toListSearch } from "@workspace/client/lib/api/list-query";
 import { LIST_FIRST_PAGE } from "@workspace/client/lib/url-state/list-url-state";
 import { useUrlState } from "@workspace/client/lib/url-state/use-url-state";
-import { LIST_SLOT_INDEX, productListQuery, type Envelope, type Product } from "@workspace/shared";
+import { productListQuery, type Envelope, type Product } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import {
@@ -196,11 +196,9 @@ export default function ProductView({ initialPage }: ProductViewProps): React.JS
 				count,
 				onConfirm: async (): Promise<void> => {
 					const rowsToDelete = await resolveManualBulkSelectionRows(selected, context, fetchAllMatchingProducts);
+					// One row goes through the single delete (its own toast); more go in one bulk request.
 					if (rowsToDelete.length === 1) {
-						const onlyRow = rowsToDelete[LIST_SLOT_INDEX.first];
-						if (onlyRow !== undefined) {
-							await deleteMutation.mutateAsync({ id: onlyRow.id });
-						}
+						await Promise.all(rowsToDelete.map((row) => deleteMutation.mutateAsync({ id: row.id })));
 						return;
 					}
 					await bulkDeleteMutation.mutateAsync({ ids: rowsToDelete.map((row) => row.id) });

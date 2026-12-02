@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AlertShowcase } from "../alert-showcase";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
+
+/** The showcase's pretend delete takes 1.5 s. */
+const DELETE_WAIT_MS = 1_500;
 
 afterEach(() => {
 	cleanup();
@@ -32,5 +35,32 @@ describe("AlertShowcase", () => {
 		}
 		expect(within(gallery()).queryByText("Heads up")).toBeNull();
 		expect(within(gallery()).getByText("info")).toBeTruthy();
+	});
+
+	it("deletes the users after a short wait, saying so while it works, then closes the dialog", async () => {
+		vi.useFakeTimers();
+		try {
+			render(<AlertShowcase />, { wrapper: UiKitTestProviders });
+			act((): void => {
+				fireEvent.click(screen.getByRole("button", { name: "Delete users" }));
+			});
+			const dialog = screen.getByRole("alertdialog");
+			expect(within(dialog).getByText("Delete 12 users?")).toBeTruthy();
+
+			act((): void => {
+				fireEvent.click(within(dialog).getByRole("button", { name: /Delete users/u }));
+			});
+			expect(within(dialog).getByText("Deleting…")).toBeTruthy();
+
+			await act(async (): Promise<void> => {
+				await vi.advanceTimersByTimeAsync(DELETE_WAIT_MS);
+			});
+			vi.useRealTimers();
+			await waitFor((): void => {
+				expect(screen.queryByRole("alertdialog")).toBeNull();
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

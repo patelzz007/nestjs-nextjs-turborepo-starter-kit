@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import {
 	APP_LINKS,
 	EmailRenderContextSchema,
@@ -11,14 +10,12 @@ import {
 } from "@workspace/shared";
 
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
 import type { LogService } from "../../../../platform/infrastructure/logging/logs.service";
 import {
 	buildEmailPreviewFromTemplate,
 	EMAIL_TEMPLATE_REGISTRY,
 	MerchantInviteEmailTemplate,
 	TeamMemberInviteEmailTemplate,
-	type NotificationsTransactionalPortsFactory,
 	type EmailRequestTransactionalPort,
 } from "../../../notifications/public-api";
 import type { MerchantInviteEmail, MerchantInviteEmailPreviewPort, TenantEmailPort, TeamInviteEmail } from "../../application/ports/tenant-emails.port";
@@ -36,19 +33,13 @@ function merchantLink(config: TypedConfigService, path: string, token: string): 
 	return `${base}${path}?${new URLSearchParams({ token }).toString()}`;
 }
 
-/** Invite emails requested in the unit of work's transaction (ADR 060). */
+/** Invite emails requested in the unit of work's transaction (ADR 060), through notifications' request port bound to it. */
 export class TransactionTenantEmails implements TenantEmailPort {
-	private readonly requests: EmailRequestTransactionalPort;
-
 	public constructor(
-		db: Prisma.TransactionClient,
-		events: TransactionalEventCollector,
-		notifications: NotificationsTransactionalPortsFactory,
+		private readonly requests: EmailRequestTransactionalPort,
 		private readonly config: TypedConfigService,
-		private readonly logs: LogService,
-	) {
-		this.requests = notifications.create(db, events).emailRequests;
-	}
+		private readonly logs: Pick<LogService, "warn">,
+	) {}
 
 	public async sendTeamInvite(email: TeamInviteEmail): Promise<void> {
 		const result = await this.requests.request(

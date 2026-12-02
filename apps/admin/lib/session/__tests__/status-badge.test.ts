@@ -82,6 +82,12 @@ describe("fetchSessionState", () => {
 		});
 	});
 
+	it("normalizes a failure that is not an Error", async () => {
+		const offline = vi.fn<() => Promise<SessionStatus>>().mockRejectedValue("offline");
+
+		await expect(fetchSessionState(offline)).resolves.toEqual({ status: "error", errorMessage: "Session check failed — network or server error", retryable: true });
+	});
+
 	it("normalizes a fetch that throws synchronously", async () => {
 		const state = await fetchSessionState(() => {
 			throw new Error("sync boom");

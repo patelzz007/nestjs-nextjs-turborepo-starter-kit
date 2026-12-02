@@ -118,17 +118,7 @@ export function CalendarHarness({
 }
 
 /** jsdom has no ResizeObserver; Base UI's scroll area and popups expect one. */
-export class ResizeObserverStub {
-	public observe(): void {
-		return;
-	}
-	public unobserve(): void {
-		return;
-	}
-	public disconnect(): void {
-		return;
-	}
-}
+export { ResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";
 
 /** A DOMRect-shaped box for stubbing layout jsdom does not compute. */
 export function testRect(left: number, top: number, width: number, height: number): DOMRect {

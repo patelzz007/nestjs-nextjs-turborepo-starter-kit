@@ -66,7 +66,8 @@ export class ServerAgent {
 			const live: OpsServerLive = await this._deps.machine.sample();
 			const minute: number = minuteOf(this._deps.now());
 			if (this._currentMinute !== null && minute !== this._currentMinute) {
-				this._pendingMinute = minutePoint(this._samples, this._currentMinute) ?? this._pendingMinute;
+				// The closing minute always holds this agent's earlier sample (every tick pushes one), so it is never null here.
+				this._pendingMinute = minutePoint(this._samples, this._currentMinute);
 				this._samples = [];
 			}
 			this._currentMinute = minute;
@@ -93,7 +94,8 @@ export class ServerAgent {
 			}
 			return true;
 		} catch (error) {
-			this._deps.log.warn(`Report failed: ${error instanceof Error ? error.message : String(error)}`);
+			// "Name: message" for an Error, the value's own text for anything a transport rejects with.
+			this._deps.log.warn(`Report failed: ${String(error)}`);
 			return false;
 		}
 	}

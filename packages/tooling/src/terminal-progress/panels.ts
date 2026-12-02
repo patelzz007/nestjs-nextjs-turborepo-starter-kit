@@ -90,7 +90,7 @@ function filesPanel(files: readonly TestFileLine[], empty: string, tail: boolean
 		length: files.length,
 		tail,
 		empty,
-		row: (index) => {
+		row: (index): string => {
 			const file = files.at(index);
 			return file === undefined ? "" : fileRow(file, column, context);
 		},
@@ -159,7 +159,7 @@ function packageState(item: PackageProgress, check: CheckProgress, spinner: stri
 
 function packageRow(item: PackageProgress, check: CheckProgress, selected: boolean, { width, tint, spinner }: PanelContext): string {
 	const { mark, text } = packageState(item, check, spinner, tint);
-	const time = item.startedAtMs === undefined || item.cached ? "" : formatDuration((item.lastLineAtMs ?? item.startedAtMs) - item.startedAtMs);
+	const time = item.startedAtMs === undefined || item.cached ? "" : formatDuration(Number(item.lastLineAtMs) - item.startedAtMs); // a package starts with its first line
 	const counts = item.testFiles === 0 ? "" : `${plural(item.testFiles, "file")} · ${plural(item.tests, "test")}`;
 	const nameRoom = width - INDENT.length - "▸ ✓ ".length - STATE_COLUMN - PACKAGE_COUNTS_COLUMN - TIME_COLUMN;
 	const name = fitEnd(shortPackage(item.name), nameRoom - GUTTER.length).padEnd(Math.max(nameRoom, 0));
@@ -179,7 +179,8 @@ function packagesPanel(checks: readonly CheckProgress[], selected: number, conte
 }
 
 function slowestPanel(checks: readonly CheckProgress[], context: PanelContext): Panel {
-	const files = checks.flatMap((check) => check.slowest).toSorted((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0));
+	// Only timed files join a check's slowest list.
+	const files = checks.flatMap((check) => check.slowest).toSorted((a, b) => Number(b.durationMs) - Number(a.durationMs));
 	return filesPanel(files, "Nothing timed yet. Test files appear here as they finish.", false, context);
 }
 

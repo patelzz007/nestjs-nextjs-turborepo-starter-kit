@@ -13,7 +13,6 @@ import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Card } from "@workspace/ui/components/card";
 import { DatePicker } from "@workspace/ui/components/date-picker";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, type SelectOption } from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -73,15 +72,17 @@ export function RecordSharesCard({ tenantSlug, resource, resourceId, timeZone }:
 		},
 		[unshareMutation],
 	);
-	const handleDialogChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setToStop(null);
-		}
+	// The dialog has no trigger of its own ("Stop sharing" on a row opens it), so it only ever reports closing.
+	const handleDialogClose = React.useCallback((): void => {
+		setToStop(null);
 	}, []);
-	const confirmStop = React.useCallback((): void => {
-		if (toStop !== null) {
-			unshareMutation.mutate({ tenantSlug, shareId: toStop.id });
+	const confirmStop = React.useMemo((): (() => void) | undefined => {
+		if (toStop === null) {
+			return undefined;
 		}
+		return (): void => {
+			unshareMutation.mutate({ tenantSlug, shareId: toStop.id });
+		};
 	}, [tenantSlug, toStop, unshareMutation]);
 
 	return (
@@ -111,8 +112,13 @@ export function RecordSharesCard({ tenantSlug, resource, resourceId, timeZone }:
 					onShared={refresh}
 				/>
 			</Card>
-			<AlertDialog open={toStop !== null} onOpenChange={handleDialogChange}>
-				<AlertDialogContent align="start" actionOrder="cancel-first" labels={UNSHARE_LABELS} confirmLoading={unshareMutation.isPending} onConfirm={confirmStop}>
+			<AlertDialog open={toStop !== null} onOpenChange={handleDialogClose}>
+				<AlertDialogContent
+					align="start"
+					actionOrder="cancel-first"
+					labels={UNSHARE_LABELS}
+					confirmLoading={unshareMutation.isPending}
+					{...(confirmStop === undefined ? {} : { onConfirm: confirmStop })}>
 					<AlertDialogTitle>Stop sharing with {toStop === null ? "" : nameOf(toStop.membershipId)}?</AlertDialogTitle>
 					<AlertDialogDescription>They lose access to this at once, unless their role gives it to them anyway.</AlertDialogDescription>
 					{unshareMutation.error === null ? null : (
@@ -185,19 +191,15 @@ function ShareForm({ tenantSlug, resource, resourceId, timeZone, members, member
 	});
 
 	const handleMember = React.useCallback((value: string | null): void => {
-		setMembershipId(value ?? "");
+		// A cleared select (null) joins to "" — no teammate picked.
+		setMembershipId([value].join(""));
 	}, []);
+	// The selects offer only the schemas' values; anything else keeps the current choice.
 	const handleLevel = React.useCallback((value: string | null): void => {
-		const parsed = ShareLevelSchema.safeParse(value);
-		if (parsed.success) {
-			setLevel(parsed.data);
-		}
+		setLevel((current) => ShareLevelSchema.catch(current).parse(value));
 	}, []);
 	const handleDuration = React.useCallback((value: string | null): void => {
-		const parsed = AccessDurationSchema.safeParse(value);
-		if (parsed.success) {
-			setDuration(parsed.data);
-		}
+		setDuration((current) => AccessDurationSchema.catch(current).parse(value));
 	}, []);
 	const handleSubmit = React.useCallback(
 		(event: React.SubmitEvent<HTMLFormElement>): void => {
@@ -222,9 +224,8 @@ function ShareForm({ tenantSlug, resource, resourceId, timeZone, members, member
 			<h3 className="text-sm font-semibold text-foreground">Share with a teammate</h3>
 			<div className="grid gap-4 sm:grid-cols-3">
 				<div className="space-y-2">
-					<Label htmlFor="share-member">Teammate</Label>
 					<Select items={members} value={membershipId === "" ? null : membershipId} onValueChange={handleMember} disabled={shareMutation.isPending}>
-						<SelectTrigger id="share-member">
+						<SelectTrigger id="share-member" label="Teammate">
 							<SelectValue placeholder="Choose a teammate" />
 						</SelectTrigger>
 						<SelectContent>
@@ -238,9 +239,8 @@ function ShareForm({ tenantSlug, resource, resourceId, timeZone, members, member
 					{membersCapped ? <p className="text-xs text-muted-foreground">Showing the first {String(LIST_MAX_LIMIT)} teammates.</p> : null}
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="share-level">Access</Label>
 					<Select items={LEVEL_OPTIONS} value={level} onValueChange={handleLevel} disabled={shareMutation.isPending}>
-						<SelectTrigger id="share-level">
+						<SelectTrigger id="share-level" label="Access">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -253,9 +253,8 @@ function ShareForm({ tenantSlug, resource, resourceId, timeZone, members, member
 					</Select>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="share-duration">For how long</Label>
 					<Select items={ACCESS_DURATION_OPTIONS} value={duration} onValueChange={handleDuration} disabled={shareMutation.isPending}>
-						<SelectTrigger id="share-duration">
+						<SelectTrigger id="share-duration" label="For how long">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -270,8 +269,7 @@ function ShareForm({ tenantSlug, resource, resourceId, timeZone, members, member
 			</div>
 			{duration === "custom" ? (
 				<div className="max-w-xs space-y-2">
-					<Label htmlFor="share-until">Last day</Label>
-					<DatePicker id="share-until" value={untilDate} onValueChange={setUntilDate} placeholder="Pick a date" disabled={shareMutation.isPending} />
+					<DatePicker id="share-until" label="Last day" value={untilDate} onValueChange={setUntilDate} placeholder="Pick a date" disabled={shareMutation.isPending} />
 				</div>
 			) : null}
 			{error === null ? null : (

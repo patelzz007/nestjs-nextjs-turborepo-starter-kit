@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { CaughtValueSchema, caughtValueMessage, type CaughtValue } from "@workspace/shared";
 import { create, type Font } from "fontkit";
 
 import {
+	codePointOf,
 	FALLBACK_FONT_KEY,
 	familyForCodePoint,
 	REPORT_FONT_FAMILIES,
@@ -16,7 +18,7 @@ import {
 
 /** A bundled font file (or its licence) is missing or unreadable — the API refuses to start. */
 export class ReportFontMissingError extends Error {
-	public constructor(path: string, cause: Error) {
+	public constructor(path: string, cause: CaughtValue) {
 		super(`Report font file missing or unreadable: ${path} (PDF exports need the bundled Noto fonts — apps/api/assets/fonts, emitted next to dist/main.js by the build)`, {
 			cause,
 		});
@@ -44,7 +46,7 @@ function readOrFail(path: string): Buffer {
 	try {
 		return readFileSync(path);
 	} catch (error) {
-		throw new ReportFontMissingError(path, error instanceof Error ? error : new Error(String(error)));
+		throw new ReportFontMissingError(path, CaughtValueSchema.safeParse(error).data);
 	}
 }
 
@@ -98,7 +100,7 @@ export class ReportFontRegistry {
 		return segmentByScript(
 			text,
 			(codePoint) => familyForCodePoint(this.families, codePoint),
-			(fontKey, codePoint) => this.coverage.get(fontKey)?.hasGlyphForCodePoint(codePoint) ?? false,
+			(fontKey, codePoint) => this.coverage.get(fontKey)?.hasGlyphForCodePoint(codePoint) === true,
 		);
 	}
 
@@ -107,7 +109,7 @@ export class ReportFontRegistry {
 		try {
 			parsed = create(bytes);
 		} catch (error) {
-			throw new ReportFontInvalidError(path, error instanceof Error ? error.message : String(error));
+			throw new ReportFontInvalidError(path, caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 		if ("fonts" in parsed) {
 			throw new ReportFontInvalidError(path, "a font collection, expected a single font");
@@ -115,7 +117,7 @@ export class ReportFontRegistry {
 		if (parsed.familyName !== family.familyName) {
 			throw new ReportFontInvalidError(path, `family "${parsed.familyName}", expected "${family.familyName}"`);
 		}
-		const missing = Array.from(family.sampleText).filter((character) => !/\s/u.test(character) && !parsed.hasGlyphForCodePoint(character.codePointAt(0) ?? 0));
+		const missing = Array.from(family.sampleText).filter((character) => !/\s/u.test(character) && !parsed.hasGlyphForCodePoint(codePointOf(character)));
 		if (missing.length > 0) {
 			throw new ReportFontInvalidError(path, `no glyph for ${missing.join(" ")}`);
 		}

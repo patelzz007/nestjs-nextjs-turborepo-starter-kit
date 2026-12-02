@@ -1,5 +1,3 @@
-import { assertNever } from "@workspace/shared";
-
 import type { TypedConfigService } from "../../../../config/typed-config.service";
 import { NoCdnCacheInvalidator } from "../adapters/cdn/no-cdn-cache-invalidator";
 import { CloudFrontCacheInvalidator, createCloudFrontClient } from "../adapters/s3/cloudfront-cache-invalidator";
@@ -21,7 +19,5 @@ export function createCdnCacheInvalidator(config: TypedConfigService): CdnCacheI
 		case "firebase":
 		case "local":
 			return new NoCdnCacheInvalidator();
-		default:
-			return assertNever(config.storage.provider, "storage provider");
 	}
 }

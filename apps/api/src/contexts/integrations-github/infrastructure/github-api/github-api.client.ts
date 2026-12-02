@@ -6,7 +6,7 @@
 // are the shared `GithubHttpTransport`'s; callers get validated GitHub shapes,
 // and the mapping to our contract lives in `github.mappers.ts`.
 
-import { HttpStatus, Injectable } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { GITHUB_COMMIT_FILES_MAX, GITHUB_DISCOVERY_PER_KIND_MAX, type GithubCommitParams, type GithubRepositoryParams } from "@workspace/shared";
 import type { z } from "zod";
 
@@ -69,8 +69,8 @@ const NEXT_PAGE_RELATION = 'rel="next"';
 @Injectable()
 export class GithubApiClient {
 	public constructor(
-		private readonly config: TypedConfigService,
-		private readonly transport: GithubHttpTransport,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "github">,
+		@Inject(GithubHttpTransport) private readonly transport: Pick<GithubHttpTransport, "graphql" | "parseBody" | "send">,
 	) {}
 
 	/** Stars, forks, languages, commit count and last push. Throws {@link GithubRepositoryNotFoundError} when GitHub does not show the repository. */

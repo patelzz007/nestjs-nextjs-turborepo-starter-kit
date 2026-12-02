@@ -63,6 +63,16 @@
 			"pinVersion": "^30.0.0"
 		},
 		{
+			"label": "packages/oxlint-config: TypeScript 6 for the oxlint JS plugins. @darraghor/eslint-plugin-nestjs-typed (7.5.10+) and the typescript-eslint packages it runs on peer `typescript <6.1.0` and execute the classic TypeScript JS API, which TypeScript 7 no longer ships; a peer resolves from the plugin's parent, so the parent provides TS 6. Remove once they support TypeScript 7.",
+			"dependencies": [
+				"typescript"
+			],
+			"packages": [
+				"@workspace/oxlint-config"
+			],
+			"pinVersion": "6.0.3"
+		},
+		{
 			"label": "Shared deps must be the same version across all workspaces",
 			"dependencies": [
 				"react",

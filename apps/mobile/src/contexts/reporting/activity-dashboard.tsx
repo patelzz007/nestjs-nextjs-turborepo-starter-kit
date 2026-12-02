@@ -18,6 +18,7 @@ import { View } from "react-native";
 import { Button } from "@workspace/ui-native/components/button";
 import { Card } from "@workspace/ui-native/components/card";
 import { Table, type TableColumn, type TableRow } from "@workspace/ui-native/components/table";
+import { itemAt } from "@workspace/ui-native/lib/array";
 import { KpiTile } from "../../components/kpi-tile";
 import { RankedBarList } from "../../components/ranked-bar-list";
 import { ShareBar } from "../../components/share-bar";
@@ -226,7 +227,7 @@ function valuesTableOf(series: readonly TrendSeries[], bucketLabels: readonly st
 	});
 	return {
 		columns,
-		rows: bucketLabels.map((label: string, index: number): TableRow<string> => rowOf(String(index), label, (item: TrendSeries): number => item.values.at(index) ?? 0)),
+		rows: bucketLabels.map((label: string, index: number): TableRow<string> => rowOf(String(index), label, (item: TrendSeries): number => itemAt(item.values, index, 0))),
 		footer: rowOf("total", "Total", (item: TrendSeries): number => item.values.reduce((sum: number, value: number): number => sum + value, 0)),
 	};
 }

@@ -19,14 +19,11 @@ export interface DocumentsWindowInvite extends OnboardingInviteView {
  */
 export async function resolveDocumentsWindowInvite(kyb: KybReadPort, tokenHash: string, now: EpochMs): Promise<DocumentsWindowInvite> {
 	const invite = await kyb.findOnboardingInvite(tokenHash, ["ACCEPTED"]);
-	if (invite === null) {
+	const acceptedByUserId = invite?.acceptedByUserId ?? null;
+	if (invite === null || acceptedByUserId === null) {
 		throw new OnboardingDocumentsClosedError();
 	}
 	assertDocumentsWindowOpen({ kind: "PLATFORM_ONBOARDING", ...invite }, now);
-	const { acceptedByUserId } = invite;
-	if (acceptedByUserId === null) {
-		throw new OnboardingDocumentsClosedError();
-	}
 	return { ...invite, acceptedByUserId };
 }
 

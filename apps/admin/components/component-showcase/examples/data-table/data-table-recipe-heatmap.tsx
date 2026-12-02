@@ -2,6 +2,7 @@
 
 import * as React from "react";
 
+import { itemAt } from "@workspace/shared";
 import { DataTable, type DataTableColumns, type DataTableLayout } from "@workspace/ui/components/data-table";
 import { cn } from "@workspace/ui/lib/core/utils";
 
@@ -53,7 +54,7 @@ const COLUMNS: DataTableColumns<HourRow> = [
 		id: day,
 		header: day,
 		size: 72,
-		accessorFn: (row: HourRow): number => row.days.at(index) ?? 0,
+		accessorFn: (row: HourRow): number => itemAt(row.days, index, 0),
 		cell: ({ getValue }): React.JSX.Element => <HeatCell value={Number(getValue())} />,
 		meta: { cellClassName: "text-center", headerClassName: "text-center [&>div]:justify-center" },
 	})),

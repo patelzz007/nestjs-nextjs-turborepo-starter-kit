@@ -33,12 +33,12 @@ export class OperationsScheduler implements OnModuleInit, BeforeApplicationShutd
 	private firstHourly: NodeJS.Timeout | undefined;
 
 	public constructor(
-		private readonly registry: SchedulerRegistry,
-		@Inject(INSTANCE_REPORTER) private readonly reporter: InstanceReporter,
-		@Inject(OPERATIONS_MONITOR) private readonly monitor: OperationsMonitor,
-		@Inject(HISTORY_MAINTAINER) private readonly maintainer: HistoryMaintainer,
-		@Inject(BACKUP_RUNNER) private readonly backups: BackupRunner,
-		@Inject(RESTORE_DRILL_SERVICE) private readonly drills: RestoreDrillService,
+		@Inject(SchedulerRegistry) private readonly registry: Pick<SchedulerRegistry, "addInterval" | "doesExist" | "deleteInterval">,
+		@Inject(INSTANCE_REPORTER) private readonly reporter: Pick<InstanceReporter, "tick" | "leave">,
+		@Inject(OPERATIONS_MONITOR) private readonly monitor: Pick<OperationsMonitor, "collectMinute">,
+		@Inject(HISTORY_MAINTAINER) private readonly maintainer: Pick<HistoryMaintainer, "maintain">,
+		@Inject(BACKUP_RUNNER) private readonly backups: Pick<BackupRunner, "scheduledCheck">,
+		@Inject(RESTORE_DRILL_SERVICE) private readonly drills: Pick<RestoreDrillService, "scheduleIfDue">,
 	) {}
 
 	public onModuleInit(): void {

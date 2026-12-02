@@ -4,6 +4,7 @@ import type { AppLanguage } from "@workspace/shared";
 import { ShellLanguageToggle } from "@workspace/ui/components/shell-language-toggle";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 /** What the stubbed session answers: signed in or not, and the language saved on the profile. */
 interface AuthStub {
@@ -77,6 +78,27 @@ describe("ProfileLanguageSync (enhancement 5.2)", () => {
 	it("leaves a device's own choice alone", () => {
 		auth.saved = "ms";
 		renderSync("lang=en");
+		expect(router.refresh).not.toHaveBeenCalled();
+	});
+
+	it("reads the browser's own cookies by default, and leaves a device's choice made there alone", () => {
+		auth.saved = "ms";
+		document.cookie = "lang=en; path=/";
+		render(
+			<AppLanguageProvider language="en">
+				<ProfileLanguageSync />
+			</AppLanguageProvider>,
+		);
+		expect(router.refresh).not.toHaveBeenCalled();
+	});
+
+	it("ignores a saved language this kit doesn't offer, and does nothing outside a language provider", () => {
+		auth.saved = z.custom<AppLanguage>(() => true).parse("xx");
+		renderSync("");
+		expect(router.refresh).not.toHaveBeenCalled();
+
+		cleanup();
+		render(<ProfileLanguageSync readCookies={cookiesOf("")} />);
 		expect(router.refresh).not.toHaveBeenCalled();
 	});
 

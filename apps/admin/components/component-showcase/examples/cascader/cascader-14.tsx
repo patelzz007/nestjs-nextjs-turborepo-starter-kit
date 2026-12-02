@@ -3,6 +3,7 @@
 import * as React from "react";
 import { BookIcon, FolderIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { requireMapValue } from "@workspace/shared";
 import {
 	Cascader,
 	CascaderContent,
@@ -26,7 +27,12 @@ const TRIGGER_MAX_SEGMENTS = 2;
 const spaceIcon = <BookIcon className="size-4" />;
 const folderIcon = <FolderIcon className="size-4" />;
 
-const spaces: readonly CascaderNode[] = [
+/** A space always holds folders: the folders are what a move picks. */
+interface Space extends CascaderNode {
+	readonly children: readonly CascaderNode[];
+}
+
+const spaces: readonly Space[] = [
 	{
 		value: "engineering",
 		label: "Engineering",
@@ -179,7 +185,7 @@ const INITIAL_RECENT: readonly string[] = ["product", "engineering", "design"];
  */
 const folderIndex = new Map(
 	spaces.flatMap((space): [string, Destination][] =>
-		(space.children ?? []).map((folder): [string, Destination] => [folder.value, { space: space.value, name: `${space.label} / ${folder.label}` }]),
+		space.children.map((folder): [string, Destination] => [folder.value, { space: space.value, name: `${space.label} / ${folder.label}` }]),
 	),
 );
 
@@ -298,8 +304,8 @@ export function Cascader14Example(): React.JSX.Element {
 
 	const handleValueChange = useCallback((next: string): void => {
 		setValue(next);
-		const destination = folderIndex.get(next);
-		if (destination === undefined) return;
+		// Only folders are leaves, so every committed value is a folder the index holds.
+		const destination = requireMapValue(folderIndex, next, "folder");
 		setRecent((previous) => [destination.space, ...previous.filter((entry) => entry !== destination.space)].slice(0, RECENT_LIMIT));
 		setLog(`Moved to ${destination.name}`);
 	}, []);

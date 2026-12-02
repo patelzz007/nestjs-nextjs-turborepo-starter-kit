@@ -2,7 +2,7 @@ import { Badge } from "@workspace/ui-native/components/badge";
 import { ColorPickerField } from "@workspace/ui-native/components/color-picker";
 import * as React from "react";
 import { Text, View } from "react-native";
-import { contrastRatio, parseHex, type Rgba } from "@workspace/ui-native/lib/color";
+import { contrastRatio, parseHexOr, type Rgba } from "@workspace/ui-native/lib/color";
 
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 
@@ -21,7 +21,7 @@ const THRESHOLDS: readonly Threshold[] = [
 export function ColorPicker13Example(): React.JSX.Element {
 	const [text, setText] = React.useState<string>("#64748b");
 	const [background, setBackground] = React.useState<string>("#ffffff");
-	const ratio = contrastRatio(parseHex(text) ?? BLACK, parseHex(background) ?? BLACK);
+	const ratio = contrastRatio(parseHexOr(text, BLACK), parseHexOr(background, BLACK));
 	return (
 		<View className="gap-3">
 			<View className="flex-row gap-2">

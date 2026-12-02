@@ -24,16 +24,26 @@ const HTTP_METHOD_COLORS: Readonly<Record<HttpMethod, string>> = {
 	DELETE: "text-destructive",
 };
 
+interface MethodMenuItemProps {
+	readonly method: HttpMethod;
+	readonly onChoose: (method: HttpMethod) => void;
+}
+
+/** One HTTP method; it reports itself, so the menu binds one stable handler and needs no parsing back. */
+function MethodMenuItem({ method, onChoose }: MethodMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(method);
+	}, [method, onChoose]);
+
+	return (
+		<DropdownMenuItem className={cn("font-mono text-xs font-semibold", HTTP_METHOD_COLORS[method])} onClick={handleClick}>
+			{method}
+		</DropdownMenuItem>
+	);
+}
+
 export function InputGroup36Example(): React.JSX.Element {
 	const [method, setMethod] = useState<HttpMethod>("GET");
-
-	// Each menu item carries its method in `data-value`; the schema narrows it back to a method.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const parsed = HttpMethodSchema.safeParse(event.currentTarget.dataset.value);
-		if (parsed.success) {
-			setMethod(parsed.data);
-		}
-	}, []);
 
 	return (
 		<Field className="max-w-md">
@@ -48,9 +58,7 @@ export function InputGroup36Example(): React.JSX.Element {
 						<DropdownMenuContent align="start" className="w-28">
 							<DropdownMenuGroup>
 								{HTTP_METHODS.map((item) => (
-									<DropdownMenuItem key={item} data-value={item} className={cn("font-mono text-xs font-semibold", HTTP_METHOD_COLORS[item])} onClick={handleSelect}>
-										{item}
-									</DropdownMenuItem>
+									<MethodMenuItem key={item} method={item} onChoose={setMethod} />
 								))}
 							</DropdownMenuGroup>
 						</DropdownMenuContent>

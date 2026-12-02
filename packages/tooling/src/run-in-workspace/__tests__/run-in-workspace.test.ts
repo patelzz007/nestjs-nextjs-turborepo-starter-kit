@@ -41,4 +41,10 @@ describe("runInWorkspace", () => {
 		expect(runInWorkspace(repo, ["apps/api", "tool"], unstartable)).toBe(FAILED_TO_RUN);
 		expect(runInWorkspace(repo, ["apps/api"])).toBe(FAILED_TO_RUN);
 	});
+
+	it("fails when the binary is killed by a signal (no exit status)", () => {
+		const killed = (): { error: undefined; status: null } => ({ error: undefined, status: null });
+
+		expect(runInWorkspace(repo, ["apps/api", "tool"], killed)).toBe(FAILED_TO_RUN);
+	});
 });

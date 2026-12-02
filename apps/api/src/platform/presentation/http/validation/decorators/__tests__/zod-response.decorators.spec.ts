@@ -2,20 +2,21 @@ import "reflect-metadata";
 import { Controller, Get, HttpStatus, Logger, Module, Post } from "@nestjs/common";
 import { HttpAdapterHost, Reflector } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
-import type { OpenAPIObject, OperationObject, ReferenceObject, ResponseObject, SchemaObject } from "@nestjs/swagger";
+import { DECORATORS, type OpenAPIObject, type OperationObject, type ReferenceObject, type ResponseObject, type SchemaObject } from "@nestjs/swagger";
 import { Test } from "@nestjs/testing";
 import { LIST_SLOT_INDEX, ApiErrorResponseSchema, ApiPaginatedMetaSchema, ApiResponseMetaSchema, type PaginatedServiceResult } from "@workspace/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createAuditTrailDouble } from "../../../../../../../e2e/support/audit-trail-double";
+import { handlerOf as methodOf } from "../../../../../../../e2e/support/route-metadata";
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
 import { LogService } from "../../../../../infrastructure/logging/logs.service";
 import { buildOpenApiDocument } from "../../../api-docs";
 import { RequestContextService } from "../../../../../infrastructure/context/request-context";
 import { GlobalExceptionFilter } from "../../../errors/global-exception.filter";
 import { ResponseInterceptor } from "../../../interceptors/response.interceptor";
-import { getResponseContract, ZodPaginatedResponse, ZodRawResponse, ZodResponse } from "../zod-response.decorators";
+import { getResponseContract, ZodFileResponse, ZodPaginatedResponse, ZodRawResponse, ZodResponse } from "../zod-response.decorators";
 
 /** The public contract of the probe resource (what a client may see). */
 const AccountSchema = z.object({
@@ -246,6 +247,41 @@ describe("Zod response decorators", () => {
 			expect(
 				z.object({ metadata: z.object({ errorName: z.string() }).loose() }).parse(errorLog.mock.calls[LIST_SLOT_INDEX.first]?.[LIST_SLOT_INDEX.second]).metadata.errorName,
 			).toBe("MissingResponseContractError");
+		});
+	});
+
+	describe("misuse and options", () => {
+		it("refuses to decorate anything but a method", () => {
+			const accessor: TypedPropertyDescriptor<() => Promise<Account>> = { get: (): (() => Promise<Account>) => (): Promise<Account> => Promise.resolve(ACCOUNT) };
+
+			expect(() => {
+				ZodResponse(AccountSchema)(ProbeController.prototype, "notAMethod", accessor);
+			}).toThrow("Response decorators apply to methods only (notAMethod).");
+		});
+
+		it("documents a file route's 200 with the description it is given, or as an attachment", () => {
+			class FileRoutes {
+				public report(): Promise<void> {
+					return Promise.resolve();
+				}
+
+				public archive(): Promise<void> {
+					return Promise.resolve();
+				}
+			}
+			const okDescriptionOf = (name: "report" | "archive", options?: { readonly description: string }): string | undefined => {
+				const descriptor = Object.getOwnPropertyDescriptor(FileRoutes.prototype, name);
+				if (descriptor === undefined) {
+					throw new Error(`${name} is not a method`);
+				}
+				ZodFileResponse({ contentTypes: ["text/csv"] }, options)(FileRoutes.prototype, name, descriptor);
+				return z.record(z.string(), z.object({ description: z.string() }).loose()).parse(new Reflector().get(DECORATORS.API_RESPONSE, methodOf(FileRoutes.prototype, name)))[
+					"200"
+				]?.description;
+			};
+
+			expect(okDescriptionOf("report", { description: "The report as CSV" })).toBe("The report as CSV");
+			expect(okDescriptionOf("archive")).toBe("The file (Content-Disposition: attachment)");
 		});
 	});
 

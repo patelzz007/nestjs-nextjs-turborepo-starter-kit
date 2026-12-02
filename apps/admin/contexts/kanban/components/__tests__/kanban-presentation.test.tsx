@@ -9,7 +9,7 @@ import { epochMs } from "@workspace/shared";
 import { ancestor, column, FEATURE_ID, STORY_ID, task, TODO_ID } from "../../lib/__tests__/kanban-fixtures";
 import { KANBAN_TASK_TEMPLATES } from "../../lib/kanban-task-form";
 import { columnHeadingOf, KanbanWipBadge, type KanbanColumnHeading } from "../kanban-board-columns";
-import type { KanbanStatusColumn } from "../kanban-task-badges";
+import { KanbanPointsBadge, KanbanStatusBadge, type KanbanStatusColumn } from "../kanban-task-badges";
 import { KanbanTaskCard } from "../kanban-task-card";
 import { KanbanTaskList } from "../kanban-task-list";
 import { KanbanTaskTable } from "../kanban-task-table";
@@ -165,6 +165,17 @@ describe("KanbanTaskList and KanbanTaskTable", () => {
 		expect(within(screen.getByRole("region", { name: "Shipped" })).getByText("No items here.")).toBeDefined();
 	});
 
+	it("shows a story's estimate in the list only once it has one", () => {
+		const estimated = task({ id: "a", title: "Ship the board", type: "STORY", storyPoints: 5 });
+		const unestimated = task({ id: "b", title: "Size me", type: "STORY", storyPoints: null });
+		render(<KanbanTaskList columns={columns} tasksByColumn={{ [TODO_ID]: [estimated, unestimated], empty: [] }} taskHref={taskHref} />, {
+			wrapper: UiKitTestProviders,
+		});
+
+		const rows = within(screen.getByRole("region", { name: "Ideas" })).getAllByRole("listitem");
+		expect(rows.map((row) => row.textContent.includes("5 pts"))).toEqual([true, false]);
+	});
+
 	it("tables every item with its level, parent, column and estimate, and says when nothing matches", () => {
 		const { rerender } = render(<KanbanTaskTable columns={columns} tasksByColumn={tasksByColumn} taskHref={taskHref} />, { wrapper: UiKitTestProviders });
 		const row = screen.getByRole("link", { name: "Ship the board" }).closest("tr");
@@ -175,6 +186,37 @@ describe("KanbanTaskList and KanbanTaskTable", () => {
 
 		rerender(<KanbanTaskTable columns={columns} tasksByColumn={{}} taskHref={taskHref} />);
 		expect(screen.getByText("No items match.")).toBeDefined();
+	});
+
+	it("shows a dash for an unestimated story and for a task, and an epic's done points of its total", () => {
+		const unestimated = task({ id: "s-0", title: "Unestimated", storyPoints: null });
+		const chore = task({ id: "t-0", title: "Chore", type: "TASK" });
+		const epic = task({ id: "e-0", title: "Big epic", type: "EPIC", rollup: { children: { done: 1, total: 2 }, points: { done: 3, total: 8 } } });
+		render(<KanbanTaskTable columns={columns} tasksByColumn={{ [TODO_ID]: [unestimated, chore, epic] }} taskHref={taskHref} />, { wrapper: UiKitTestProviders });
+
+		const rowText = (name: string): string => screen.getByRole("link", { name }).closest("tr")?.textContent ?? "";
+		expect(rowText("Unestimated")).toContain("—");
+		expect(rowText("Chore")).toContain("—");
+		expect(rowText("Big epic")).toContain("3/8 pts");
+	});
+});
+
+describe("KanbanStatusBadge and KanbanPointsBadge", () => {
+	it("reads a review column and a planned stage as their own states, and a points total with or without done", () => {
+		render(
+			<>
+				<KanbanStatusBadge column={{ board: "EXECUTION", state: "REVIEW", title: "Review" }} />
+				<KanbanStatusBadge column={{ board: "PLANNING", stage: "PLANNED", title: "Planned" }} />
+				<KanbanStatusBadge column={DOING} />
+				<KanbanPointsBadge points={8} />
+				<KanbanPointsBadge points={8} done={3} />
+			</>,
+			{ wrapper: UiKitTestProviders },
+		);
+
+		expect(screen.getByText("Review").className).not.toBe(screen.getByText("Doing").className);
+		expect(screen.getByTitle("Story points").textContent).toBe("8 pts");
+		expect(screen.getByTitle("Story points done of the total").textContent).toBe("3/8 pts");
 	});
 });
 

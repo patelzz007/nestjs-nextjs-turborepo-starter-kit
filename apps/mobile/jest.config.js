@@ -47,7 +47,12 @@ module.exports = {
 	// Coverage floors (enhancement 3.1): measured on 2026-11-03, set just below. Raise them as tests are
 	// added; never lower them. `pnpm test` measures (`jest --coverage`).
 	coverageReporters: ["text-summary"],
-	coverageThreshold: { global: { lines: 93, statements: 93, functions: 90, branches: 83 } },
+	// Every source file counts, loaded by a test or not; tests in `__tests__/` are not source. Not
+	// counted: app.config.ts and babel/ (build configuration Expo and Babel read, not app code), and
+	// scripts/showcase.ts (the showcase generator's entry point: its logic is
+	// @workspace/tooling/mobile-showcase, tested there, and `pnpm test` runs the script with --check).
+	collectCoverageFrom: ["src/**/*.{ts,tsx}", "config-plugins/*.ts", "build-env/*.ts", "!**/__tests__/**", "!**/*.d.ts"],
+	coverageThreshold: { global: { lines: 98, statements: 98, functions: 98, branches: 95 } },
 	preset: "jest-expo",
 	maxWorkers: MAX_WORKERS,
 	// Same resolution rules as Metro (metro.config.js): React / React Native /

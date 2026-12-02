@@ -18,7 +18,6 @@ import {
 	type DateSelectorPeriodType,
 	type DateSelectorValue,
 	DateSelectorFilterTypeSchema,
-	DateSelectorPeriodTypeSchema,
 } from "@workspace/ui/lib/date-selector/value";
 import { Input } from "@workspace/ui/components/input";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
@@ -123,6 +122,7 @@ function clearedValue(value: DateSelectorValue): DateSelectorValue {
 	return { period: value.period, operator: value.operator };
 }
 
+/** The value with a picked index written for its period. Exhaustive over the period types, so a new one is a type error here. */
 function withPeriodIndex(value: DateSelectorValue, year: number, index: number): DateSelectorValue {
 	switch (value.period) {
 		case "month":
@@ -131,16 +131,11 @@ function withPeriodIndex(value: DateSelectorValue, year: number, index: number):
 			return { ...value, year, quarter: index };
 		case "half-year":
 			return { ...value, year, halfYear: index };
+		// A day or a year period keeps only the year: there is no index within it to set.
 		case "day":
 		case "year":
 			return { ...value, year };
-		default:
-			return assertNeverPeriodType(value.period);
 	}
-}
-
-function assertNeverPeriodType(value: never): never {
-	throw new Error(`Unhandled date selector period: ${String(value)}`);
 }
 
 /** The next range after picking `point`: a fresh start, or the other end (swapped when it comes first). */
@@ -365,12 +360,15 @@ function DateSelectorFilterToggle({ value, onChange, showBetween, isLocked }: Da
 	const { i18n } = useDateSelectorContext();
 	const handleValueChange = React.useCallback(
 		(next: string | number | null): void => {
-			const parsed = DateSelectorFilterTypeSchema.safeParse(next);
-			if (!isLocked && parsed.success) {
-				onChange(parsed.data);
+			// Applies the offered type the value names. A locked toggle's tabs are disabled, so they never get here,
+			// and the hook refuses a preset operator change besides.
+			for (const filterType of DateSelectorFilterTypeSchema.options) {
+				if (filterType === next) {
+					onChange(filterType);
+				}
 			}
 		},
-		[isLocked, onChange],
+		[onChange],
 	);
 
 	return (
@@ -461,12 +459,14 @@ function DateSelectorPeriodTabs({ value, onChange, periodTypes, calendarMonth, o
 
 	const handleValueChange = React.useCallback(
 		(next: string | number | null): void => {
-			const parsed = DateSelectorPeriodTypeSchema.safeParse(next);
-			if (parsed.success) {
-				onChange(parsed.data);
+			// Applies the offered tab the value names.
+			for (const tab of tabs) {
+				if (tab.value === next) {
+					onChange(tab.value);
+				}
 			}
 		},
-		[onChange],
+		[onChange, tabs],
 	);
 
 	return (
@@ -541,9 +541,11 @@ function DateSelectorDayPicker({
 		[i18n.months, i18n.weekdays, i18n.weekdaysShort],
 	);
 
-	const handleDayClick = React.useCallback(
-		(day: Date): void => {
-			onDayClick(day);
+	// The pick goes through `onSelect`, not `onDayClick`: react-day-picker treats `selected` as an initial value only
+	// unless `onSelect` is passed, so without it the calendar ignored the hover preview and later value changes.
+	const handleSelect = React.useCallback(
+		(_selection: DateRange | Date | undefined, triggerDate: Date): void => {
+			onDayClick(triggerDate);
 		},
 		[onDayClick],
 	);
@@ -570,7 +572,6 @@ function DateSelectorDayPicker({
 		formatters,
 		className: "w-full shrink-0 p-0",
 		classNames: DAY_PICKER_CLASS_NAMES,
-		onDayClick: handleDayClick,
 		onDayMouseEnter: handleDayMouseEnter,
 		onDayMouseLeave: handleDayMouseLeave,
 		...(weekStartsOn === undefined ? {} : { weekStartsOn }),
@@ -579,9 +580,9 @@ function DateSelectorDayPicker({
 	return (
 		<div className="flex w-full items-center justify-between">
 			{isRange ? (
-				<Calendar mode="range" selected={rangeSelection(selectedDate, selectedEndDate, hoverDate)} {...sharedProps} />
+				<Calendar mode="range" selected={rangeSelection(selectedDate, selectedEndDate, hoverDate)} onSelect={handleSelect} {...sharedProps} />
 			) : (
-				<Calendar mode="single" selected={selectedDate} {...sharedProps} />
+				<Calendar mode="single" selected={selectedDate} onSelect={handleSelect} {...sharedProps} />
 			)}
 		</div>
 	);

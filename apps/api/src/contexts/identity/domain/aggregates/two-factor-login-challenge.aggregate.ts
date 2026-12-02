@@ -41,7 +41,7 @@ export interface TwoFactorLoginChallengeState {
  * code is one conditional increment bounded by `maxAttempts`.
  */
 export class TwoFactorLoginChallenge extends AggregateRoot<IdentityEvent> {
-	private consumedNow = false;
+	private consumedNowAt: EpochMs | null = null;
 
 	private constructor(private state: TwoFactorLoginChallengeState) {
 		super();
@@ -88,7 +88,12 @@ export class TwoFactorLoginChallenge extends AggregateRoot<IdentityEvent> {
 
 	/** Whether {@link TwoFactorLoginChallenge.consume} ran in this unit of work (the repository writes it conditionally). */
 	public get wasConsumed(): boolean {
-		return this.consumedNow;
+		return this.consumedNowAt !== null;
+	}
+
+	/** When {@link TwoFactorLoginChallenge.consume} spent it in this unit of work, or `null`. */
+	public get consumedInThisUnit(): EpochMs | null {
+		return this.consumedNowAt;
 	}
 
 	/** Refuses a challenge that is used, expired, or out of attempts at `now`. */
@@ -114,7 +119,7 @@ export class TwoFactorLoginChallenge extends AggregateRoot<IdentityEvent> {
 	public consume(now: EpochMs): void {
 		this.assertActiveOrLastAttempt(now);
 		this.state = { ...this.state, consumedAt: now };
-		this.consumedNow = true;
+		this.consumedNowAt = now;
 	}
 
 	/** Whether a counted failure (the new `attemptCount`) used the last attempt. */

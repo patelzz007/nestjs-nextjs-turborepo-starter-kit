@@ -85,6 +85,10 @@ describe("signIn", () => {
 		await expect(signIn({ apiUrl: api.url(""), account: ACCOUNT, readLoginCode: failIfAskedForCode, readCurrentCode: noCode })).rejects.toThrow(
 			/enrollment \(mfa_enrollment\)/,
 		);
+		const unexplained = await fakeApi({ "/api/v1/auth/login": { body: { data: { requiresEnrollment: true } }, cookies: SESSION_COOKIES } });
+		await expect(signIn({ apiUrl: unexplained.url(""), account: ACCOUNT, readLoginCode: failIfAskedForCode, readCurrentCode: noCode })).rejects.toThrow(
+			/enrollment \(unknown\)/,
+		);
 	});
 
 	it("reports a rejected login with its status", async () => {

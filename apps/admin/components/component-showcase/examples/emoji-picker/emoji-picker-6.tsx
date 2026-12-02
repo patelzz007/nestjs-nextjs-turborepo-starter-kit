@@ -15,9 +15,11 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@workspace/ui/components/item";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import type { SearchEmojisOptions } from "@workspace/ui/lib/emoji-picker/search";
 import { SendIcon } from "lucide-react";
 import * as React from "react";
+import { fieldSelection } from "@/components/component-showcase/examples/emoji-picker/field-selection";
 
 interface Author {
 	readonly name: string;
@@ -78,7 +80,7 @@ const NO_SUGGESTIONS: readonly EmojiPickerEmoji[] = [];
 /* `:` then two or more letters, right before the caret. */
 const TOKEN = /(?:^|\s):(?<token>[\p{L}\p{N}_+-]{2,})$/u;
 /* The rest of the word after the caret, replaced along with the token. */
-const TAIL = /^(?<tail>[\p{L}\p{N}_+-]*)/u;
+const TAIL = /^[\p{L}\p{N}_+-]*/u;
 /* A finished `:shortcode:`, converted as soon as the closing colon lands. */
 const FINISHED = /(?<whole>:(?<code>[a-z0-9_+-]+):)$/;
 /* A run of whitespace in a label, which a shortcode spells as `_`. */
@@ -192,9 +194,10 @@ export function EmojiPicker6Example(): React.JSX.Element {
 		fieldRef.current?.setSelectionRange(DRAFT.length, DRAFT.length);
 	}, []);
 
-	const token = TOKEN.exec(text.slice(0, caret))?.groups?.token ?? null;
+	/* The `:word` being typed before the caret, or "" when the caret is not in one. */
+	const token = TOKEN.exec(text.slice(0, caret))?.groups?.token ?? "";
 	const suggestions = React.useMemo(
-		(): readonly EmojiPickerEmoji[] => (token !== null && data !== null && token !== dismissed ? searchEmojis(data.emojis, token, SEARCH_OPTIONS) : NO_SUGGESTIONS),
+		(): readonly EmojiPickerEmoji[] => (token !== "" && data !== null && token !== dismissed ? searchEmojis(data.emojis, token, SEARCH_OPTIONS) : NO_SUGGESTIONS),
 		[data, dismissed, token],
 	);
 	const active = suggestions.at(Math.min(highlight, suggestions.length - 1));
@@ -215,9 +218,11 @@ export function EmojiPicker6Example(): React.JSX.Element {
 
 	const accept = React.useCallback(
 		(emoji: EmojiPickerEmoji): void => {
-			if (token === null) return;
+			/* Suggestions (and so an accept) only exist while a token is being typed. */
 			const from = caret - token.length - 1;
-			const to = caret + (TAIL.exec(text.slice(caret))?.groups?.tail?.length ?? 0);
+			const after = text.slice(caret);
+			/* The rest of the word the caret sits in goes too: what `TAIL` strips from the text after the caret. */
+			const to = caret + after.length - after.replace(TAIL, "").length;
 			const rest = text.slice(to);
 			const value = getEmojiValue(emoji);
 			/* Reuse a space that already follows the word instead of doubling it;
@@ -233,10 +238,8 @@ export function EmojiPicker6Example(): React.JSX.Element {
 	   hand; returnFocus brings focus back with the caret already placed. */
 	const insert = React.useCallback(
 		(value: string): void => {
-			const field = fieldRef.current;
-			if (field === null) return;
-			const start = field.selectionStart ?? text.length;
-			const end = field.selectionEnd ?? start;
+			const field = requireCurrent(fieldRef, "comment field");
+			const { start, end } = fieldSelection(field);
 			const next = text.slice(0, start) + value + text.slice(end);
 			field.value = next;
 			field.setSelectionRange(start + value.length, start + value.length);
@@ -276,7 +279,7 @@ export function EmojiPicker6Example(): React.JSX.Element {
 	const handleChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
 			const { value } = event.target;
-			const position = event.target.selectionStart ?? value.length;
+			const position = fieldSelection(event.target).start;
 			setText(value);
 			setCaret(position);
 			setHighlight(0);
@@ -295,7 +298,7 @@ export function EmojiPicker6Example(): React.JSX.Element {
 
 	/* The selection end, so a select-all on focus keeps the token under the caret. */
 	const handleSelect = React.useCallback((event: React.SyntheticEvent<HTMLInputElement>): void => {
-		setCaret(event.currentTarget.selectionEnd ?? 0);
+		setCaret(fieldSelection(event.currentTarget).end);
 	}, []);
 
 	/* A list left open after focus moves on reads as stuck. Coming back to an

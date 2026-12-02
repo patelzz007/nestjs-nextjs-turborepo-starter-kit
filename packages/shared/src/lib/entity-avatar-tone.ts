@@ -15,13 +15,15 @@ function hashName(name: string): number {
 	let hash = 0;
 	for (const character of name.trim().toLocaleLowerCase()) {
 		// `>>> 0` keeps the running hash an unsigned 32-bit integer.
-		hash = (hash * NAME_HASH_MULTIPLIER + (character.codePointAt(0) ?? 0)) >>> 0;
+		hash = (hash * NAME_HASH_MULTIPLIER + Number(character.codePointAt(0))) >>> 0;
 	}
 	return hash;
 }
 
 /** The monogram tint for a name — deterministic, case- and surrounding-whitespace-insensitive. */
 export function getEntityAvatarTone(name: string): EntityAvatarTone {
-	// The modulo keeps the index in range, so the fallback is never reached.
-	return ENTITY_AVATAR_TONES[hashName(name) % ENTITY_AVATAR_TONES.length] ?? ENTITY_AVATAR_TONES[LIST_SLOT_INDEX.first];
+	// The modulo keeps the index in range, so the default is never reached.
+	const index = hashName(name) % ENTITY_AVATAR_TONES.length;
+	const [tone = ENTITY_AVATAR_TONES[LIST_SLOT_INDEX.first]] = ENTITY_AVATAR_TONES.slice(index, index + 1);
+	return tone;
 }

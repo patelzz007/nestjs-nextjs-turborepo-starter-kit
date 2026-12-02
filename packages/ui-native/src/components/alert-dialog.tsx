@@ -157,15 +157,6 @@ export const AlertDialog = React.memo(
 		const state = resolveControlState({ loading: pending, invalid: failed });
 		const confirmVariant = resolvedVariant === "destructive" ? "destructive" : "primary";
 
-		const changeOpen = React.useCallback(
-			(open: boolean): void => {
-				if (!open) {
-					onCancel();
-				}
-			},
-			[onCancel],
-		);
-
 		const heading = (
 			<DialogHeader className={alertDialogHeaderVariants({ align })}>
 				<DialogTitle className={alertDialogTextVariants({ align })}>{title}</DialogTitle>
@@ -177,7 +168,8 @@ export const AlertDialog = React.memo(
 			<Dialog
 				ref={ref}
 				open={visible}
-				onOpenChange={changeOpen}
+				// Shown only while `visible`, so the dialog only ever reports closing (the back button): a cancel.
+				onOpenChange={onCancel}
 				role="alertdialog"
 				variant={resolvedVariant}
 				size={size}

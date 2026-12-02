@@ -27,7 +27,7 @@ const LINE_LEVELS: CodeBlockLevelSpec = { error: [3], warning: [2] };
  * row is active, so a 2,000 line file costs a single button. Gated on the
  * diagnostic: a fix offer on a clean line is noise.
  */
-function renderFixAction({ line, state }: CodeBlockLineActionContext): React.ReactNode {
+export function renderFixAction({ line, state }: CodeBlockLineActionContext): React.ReactNode {
 	if (state?.level === undefined) {
 		return null;
 	}

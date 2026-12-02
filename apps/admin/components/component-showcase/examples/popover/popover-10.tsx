@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { SettingsIcon } from "lucide-react";
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { useCallback, useState } from "react";
 
 import { Button } from "@workspace/ui/components/button";
@@ -20,7 +20,7 @@ export function Popover10Example(): React.JSX.Element {
 	const [volumePercent = DEFAULT_VOLUME] = volume;
 
 	const handleVolumeChange = useCallback((next: number | readonly number[]): void => {
-		setVolume(isArrayValue(next) ? next : [next]);
+		setVolume(toValueList(next));
 	}, []);
 
 	return (

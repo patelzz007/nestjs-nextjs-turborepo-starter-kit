@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
 	AdminSalesAnalyticsQuerySchema,
+	analyticsBucketRegion,
+	AnalyticsPeriodSchema,
 	analyticsQueryForWeeks,
 	DAY_MS,
 	DEFAULT_ANALYTICS_WEEKS,
@@ -11,6 +13,7 @@ import {
 	startOfUtcWeekMs,
 	WEEK_MS,
 } from "../analytics";
+import { wallClockDateInTimeZone } from "../analytics-time-zone";
 
 /** Monday 2026-09-07 00:00 UTC. */
 const MONDAY = Date.UTC(2026, 8, 7);
@@ -50,5 +53,22 @@ describe("analytics periods", () => {
 		expect(RewardsAnalyticsQuerySchema.safeParse({ from: MONDAY, to: MONDAY }).success).toBe(false);
 		expect(AdminSalesAnalyticsQuerySchema.safeParse({ from: MONDAY - (MAX_ANALYTICS_WEEKS + 1) * WEEK_MS, to: MONDAY }).success).toBe(false);
 		expect(AdminSalesAnalyticsQuerySchema.safeParse({ from: MONDAY - MAX_ANALYTICS_WEEKS * WEEK_MS, to: MONDAY }).success).toBe(true);
+	});
+
+	it("measures an open-ended period up to now, and accepts a period with only an end", () => {
+		expect(AdminSalesAnalyticsQuerySchema.safeParse({ from: Date.now() - WEEK_MS }).success).toBe(true);
+		expect(AdminSalesAnalyticsQuerySchema.safeParse({ to: MONDAY }).success).toBe(true);
+	});
+});
+
+describe("analyticsBucketRegion", () => {
+	it("labels points in the platform locale and the response's zone", () => {
+		expect(analyticsBucketRegion(AnalyticsPeriodSchema.parse({ from: MONDAY, to: SUNDAY_LATE, timeZone: "Asia/Kuala_Lumpur" })).timeZone).toBe("Asia/Kuala_Lumpur");
+	});
+});
+
+describe("wallClockDateInTimeZone", () => {
+	it("carries the local date and time in its UTC fields", () => {
+		expect(wallClockDateInTimeZone(MONDAY, "Asia/Kuala_Lumpur").toISOString()).toBe("2026-09-07T08:00:00.000Z");
 	});
 });

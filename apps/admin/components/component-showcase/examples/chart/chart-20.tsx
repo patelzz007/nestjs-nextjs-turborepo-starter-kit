@@ -7,8 +7,11 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 import type * as React from "react";
 import { createDonutCenterLabel } from "@/components/component-showcase/examples/chart/donut-center-label";
 
+/** The slice the centre label reports on. */
+const COMPLETED = { status: "completed", count: 186, fill: "var(--color-completed)" };
+
 const chartData = [
-	{ status: "completed", count: 186, fill: "var(--color-completed)" },
+	COMPLETED,
 	{ status: "inProgress", count: 94, fill: "var(--color-inProgress)" },
 	{ status: "pending", count: 62, fill: "var(--color-pending)" },
 	{ status: "cancelled", count: 28, fill: "var(--color-cancelled)" },
@@ -16,8 +19,7 @@ const chartData = [
 
 const totalTasks = chartData.reduce((sum, d) => sum + d.count, 0);
 const PERCENT = 100;
-const [completed] = chartData;
-const completionRate = Math.round(((completed?.count ?? 0) / totalTasks) * PERCENT);
+const completionRate = Math.round((COMPLETED.count / totalTasks) * PERCENT);
 
 const renderCenterLabel = createDonutCenterLabel({
 	value: `${String(completionRate)}%`,

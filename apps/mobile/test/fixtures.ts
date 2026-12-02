@@ -127,8 +127,8 @@ export function githubDiscoveredRepositoriesJson(account: string, owned: readonl
 	};
 }
 
-/** `GET /github/repositories/:owner/:repository`. */
-export function githubSummaryJson(fullName = "octo-org/hello-world"): DataValue {
+/** `GET /github/repositories/:owner/:repository`, with `overrides` laid over it. */
+export function githubSummaryJson(fullName = "octo-org/hello-world", overrides: Readonly<Record<string, DataValue>> = {}): DataValue {
 	const [owner = "", repository = ""] = fullName.split("/");
 	return {
 		owner,
@@ -148,6 +148,7 @@ export function githubSummaryJson(fullName = "octo-org/hello-world"): DataValue 
 			{ name: "TypeScript", color: "#3178c6", bytes: 750, percent: 75 },
 			{ name: "CSS", color: "#663399", bytes: 250, percent: 25 },
 		],
+		...overrides,
 	};
 }
 

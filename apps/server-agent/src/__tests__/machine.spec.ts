@@ -24,4 +24,17 @@ describe("IowaitMeter", () => {
 		const unreadable = new IowaitMeter((): Promise<string> => Promise.resolve("intr 1 2 3\n"));
 		expect(await unreadable.percent()).toBeNull();
 	});
+
+	it("is null, never a failed sample, when /proc/stat cannot be read (a container without /proc)", async () => {
+		const missing = new IowaitMeter((): Promise<string> => Promise.reject(new Error("ENOENT: no such file or directory, open '/proc/stat'")));
+
+		expect(await missing.percent()).toBeNull();
+		expect(await missing.percent()).toBeNull();
+	});
+
+	it("is null when a counter is not a number", async () => {
+		const garbled = new IowaitMeter((): Promise<string> => Promise.resolve("cpu  1 2 x 4 5\n"));
+
+		expect(await garbled.percent()).toBeNull();
+	});
 });

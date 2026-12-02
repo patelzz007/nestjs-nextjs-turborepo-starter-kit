@@ -60,6 +60,36 @@ function toQueryFilters(filters: Readonly<Record<string, string>>): DataTableFil
 	return Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== "" && value !== FILTER_ALL_VALUE));
 }
 
+interface PagingPatchInput<TField extends string> {
+	readonly state: ListUrlPagingState;
+	readonly next: DataTableQuery;
+	readonly change: DataTableQueryChange;
+	readonly nextCursor: string | null;
+	readonly sortSpec: ListSortSpec<TField>;
+	readonly sortAliases: SortColumnAliases<TField>;
+}
+
+/**
+ * The URL patch a page, page-size or sort change writes, or `null` for a change the page handles itself: a filter
+ * (each table validates its own values), "Clear filters", and the search box (the admin tables own it, in the
+ * toolbar's `extra` slot, and write it to the URL themselves). Every change kind returns, so a new kind fails to
+ * compile here until it is placed.
+ */
+function pagingPatchFor<TField extends string>({ state, next, change, nextCursor, sortSpec, sortAliases }: PagingPatchInput<TField>): ListUrlPagingPatch | null {
+	switch (change.kind) {
+		case "page":
+			return listPagePatch(state, Math.max(0, next.pageIndex) + LIST_FIRST_PAGE, nextCursor);
+		case "page-size":
+			return { limit: next.pageSize, page: LIST_FIRST_PAGE, cursor: undefined };
+		case "sorting":
+			return { sort: tableSortingToUrlSort(next.sorting, sortSpec, sortAliases), page: LIST_FIRST_PAGE, cursor: undefined };
+		case "filter":
+		case "clear-filters":
+		case "search":
+			return null;
+	}
+}
+
 /**
  * The server `source` of an admin `DataTable` whose state lives in the URL (lib/url-state). Page, page size and sort
  * changes push a history entry, so back/forward walks through them; a sort or page-size change returns to page 1. A
@@ -98,27 +128,13 @@ export function useUrlListPaging<TData extends object, TField extends string>(op
 
 	const handleQueryChange = React.useCallback(
 		(next: DataTableQuery, change: DataTableQueryChange): void => {
-			switch (change.kind) {
-				case "page":
-					update(listPagePatch(state, Math.max(0, next.pageIndex) + LIST_FIRST_PAGE, nextCursor));
-					return;
-				case "page-size":
-					update({ limit: next.pageSize, page: LIST_FIRST_PAGE, cursor: undefined });
-					return;
-				case "sorting":
-					update({ sort: tableSortingToUrlSort(next.sorting, sortSpec, sortAliases), page: LIST_FIRST_PAGE, cursor: undefined });
-					return;
-				case "filter":
-					onFilterChange?.(change.column, isStringPrimitive(change.value) ? change.value : null);
-					return;
-				case "clear-filters":
-					onClearFilters?.();
-					return;
-				case "search":
-					// The admin tables own their search box (in the toolbar's `extra` slot) and write it to the URL themselves.
-					return;
-				default:
-					assertNeverQueryChange(change);
+			const patch = pagingPatchFor({ state, next, change, nextCursor, sortSpec, sortAliases });
+			if (patch !== null) {
+				update(patch);
+			} else if (change.kind === "filter") {
+				onFilterChange?.(change.column, isStringPrimitive(change.value) ? change.value : null);
+			} else if (change.kind === "clear-filters") {
+				onClearFilters?.();
 			}
 		},
 		[nextCursor, onClearFilters, onFilterChange, sortAliases, sortSpec, state, update],
@@ -137,8 +153,4 @@ export function useUrlListPaging<TData extends object, TField extends string>(op
 	);
 
 	return { source, getRowId };
-}
-
-function assertNeverQueryChange(value: never): never {
-	throw new Error(`Unhandled table query change: ${JSON.stringify(value)}`);
 }

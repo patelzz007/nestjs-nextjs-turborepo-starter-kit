@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
@@ -21,7 +21,7 @@ export type AuditLogWriter = Pick<Prisma.TransactionClient, "auditLog">;
  */
 @Injectable()
 export class AuditLogRepository {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	/** Append one row in its own transaction under `audit.http_request.record`. */
 	public async append(entry: HttpAuditEntry): Promise<void> {

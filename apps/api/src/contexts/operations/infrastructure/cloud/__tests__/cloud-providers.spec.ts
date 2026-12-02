@@ -77,6 +77,24 @@ describe("cloud adapters", () => {
 		});
 	});
 
+	it("reads no public address for a droplet on a private network only", async () => {
+		const { fetch } = fakeFetch({
+			droplet: {
+				name: "worker-01",
+				status: "off",
+				vcpus: 1,
+				memory: 1_024,
+				disk: 25,
+				created_at: CREATED,
+				size_slug: "s-1vcpu-1gb",
+				region: { slug: "sgp1" },
+				networks: { v4: [{ ip_address: "10.0.0.9", type: "private" }] },
+			},
+		});
+
+		expect(await new DigitalOceanServerFacts("t", fetch).factsOf("1")).toMatchObject({ kind: "facts", facts: { running: false, publicIpv4: null } });
+	});
+
 	it("maps a Linode instance (disk in MB)", async () => {
 		const { fetch } = fakeFetch({
 			label: "web-02",
@@ -114,6 +132,25 @@ describe("cloud adapters", () => {
 			kind: "facts",
 			facts: { provider: "VULTR", status: "active / stopped", running: false, publicIpv4: null },
 		});
+	});
+
+	it("maps a running Vultr instance with its address", async () => {
+		const { fetch } = fakeFetch({
+			instance: {
+				label: "w4",
+				region: "sgp",
+				plan: "vc2-1c-2gb",
+				status: "active",
+				power_status: "running",
+				vcpu_count: 1,
+				ram: 2_048,
+				disk: 55,
+				main_ip: "198.51.100.9",
+				date_created: CREATED,
+			},
+		});
+
+		expect(await new VultrServerFacts("t", fetch).factsOf("abc")).toMatchObject({ kind: "facts", facts: { running: true, publicIpv4: "198.51.100.9" } });
 	});
 
 	it("maps a Hetzner server (memory in GB)", async () => {

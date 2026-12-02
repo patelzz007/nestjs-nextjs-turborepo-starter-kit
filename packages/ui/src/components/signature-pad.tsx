@@ -27,7 +27,7 @@
 //   `-webkit-touch-callout:none`), so no context-menu handler is needed.
 // - Runtime checks use zod and named constants (pointer types, the coalesced
 //   events probe), per the kit's rules; behaviour is unchanged.
-import { hasGlobalValue } from "@workspace/shared";
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
 import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
@@ -125,6 +125,9 @@ const MIN_NORMAL_LENGTH = 1e-6;
 
 type Offset = readonly [x: number, y: number];
 
+/** One outline's points: never empty, so its first point always exists. */
+type NonEmptyPoints = [SignaturePadPoint, ...SignaturePadPoint[]];
+
 const round = (value: number): number => Math.round(value * PATH_PRECISION) / PATH_PRECISION;
 const pair = (x: number, y: number): string => `${String(round(x))} ${String(round(y))}`;
 const pairOf = ([x, y]: Offset): string => pair(x, y);
@@ -146,12 +149,9 @@ function midpoint([x, y]: Offset, [nextX, nextY]: Offset): string {
  * overlapping pieces and self-crossing loops add up under the default
  * `nonzero` fill instead of punching holes.
  */
-function outlinePath(segment: readonly SignaturePadPoint[]): string {
+function outlinePath(segment: NonEmptyPoints): string {
 	const [start] = segment;
-	const end = segment.at(-1);
-	if (start === undefined || end === undefined) {
-		return "";
-	}
+	const end = itemAt(segment, -1, start);
 	const [startX, startY, startSize] = start;
 	if (segment.length === 1) {
 		return circlePath(startX, startY, startSize / 2);
@@ -175,13 +175,12 @@ function outlinePath(segment: readonly SignaturePadPoint[]): string {
 		right.push([x - nx * r, y - ny * r]);
 	});
 
-	const [firstLeft] = left;
-	const [firstRight] = right;
-	const lastLeft = left.at(-1);
-	const lastRight = right.at(-1);
-	if (firstLeft === undefined || firstRight === undefined || lastLeft === undefined || lastRight === undefined) {
-		return "";
-	}
+	// One offset per point on each side, so every index read below is in range; the centre stands in otherwise.
+	const centre: Offset = [startX, startY];
+	const firstLeft = itemAt(left, LIST_SLOT_INDEX.first, centre);
+	const firstRight = itemAt(right, LIST_SLOT_INDEX.first, centre);
+	const lastLeft = itemAt(left, -1, centre);
+	const lastRight = itemAt(right, -1, centre);
 	const [, , endSize] = end;
 	const endRadius = String(round(endSize / 2));
 	const startRadius = String(round(startSize / 2));
@@ -189,19 +188,13 @@ function outlinePath(segment: readonly SignaturePadPoint[]): string {
 
 	let d = `M${pairOf(firstLeft)}`;
 	for (let index = 1; index < last; index++) {
-		const current = left[index];
-		const next = left[index + 1];
-		if (current !== undefined && next !== undefined) {
-			d += `Q${pairOf(current)} ${midpoint(current, next)}`;
-		}
+		const current = itemAt(left, index, centre);
+		d += `Q${pairOf(current)} ${midpoint(current, itemAt(left, index + 1, centre))}`;
 	}
 	d += `L${pairOf(lastLeft)}A${endRadius} ${endRadius} 0 0 0 ${pairOf(lastRight)}`;
 	for (let index = last - 1; index > 0; index--) {
-		const current = right[index];
-		const previous = right[index - 1];
-		if (current !== undefined && previous !== undefined) {
-			d += `Q${pairOf(current)} ${midpoint(current, previous)}`;
-		}
+		const current = itemAt(right, index, centre);
+		d += `Q${pairOf(current)} ${midpoint(current, itemAt(right, index - 1, centre))}`;
 	}
 	return `${d}L${pairOf(firstRight)}A${startRadius} ${startRadius} 0 0 0 ${pairOf(firstLeft)}Z`;
 }
@@ -217,22 +210,24 @@ function isCorner([ax, ay]: SignaturePadPoint, [bx, by]: SignaturePadPoint, [cx,
 
 /** The SVG path data of one stroke's filled outline, shared by the pad and every export. */
 function getSignaturePadStrokePath(stroke: SignaturePadStroke): string {
-	const { points } = stroke;
-	if (points.length === 0) {
+	const [first, ...rest] = stroke.points;
+	if (first === undefined) {
 		return "";
 	}
+	// A corner ends one outline and starts the next at the same point.
 	let d = "";
-	let start = 0;
-	for (let index = 1; index < points.length - 1; index++) {
-		const previous = points[index - 1];
-		const current = points[index];
-		const next = points[index + 1];
-		if (previous !== undefined && current !== undefined && next !== undefined && isCorner(previous, current, next)) {
-			d += outlinePath(points.slice(start, index + 1));
-			start = index;
+	let segment: NonEmptyPoints = [first];
+	let previous = first;
+	rest.forEach((current, index): void => {
+		segment.push(current);
+		const next = rest.at(index + 1);
+		if (next !== undefined && isCorner(previous, current, next)) {
+			d += outlinePath(segment);
+			segment = [current];
 		}
-	}
-	return d + outlinePath(points.slice(start));
+		previous = current;
+	});
+	return d + outlinePath(segment);
 }
 
 export interface SignaturePadBounds {
@@ -324,11 +319,8 @@ function signaturePadToSVG(strokes: readonly SignaturePadStroke[], options: Sign
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${String(x)} ${String(y)} ${String(width)} ${String(height)}" width="${String(width)}" height="${String(height)}">${background}${paths}</svg>`;
 }
 
-/** The CSS variable's value on the document root, or `""` outside a browser. */
+/** The CSS variable's value on the document root. Only the raster export reads it, after it has made its canvas, so a document exists. */
 function readRootToken(name: string): string {
-	if (!hasGlobalValue("document")) {
-		return "";
-	}
 	return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
@@ -479,19 +471,18 @@ function sameStrokes(a: readonly SignaturePadStroke[], b: readonly SignaturePadS
 	if (a.length !== b.length) {
 		return false;
 	}
-	return a.every((stroke, index): boolean => {
-		const other = b[index];
-		if (other === undefined) {
-			return false;
-		}
-		if (stroke === other) {
-			return true;
-		}
-		const { points } = stroke;
-		return (
-			stroke.color === other.color && points.length === other.points.length && samePoint(points.at(0), other.points.at(0)) && samePoint(points.at(-1), other.points.at(-1))
-		);
-	});
+	// Equal lengths, so each stroke's slice of `b` holds exactly its counterpart.
+	return a.every((stroke, index): boolean =>
+		b.slice(index, index + 1).every((other): boolean => {
+			if (stroke === other) {
+				return true;
+			}
+			const { points } = stroke;
+			return (
+				stroke.color === other.color && points.length === other.points.length && samePoint(points.at(0), other.points.at(0)) && samePoint(points.at(-1), other.points.at(-1))
+			);
+		}),
+	);
 }
 
 interface History {
@@ -878,6 +869,15 @@ function readCoalescedSamples(event: PointerEvent): PointerEvent[] {
 	}
 }
 
+/**
+ * Layout pixels per rendered pixel on one axis: 2 inside an ancestor drawn at half size. A box with no size on
+ * either side has no scale to read, so it maps one to one (never a zero or infinite factor, which would turn every
+ * point into NaN).
+ */
+function layoutScale(layoutSize: number, renderedSize: number): number {
+	return layoutSize > 0 && renderedSize > 0 ? layoutSize / renderedSize : 1;
+}
+
 function toPointerType(pointerType: string): SignaturePadPointerType {
 	const parsed = SignaturePadPointerTypeSchema.safeParse(pointerType);
 	return parsed.success ? parsed.data : "mouse";
@@ -1028,12 +1028,10 @@ const SignaturePadArea = React.forwardRef<HTMLDivElement, SignaturePadAreaProps>
 		if (!commitStroke) {
 			return;
 		}
-		const last = live.points.at(-1);
-		if (last !== undefined) {
-			const [lastX, lastY] = last;
-			if (Math.hypot(live.rawX - lastX, live.rawY - lastY) >= MIN_TAIL_DISTANCE) {
-				live.points.push([round(live.rawX), round(live.rawY), round(live.size)]);
-			}
+		// The press itself always laid the first point, so a last point exists; the raw pointer stands in otherwise.
+		const [lastX, lastY] = itemAt(live.points, -1, [live.rawX, live.rawY, live.size]);
+		if (Math.hypot(live.rawX - lastX, live.rawY - lastY) >= MIN_TAIL_DISTANCE) {
+			live.points.push([round(live.rawX), round(live.rawY), round(live.size)]);
 		}
 		latestConfig.commitStroke(latestConfig.color === undefined ? { points: live.points } : { points: live.points, color: latestConfig.color });
 	}, []);
@@ -1071,16 +1069,18 @@ const SignaturePadArea = React.forwardRef<HTMLDivElement, SignaturePadAreaProps>
 				/* Only a pointer that is no longer active refuses capture. */
 			}
 			const rect = area.getBoundingClientRect();
+			const scaleX = layoutScale(area.offsetWidth, rect.width);
+			const scaleY = layoutScale(area.offsetHeight, rect.height);
 			const next: LiveStroke = {
 				pointerId: event.pointerId,
 				pointerType,
 				points: [],
 				/* The ink layer starts inside the border, and a transformed ancestor
 				   (a zooming dialog) scales the rect but not the coordinate space. */
-				left: rect.left + area.clientLeft * (rect.width / area.offsetWidth || 1),
-				top: rect.top + area.clientTop * (rect.height / area.offsetHeight || 1),
-				scaleX: rect.width === 0 ? 1 : area.offsetWidth / rect.width || 1,
-				scaleY: rect.height === 0 ? 1 : area.offsetHeight / rect.height || 1,
+				left: rect.left + area.clientLeft / scaleX,
+				top: rect.top + area.clientTop / scaleY,
+				scaleX,
+				scaleY,
 				time: event.timeStamp,
 				velocity: 0,
 				size: 0,

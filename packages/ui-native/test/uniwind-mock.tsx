@@ -1,18 +1,19 @@
-// The Uniwind boundary under Jest (jest.setup.ts mocks "uniwind" with this
-// module). Uniwind compiles the stylesheet in Metro, which Jest does not run,
-// so tests render unstyled: classes are not resolved, the theme engine is a
-// no-op and CSS variables read as one neutral colour. Suites that assert on
-// theme calls or colours override these by spreading this module into their own
+// The Uniwind boundary under Jest (jest.setup.ts mocks "uniwind" with this module). Uniwind compiles
+// the stylesheet in Metro, which Jest does not run, so tests render unstyled: classes are not
+// resolved, the theme engine is a no-op and CSS variables read as one neutral colour. Suites that
+// assert on theme calls or colours override these by spreading this module into their own
 // `jest.mock("uniwind", …)` factory.
 
+import type { ComponentType, ReactElement } from "react";
+
 import { isArrayValue } from "@workspace/shared";
-import * as React from "react";
 
 /** Neutral colour returned for every CSS variable. */
-const NEUTRAL_COLOR = "#000000";
+const NEUTRAL_COLOR = "black";
 
 export const Uniwind = {
 	setTheme: (): void => undefined,
+	updateInsets: (): void => undefined,
 };
 
 /** The resolved theme: light under Jest unless a suite overrides it. */
@@ -28,8 +29,8 @@ export function useCSSVariable(nameOrNames: string | readonly string[]): string 
 }
 
 /** Passes the wrapped component through: without the stylesheet, `className` has nothing to map to. */
-export function withUniwind<TProps extends object>(Component: React.ComponentType<TProps>): (props: TProps) => React.JSX.Element {
-	return function UniwindPassthrough(props: TProps): React.JSX.Element {
+export function withUniwind<TProps extends object>(Component: ComponentType<TProps>): (props: TProps) => ReactElement {
+	return function UniwindPassthrough(props: TProps): ReactElement {
 		return <Component {...props} />;
 	};
 }

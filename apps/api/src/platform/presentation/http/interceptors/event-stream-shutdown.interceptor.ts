@@ -1,4 +1,4 @@
-import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
+import { Inject, Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { takeUntil, type Observable } from "rxjs";
 
@@ -16,8 +16,8 @@ import { HttpServerClosing } from "../lifecycle/http-server-closing";
 @Injectable()
 export class EventStreamShutdownInterceptor implements NestInterceptor {
 	public constructor(
-		private readonly reflector: Reflector,
-		private readonly server: HttpServerClosing,
+		@Inject(Reflector) private readonly reflector: Pick<Reflector, "get">,
+		@Inject(HttpServerClosing) private readonly server: Pick<HttpServerClosing, "closing">,
 	) {}
 
 	public intercept<T>(context: ExecutionContext, next: CallHandler<T>): Observable<T> {

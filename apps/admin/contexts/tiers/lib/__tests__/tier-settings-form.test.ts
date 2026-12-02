@@ -43,6 +43,14 @@ describe("checkTierSettings", () => {
 		}
 	});
 
+	it("shows one message per box, the first the rules found", () => {
+		const result = checkTierSettings(withDraftField(withDraftField(toTierSettingsDraft(DEFAULT_TIER_RULES), "holdDays", "-1.5"), "reason", REASON));
+		expect(result.ok).toBe(false);
+		if (!result.ok) {
+			expect(Object.keys(result.errors)).toEqual(["holdDays"]);
+		}
+	});
+
 	it("refuses thresholds that do not rise from Silver to Diamond", () => {
 		const draft = withDraftField(withDraftField(toTierSettingsDraft(DEFAULT_TIER_RULES), "goldThreshold", "5"), "reason", REASON);
 		const result = checkTierSettings(draft);

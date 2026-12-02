@@ -3,6 +3,7 @@
 import * as React from "react";
 import { CircleCheckIcon } from "lucide-react";
 import { cn } from "@workspace/ui/lib/core/utils";
+import { itemAt } from "@workspace/shared";
 
 import { Button } from "@workspace/ui/components/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@workspace/ui/components/empty";
@@ -86,6 +87,9 @@ const QUESTIONS: readonly Question[] = [
 	},
 ];
 
+/** Each question's short step name, in order, for the progress line. */
+const STEP_NAMES: readonly string[] = QUESTIONS.map((question: Question): string => question.step);
+
 const ITEMS: readonly QuestionnaireItemDefinition[] = QUESTIONS.map((question: Question): QuestionnaireItemDefinition => ({
 	name: question.name,
 	required: true,
@@ -99,7 +103,7 @@ const ITEMS: readonly QuestionnaireItemDefinition[] = QUESTIONS.map((question: Q
 // the props carry the primitive's own "Question N of M", and for a progressbar
 // that value text is what gets announced.
 const renderStepProgress: QuestionnaireProgressRender = (props, state): React.ReactElement => {
-	const step = QUESTIONS.at(state.current - ONE_BASED_OFFSET)?.step ?? "";
+	const step = itemAt(STEP_NAMES, state.current - ONE_BASED_OFFSET, "");
 	const label = `Step ${String(state.current)} of ${String(state.total)} - ${step}`;
 
 	return (
@@ -129,9 +133,12 @@ export function Questionnaire4Example(): React.JSX.Element {
 
 		const formData = new FormData(event.currentTarget);
 		const answer = formData.get(SOURCE_QUESTION.name);
-		const source = SOURCE_QUESTION.choices.find((choice: Choice): boolean => choice.value === answer);
-
-		setCreated(source?.label.toLowerCase() ?? "the chosen source");
+		// The source question is required, so the root only submits once one of its choices is picked.
+		for (const choice of SOURCE_QUESTION.choices) {
+			if (choice.value === answer) {
+				setCreated(choice.label.toLowerCase());
+			}
+		}
 	}, []);
 
 	const setUpAnother = React.useCallback((): void => {

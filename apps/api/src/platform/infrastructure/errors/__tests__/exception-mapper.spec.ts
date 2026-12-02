@@ -268,4 +268,29 @@ describe("mapException", () => {
 			expect(mapException(new NotFoundError(), PRODUCTION).httpStatus).toBe(HttpStatus.NOT_FOUND);
 		});
 	});
+
+	describe("HttpException bodies at the edges", () => {
+		it("forwards only the extra fields that have a JSON form", () => {
+			const mapped = mapException(new HttpException({ message: "Try later", hint: "retry", retryAt: BigInt(1) }, HttpStatus.BAD_REQUEST), PRODUCTION);
+
+			expect(mapped.details).toStrictEqual({ hint: "retry" });
+		});
+
+		it("falls back to the exception's own message for a body it cannot read", () => {
+			const exception = new HttpException({ message: 42 }, HttpStatus.BAD_REQUEST);
+
+			expect(mapException(exception, PRODUCTION)).toStrictEqual({ httpStatus: HttpStatus.BAD_REQUEST, code: "BAD_REQUEST", message: exception.message, details: undefined });
+		});
+
+		it("keeps a domain code next to validation issues, whether they carry paths or not", () => {
+			const withPaths = mapException(
+				new HttpException({ message: "Taken", error: "CONFLICT", errors: [{ path: "email", message: "Already used", code: "unique" }] }, HttpStatus.BAD_REQUEST),
+				PRODUCTION,
+			);
+			const withoutPaths = mapException(new HttpException({ message: ["Already used"], error: "CONFLICT" }, HttpStatus.BAD_REQUEST), PRODUCTION);
+
+			expect(withPaths).toMatchObject({ code: "CONFLICT", message: "Taken", details: { issues: [{ path: "email", message: "Already used", code: "unique" }] } });
+			expect(withoutPaths).toMatchObject({ code: "CONFLICT", details: { issues: [{ path: "root", message: "Already used", code: "invalid" }] } });
+		});
+	});
 });

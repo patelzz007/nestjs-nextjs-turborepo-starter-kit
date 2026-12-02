@@ -59,8 +59,6 @@ const TEAM_MEMBERS: readonly TeamMember[] = [
 	{ type: "member", id: "member-12", value: "jonas-meyer", label: "Jonas Meyer", initials: "JM" },
 ];
 
-const LEAD_OPTIONS: readonly LeadOption[] = [NO_LEAD_OPTION, ...TEAM_MEMBERS];
-
 const TRIGGER_BUTTON = <Button type="button" variant="outline" className="w-full justify-between font-normal" />;
 
 function leadLabel(option: LeadOption): string {
@@ -117,12 +115,39 @@ function LeadListRow({ option }: LeadOptionProps): React.JSX.Element {
 	);
 }
 
-function renderMemberItem(member: TeamMember): React.JSX.Element {
+function renderLeadItem(option: LeadOption): React.JSX.Element {
 	return (
-		<ComboboxItem key={member.id} value={member}>
-			<LeadListRow option={member} />
+		<ComboboxItem key={option.value} value={option}>
+			<LeadListRow option={option} />
 		</ComboboxItem>
 	);
+}
+
+/** One run of rows under an optional heading. */
+interface LeadGroup {
+	readonly value: string;
+	readonly label: string | null;
+	readonly items: readonly LeadOption[];
+}
+
+/** Grouped, so the search narrows every row (rows drawn by hand outside the collection would never be filtered). */
+const LEAD_GROUPS: readonly LeadGroup[] = [
+	{ value: "none", label: null, items: [NO_LEAD_OPTION] },
+	{ value: "members", label: "Team members", items: TEAM_MEMBERS },
+];
+
+function renderLeadGroup(group: LeadGroup): React.JSX.Element {
+	return (
+		<ComboboxGroup key={group.value} items={group.items}>
+			{group.label === null ? null : <ComboboxLabel>{group.label}</ComboboxLabel>}
+			<ComboboxCollection>{renderLeadItem}</ComboboxCollection>
+		</ComboboxGroup>
+	);
+}
+
+/** The trigger's face: the lead (or "No lead" picked as such), or the prompt while the value is empty. */
+export function LeadTrigger({ lead }: { readonly lead: LeadOption | null }): React.JSX.Element {
+	return lead === null ? <span className="text-muted-foreground">No lead</span> : <LeadTriggerLabel option={lead} />;
 }
 
 export function Combobox23Example(): React.JSX.Element {
@@ -130,23 +155,16 @@ export function Combobox23Example(): React.JSX.Element {
 
 	return (
 		<Field className="max-w-xs">
-			<Combobox items={LEAD_OPTIONS} value={lead} onValueChange={setLead} itemToStringValue={leadLabel} autoHighlight>
+			<Combobox items={LEAD_GROUPS} value={lead} onValueChange={setLead} itemToStringValue={leadLabel} autoHighlight>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
-					{lead === null ? <span className="text-muted-foreground">No lead</span> : <LeadTriggerLabel option={lead} />}
+					<LeadTrigger lead={lead} />
 				</ComboboxTrigger>
 
 				<ComboboxContent className="max-w-(--anchor-width) min-w-(--anchor-width)">
 					<ComboboxInput showTrigger={false} placeholder="Select lead" className="mb-1" />
 					<ComboboxEmpty text="No team members found." />
 					<ComboboxList>
-						<ComboboxItem value={NO_LEAD_OPTION}>
-							<LeadListRow option={NO_LEAD_OPTION} />
-						</ComboboxItem>
-
-						<ComboboxGroup items={TEAM_MEMBERS}>
-							<ComboboxLabel>Team members</ComboboxLabel>
-							<ComboboxCollection>{renderMemberItem}</ComboboxCollection>
-						</ComboboxGroup>
+						<ComboboxCollection>{renderLeadGroup}</ComboboxCollection>
 					</ComboboxList>
 				</ComboboxContent>
 			</Combobox>

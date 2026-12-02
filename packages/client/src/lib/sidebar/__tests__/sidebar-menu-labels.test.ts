@@ -43,6 +43,8 @@ describe("translateSidebarMenu (enhancement 5.12)", () => {
 		const partial = { ...PACK, ta: { ...PACK.ta, "bottom.account": "" } };
 		const withUnknown = compileMenu({ ...MENU, bottomItems: [{ title: "Help", labelKey: "bottom.help", url: "/help" }] });
 		expect(translateSidebarMenu(withUnknown, partial, "ta").bottomItems).toMatchObject([{ title: "Help" }]);
+		const unknownSection = compileMenu({ ...MENU, sections: [{ title: "Tools", labelKey: "tools", items: [] }] });
+		expect(translateSidebarMenu(unknownSection, PACK, "ta").sections).toMatchObject([{ title: "Tools" }]);
 	});
 });
 

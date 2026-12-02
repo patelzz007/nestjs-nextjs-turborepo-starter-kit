@@ -15,7 +15,11 @@ describe("TrustProxyEnvSchema", () => {
 		expect(TrustProxyEnvSchema.parse("10.0.0.0/8, ::1, linklocal")).toEqual(["10.0.0.0/8", "::1", "linklocal"]);
 	});
 
-	it.each(["1", "true", "*", "10.0.0.0/33", "abc", "10.0.0.1,"])("rejects %s", (value: string) => {
+	it("accepts an IPv6 prefix up to 128 bits", () => {
+		expect(TrustProxyEnvSchema.parse("fd00::/8, 2001:db8::/128")).toEqual(["fd00::/8", "2001:db8::/128"]);
+	});
+
+	it.each(["1", "true", "*", "10.0.0.0/33", "abc", "10.0.0.1,", "10.0.0.0/8/1", "10.0.0.0/", "fd00::/129", "abc/8"])("rejects %s", (value: string) => {
 		expect(TrustProxyEnvSchema.safeParse(value).success).toBe(false);
 	});
 });
@@ -52,6 +56,19 @@ describe("TrustedProxies", () => {
 	it("hands Fastify the same list (false when empty)", () => {
 		expect(NONE.toFastifyTrustProxy()).toBe(false);
 		expect(PRIVATE.toFastifyTrustProxy()).toEqual(["uniquelocal", "loopback"]);
+	});
+
+	it("trusts single addresses and IPv6 ranges, and never something that is not an address", () => {
+		const proxies = new TrustedProxies(["203.0.113.7", "2001:db8::/32"]);
+
+		expect(proxies.isTrusted("203.0.113.7")).toBe(true);
+		expect(proxies.isTrusted("203.0.113.8")).toBe(false);
+		expect(proxies.isTrusted("2001:db8::42")).toBe(true);
+		expect(proxies.isTrusted("not-an-address")).toBe(false);
+	});
+
+	it("reports the furthest hop when every forwarded hop is itself a trusted proxy, skipping empty ones", () => {
+		expect(resolveClientIp("10.0.0.9", "10.0.0.3, , 10.0.0.2", PRIVATE)).toBe("10.0.0.3");
 	});
 });
 

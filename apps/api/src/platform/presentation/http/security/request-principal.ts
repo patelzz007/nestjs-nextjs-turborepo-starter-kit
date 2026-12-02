@@ -157,8 +157,8 @@ function sessionIdOf(payload: AccessTokenPayload): string | null {
 	return null;
 }
 
-/** Audit-facing request facts carried on every HTTP actor. */
-export function buildRequestMetadata(request: FastifyRequest, context: RequestContext): RequestMetadata {
+/** Audit-facing request facts carried on every HTTP actor; of the request itself only its route template is read. */
+export function buildRequestMetadata(request: Pick<FastifyRequest, "routeOptions">, context: RequestContext): RequestMetadata {
 	const endpoint: string = request.routeOptions.url ?? UNMATCHED_ENDPOINT;
 	const metadata: RequestMetadata = RequestMetadataSchema.parse({
 		requestId: context.correlationId,

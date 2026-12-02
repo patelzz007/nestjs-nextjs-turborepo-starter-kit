@@ -38,6 +38,26 @@ function describe(value: string, type: string): string | null {
 	return null;
 }
 
+interface SampleButtonProps {
+	readonly sample: string;
+	readonly onPick: (sample: string) => void;
+}
+
+/** One "Try" chip, which puts its own sample into the field when pressed. */
+function SampleButton({ sample, onPick }: SampleButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onPick(sample);
+	}, [onPick, sample]);
+
+	return (
+		<Button variant="outline" size="xs" className="max-w-full" onClick={handleClick}>
+			{/* The span, not the button, truncates: a long URL then ends
+          in an ellipsis on a narrow card instead of overflowing. */}
+			<span className="truncate">{sample}</span>
+		</Button>
+	);
+}
+
 export function FileType9Example(): React.JSX.Element {
 	const id = useId();
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -53,9 +73,6 @@ export function FileType9Example(): React.JSX.Element {
 		// goes back to the field instead of falling to the body.
 		setValue("");
 		inputRef.current?.focus();
-	}, []);
-	const handleSample = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		setValue(event.currentTarget.dataset.sample ?? "");
 	}, []);
 
 	// getFileType is a pure string parse, so the icons, the readout and the
@@ -98,11 +115,7 @@ export function FileType9Example(): React.JSX.Element {
 						Try
 					</span>
 					{SAMPLES.map((sample) => (
-						<Button key={sample} variant="outline" size="xs" className="max-w-full" data-sample={sample} onClick={handleSample}>
-							{/* The span, not the button, truncates: a long URL then ends
-                  in an ellipsis on a narrow card instead of overflowing. */}
-							<span className="truncate">{sample}</span>
-						</Button>
+						<SampleButton key={sample} sample={sample} onPick={setValue} />
 					))}
 				</div>
 			</div>

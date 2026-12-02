@@ -37,6 +37,11 @@ interface Question {
 /** Shown in the summary for a question FormData carries no answer for. */
 const NOT_ANSWERED = "Not answered";
 
+/** A submitted answer read back as its choice's label, or "Not answered" when FormData carries none. */
+export function labelOf(choices: readonly { readonly value: string; readonly label: string }[], value: FormDataEntryValue | null): string {
+	return choices.find((choice: { readonly value: string }): boolean => choice.value === value)?.label ?? NOT_ANSWERED;
+}
+
 // Only the active fieldset has a layout box, because the primitive marks the
 // rest hidden and inert. The card measures one question at a time, so three
 // questions of similar shape are what keep it from jumping on each Next.
@@ -132,8 +137,7 @@ export function Questionnaire1Example(): React.JSX.Element {
 		const answers: Record<string, string> = {};
 
 		for (const question of QUESTIONS) {
-			const value = formData.get(question.name);
-			answers[question.name] = question.choices.find((choice: Choice): boolean => choice.value === value)?.label ?? NOT_ANSWERED;
+			answers[question.name] = labelOf(question.choices, formData.get(question.name));
 		}
 
 		setSummary(answers);

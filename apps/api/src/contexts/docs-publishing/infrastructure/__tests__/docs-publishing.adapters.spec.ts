@@ -1,11 +1,16 @@
 import type { DocsSyncRun } from "@prisma/client";
-import { DocsSyncRunListQuerySchema, epochMs, type EpochMs } from "@workspace/shared";
-import { describe, expect, it, vi } from "vitest";
+import { DocsSyncRunListQuerySchema, epochMs, type DocsSyncRunReport, type EpochMs } from "@workspace/shared";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ZodError } from "zod";
 
+import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
+import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
+import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { RedisNamespace } from "../../../../platform/infrastructure/redis/redis-namespace";
+import { createDocsSyncDispatcher, createWebhookHandshakeStore } from "../docs-publishing.providers";
 import { DocsSyncDispatchError, GithubWorkflowDispatcher } from "../github-workflow.dispatcher";
-import { buildDocsSyncRunListWhere, toDocsSyncRunDetail, toDocsSyncRunSummary } from "../prisma-docs-sync-run.repository";
+import { buildDocsSyncRunListWhere, PrismaDocsSyncRunRepository, toDocsSyncRunDetail, toDocsSyncRunSummary } from "../prisma-docs-sync-run.repository";
 import { HANDSHAKE_TTL_MS, InMemoryWebhookHandshakeStore, RedisWebhookHandshakeStore, type HandshakeRedis } from "../webhook-handshake.stores";
 
 const NOW = epochMs(1_800_000_000_000);
@@ -33,6 +38,16 @@ describe("GithubWorkflowDispatcher", () => {
 });
 
 describe("InMemoryWebhookHandshakeStore", () => {
+	it("keeps a token for the hour, and refuses one it cannot read back", async () => {
+		const store = new InMemoryWebhookHandshakeStore("root", new FixedClock(NOW));
+		const empty = new InMemoryWebhookHandshakeStore("root", new FixedClock(NOW));
+		await store.put("NOTION", "secret_abc");
+		await empty.put("NOTION", "");
+
+		await expect(store.find("NOTION")).resolves.toMatchObject({ verificationToken: "secret_abc", receivedAt: NOW });
+		await expect(empty.find("NOTION")).rejects.toBeInstanceOf(ZodError);
+	});
+
 	it("forgets a token after the hour", async () => {
 		let now: EpochMs = NOW;
 		const store = new InMemoryWebhookHandshakeStore("root", { now: (): EpochMs => now });
@@ -129,5 +144,94 @@ describe("run rows", () => {
 		const query = DocsSyncRunListQuerySchema.parse({ filter: { status: { eq: "FAILED" } } });
 
 		expect(buildDocsSyncRunListWhere(query)).toEqual({ AND: [{ status: { equals: "FAILED" } }] });
+	});
+
+	describe("PrismaDocsSyncRunRepository", () => {
+		const prisma = new RecordingPrisma();
+		const repository = new PrismaDocsSyncRunRepository(prisma.transactions());
+		const actor: ActorContext = systemActor("docs_publishing.read", "job", null, "docs console", null);
+		const report: DocsSyncRunReport = {
+			runId: "run-2",
+			source: "NOTION",
+			trigger: "WEBHOOK",
+			status: "SUCCEEDED",
+			converterVersion: 1,
+			pagesProcessed: 1,
+			pagesUnchanged: 0,
+			pagesRemoved: 0,
+			pagesHeldBack: 0,
+			warnings: 0,
+			heldBack: [],
+			errorSummary: null,
+			pullRequestUrl: null,
+			commitSha: null,
+			startedAt: epochMs(10),
+			finishedAt: epochMs(20),
+		};
+
+		beforeEach(() => {
+			prisma.reset();
+		});
+
+		it("records a run once per run id, answering whether it is new and how the previous run went", async () => {
+			prisma.answer("docsSyncRun.findUnique", null, { id: row.id }).answer("docsSyncRun.findFirst", { status: "FAILED" }, null);
+
+			await expect(repository.record(report)).resolves.toEqual({ isNew: true, previousStatus: "FAILED" });
+			await expect(repository.record(report)).resolves.toEqual({ isNew: false, previousStatus: null });
+			expect(prisma.argsOf("docsSyncRun.upsert")).toMatchObject([{ where: { runId: "run-2" }, create: { runId: "run-2", startedAt: BigInt(10) } }, {}]);
+		});
+
+		it("prunes the runs past their retention", async () => {
+			prisma.answer("docsSyncRun.deleteMany", { count: 4 });
+
+			await expect(repository.prune(NOW)).resolves.toBe(4);
+		});
+
+		it("lists, finds and reads the latest runs", async () => {
+			prisma
+				.answer("docsSyncRun.findMany", [row])
+				.answer("docsSyncRun.count", 1)
+				.answer("docsSyncRun.findUnique", row, null)
+				.answer("docsSyncRun.findFirst", row, null, null, row);
+
+			await expect(repository.list(actor, DocsSyncRunListQuerySchema.parse({}))).resolves.toMatchObject({ items: [{ runId: "run-1" }] });
+			await expect(repository.findById(actor, row.id)).resolves.toMatchObject({ runId: "run-1" });
+			await expect(repository.findById(actor, row.id)).resolves.toBeNull();
+			await expect(repository.latest(actor)).resolves.toMatchObject({ latestRun: { runId: "run-1" }, latestGoodRun: null });
+			await expect(repository.latest(actor)).resolves.toMatchObject({ latestRun: null, latestGoodRun: { runId: "run-1" } });
+		});
+
+		it("filters by trigger and source, continuing after a cursor", async () => {
+			const older = { ...row, id: "0194f3a0-0000-7000-8000-000000000002", runId: "run-0", startedAt: 5n };
+			prisma.answer("docsSyncRun.findMany", [row, older], [older]).answer("docsSyncRun.count", 2);
+			const filter = { trigger: { eq: "WEBHOOK" }, source: { eq: "NOTION" } };
+
+			const first = await repository.list(actor, DocsSyncRunListQuerySchema.parse({ limit: 1, filter }));
+			const next = await repository.list(actor, DocsSyncRunListQuerySchema.parse({ limit: 1, cursor: first.nextCursor, filter }));
+
+			expect(next.items).toMatchObject([{ runId: "run-0" }]);
+			expect(prisma.argsOf("docsSyncRun.findMany")).toMatchObject([{ where: { AND: [{ trigger: { equals: "WEBHOOK" } }, { source: { equals: "NOTION" } }] } }, {}]);
+		});
+	});
+});
+
+describe("docs-publishing providers", () => {
+	const config = createTestTypedConfig();
+
+	it("builds a dispatcher only with the GitHub credential, repository and branch together", () => {
+		expect(createDocsSyncDispatcher(config)).toBeNull();
+		expect(
+			createDocsSyncDispatcher(
+				createTestTypedConfig({ DOCS_SYNC_GITHUB_TOKEN: "ghp_docs", DOCS_SYNC_GITHUB_REPOSITORY: "acme/kit", DOCS_SYNC_GITHUB_REF: "main" }),
+				(): Promise<Response> => Promise.resolve(new Response(null, { status: 204 })),
+			),
+		).toBeInstanceOf(GithubWorkflowDispatcher);
+	});
+
+	it("keeps the handshake in Redis where it runs, else in this process", () => {
+		const redis: HandshakeRedis = { get: (): Promise<string | null> => Promise.resolve(null), set: (): Promise<string | null> => Promise.resolve("OK") };
+
+		expect(createWebhookHandshakeStore(null, config, new FixedClock(NOW))).toBeInstanceOf(InMemoryWebhookHandshakeStore);
+		expect(createWebhookHandshakeStore(redis, config, new FixedClock(NOW))).toBeInstanceOf(RedisWebhookHandshakeStore);
 	});
 });

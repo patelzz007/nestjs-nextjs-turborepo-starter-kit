@@ -12,16 +12,9 @@ import { isAuthenticatedUser } from "../../../../../types/authenticated-user";
 @Injectable()
 export class SuperAdminGuard implements CanActivate {
 	public canActivate(context: ExecutionContext): boolean {
-		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();
-		const user = request.user;
+		const { user } = context.switchToHttp().getRequest<FastifyRequest>();
 
-		if (!user) {
-			throw new ForbiddenException({
-				message: "Super admin privileges required",
-				error: "SUPER_ADMIN_REQUIRED",
-			});
-		}
-
+		// No token, a refresh token, or a signed-in user who is not a SuperAdmin: one refusal.
 		if (isAuthenticatedUser(user) && user.isSuperAdmin) {
 			return true;
 		}

@@ -229,24 +229,19 @@ interface Surface {
 	readonly cells: readonly DayCellRect[];
 }
 
+/** A `data-ec-*` number the calendar wrote, or undefined when the element does not carry it. */
 function readNumber(value: string | undefined): number | undefined {
-	if (value === undefined || value === "") {
-		return undefined;
-	}
-	const parsed = Number(value);
-	return Number.isNaN(parsed) ? undefined : parsed;
+	return value === undefined ? undefined : Number(value);
 }
 
 /** Measures every day column / day cell of the calendar once, at gesture activation. */
 function collectSurface(root: HTMLElement | null): Surface {
 	const columns: TimeColumnRect[] = [];
 	const cells: DayCellRect[] = [];
-	for (const element of root?.querySelectorAll<HTMLElement>("[data-ec-day]") ?? []) {
-		const dayMs = readNumber(element.dataset.ecDay);
-		if (dayMs === undefined) {
-			continue;
-		}
-		const day = new Date(dayMs);
+	// `?.`: the root is mounted by the time a gesture activates; it only answers the ref's type.
+	root?.querySelectorAll<HTMLElement>("[data-ec-day]").forEach((element: HTMLElement): void => {
+		// Every `[data-ec-day]` carries its day start in milliseconds (cells, all-day cells and day columns alike).
+		const day = new Date(Number(element.dataset.ecDay));
 		const rect = element.getBoundingClientRect();
 		const resource = element.dataset.ecResource === undefined ? {} : { resourceId: element.dataset.ecResource };
 		const boundsStartMin = readNumber(element.dataset.ecBoundsStart);
@@ -256,7 +251,7 @@ function collectSurface(root: HTMLElement | null): Surface {
 		} else {
 			columns.push({ day, rect, boundsStartMin, boundsEndMin, ...resource });
 		}
-	}
+	});
 	return { columns, cells };
 }
 
@@ -267,15 +262,12 @@ function horizontalDistance(rect: DOMRect, clientX: number): number {
 	return Math.min(Math.abs(clientX - rect.left), Math.abs(clientX - rect.right));
 }
 
-/** The column under `clientX`, else the horizontally nearest one. */
-function findColumn(surface: Surface, clientX: number): TimeColumnRect | undefined {
-	let best: TimeColumnRect | undefined;
-	for (const column of surface.columns) {
-		if (best === undefined || horizontalDistance(column.rect, clientX) < horizontalDistance(best.rect, clientX)) {
-			best = column;
-		}
-	}
-	return best;
+/** The column under `clientX`, else the horizontally nearest one; `start` (a column of the surface) wins ties. */
+function findColumn(surface: Surface, clientX: number, start: TimeColumnRect): TimeColumnRect {
+	return surface.columns.reduce(
+		(best: TimeColumnRect, column: TimeColumnRect): TimeColumnRect => (horizontalDistance(column.rect, clientX) < horizontalDistance(best.rect, clientX) ? column : best),
+		start,
+	);
 }
 
 function findCell(surface: Surface, clientX: number, clientY: number): DayCellRect | undefined {
@@ -291,48 +283,44 @@ function travelled(from: PointerPoint, to: PointerPoint): number {
 	return Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY);
 }
 
-/** Wires window listeners for one pointer gesture; `onActivate` / `onMove` / `onEnd` receive pointer points. */
-function trackPointer(
-	startEvent: PointerEvent,
-	activationDistance: number,
-	handlers: {
-		readonly onActivate: (point: PointerPoint) => boolean;
-		readonly onMove: (point: PointerPoint) => void;
-		readonly onEnd: (committed: boolean) => void;
-	},
-): void {
+/** An activated gesture: what it does as the pointer moves, and when it ends. */
+interface PointerSession {
+	readonly onMove: (point: PointerPoint) => void;
+	readonly onEnd: (committed: boolean) => void;
+}
+
+/**
+ * Wires window listeners for one pointer gesture. Once the pointer has travelled `activationDistance`, `activate`
+ * (given the press point) returns the gesture's session, or null to refuse it; everything the session needs is
+ * known from then on. Removing the listeners ends the gesture, so `finish` runs once.
+ */
+function trackPointer(startEvent: PointerEvent, activationDistance: number, activate: (point: PointerPoint) => PointerSession | null): void {
 	const { pointerId } = startEvent;
-	let activated = false;
-	let finished = false;
+	let session: PointerSession | null = null;
 	const finish = (committed: boolean): void => {
-		if (finished) {
-			return;
-		}
-		finished = true;
 		window.removeEventListener("pointermove", handleMove);
 		window.removeEventListener("pointerup", handleUp);
 		window.removeEventListener("pointercancel", handleCancel);
 		window.removeEventListener("keydown", handleKey, true);
 		window.removeEventListener("blur", handleBlur);
-		if (activated) {
-			handlers.onEnd(committed);
-		}
+		// Ending before activation (a click, or a refused start) has no session to tell.
+		session?.onEnd(committed);
 	};
 	const handleMove = (event: PointerEvent): void => {
 		if (event.pointerId !== pointerId) {
 			return;
 		}
-		if (!activated) {
+		if (session === null) {
 			if (travelled(startEvent, event) < activationDistance) {
 				return;
 			}
-			activated = handlers.onActivate(startEvent);
-			if (!activated) {
+			session = activate(startEvent);
+			if (session === null) {
 				finish(false);
 				return;
 			}
 		}
-		handlers.onMove(event);
+		session.onMove(event);
 	};
 	const handleUp = (event: PointerEvent): void => {
 		if (event.pointerId === pointerId) {
@@ -365,18 +353,23 @@ function dragKey(drag: EventCalendarDragState): string {
 	return `${drag.kind}:${String(drag.proposedStart.getTime())}:${String(drag.proposedEnd.getTime())}:${drag.proposedResourceId ?? ""}:${String(drag.valid)}`;
 }
 
-interface EventGestureOrigin {
-	readonly surface: Surface;
-	readonly column: TimeColumnRect | undefined;
-	readonly cell: DayCellRect | undefined;
-	readonly minutes: number;
-}
+/** Where a drag started: on a time column (minute-granular) or on a day cell (day-granular). */
+type EventGestureOrigin =
+	| { readonly kind: "column"; readonly surface: Surface; readonly column: TimeColumnRect; readonly minutes: number }
+	| { readonly kind: "cell"; readonly surface: Surface; readonly cell: DayCellRect };
 
-function resolveOrigin(surface: Surface, point: PointerPoint, preferDays: boolean): EventGestureOrigin {
+/** The press's origin, or null when it is over neither a time column nor a day cell. */
+function resolveOrigin(surface: Surface, point: PointerPoint, preferDays: boolean): EventGestureOrigin | null {
 	const cell = findCell(surface, point.clientX, point.clientY);
-	const column = preferDays && cell !== undefined ? undefined : findColumn(surface, point.clientX);
-	const minutes = column === undefined ? 0 : pointerToMinutes(column.rect, point.clientY, column.boundsStartMin, column.boundsEndMin);
-	return { surface, column, cell: column === undefined ? cell : undefined, minutes };
+	// A bar over a day cell drags by days even in a view with time columns.
+	if (!preferDays || cell === undefined) {
+		const [first] = surface.columns;
+		if (first !== undefined) {
+			const column = findColumn(surface, point.clientX, first);
+			return { kind: "column", surface, column, minutes: pointerToMinutes(column.rect, point.clientY, column.boundsStartMin, column.boundsEndMin) };
+		}
+	}
+	return cell === undefined ? null : { kind: "cell", surface, cell };
 }
 
 interface ProposalInput {
@@ -387,38 +380,45 @@ interface ProposalInput {
 	readonly point: PointerPoint;
 }
 
-/** The drag proposal for the pointer at `point`, or null when it is over nothing usable. */
-function proposeDrag({ calendar, kind, segment, origin, point }: ProposalInput): EventCalendarDragState | null {
+interface ProposedRange {
+	readonly range: EventCalendarDateRange;
+	readonly resourceId: string | undefined;
+	readonly dayGranular: boolean;
+}
+
+/** The range under the pointer, or null when a day drag is off every cell. A time drag always has a nearest column. */
+function proposeRange({ calendar, kind, segment, origin, point }: ProposalInput): ProposedRange | null {
 	const { timeZone, snapDuration } = calendar.settings;
 	const { occurrence } = segment;
-	let range: EventCalendarDateRange;
-	let resourceId: string | undefined;
-	let dayGranular: boolean;
-	if (origin.column !== undefined) {
-		const column = findColumn(origin.surface, point.clientX);
-		if (column === undefined) {
-			return null;
-		}
+	const edge = kind === "resize-end" ? "end" : "start";
+	if (origin.kind === "column") {
+		const column = findColumn(origin.surface, point.clientX, origin.column);
 		const minutes = pointerToMinutes(column.rect, point.clientY, column.boundsStartMin, column.boundsEndMin);
 		const dayDelta = calendarDayDelta(origin.column.day, column.day, timeZone);
-		range =
+		const range =
 			kind === "move"
 				? computeTimedMove(occurrence, dayDelta, minutes - origin.minutes, snapDuration, timeZone)
-				: computeTimedResize(occurrence, kind === "resize-end" ? "end" : "start", column.day, minutes, snapDuration, timeZone);
-		resourceId = column.resourceId;
-		dayGranular = false;
-	} else if (origin.cell !== undefined) {
-		const cell = findCell(origin.surface, point.clientX, point.clientY);
-		if (cell === undefined) {
-			return null;
-		}
-		const dayDelta = calendarDayDelta(origin.cell.day, cell.day, timeZone);
-		range = kind === "move" ? computeDayMove(occurrence, dayDelta, timeZone) : computeDayResize(occurrence, kind === "resize-end" ? "end" : "start", dayDelta, timeZone);
-		resourceId = cell.resourceId;
-		dayGranular = true;
-	} else {
+				: computeTimedResize(occurrence, edge, column.day, minutes, snapDuration, timeZone);
+		return { range, resourceId: column.resourceId, dayGranular: false };
+	}
+	const cell = findCell(origin.surface, point.clientX, point.clientY);
+	if (cell === undefined) {
 		return null;
 	}
+	const dayDelta = calendarDayDelta(origin.cell.day, cell.day, timeZone);
+	const range = kind === "move" ? computeDayMove(occurrence, dayDelta, timeZone) : computeDayResize(occurrence, edge, dayDelta, timeZone);
+	return { range, resourceId: cell.resourceId, dayGranular: true };
+}
+
+/** The drag proposal for the pointer at `point`, or null when it is over nothing usable. */
+function proposeDrag(input: ProposalInput): EventCalendarDragState | null {
+	const proposed = proposeRange(input);
+	if (proposed === null) {
+		return null;
+	}
+	const { calendar, kind, segment } = input;
+	const { occurrence } = segment;
+	const { range, resourceId, dayGranular } = proposed;
 	const draft: EventCalendarDragState = {
 		kind,
 		occurrence,
@@ -440,124 +440,126 @@ export interface EventCalendarGestures {
 	readonly canResize: (segment: EventCalendarSegment) => boolean;
 }
 
-function blockedGesture(calendar: EventCalendarContextValue, startEvent: PointerEvent, segment: EventCalendarSegment, gesture: "move" | "resize"): void {
+/**
+ * Reads the calendar as of NOW (`internals.readLatest`). A gesture outlives the render that started it, so every
+ * step reads through this: a drop after the parent changed `events`, the selection or a callback acts on the current
+ * calendar. Holding the press-time calendar committed through stale `events`, resurrecting an event the parent removed.
+ */
+type ReadCalendar = () => EventCalendarContextValue;
+
+function blockedGesture(read: ReadCalendar, startEvent: PointerEvent, segment: EventCalendarSegment, gesture: "move" | "resize"): void {
 	const { event } = segment.occurrence;
 	const perEvent = gesture === "move" ? event.draggable : event.resizable;
 	const reason = event.readOnly === true ? "readOnly" : perEvent === false ? "disabled" : "interactions-off";
-	trackPointer(startEvent, calendar.settings.activation.moveDistancePx, {
-		onActivate: (): boolean => {
-			calendar.internals.dragBlocked(segment.occurrence, { gesture, reason });
-			calendar.internals.announce(calendar.settings.i18n.labels.dropNotAllowed);
-			return true;
-		},
-		onMove: (): void => {
-			return;
-		},
-		onEnd: (): void => {
-			calendar.internals.markGestureEnd();
-		},
+	trackPointer(startEvent, read().settings.activation.moveDistancePx, (): PointerSession => {
+		const calendar = read();
+		calendar.internals.dragBlocked(segment.occurrence, { gesture, reason });
+		calendar.internals.announce(calendar.settings.i18n.labels.dropNotAllowed);
+		return {
+			onMove: (): void => {
+				return;
+			},
+			onEnd: (): void => {
+				read().internals.markGestureEnd();
+			},
+		};
 	});
 }
 
-function eventGesture(calendar: EventCalendarContextValue, startEvent: PointerEvent, segment: EventCalendarSegment, kind: EventCalendarDragKind): void {
-	const preferDays = isBarOccurrence(segment.occurrence, calendar.settings.timeZone);
-	let origin: EventGestureOrigin | null = null;
-	let current: EventCalendarDragState | null = null;
-	let currentKey = "";
-	trackPointer(startEvent, calendar.settings.activation.moveDistancePx, {
-		onActivate: (point: PointerPoint): boolean => {
-			origin = resolveOrigin(collectSurface(calendar.internals.getRootElement()), point, preferDays);
-			return origin.column !== undefined || origin.cell !== undefined;
-		},
-		onMove: (point: PointerPoint): void => {
-			if (origin === null) {
-				return;
-			}
-			const next = proposeDrag({ calendar, kind, segment, origin, point });
-			if (next === null) {
-				return;
-			}
-			const key = dragKey(next);
-			if (key !== currentKey) {
-				currentKey = key;
-				current = next;
-				calendar.internals.setDrag(next);
-			}
-		},
-		onEnd: (committed: boolean): void => {
-			const proposal = current;
-			calendar.internals.setDrag(null);
-			calendar.internals.markGestureEnd();
-			if (!committed || proposal === null) {
-				return;
-			}
-			if (!proposal.valid) {
-				calendar.internals.announce(calendar.settings.i18n.labels.dropNotAllowed);
-				return;
-			}
-			calendar.internals.applyProposedUpdate(proposalToUpdate(proposal));
-		},
+function eventGesture(read: ReadCalendar, startEvent: PointerEvent, segment: EventCalendarSegment, kind: EventCalendarDragKind): void {
+	const preferDays = isBarOccurrence(segment.occurrence, read().settings.timeZone);
+	trackPointer(startEvent, read().settings.activation.moveDistancePx, (point: PointerPoint): PointerSession | null => {
+		const origin = resolveOrigin(collectSurface(read().internals.getRootElement()), point, preferDays);
+		if (origin === null) {
+			return null;
+		}
+		let current: EventCalendarDragState | null = null;
+		let currentKey = "";
+		return {
+			onMove: (movePoint: PointerPoint): void => {
+				const calendar = read();
+				const next = proposeDrag({ calendar, kind, segment, origin, point: movePoint });
+				if (next === null) {
+					return;
+				}
+				const key = dragKey(next);
+				if (key !== currentKey) {
+					currentKey = key;
+					current = next;
+					calendar.internals.setDrag(next);
+				}
+			},
+			onEnd: (committed: boolean): void => {
+				const calendar = read();
+				const proposal = current;
+				calendar.internals.setDrag(null);
+				calendar.internals.markGestureEnd();
+				if (!committed || proposal === null) {
+					return;
+				}
+				if (!proposal.valid) {
+					calendar.internals.announce(calendar.settings.i18n.labels.dropNotAllowed);
+					return;
+				}
+				calendar.internals.applyProposedUpdate(proposalToUpdate(proposal));
+			},
+		};
 	});
 }
 
-function createGesture(calendar: EventCalendarContextValue, startEvent: PointerEvent, day: Date, allDay: boolean, view: CalendarView, resourceId: string | undefined): void {
-	const { timeZone, snapDuration } = calendar.settings;
-	let surface: Surface | null = null;
-	let anchorMinutes = 0;
-	let current: EventCalendarSlotDraft | null = null;
+/** The range a drag-create covers with the pointer at `point`, or null when it is off every day cell. */
+type DraftRange = (point: PointerPoint) => EventCalendarDateRange | null;
+
+function createGesture(read: ReadCalendar, startEvent: PointerEvent, day: Date, allDay: boolean, view: CalendarView, resourceId: string | undefined): void {
+	const { timeZone, snapDuration, activation } = read().settings;
 	const resource = resourceId === undefined ? {} : { resourceId };
 	const sameColumn = (column: TimeColumnRect): boolean => column.day.getTime() === zonedStartOfDay(day, timeZone).getTime() && column.resourceId === resourceId;
-	trackPointer(startEvent, calendar.settings.activation.createDistancePx, {
-		onActivate: (point: PointerPoint): boolean => {
-			surface = collectSurface(calendar.internals.getRootElement());
-			if (!allDay) {
-				const column = surface.columns.find(sameColumn);
-				if (column === undefined) {
-					return false;
-				}
-				anchorMinutes = pointerToMinutes(column.rect, point.clientY, column.boundsStartMin, column.boundsEndMin);
-			}
-			return true;
-		},
-		onMove: (point: PointerPoint): void => {
-			if (surface === null) {
-				return;
-			}
-			let range: EventCalendarDateRange | null = null;
-			if (allDay) {
+	/** How the draft follows the pointer: across day cells, or down the pressed time column. Null when a timed create was not pressed on a column. */
+	const draftRange = (surface: Surface, press: PointerPoint): DraftRange | null => {
+		if (allDay) {
+			return (point: PointerPoint): EventCalendarDateRange | null => {
 				const cell = findCell(surface, point.clientX, point.clientY);
-				range = cell === undefined ? null : computeDayDraft(day, cell.day, timeZone);
-			} else {
-				const column = surface.columns.find(sameColumn);
-				range =
-					column === undefined
-						? null
-						: computeTimedDraft(
-								day,
-								anchorMinutes,
-								pointerToMinutes(column.rect, point.clientY, column.boundsStartMin, column.boundsEndMin),
-								snapDuration,
-								{ startMin: column.boundsStartMin, endMin: column.boundsEndMin },
-								timeZone,
-							);
-			}
-			if (range === null) {
-				return;
-			}
-			const draft: EventCalendarSlotDraft = { start: range.start, end: range.end, allDay, view, ...resource };
-			if (calendar.internals.canSelectSlot(draft)) {
-				current = draft;
-				calendar.internals.setSlotDraft(draft);
-			}
-		},
-		onEnd: (committed: boolean): void => {
-			const draft = current;
-			calendar.internals.setSlotDraft(null);
-			calendar.internals.markGestureEnd();
-			if (committed && draft !== null) {
-				calendar.internals.commitSlotDraft(draft);
-			}
-		},
+				return cell === undefined ? null : computeDayDraft(day, cell.day, timeZone);
+			};
+		}
+		const column = surface.columns.find(sameColumn);
+		if (column === undefined) {
+			return null;
+		}
+		const bounds = { startMin: column.boundsStartMin, endMin: column.boundsEndMin };
+		const anchorMinutes = pointerToMinutes(column.rect, press.clientY, bounds.startMin, bounds.endMin);
+		return (point: PointerPoint): EventCalendarDateRange =>
+			computeTimedDraft(day, anchorMinutes, pointerToMinutes(column.rect, point.clientY, bounds.startMin, bounds.endMin), snapDuration, bounds, timeZone);
+	};
+	trackPointer(startEvent, activation.createDistancePx, (press: PointerPoint): PointerSession | null => {
+		const follow = draftRange(collectSurface(read().internals.getRootElement()), press);
+		if (follow === null) {
+			return null;
+		}
+		let current: EventCalendarSlotDraft | null = null;
+		return {
+			onMove: (point: PointerPoint): void => {
+				const range = follow(point);
+				if (range === null) {
+					return;
+				}
+				const draft: EventCalendarSlotDraft = { start: range.start, end: range.end, allDay, view, ...resource };
+				const { internals } = read();
+				if (internals.canSelectSlot(draft)) {
+					current = draft;
+					internals.setSlotDraft(draft);
+				}
+			},
+			onEnd: (committed: boolean): void => {
+				const { internals } = read();
+				const draft = current;
+				internals.setSlotDraft(null);
+				internals.markGestureEnd();
+				if (committed && draft !== null) {
+					internals.commitSlotDraft(draft);
+				}
+			},
+		};
 	});
 }
 
@@ -565,6 +567,8 @@ function createGesture(calendar: EventCalendarContextValue, startEvent: PointerE
 export function useEventCalendarGestures(): EventCalendarGestures {
 	const calendar = useEventCalendar();
 	const { interactions, view } = calendar.state;
+	// The ROOT's reader, not a ref of this hook: the chip that started a drag can unmount mid-gesture.
+	const read = calendar.internals.readLatest;
 
 	const canDrag = React.useCallback((segment: EventCalendarSegment): boolean => isOccurrenceDraggable(segment.occurrence, interactions.drag, "move"), [interactions.drag]);
 	const canResize = React.useCallback(
@@ -578,12 +582,12 @@ export function useEventCalendarGestures(): EventCalendarGestures {
 				return;
 			}
 			if (!canDrag(segment)) {
-				blockedGesture(calendar, event.nativeEvent, segment, "move");
+				blockedGesture(read, event.nativeEvent, segment, "move");
 				return;
 			}
-			eventGesture(calendar, event.nativeEvent, segment, "move");
+			eventGesture(read, event.nativeEvent, segment, "move");
 		},
-		[calendar, canDrag],
+		[read, canDrag],
 	);
 
 	const beginResize = React.useCallback(
@@ -593,13 +597,13 @@ export function useEventCalendarGestures(): EventCalendarGestures {
 			}
 			event.stopPropagation();
 			if (!canResize(segment)) {
-				blockedGesture(calendar, event.nativeEvent, segment, "resize");
+				blockedGesture(read, event.nativeEvent, segment, "resize");
 				return;
 			}
 			event.preventDefault();
-			eventGesture(calendar, event.nativeEvent, segment, edge === "start" ? "resize-start" : "resize-end");
+			eventGesture(read, event.nativeEvent, segment, edge === "start" ? "resize-start" : "resize-end");
 		},
-		[calendar, canResize],
+		[read, canResize],
 	);
 
 	const beginCreate = React.useCallback(
@@ -607,9 +611,9 @@ export function useEventCalendarGestures(): EventCalendarGestures {
 			if (event.button !== PRIMARY_POINTER_BUTTON || !interactions.selectSlot) {
 				return;
 			}
-			createGesture(calendar, event.nativeEvent, day, allDay, view, resourceId);
+			createGesture(read, event.nativeEvent, day, allDay, view, resourceId);
 		},
-		[calendar, interactions.selectSlot, view],
+		[read, interactions.selectSlot, view],
 	);
 
 	return React.useMemo((): EventCalendarGestures => ({ beginMove, beginResize, beginCreate, canDrag, canResize }), [beginMove, beginResize, beginCreate, canDrag, canResize]);

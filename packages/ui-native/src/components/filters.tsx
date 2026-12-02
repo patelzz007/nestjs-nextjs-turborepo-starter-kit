@@ -46,6 +46,7 @@ import XIcon from "lucide-react-native/icons/x";
 import * as React from "react";
 import { AccessibilityInfo, Pressable, Text, View, type ViewInstance } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import {
 	DEFAULT_FILTER_LABELS,
@@ -122,9 +123,24 @@ function itemString(item: FilterValueItem | undefined): string {
 }
 
 /** The sheet's state: picking a field (with the branch drilled into), or editing a rule (new or existing). */
-type SheetState =
-	| { readonly step: "field"; readonly trail: readonly string[]; readonly parentId: string }
-	| { readonly step: "edit"; readonly rule: FilterRule; readonly isNew: boolean; readonly parentId: string };
+/** Choosing the field of a new rule: how deep into nested fields, and the group the rule joins. */
+interface FieldStep {
+	readonly step: "field";
+	readonly trail: readonly string[];
+	/** The fields of each branch along the trail, so the open level is the last (the top level when none). */
+	readonly levels: readonly (readonly FilterBarField[])[];
+	readonly parentId: string;
+}
+
+/** Editing a rule, new or kept. */
+interface EditStep {
+	readonly step: "edit";
+	readonly rule: FilterRule;
+	readonly isNew: boolean;
+	readonly parentId: string;
+}
+
+type SheetState = FieldStep | EditStep;
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -472,7 +488,7 @@ export const Filters = React.memo(
 
 		// ── The sheet ──
 		const openAdd = React.useCallback((parentId: string): void => {
-			setSheet({ step: "field", trail: [], parentId });
+			setSheet({ step: "field", trail: [], levels: [], parentId });
 		}, []);
 		const openAddAtRoot = React.useCallback((): void => {
 			openAdd(query.id);
@@ -486,60 +502,62 @@ export const Filters = React.memo(
 		const close = React.useCallback((): void => {
 			setSheet(null);
 		}, []);
-		const pickField = React.useCallback(
-			(field: FilterBarField): void => {
-				setSheet((current): SheetState | null => {
-					if (current?.step !== "field") {
-						return current;
-					}
-					const path = [...current.trail, field.id];
-					if ((field.fields ?? []).length > 0) {
-						return { ...current, trail: path };
-					}
-					const operator = getDefaultFilterOperator(field, operatorsOf(field)) ?? "";
-					return { step: "edit", rule: createFilterRule({ id: nextId(), path, operator }), isNew: true, parentId: current.parentId };
-				});
+		// Each step's controls show only while that step is open, and hand over the step they belong to.
+		const editNewRule = React.useCallback(
+			(step: FieldStep, field: FilterBarField, path: readonly string[]): void => {
+				const operator = getDefaultFilterOperator(field, operatorsOf(field)) ?? "";
+				setSheet({ step: "edit", rule: createFilterRule({ id: nextId(), path, operator }), isNew: true, parentId: step.parentId });
 			},
 			[nextId, operatorsOf],
 		);
-		const pickPath = React.useCallback(
-			(path: readonly string[]): void => {
-				const field = filterBarFieldAt(fields, path);
-				const operator = field === undefined ? "" : (getDefaultFilterOperator(field, operatorsOf(field)) ?? "");
-				setSheet((current): SheetState | null =>
-					current === null ? current : { step: "edit", rule: createFilterRule({ id: nextId(), path, operator }), isNew: true, parentId: current.parentId },
-				);
+		const pickField = React.useCallback(
+			(step: FieldStep, field: FilterBarField): void => {
+				const path = [...step.trail, field.id];
+				const children = field.fields ?? [];
+				if (children.length > 0) {
+					setSheet({ ...step, trail: path, levels: [...step.levels, children] });
+					return;
+				}
+				editNewRule(step, field, path);
 			},
-			[fields, nextId, operatorsOf],
+			[editNewRule],
 		);
-		const back = React.useCallback((): void => {
-			setSheet((current): SheetState | null => (current?.step === "field" ? { ...current, trail: current.trail.slice(0, -1) } : current));
+		const pickMatch = React.useCallback(
+			(step: FieldStep, match: FilterBarFieldMatch): void => {
+				editNewRule(step, match.field, match.path);
+			},
+			[editNewRule],
+		);
+		const back = React.useCallback((step: FieldStep): void => {
+			setSheet({ ...step, trail: step.trail.slice(0, -1), levels: step.levels.slice(0, -1) });
 		}, []);
-		const setDraftRule = React.useCallback((rule: FilterRule): void => {
-			setSheet((current): SheetState | null => (current?.step === "edit" ? { ...current, rule } : current));
+		const setDraftRule = React.useCallback((step: EditStep, rule: FilterRule): void => {
+			setSheet({ ...step, rule });
 		}, []);
-		const commit = React.useCallback((): void => {
-			if (sheet?.step !== "edit") {
-				return;
-			}
-			const { rule, isNew, parentId } = sheet;
-			const next = isNew ? insertFilterNode(query, rule, parentId) : updateFilterRule(query, rule.id, { operator: rule.operator, value: rule.value, negated: rule.negated });
-			change(next, isNew ? "add" : "update", rule);
-			AccessibilityInfo.announceForAccessibility(labels.filterLabel(textOf(rule)));
-			setSheet(null);
-		}, [change, labels, query, sheet, textOf]);
+		const commit = React.useCallback(
+			(step: EditStep): void => {
+				const { rule, isNew, parentId } = step;
+				const next = isNew ? insertFilterNode(query, rule, parentId) : updateFilterRule(query, rule.id, { operator: rule.operator, value: rule.value, negated: rule.negated });
+				change(next, isNew ? "add" : "update", rule);
+				AccessibilityInfo.announceForAccessibility(labels.filterLabel(textOf(rule)));
+				setSheet(null);
+			},
+			[change, labels, query, textOf],
+		);
 		const removeRule = React.useCallback(
 			(rule: FilterRule): void => {
 				change(removeFilterNode(query, rule.id), "remove", rule);
 			},
 			[change, query],
 		);
-		const removeEdited = React.useCallback((): void => {
-			if (sheet?.step === "edit" && !sheet.isNew) {
-				removeRule(sheet.rule);
-			}
-			setSheet(null);
-		}, [removeRule, sheet]);
+		// Remove shows only while a saved rule is edited.
+		const removeEdited = React.useCallback(
+			(step: EditStep): void => {
+				removeRule(step.rule);
+				setSheet(null);
+			},
+			[removeRule],
+		);
 		const clearAll = React.useCallback((): void => {
 			change({ ...query, rules: [] }, "clear", null);
 		}, [change, query]);
@@ -613,14 +631,13 @@ export const Filters = React.memo(
 					/>
 				)}
 				<BottomSheet visible={sheet !== null} title={sheetTitle} onClose={close}>
-					{sheet?.step === "field" ? <FieldPicker fields={fields} trail={sheet.trail} labels={labels} onPick={pickField} onPickPath={pickPath} onBack={back} /> : null}
+					{sheet?.step === "field" ? <FieldPicker fields={fields} step={sheet} labels={labels} onPick={pickField} onPickMatch={pickMatch} onBack={back} /> : null}
 					{sheet?.step === "edit" ? (
-						<RuleEditor
-							rule={sheet.rule}
+						<EditStepSheet
+							step={sheet}
 							field={editingField}
 							operators={operatorsOf(editingField)}
 							labels={labels}
-							isNew={sheet.isNew}
 							onChange={setDraftRule}
 							onDone={commit}
 							onRemove={removeEdited}
@@ -665,39 +682,55 @@ function CombinatorSwitch({
 /** The field list: a search across every level, or the level drilled into with its branches opening deeper. */
 function FieldPicker({
 	fields,
-	trail,
+	step,
 	labels,
 	onPick,
-	onPickPath,
+	onPickMatch,
 	onBack,
 }: {
 	readonly fields: readonly FilterBarField[];
-	readonly trail: readonly string[];
+	readonly step: FieldStep;
 	readonly labels: FilterLabels;
-	readonly onPick: (field: FilterBarField) => void;
-	readonly onPickPath: (path: readonly string[]) => void;
-	readonly onBack: () => void;
+	readonly onPick: (step: FieldStep, field: FilterBarField) => void;
+	readonly onPickMatch: (step: FieldStep, match: FilterBarFieldMatch) => void;
+	readonly onBack: (step: FieldStep) => void;
 }): React.JSX.Element {
+	const { trail } = step;
 	const [query, setQuery] = React.useState("");
 	const matches = React.useMemo((): readonly FilterBarFieldMatch[] => (query.trim() === "" ? [] : searchFilterBarFields(fields, query)), [fields, query]);
-	const level = trail.length === 0 ? fields : (filterBarFieldAt(fields, trail)?.fields ?? []);
+	const level = itemAt(step.levels, -1, fields);
+	const pick = React.useCallback(
+		(field: FilterBarField): void => {
+			onPick(step, field);
+		},
+		[onPick, step],
+	);
+	const pickMatch = React.useCallback(
+		(match: FilterBarFieldMatch): void => {
+			onPickMatch(step, match);
+		},
+		[onPickMatch, step],
+	);
+	const back = React.useCallback((): void => {
+		onBack(step);
+	}, [onBack, step]);
 	return (
 		<View accessibilityLabel={labels.fieldsLabel} className="gap-1">
 			<Input value={query} onChange={setQuery} accessibilityLabel={labels.searchFields} placeholder={labels.searchFields} />
 			{query.trim() === "" ? (
 				<>
 					{trail.length === 0 ? null : (
-						<Button label={`${labels.back}: ${filterBarPathLabel(fields, trail, labels.pathSeparator)}`} variant="ghost" size="sm" onPress={onBack} className="self-start" />
+						<Button label={`${labels.back}: ${filterBarPathLabel(fields, trail, labels.pathSeparator)}`} variant="ghost" size="sm" onPress={back} className="self-start" />
 					)}
 					{level.map((field): React.JSX.Element => (
-						<FieldRow key={field.id} field={field} labels={labels} onPick={onPick} />
+						<FieldRow key={field.id} field={field} labels={labels} onPick={pick} />
 					))}
 				</>
 			) : (
 				<>
 					{matches.length === 0 ? <Text className="text-label font-sans text-muted-foreground">{labels.empty}</Text> : null}
 					{matches.map((match): React.JSX.Element => (
-						<MatchRow key={match.path.join("/")} match={match} label={filterBarPathLabel(fields, match.path, labels.pathSeparator)} onPick={onPickPath} />
+						<MatchRow key={match.path.join("/")} match={match} label={filterBarPathLabel(fields, match.path, labels.pathSeparator)} onPick={pickMatch} />
 					))}
 				</>
 			)}
@@ -713,11 +746,11 @@ const MatchRow = React.memo(function MatchRow({
 }: {
 	readonly match: FilterBarFieldMatch;
 	readonly label: string;
-	readonly onPick: (path: readonly string[]) => void;
+	readonly onPick: (match: FilterBarFieldMatch) => void;
 }): React.JSX.Element {
 	const pick = React.useCallback((): void => {
-		onPick(match.path);
-	}, [match.path, onPick]);
+		onPick(match);
+	}, [match, onPick]);
 	return (
 		<Pressable accessibilityRole="button" accessibilityLabel={label} onPress={pick} className="min-h-11 flex-row items-center gap-3 active:opacity-70">
 			{match.field.icon === undefined ? null : <Icon icon={match.field.icon} size="sm" colorClassName="accent-muted-foreground" />}
@@ -753,6 +786,39 @@ const FieldRow = React.memo(function FieldRow({
 		</Pressable>
 	);
 });
+
+/** The edit step's sheet: its rule editor, handing every change and Done back with the step they belong to. */
+function EditStepSheet({
+	step,
+	field,
+	operators,
+	labels,
+	onChange,
+	onDone,
+	onRemove,
+}: {
+	readonly step: EditStep;
+	readonly field: FilterBarField | undefined;
+	readonly operators: readonly FilterOperator[];
+	readonly labels: FilterLabels;
+	readonly onChange: (step: EditStep, rule: FilterRule) => void;
+	readonly onDone: (step: EditStep) => void;
+	readonly onRemove: (step: EditStep) => void;
+}): React.JSX.Element | null {
+	const remove = React.useCallback((): void => {
+		onRemove(step);
+	}, [onRemove, step]);
+	const change = React.useCallback(
+		(rule: FilterRule): void => {
+			onChange(step, rule);
+		},
+		[onChange, step],
+	);
+	const done = React.useCallback((): void => {
+		onDone(step);
+	}, [onDone, step]);
+	return <RuleEditor rule={step.rule} field={field} operators={operators} labels={labels} isNew={step.isNew} onChange={change} onDone={done} onRemove={remove} />;
+}
 
 /** A rule's operator (and negation) and value, with Done and, for a saved rule, Remove. */
 function RuleEditor({

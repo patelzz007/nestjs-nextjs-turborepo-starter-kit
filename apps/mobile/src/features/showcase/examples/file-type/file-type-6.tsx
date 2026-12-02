@@ -9,14 +9,26 @@ import { Text, View } from "react-native";
 
 import { formatFileSize } from "./file-type-sample";
 
-interface FileItem {
+interface FileItemBase {
 	readonly id: string;
 	readonly name: string;
-	readonly kind: "file" | "folder";
-	readonly size?: number | undefined;
-	readonly items?: number | undefined;
 	readonly owner: string;
 }
+
+/** A file: its size in bytes. */
+interface FileEntry extends FileItemBase {
+	readonly kind: "file";
+	readonly size: number;
+}
+
+/** A folder: how many items it holds, and no byte size (so it sorts last by size). */
+interface FolderEntry extends FileItemBase {
+	readonly kind: "folder";
+	readonly items: number;
+	readonly size?: undefined;
+}
+
+type FileItem = FileEntry | FolderEntry;
 
 const FILES: readonly FileItem[] = [
 	{ id: "3", name: "Q3 financial report.pdf", kind: "file", size: 2_516_582, owner: "Marco Silva" },
@@ -87,11 +99,7 @@ function NameCell({ row }: CellContext<DataGridFeatures, FileItem>): React.JSX.E
 
 function SizeCell({ row }: CellContext<DataGridFeatures, FileItem>): React.JSX.Element {
 	const file = row.original;
-	return (
-		<Text className="text-label font-sans text-muted-foreground tabular-nums">
-			{file.kind === "folder" ? `${String(file.items ?? 0)} items` : formatFileSize(file.size ?? 0)}
-		</Text>
-	);
+	return <Text className="text-label font-sans text-muted-foreground tabular-nums">{file.kind === "folder" ? `${String(file.items)} items` : formatFileSize(file.size)}</Text>;
 }
 
 const WIDTH = { name: 240, type: 120, size: 100, owner: 130 } satisfies Record<string, number>;

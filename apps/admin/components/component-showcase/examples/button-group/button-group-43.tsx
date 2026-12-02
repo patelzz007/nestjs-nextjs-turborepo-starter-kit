@@ -35,21 +35,35 @@ export function ButtonGroup43Example(): React.JSX.Element {
 	const [active, setActive] = useState<string | null>(null);
 
 	/** Selects the clicked stance, or clears it when it was already active. */
-	const handleToggle = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive((current) => (current === id ? null : id));
-		}
+	const handleToggle = useCallback((id: string): void => {
+		setActive((current) => (current === id ? null : id));
 	}, []);
 
 	return (
 		<ButtonGroup>
 			{stances.map((stance) => (
-				<Button key={stance.id} variant={active === stance.id ? "default" : "outline"} data-id={stance.id} aria-pressed={active === stance.id} onClick={handleToggle}>
-					{stance.icon}
-					{stance.label}
-				</Button>
+				<StanceButton key={stance.id} stance={stance} active={active === stance.id} onToggle={handleToggle} />
 			))}
 		</ButtonGroup>
+	);
+}
+
+interface StanceButtonProps {
+	readonly stance: Stance;
+	readonly active: boolean;
+	readonly onToggle: (id: string) => void;
+}
+
+/** One stance; pressing it toggles it. */
+function StanceButton({ stance, active, onToggle }: StanceButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onToggle(stance.id);
+	}, [stance.id, onToggle]);
+
+	return (
+		<Button variant={active ? "default" : "outline"} aria-pressed={active} onClick={handleClick}>
+			{stance.icon}
+			{stance.label}
+		</Button>
 	);
 }

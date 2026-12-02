@@ -38,8 +38,8 @@ function toNumber(raw: string): number | undefined {
 	return raw.trim() === "" || Number.isNaN(parsed) ? undefined : parsed;
 }
 
-/** A stored bound as the text its box starts with. */
-function boundText(item: FilterValueItem | undefined): string {
+/** A stored bound (or a whole single value) as the text its box starts with: a number's digits, anything else empty. */
+function boundText(item: FilterValue | FilterValueItem | undefined): string {
 	return isNumberPrimitive(item) ? String(item) : "";
 }
 
@@ -105,7 +105,7 @@ function AmountEditor({ value, onValueChange, commit, cancel, labels, field, ope
 	const dual = operator.arity === "range";
 	const [low, high] = isFilterValueList(value) ? value : [];
 
-	const [from, setFrom] = React.useState<string>((): string => (dual ? boundText(low) : boundText(isNumberPrimitive(value) ? value : undefined)));
+	const [from, setFrom] = React.useState<string>((): string => boundText(dual ? low : value));
 	const [to, setTo] = React.useState<string>((): string => (dual ? boundText(high) : ""));
 
 	// Takes both halves rather than reading state, because a change handler runs
@@ -415,12 +415,24 @@ function DomainEditor({ value, onValueChange, commit, cancel, labels, field, aut
 /*                                   Schema                                   */
 /* -------------------------------------------------------------------------- */
 
-function renderSpend({ value, labels }: FilterValueDisplayContext): React.ReactNode {
+/** The spend chip's text: one amount, a range through the labels' own wording, or "any amount" for anything else. */
+export function spendText(value: FilterValue | undefined, valueRange: (from: string, to: string) => string): string {
 	if (isFilterValueList(value)) {
 		const [low, high] = value;
-		return isNumberPrimitive(low) && isNumberPrimitive(high) ? labels.valueRange(formatMoney(low), formatMoney(high)) : "any amount";
+		return isNumberPrimitive(low) && isNumberPrimitive(high) ? valueRange(formatMoney(low), formatMoney(high)) : "any amount";
 	}
 	return isNumberPrimitive(value) ? formatMoney(value) : "any amount";
+}
+
+function renderSpend({ value, labels }: FilterValueDisplayContext): React.ReactNode {
+	return spendText(value, labels.valueRange);
+}
+
+/** The keywords chip's parts: the first term and how many more it stands in for, or none without a term. */
+export function keywordSummary(value: FilterValue | undefined): { readonly first: string; readonly more: number } | undefined {
+	const terms = pickedStrings(value);
+	const [first] = terms;
+	return first === undefined ? undefined : { first, more: terms.length - 1 };
 }
 
 /**
@@ -428,19 +440,24 @@ function renderSpend({ value, labels }: FilterValueDisplayContext): React.ReactN
  * "5 selected" by default, which names none of them.
  */
 function renderKeywords({ value }: FilterValueDisplayContext): React.ReactNode {
-	const terms = pickedStrings(value);
-	const [first] = terms;
-	if (first === undefined) return "none";
+	const summary = keywordSummary(value);
+	if (summary === undefined) return "none";
 	return (
 		<span className="flex items-center gap-1.5">
-			{first}
-			{terms.length > 1 ? <span className="text-xs text-muted-foreground tabular-nums">+{terms.length - 1}</span> : null}
+			{summary.first}
+			{summary.more > 0 ? <span className="text-xs text-muted-foreground tabular-nums">+{summary.more}</span> : null}
 		</span>
 	);
 }
 
+/** The access-code chip shows a typed code, or "any code" while there is none. */
+export function accessCodeText(value: FilterValue | undefined): string | undefined {
+	return isStringPrimitive(value) && value !== "" ? value : undefined;
+}
+
 function renderAccessCode({ value }: FilterValueDisplayContext): React.ReactNode {
-	return isStringPrimitive(value) && value !== "" ? <span className="font-mono tracking-wider">{value}</span> : "any code";
+	const code = accessCodeText(value);
+	return code === undefined ? "any code" : <span className="font-mono tracking-wider">{code}</span>;
 }
 
 /**

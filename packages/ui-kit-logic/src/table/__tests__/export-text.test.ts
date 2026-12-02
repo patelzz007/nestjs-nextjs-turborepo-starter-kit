@@ -77,6 +77,10 @@ describe("buildJsonText", () => {
 	it("writes a missing field as an empty string", () => {
 		expect(JSON.parse(buildJsonText([{ id: "A" }], ["id", "missing"]))).toEqual([{ id: "A", missing: "" }]);
 	});
+
+	it("writes a list field as its text", () => {
+		expect(JSON.parse(buildJsonText([{ tags: ["a", "b"] }], ["tags"]))).toEqual([{ tags: '["a","b"]' }]);
+	});
 });
 
 describe("buildSpreadsheetXml", () => {

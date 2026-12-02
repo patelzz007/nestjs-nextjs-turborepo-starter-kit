@@ -374,7 +374,7 @@ function ZoneValue(): React.JSX.Element {
 			const parent = path.at(PARENT_NODE);
 			return parent === undefined || !committed.has(parent.value);
 		})
-		.map((path) => path.at(OWN_NODE)?.label ?? "");
+		.flatMap((path) => path.slice(OWN_NODE).map((node) => node.label));
 
 	return (
 		<span className="flex min-w-0 flex-1 items-center gap-1.5 text-start">

@@ -48,6 +48,20 @@ describe("module contract", () => {
 		// One Dark Pro on both sides: the app's code blocks look the same in light, dark and Nord.
 		expect(DEFAULT_CODE_BLOCK_THEMES).toEqual({ light: "one-dark-pro", dark: "one-dark-pro" });
 	});
+
+	it(
+		"loads every registered grammar and theme",
+		async (): Promise<void> => {
+			const grammars = await Promise.all(Object.values(codeBlockLanguages).map((load) => load()));
+			const themes = await Promise.all(Object.values(codeBlockThemes).map((load) => load()));
+
+			expect(grammars).toHaveLength(Object.keys(codeBlockLanguages).length);
+			expect(grammars).not.toContain(undefined);
+			expect(themes).toHaveLength(Object.keys(codeBlockThemes).length);
+			expect(themes).not.toContain(undefined);
+		},
+		SHIKI_TIMEOUT_MS,
+	);
 });
 
 describe("resolveCodeBlockLanguage", () => {
@@ -229,6 +243,171 @@ describe("highlightCode (real shiki)", () => {
 	);
 
 	it(
+		"reads every token shape a transformer can leave on a line",
+		async (): Promise<void> => {
+			const transformer: ShikiTransformer = {
+				name: "test:odd-shapes",
+				line(node): void {
+					node.children = [
+						{ type: "text", value: "bare " },
+						{ type: "text", value: "" },
+						{ type: "element", tagName: "span", properties: {}, children: [{ type: "text", value: "plain " }] },
+						{
+							type: "element",
+							tagName: "span",
+							properties: { style: "color:#111111;font-style:italic;--shiki-dark:#eeeeee; ;bogus;:x" },
+							children: [{ type: "text", value: "styled " }],
+						},
+						{ type: "element", tagName: "span", properties: { style: "font-weight:bold" }, children: [] },
+						{
+							type: "element",
+							tagName: "span",
+							properties: { class: "cb-word" },
+							children: [
+								{ type: "text", value: "word" },
+								{ type: "element", tagName: "span", properties: { style: "text-decoration:underline" }, children: [{ type: "text", value: "!" }] },
+							],
+						},
+						{ type: "comment", value: "ignored" },
+					];
+					this.addClassToHast(node, ["diff", "add", "focused"]);
+				},
+			};
+			const [line] = await highlightCode("x", { language: "js", transformers: [transformer] });
+
+			expect(line?.text).toBe("bare plain styled word!");
+			expect(line?.tokens).toEqual([
+				{ content: "bare " },
+				{ content: "plain " },
+				{ content: "styled ", color: "#111111", colorDark: "#eeeeee", fontStyle: "italic" },
+				{ content: "word", word: true },
+				{ content: "!", fontStyle: "underline", word: true },
+			]);
+			expect(line?.state).toEqual({ diff: "add", focused: true });
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"marks a highlighted line, and a diff line that is neither added nor removed as no diff",
+		async (): Promise<void> => {
+			const transformer: ShikiTransformer = {
+				name: "test:classes",
+				line(node, line): void {
+					this.addClassToHast(node, line === 1 ? ["highlighted"] : ["diff"]);
+				},
+			};
+			const lines = await highlightCode("a;\nb;", { language: "js", transformers: [transformer] });
+			expect(lineAt(lines, 0).state).toEqual({ highlighted: true });
+			expect(lineAt(lines, 1).state).toBeUndefined();
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"shows plain lines when a transformer leaves no code element, or no line in it",
+		async (): Promise<void> => {
+			const noCode: ShikiTransformer = {
+				name: "test:no-code",
+				root(root): void {
+					root.children = [{ type: "comment", value: "gone" }];
+				},
+			};
+			const noLines: ShikiTransformer = {
+				name: "test:no-lines",
+				code(node): void {
+					node.children = [{ type: "text", value: "\n" }];
+				},
+			};
+			expect(await highlightCode("a;", { language: "js", transformers: [noCode] })).toEqual(toPlainLines("a;"));
+			expect(await highlightCode("a;", { language: "js", transformers: [noLines] })).toEqual(toPlainLines("a;"));
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"builds a new line object when its tokens or its state change between passes",
+		async (): Promise<void> => {
+			let pass = 0;
+			const varying: ShikiTransformer = {
+				name: "test:varying",
+				line(node): void {
+					if (pass === 1) node.children = [{ type: "text", value: "a;" }];
+					if (pass === 2) this.addClassToHast(node, ["highlighted"]);
+				},
+			};
+			const first = await highlightCode("a;", { language: "js", instanceKey: "vary", transformers: [varying] });
+			pass = 1;
+			const second = await highlightCode("a;", { language: "js", instanceKey: "vary", transformers: [varying] });
+			pass = 2;
+			const third = await highlightCode("a;", { language: "js", instanceKey: "vary", transformers: [varying] });
+
+			expect(lineAt(second, 0)).not.toBe(lineAt(first, 0));
+			expect(lineAt(third, 0)).not.toBe(lineAt(second, 0));
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"builds a new line object when only its state changes between passes",
+		async (): Promise<void> => {
+			let marked = true;
+			const marking: ShikiTransformer = {
+				name: "test:marking",
+				line(node): void {
+					if (marked) this.addClassToHast(node, ["highlighted"]);
+				},
+			};
+			const first = await highlightCode("a;", { language: "js", instanceKey: "state-only", transformers: [marking] });
+			marked = false;
+			const second = await highlightCode("a;", { language: "js", instanceKey: "state-only", transformers: [marking] });
+
+			expect(lineAt(second, 0).tokens).toEqual(lineAt(first, 0).tokens);
+			expect(lineAt(second, 0)).not.toBe(lineAt(first, 0));
+			expect(lineAt(second, 0).state).toBeUndefined();
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"finds the code element past a transformer's element that holds none",
+		async (): Promise<void> => {
+			const prepend: ShikiTransformer = {
+				name: "test:prepend",
+				root(root): void {
+					root.children = [{ type: "element", tagName: "div", properties: {}, children: [] }, ...root.children];
+				},
+			};
+			const lines = await highlightCode("const a = 1;", { language: "ts", transformers: [prepend] });
+
+			expect(lineAt(lines, 0).tokens.some((token) => token.color !== undefined)).toBe(true);
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"keeps only the most recent documents for line reuse",
+		async (): Promise<void> => {
+			const first = await highlightCode("a;", { language: "js", instanceKey: "doc-0" });
+			for (let index = 1; index <= 24; index += 1) {
+				await highlightCode("a;", { language: "js", instanceKey: `doc-${String(index)}` });
+			}
+			const again = await highlightCode("a;", { language: "js", instanceKey: "doc-0" });
+
+			expect(lineAt(again, 0)).not.toBe(lineAt(first, 0));
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"preloads only the languages asked for",
+		async (): Promise<void> => {
+			await expect(preloadCodeBlockHighlighter({ languages: ["ts", "klingon"] })).resolves.toBeUndefined();
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
 		"falls back to the matching default theme, once, with a dev warning",
 		async (): Promise<void> => {
 			const warn = vi.spyOn(console, "warn").mockImplementation((): void => undefined);
@@ -276,6 +455,40 @@ describe("preloadCodeBlockHighlighter", () => {
 			const keyword = lineAt(lines, 0).tokens.find((token) => token.content === "const");
 			expect(keyword?.color).toBeDefined();
 			expect(keyword?.colorDark).toBeDefined();
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"loads every registered grammar when none are named",
+		async (): Promise<void> => {
+			await preloadCodeBlockHighlighter();
+			// Every grammar is in: a later lazy import of any of them would fail.
+			vi.spyOn(codeBlockLanguages, "python").mockRejectedValue(new Error("Vite module runner has been closed."));
+
+			const lines = await highlightCode("def answer(): return 42", { language: "python" });
+			expect(lineAt(lines, 0).tokens.some((token) => token.color !== undefined)).toBe(true);
+		},
+		SHIKI_TIMEOUT_MS,
+	);
+
+	it(
+		"refuses to load when the fallback theme itself was unregistered",
+		async (): Promise<void> => {
+			vi.spyOn(console, "warn").mockImplementation((): void => undefined);
+			const fallback = DEFAULT_CODE_BLOCK_THEMES.light;
+			const { [fallback]: registered } = codeBlockThemes;
+			if (registered === undefined) {
+				throw new Error(`the default theme "${fallback}" is not registered`);
+			}
+			Reflect.deleteProperty(codeBlockThemes, fallback);
+			try {
+				await expect(preloadCodeBlockHighlighter({ themes: { light: "gone-light", dark: "gone-dark" }, languages: [] })).rejects.toThrow(
+					`[code-block] Theme "${fallback}" is not registered.`,
+				);
+			} finally {
+				codeBlockThemes[fallback] = registered;
+			}
 		},
 		SHIKI_TIMEOUT_MS,
 	);
@@ -407,6 +620,19 @@ describe("ansiToLines", () => {
 		expect(lines.at(1)?.tokens.every((token) => token.color === undefined)).toBe(true);
 	});
 
+	it("resets on an empty SGR, ignores an unknown extended colour mode, and keeps broken escapes as text", (): void => {
+		const [reset] = ansiToLines(`${ESC}[31mred${ESC}[mplain`);
+		expect(reset?.tokens.at(-1)?.color).toBeUndefined();
+
+		const [unknownMode] = ansiToLines(`${ESC}[38;9;1mx`);
+		expect(unknownMode?.tokens.every((token) => token.color === undefined)).toBe(true);
+
+		const [badFinal] = ansiToLines(`a${ESC}[12\u0001b`);
+		expect(badFinal?.text).toContain("b");
+		const [openOsc] = ansiToLines(`a${ESC}]0;never ends`);
+		expect(openOsc?.text).toContain("never ends");
+	});
+
 	it("renders blank lines with no tokens", (): void => {
 		expect(ansiToLines("a\n\nb").map((line) => line.tokens.length)).toEqual([1, 0, 1]);
 	});
@@ -474,6 +700,13 @@ describe("parseUnifiedDiff", () => {
 			["a", 2],
 			["b", 3],
 		]);
+	});
+
+	it("skips a no-newline note inside a hunk, reads a hunk without context, and drops a deletion that never names its file", (): void => {
+		const [inside] = parseUnifiedDiff("+++ b/a\n@@ -1,2 +1,2 @@\n-x\n\\ No newline at end of file\n+y\n z");
+		expect(inside?.lines.map((line) => line.text)).toEqual(["@@ -1,2 +1,2 @@", "x", "y", "z"]);
+
+		expect(parseUnifiedDiff("+++ /dev/null\n@@ -1 +0,0 @@\n-x")).toEqual([]);
 	});
 
 	it("returns no files for text that is not a patch", (): void => {

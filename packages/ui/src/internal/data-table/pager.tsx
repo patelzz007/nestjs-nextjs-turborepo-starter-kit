@@ -83,11 +83,14 @@ export const Pager = React.memo(function Pager({
 	);
 	const handlePageSizeChange = React.useCallback(
 		(value: string | null): void => {
-			if (value !== null) {
-				onPageSizeChange(Number(value));
+			// The select reports one of the sizes it lists: find which.
+			for (const size of pageSizeOptions) {
+				if (String(size) === value) {
+					onPageSizeChange(size);
+				}
 			}
 		},
-		[onPageSizeChange],
+		[onPageSizeChange, pageSizeOptions],
 	);
 	const handleFirst = React.useCallback((): void => {
 		onPageChange(0);

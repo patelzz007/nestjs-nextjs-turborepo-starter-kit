@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { TenancyMode, TenantId } from "@workspace/shared";
 
 import { TypedConfigService } from "./typed-config.service";
@@ -19,7 +19,7 @@ export class DefaultTenantIdUnavailableError extends Error {
  */
 @Injectable()
 export class TenancyConfigService {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "tenancy">) {}
 
 	public get mode(): TenancyMode {
 		return this.config.tenancy.mode;

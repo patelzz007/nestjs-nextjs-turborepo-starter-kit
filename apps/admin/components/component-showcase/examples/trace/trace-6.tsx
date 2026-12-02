@@ -6,6 +6,7 @@ import * as React from "react";
 import { Badge } from "@workspace/ui/components/badge";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@workspace/ui/components/trace";
 import { cn } from "@workspace/ui/lib/core/utils";
+import { requireMapValue } from "@workspace/shared";
 
 interface SearchQuery {
 	readonly query: string;
@@ -50,6 +51,9 @@ const SOURCES: readonly Source[] = [
 		href: "https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/",
 	},
 ];
+
+/** Each source by its id, for the citation badges in the answer. */
+const SOURCE_BY_ID: ReadonlyMap<number, Source> = new Map(SOURCES.map((source: Source): readonly [number, Source] => [source.id, source]));
 
 /** The source ids the answer cites, in reading order. */
 const CITATION = { localStorageRisk: 1, localStorageApi: 2, setCookie: 3, browserApps: 4 };
@@ -177,7 +181,8 @@ interface CiteProps {
 }
 
 function Cite({ id, onSelect }: CiteProps): React.JSX.Element {
-	const source = SOURCES.find((item: Source): boolean => item.id === id);
+	// Every citation in the answer points at one of the sources read above.
+	const source = requireMapValue(SOURCE_BY_ID, id, "source");
 	const handleClick = React.useCallback((): void => {
 		onSelect(id);
 	}, [id, onSelect]);
@@ -186,7 +191,7 @@ function Cite({ id, onSelect }: CiteProps): React.JSX.Element {
 			render={CITE_BUTTON}
 			variant="secondary"
 			radius="full"
-			aria-label={`Source ${String(id)}: ${source?.title ?? ""}`}
+			aria-label={`Source ${String(id)}: ${source.title}`}
 			onClick={handleClick}
 			className="ms-1 cursor-pointer align-middle">
 			{id}

@@ -49,6 +49,29 @@ describe("AppShellTopbar", () => {
 		expect(screen.getByRole("button", { name: UI_KIT_LABELS_EN.appShellTopbarSearch.mobileAriaLabel })).toBeTruthy();
 	});
 
+	it("keeps the brand on desktop when asked, and holds the app's own actions only when there are some", (): void => {
+		const { container, rerender } = render(
+			<SidebarProvider storage={STORAGE}>
+				<AppShellTopbar brand={BRAND} search={{ placeholder: "Search…", onOpen: vi.fn() }} showBrandOnDesktop>
+					<button type="button">Notifications</button>
+				</AppShellTopbar>
+			</SidebarProvider>,
+			{ wrapper: UiKitTestProviders },
+		);
+		expect(container.querySelector(".topbar-brand")?.className).toContain("lg:flex!");
+		expect(screen.getByRole("button", { name: "Notifications" }).parentElement?.className).toContain("shrink-0");
+
+		rerender(
+			<SidebarProvider storage={STORAGE}>
+				<AppShellTopbar brand={BRAND} search={{ placeholder: "Search…", onOpen: vi.fn() }}>
+					{null}
+				</AppShellTopbar>
+			</SidebarProvider>,
+		);
+		expect(container.querySelector(".topbar-brand")?.className).not.toContain("lg:flex!");
+		expect(screen.queryByRole("button", { name: "Notifications" })).toBeNull();
+	});
+
 	it("search takes a translated placeholder and icon-button name, and forwards its ref to its layout-neutral wrapper", (): void => {
 		const ref = React.createRef<HTMLDivElement>();
 		render(<AppShellTopbarSearch ref={ref} placeholder="Rechercher…" onOpen={vi.fn()} mobileAriaLabel="Rechercher" />, {

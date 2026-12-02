@@ -18,6 +18,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@workspace/ui/components/item";
 import { Separator } from "@workspace/ui/components/separator";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
+import { fieldSelection } from "@/components/component-showcase/examples/emoji-picker/field-selection";
 import Image from "next/image";
 
 /* Inline SVG so the example ships no image files. In an app these are the
@@ -139,13 +141,19 @@ interface TextSegment {
 	readonly text: string;
 }
 
+/** "1 reply", "3 replies". */
+export function replyCountLabel(count: number): string {
+	return `${String(count)} ${count === 1 ? "reply" : "replies"}`;
+}
+
 /** Splits a message into plain runs and `:shortcode:` tokens, in order. */
-function segmentText(text: string): readonly TextSegment[] {
+export function segmentText(text: string): readonly TextSegment[] {
 	const segments: TextSegment[] = [];
 	const pattern = new RegExp(SHORTCODE_PATTERN);
 	let cursor = 0;
 	for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
-		const code = match.groups?.code ?? "";
+		// The whole match is the `:shortcode:` token.
+		const [code] = match;
 		if (match.index > cursor) segments.push({ offset: cursor, text: text.slice(cursor, match.index) });
 		segments.push({ offset: match.index, text: code });
 		cursor = match.index + code.length;
@@ -289,12 +297,11 @@ export function EmojiPicker5Example(): React.JSX.Element {
      the caret lands after it. Padding it with spaces keeps it a token of its
      own: in `at 10:30:ty:` the time would swallow the opening colon. */
 	const insert = React.useCallback((code: string): void => {
-		const field = inputRef.current;
-		if (field === null) return;
-		const { value, selectionStart, selectionEnd } = field;
-		const start = selectionStart ?? value.length;
+		const field = requireCurrent(inputRef, "message field");
+		const { value } = field;
+		const { start, end } = fieldSelection(field);
 		const before = value.slice(0, start);
-		const after = value.slice(selectionEnd ?? start);
+		const after = value.slice(end);
 		const chunk = `${before !== "" && !before.endsWith(" ") ? " " : ""}${code}${after.startsWith(" ") ? "" : " "}`;
 		const caret = start + chunk.length + (after.startsWith(" ") ? 1 : 0);
 		const next = before + chunk + after;
@@ -352,9 +359,7 @@ export function EmojiPicker5Example(): React.JSX.Element {
               the label as far from the first reply as from the root. */}
 					<div className="flex flex-col gap-1">
 						<div className="flex items-center gap-3">
-							<span className="shrink-0 text-xs text-muted-foreground">
-								{replies.length} {replies.length === 1 ? "reply" : "replies"}
-							</span>
+							<span className="shrink-0 text-xs text-muted-foreground">{replyCountLabel(replies.length)}</span>
 							{/* Separator is shrink-0 at full width, so a flex-1 wrapper
                 gives it the room the label leaves. */}
 							<div className="flex-1">

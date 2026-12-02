@@ -17,7 +17,8 @@ interface Task {
 	progress: number;
 }
 
-function TaskCard({ task, asHandle, ...props }: { task: Task; asHandle?: boolean } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
+/** A card that drags by its whole face. */
+function TaskCard({ task, ...props }: { task: Task } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
 	const content = (
 		<Frame variant="ghost" spacing="xs" className="p-0">
 			<FramePanel className="space-y-3 p-3">
@@ -39,7 +40,7 @@ function TaskCard({ task, asHandle, ...props }: { task: Task; asHandle?: boolean
 
 	return (
 		<KanbanItem value={task.id} {...props}>
-			{asHandle ? <KanbanItemHandle>{content}</KanbanItemHandle> : content}
+			<KanbanItemHandle>{content}</KanbanItemHandle>
 		</KanbanItem>
 	);
 }
@@ -108,7 +109,7 @@ export function Kanban4Example(): React.JSX.Element {
 							</FrameHeader>
 							<KanbanColumnContent value={columnId} className="flex flex-col gap-2 p-0.5">
 								{tasks.map((task) => (
-									<TaskCard key={task.id} task={task} asHandle />
+									<TaskCard key={task.id} task={task} />
 								))}
 							</KanbanColumnContent>
 						</Frame>

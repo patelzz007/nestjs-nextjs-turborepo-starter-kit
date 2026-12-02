@@ -21,7 +21,8 @@ const FRAMEWORKS: readonly string[] = ["Next.js", "SvelteKit", "Nuxt.js", "Remix
 /** The frameworks picked when the example first renders. */
 const INITIAL_FRAMEWORKS: readonly string[] = ["Next.js", "SvelteKit"];
 
-function renderFrameworkItem(framework: string): React.JSX.Element {
+/** One framework row (the example itself is disabled, so its list only ever opens when this row is reused). */
+export function renderFrameworkItem(framework: string): React.JSX.Element {
 	return (
 		<ComboboxItem key={framework} value={framework}>
 			{framework}

@@ -14,21 +14,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				name: "defaultValue",
 				type: "number",
 				defaultValue: "1",
-				description: "The initially active step, uncontrolled (1-based, matching `TimelineItem step`).",
+				description: "The active step when `value` is not given (1-based, matching `TimelineItem step`).",
 				required: false,
 			},
 			{
 				name: "value",
 				type: "number",
 				defaultValue: null,
-				description: "The active step, controlled. Items up to and including it render as completed.",
-				required: false,
-			},
-			{
-				name: "onValueChange",
-				type: "((value: number) => void)",
-				defaultValue: null,
-				description: "Callback fired when the active step changes.",
+				description: "The active step. Items up to and including it render as completed.",
 				required: false,
 			},
 			{

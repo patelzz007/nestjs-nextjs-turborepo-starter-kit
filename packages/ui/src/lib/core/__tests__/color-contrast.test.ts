@@ -59,6 +59,12 @@ const COMPLIANT_REWARDS_AND_SURFACES: readonly [string, string][] = [
 	["--link", "#000000"],
 ];
 
+describe("findContrastViolations with an incomplete theme", () => {
+	it("names the first token the theme does not declare", () => {
+		expect(() => findContrastViolations(new Map())).toThrow(/^Token --\S+ is not declared$/u);
+	});
+});
+
 describe("findContrastViolations", () => {
 	it("names each pairing below its minimum", () => {
 		const theme = new Map<string, string>([

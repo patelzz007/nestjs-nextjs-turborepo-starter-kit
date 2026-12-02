@@ -40,7 +40,8 @@ export interface ImageSlotFieldProps {
 	readonly isBusy: boolean;
 	readonly isReadOnly: boolean;
 	readonly onPick: (file: File) => void;
-	readonly onRemove: () => void;
+	/** Removes the current image; without it (nothing removable yet) no Remove button is offered. */
+	readonly onRemove?: (() => void) | undefined;
 }
 
 const ROUNDED_FRAME = "rounded-xl after:rounded-xl";
@@ -103,7 +104,7 @@ export function ImageSlotField({
 					<Button type="button" variant="outline" size="sm" disabled={isDisabled} onClick={handleChoose}>
 						{isBusy ? labels.busy : imageUrl === null ? labels.upload : labels.replace}
 					</Button>
-					{imageUrl === null ? null : (
+					{imageUrl === null || onRemove === undefined ? null : (
 						<Button type="button" variant="ghost" size="sm" disabled={isDisabled} onClick={onRemove}>
 							{labels.remove}
 						</Button>

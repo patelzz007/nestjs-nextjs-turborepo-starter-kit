@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import type { DocsSyncStarted } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, type DocsSyncStarted } from "@workspace/shared";
 
 import { DependencyUnavailableError, ExternalServiceError } from "../../../../../platform/application/errors/app-error";
 import { DOCS_SYNC_DISPATCHER, type DocsSyncDispatcherPort } from "../../ports/docs-publishing.ports";
@@ -19,7 +19,7 @@ export class StartDocsSyncHandler implements ICommandHandler<StartDocsSyncComman
 		try {
 			await this.dispatcher.dispatch({ trigger: "MANUAL", full: input.full });
 		} catch (error) {
-			throw new ExternalServiceError({ message: "GitHub did not start the docs sync.", ...(error instanceof Error ? { cause: error } : {}) });
+			throw new ExternalServiceError({ message: "GitHub did not start the docs sync.", cause: caughtValueError(CaughtValueSchema.safeParse(error).data) });
 		}
 		return { started: true };
 	}

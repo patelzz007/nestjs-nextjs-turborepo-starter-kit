@@ -8,6 +8,8 @@
 // the fixed Huffman codes, in a single block — shrinks them by orders of
 // magnitude while staying a few dozen lines.
 
+import { valueAt } from "./indexed";
+
 /** RFC 1951 §3.2.5: the base match length of length codes 257–285, and their extra bits. */
 const LENGTH_BASES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 const LENGTH_EXTRA_BITS = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
@@ -70,15 +72,19 @@ class BitWriter {
 }
 
 function writeSymbol(writer: BitWriter, symbol: number): void {
-	const range = [...FIXED_CODE_RANGES].reverse().find(([first]) => symbol >= first);
-	const [first = 0, base = 0, length = 0] = range ?? [];
-	writer.writeCode(base + symbol - first, length);
+	// The last range starting at or below the symbol; the first starts at 0, so every symbol has one.
+	for (const [first, base, length] of [...FIXED_CODE_RANGES].reverse()) {
+		if (symbol >= first) {
+			writer.writeCode(base + symbol - first, length);
+			return;
+		}
+	}
 }
 
 /** The index of the last table entry whose base is at most `value`. */
 function codeIndexFor(bases: readonly number[], value: number): number {
 	let index = 0;
-	while (index + 1 < bases.length && (bases[index + 1] ?? Number.POSITIVE_INFINITY) <= value) {
+	while (index + 1 < bases.length && valueAt(bases, index + 1) <= value) {
 		index += 1;
 	}
 	return index;
@@ -87,10 +93,10 @@ function codeIndexFor(bases: readonly number[], value: number): number {
 function writeMatch(writer: BitWriter, length: number, distance: number): void {
 	const lengthIndex = codeIndexFor(LENGTH_BASES, length);
 	writeSymbol(writer, FIRST_LENGTH_CODE + lengthIndex);
-	writer.write(length - (LENGTH_BASES[lengthIndex] ?? 0), LENGTH_EXTRA_BITS[lengthIndex] ?? 0);
+	writer.write(length - valueAt(LENGTH_BASES, lengthIndex), valueAt(LENGTH_EXTRA_BITS, lengthIndex));
 	const distanceIndex = codeIndexFor(DISTANCE_BASES, distance);
 	writer.writeCode(distanceIndex, DISTANCE_CODE_BITS);
-	writer.write(distance - (DISTANCE_BASES[distanceIndex] ?? 0), DISTANCE_EXTRA_BITS[distanceIndex] ?? 0);
+	writer.write(distance - valueAt(DISTANCE_BASES, distanceIndex), valueAt(DISTANCE_EXTRA_BITS, distanceIndex));
 }
 
 function matchLength(bytes: Uint8Array, position: number, distance: number): number {
@@ -128,7 +134,7 @@ export function deflateFixed(bytes: Uint8Array, distances: readonly number[]): U
 			writeMatch(writer, bestLength, bestDistance);
 			position += bestLength;
 		} else {
-			writeSymbol(writer, bytes[position] ?? 0);
+			writeSymbol(writer, valueAt(bytes, position));
 			position += 1;
 		}
 	}

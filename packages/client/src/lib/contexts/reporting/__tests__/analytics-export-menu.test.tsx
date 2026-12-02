@@ -60,6 +60,17 @@ describe("describeExportFailure", () => {
 		expect(failure).toEqual({ title: "Export limit reached", description: "You can start 10 exports every 10 minutes. Try again in 2 minutes." });
 	});
 
+	it("asks a rate-limited person to try again shortly when the API gave no wait, and explains a lost connection", () => {
+		expect(describeExportFailure(new ApiDownloadError({ code: "ANALYTICS_EXPORT_RATE_LIMITED", statusCode: 429, message: "Too many" }))?.description).toMatch(
+			/Try again shortly\.$/u,
+		);
+		expect(describeExportFailure(new ApiDownloadError({ code: "NETWORK_ERROR", statusCode: 0, message: "Failed to fetch" }))).toStrictEqual({
+			title: "Export failed",
+			description: "Check your connection and try again.",
+		});
+		expect(describeExportFailure(new ApiDownloadError({ code: "INTERNAL_ERROR", statusCode: 500, message: "Server error" }))?.description).toBe("Server error");
+	});
+
 	it("suggests a shorter range or coarser interval after a timeout", () => {
 		expect(describeExportFailure(new ApiDownloadError({ code: "ANALYTICS_QUERY_TIMEOUT", statusCode: 503, message: "Timeout" }))?.description).toBe(
 			"Choose a shorter date range or group by week or month, then export again.",
@@ -132,6 +143,18 @@ describe("AnalyticsExportMenu", () => {
 		});
 		expect(saveFile).not.toHaveBeenCalled();
 		expect(screen.getByRole("status").textContent).toBe("The export failed");
+	});
+
+	it("goes back to idle without a toast when the person cancels the export", async () => {
+		mocks.download.mockRejectedValue(new ApiDownloadError({ code: "ABORTED", statusCode: 0, message: "aborted" }));
+		render(<AnalyticsExportMenu definition={DEFINITION} inputFor={inputFor} saveFile={saveFile} />);
+
+		await chooseFormat("CSV");
+
+		await waitFor((): void => {
+			expect(mocks.download).toHaveBeenCalled();
+		});
+		expect(toastMessage.error).not.toHaveBeenCalled();
 	});
 
 	it("reports a failure that is not an API error generically", async () => {

@@ -45,6 +45,16 @@ describe("GetFileDownloadUrlHandler", () => {
 		});
 	});
 
+	it("is not found for an invisible file, and signs nothing", async () => {
+		const { reads, access, rule } = setup();
+		reads.hidden.add(FILE_ID);
+
+		await expect(new GetFileDownloadUrlHandler(reads, access, new FakeFileObjectStorage()).execute(new GetFileDownloadUrlQuery(userActor(), FILE_ID))).rejects.toMatchObject({
+			code: "FILE_NOT_FOUND",
+		});
+		expect(rule.acts).toEqual([]);
+	});
+
 	it.each<FileStatus>(["PENDING", "SCANNING", "QUARANTINED", "FAILED"])("issues no URL while the file is %s", async (status: FileStatus) => {
 		const { reads, access } = setup(status);
 

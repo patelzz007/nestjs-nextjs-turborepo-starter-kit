@@ -161,14 +161,15 @@ export const SidebarProvider = React.forwardRef<
 
 	// Latest "close the mobile sheet" command, read by the viewport listener
 	// without re-subscribing it whenever the controlled props change.
-	const closeMobileRef = React.useRef<() => void>((): void => undefined);
-	React.useEffect(() => {
-		closeMobileRef.current = (): void => {
-			if (openMobile) {
-				setOpenMobile(false);
-			}
-		};
+	const closeMobile = React.useCallback((): void => {
+		if (openMobile) {
+			setOpenMobile(false);
+		}
 	}, [openMobile, setOpenMobile]);
+	const closeMobileRef = React.useRef(closeMobile);
+	React.useEffect(() => {
+		closeMobileRef.current = closeMobile;
+	}, [closeMobile]);
 
 	React.useEffect((): (() => void) => {
 		const mediaQueryList = window.matchMedia(MOBILE_MEDIA_QUERY);

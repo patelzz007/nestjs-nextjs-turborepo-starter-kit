@@ -12,26 +12,45 @@ import { useMemo } from "react";
  * names while the markup stays in one place.
  */
 
+type ChildList = ReturnType<typeof React.Children.toArray>;
+
+/** One child as `React.Children.toArray` hands it back. */
+export type CappedChild = ChildList[number];
+
 interface CappedChildren {
-	readonly visibleChildren: ReturnType<typeof React.Children.toArray>;
+	readonly visibleChildren: ChildList;
 	readonly hiddenCount: number;
+}
+
+function nothingKept(): boolean {
+	return false;
 }
 
 /**
  * Caps the visible chips at `maxChips`. `React.Children.toArray` keeps keys, so
  * the hidden chips stay selected and only their visuals are dropped; the
- * overflow count derives from the same toArray length, so fragments and keyed
- * children never skew the "+N" number.
+ * overflow count derives from the same toArray list, so fragments and keyed
+ * children never skew the "+N" number. A child `isKept` accepts (the search
+ * input that sits after the chips) is not a chip: it always stays, in its
+ * place, and never counts toward the cap.
  */
-export function useCappedChildren(children: React.ReactNode, maxChips: number | undefined): CappedChildren {
+export function useCappedChildren(children: React.ReactNode, maxChips: number | undefined, isKept: (child: CappedChild) => boolean = nothingKept): CappedChildren {
 	const allChildren = useMemo(() => React.Children.toArray(children), [children]);
-	const visibleChildren = useMemo(() => {
-		if (maxChips === undefined || allChildren.length <= maxChips) {
-			return allChildren;
+	return useMemo((): CappedChildren => {
+		const visibleChildren: CappedChild[] = [];
+		let chipCount = 0;
+		for (const child of allChildren) {
+			if (isKept(child)) {
+				visibleChildren.push(child);
+				continue;
+			}
+			chipCount += 1;
+			if (maxChips === undefined || chipCount <= maxChips) {
+				visibleChildren.push(child);
+			}
 		}
-		return allChildren.slice(0, maxChips);
-	}, [allChildren, maxChips]);
-	return { visibleChildren, hiddenCount: allChildren.length - visibleChildren.length };
+		return { visibleChildren, hiddenCount: allChildren.length - visibleChildren.length };
+	}, [allChildren, maxChips, isKept]);
 }
 
 interface CollectionOverflowPillProps {

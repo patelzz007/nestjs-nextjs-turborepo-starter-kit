@@ -9,11 +9,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-messages";
 import { apiRouter } from "@workspace/client/lib/api/endpoints";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
-import { LIST_SLOT_INDEX, MERCHANT_CAPABILITY, TenantRoleCreateSchema, type PermissionPair, type TenantRoleResponse } from "@workspace/shared";
+import { firstIssueMessage, MERCHANT_CAPABILITY, TenantRoleCreateSchema, type PermissionPair, type TenantRoleResponse } from "@workspace/shared";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Card } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toastMessage } from "@workspace/ui/components/toast";
 import Link from "next/link";
@@ -119,7 +118,7 @@ function RoleEditorForm({ tenantSlug, existing: role }: RoleEditorFormProps): Re
 			// The same schema the API validates with (client validation is for the user only).
 			const parsed = TenantRoleCreateSchema.safeParse({ name, permissions });
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Give the role a name.");
+				setError(firstIssueMessage(parsed.error, "Give the role a name."));
 				return;
 			}
 			if (role === null) {
@@ -139,8 +138,7 @@ function RoleEditorForm({ tenantSlug, existing: role }: RoleEditorFormProps): Re
 			/>
 			<Card className="gap-4 p-6">
 				<div className="max-w-sm space-y-2">
-					<Label htmlFor="role-name">Role name</Label>
-					<Input id="role-name" value={name} onChange={handleNameChange} disabled={isSaving} maxLength={100} autoComplete="off" />
+					<Input id="role-name" label="Role name" value={name} onChange={handleNameChange} disabled={isSaving} maxLength={100} autoComplete="off" />
 				</div>
 				<div className="space-y-3">
 					<h2 className="text-sm font-semibold text-foreground">Permissions</h2>

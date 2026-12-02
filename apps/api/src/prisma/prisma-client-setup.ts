@@ -24,6 +24,32 @@ export function prismaLogSubscriptions(isDebugLogging: boolean): PrismaLogSubscr
 		: [{ emit: "event", level: "query" }];
 }
 
+/** The fields of a Prisma `error` log event the system client logs. */
+export interface PrismaErrorEvent {
+	readonly message: string;
+	readonly target: string;
+}
+
+/** The fields of a Prisma `query` log event the system client logs at debug level. */
+export interface PrismaQueryEvent {
+	readonly query: string;
+	readonly duration: number;
+}
+
+/** Logs a Prisma `error` event (its message and where it came from). */
+export function logPrismaError(logger: Pick<Logger, "error">): (event: PrismaErrorEvent) => void {
+	return (event: PrismaErrorEvent): void => {
+		logger.error(`Prisma error: ${event.message} (target: ${event.target})`);
+	};
+}
+
+/** Logs a Prisma `query` event with its duration (debug level only). */
+export function logPrismaQuery(logger: Pick<Logger, "debug">): (event: PrismaQueryEvent) => void {
+	return (event: PrismaQueryEvent): void => {
+		logger.debug(`Query: ${event.query} (${String(event.duration)}ms)`);
+	};
+}
+
 /** What both API Prisma clients set on every interactive transaction (`$transaction(async (tx) => …)`). */
 export interface PrismaTransactionDefaults {
 	/** How long a transaction may wait to start, which is mostly the pool checkout. */

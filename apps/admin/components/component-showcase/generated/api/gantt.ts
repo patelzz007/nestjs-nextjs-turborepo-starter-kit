@@ -1408,6 +1408,16 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		signature: '(scale: GanttScale, date: Date, direction: GanttStepDirection, options: Pick<ViewRangeOptions, "timeZone">) => Date',
 	},
 	{
+		name: "stepResource",
+		kind: "function",
+		module: "@workspace/ui/components/gantt/gantt-lib",
+		description:
+			"The reorder that moves `resourceId` `step` places among its own siblings (negative is up), as a keyboard grip proposes it. Null when the resource is unknown or the step would leave its siblings.",
+		props: [],
+		inherits: [],
+		signature: "(resources: readonly GanttResource[], resourceId: string, step: number) => GanttResourceReorder | null",
+	},
+	{
 		name: "toZoned",
 		kind: "function",
 		module: "@workspace/ui/components/gantt/gantt-lib",

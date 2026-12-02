@@ -70,6 +70,11 @@ export function nextWorkday(day: Date, offDays: GanttOffDaysConfig): Date {
 
 const DAY_NAMES = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
 
+/** Where a moved bar settled: its first working day and how many working days it keeps. */
+export function moveStatusOf(title: string, start: Date, workdays: number): string {
+	return `${title}: ${DAY_NAMES.format(start)}, ${String(workdays)} working day${workdays === 1 ? "" : "s"}`;
+}
+
 // A move that lands on a weekend or the holiday settles on the next working day, keeping its working-day length.
 export function Gantt8Example(): React.JSX.Element {
 	const [status, setStatus] = React.useState("Move a bar onto a weekend or the holiday: it starts on the next working day.");
@@ -77,7 +82,7 @@ export function Gantt8Example(): React.JSX.Element {
 		const workdays = Math.max(1, countWorkdays(update.event.start, update.event.end, OFF_DAYS));
 		const start = nextWorkday(update.start, OFF_DAYS);
 		const end = addWorkdays(start, workdays, OFF_DAYS);
-		setStatus(`${update.event.title}: ${DAY_NAMES.format(start)}, ${String(workdays)} working day${workdays === 1 ? "" : "s"}`);
+		setStatus(moveStatusOf(update.event.title, start, workdays));
 		return { start, end };
 	}, []);
 	return (

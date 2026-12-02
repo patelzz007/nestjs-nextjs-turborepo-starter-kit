@@ -4,6 +4,7 @@ import * as React from "react";
 import UserIcon from "lucide-react-native/icons/user";
 import { Text } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import {
 	dataGridFeatures,
 	dataGridValueText,
@@ -200,6 +201,9 @@ describe("DataGrid", () => {
 		await settle();
 		await fireEvent.press(screen.getByRole("button", { name: "Name" }));
 		expect(screen.getByRole("menuitem", { name: "Move to right" })).toBeDisabled();
+		await fireEvent.press(screen.getByRole("menuitem", { name: "Move to left" }));
+		await settle();
+		await fireEvent.press(screen.getByRole("button", { name: "Name" }));
 		await fireEvent.press(screen.getByRole("menuitem", { name: "Pin to left" }));
 		await settle();
 		await fireEvent.press(screen.getByRole("button", { name: "Name" }));
@@ -225,9 +229,24 @@ describe("DataGrid", () => {
 		expect(screen.getByText("300")).toBeOnTheScreen();
 	});
 
-	it("shares the width between columns under an auto layout", async () => {
-		await render(<Harness layout={{ width: "auto", rowRounded: true }} pinning={{ start: ["name"], end: [] }} />);
+	it("shares the width between columns under an auto layout, pinned columns at both ends included", async () => {
+		await render(<Harness layout={{ width: "auto", rowRounded: true }} pinning={{ start: ["name"], end: ["balance"] }} />);
 		expect(screen.getByText("Ada")).toBeOnTheScreen();
+	});
+
+	it("offers no pinning in a column's menu unless columns pin", async () => {
+		await render(<Harness layout={{ columnsMovable: true }} />);
+		await fireEvent.press(screen.getByRole("button", { name: "Name" }));
+		expect(screen.queryByRole("menuitem", { name: "Pin to left" })).toBeNull();
+	});
+
+	it("offers no paste without a clipboard to read, and keeps every column drawn as it scrolls sideways", async () => {
+		await render(<Harness layout={{ cellSelection: true }} grid={{ onCellsChange: jest.fn() }} />);
+		// Without column virtualisation a sideways scroll only slides the pinned columns.
+		await fireEvent.scroll(screen.getByTestId("grid-scroll"), { nativeEvent: { contentOffset: { x: 40, y: 0 } } });
+		expect(screen.getByText("Engineer")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Name, Ada" }));
+		expect(screen.queryByRole("button", { name: "Paste" })).toBeNull();
 	});
 
 	it("pages through the rows and changes the page size", async () => {
@@ -345,6 +364,8 @@ describe("DataGrid", () => {
 		const headers = (): readonly string[] => screen.getAllByText(/^(Name|Role|Balance)$/u).map((node) => String(node.props.children));
 		await render(<Harness columns={columns} layout={{ columnsDraggable: true }} />);
 		const grip = screen.getByLabelText("Drag to reorder: Name");
+		// A grip keeps its drag when a scroll view asks for the touch.
+		expect(answerToTerminationRequest(grip)).toBe(false);
 		await fireEvent(grip, "responderGrant", touch(0, 1));
 		await fireEvent(grip, "responderMove", touch(70, 2));
 		await fireEvent(grip, "responderRelease", touch(70, 3));
@@ -488,6 +509,8 @@ describe("DataGrid", () => {
 		expect(screen.getByText("Loading more…")).toBeOnTheScreen();
 		await rerender(<Harness tableProps={{ virtualized: true, height: 300, onFetchMore, hasMore: false }} />);
 		expect(screen.getByText("All records loaded")).toBeOnTheScreen();
+		await fireEvent(screen.getByTestId("grid-list"), "endReached");
+		expect(onFetchMore).toHaveBeenCalledTimes(1);
 	});
 
 	it("scrolls the rows under a sticky header, or the header with them", async () => {

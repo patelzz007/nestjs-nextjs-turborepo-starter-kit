@@ -13,6 +13,8 @@ import { openExternalDocument } from "@workspace/client/lib/contexts/tenancy/kyb
 import { triggerBrowserDownload } from "@workspace/client/lib/storage/browser-download";
 import { MerchantKybStoredDocumentList } from "@workspace/client/lib/contexts/tenancy/kyb/stored-document-list";
 import type {
+	AdminKybUpdateInput,
+	AdminMerchantDetailResponse,
 	Envelope,
 	FileDownloadDisposition,
 	JsonObject,
@@ -27,7 +29,6 @@ import { z } from "zod";
 import { Badge } from "@workspace/ui/components/badge";
 import { buttonVariants } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { Separator } from "@workspace/ui/components/separator";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -81,10 +82,7 @@ function formatKybDisplayValue(key: string, rawValue: string): string {
 	return rawValue;
 }
 
-function formatJsonFieldValue(value: JsonObject[string] | undefined): string {
-	if (value === undefined) {
-		return "";
-	}
+function formatJsonFieldValue(value: JsonObject[string]): string {
 	const asString = z.string().safeParse(value);
 	if (asString.success) {
 		return asString.data;
@@ -130,6 +128,18 @@ function locationStatusVariant(status: LocationStatus): "default" | "secondary" 
 		return "outline";
 	}
 	return "secondary";
+}
+
+/** Says a document has no file to show yet: still being scanned, or the scan rejected it. */
+function toastDocumentUnavailable(): void {
+	toastMessage.error({ title: "Document unavailable", description: "This document is still scanning or was rejected." });
+}
+
+/** Says a document action failed, with the API's own reason (a document's request rejects with the API's error). */
+function documentFailureToast(title: string): (error: Error) => void {
+	return (error: Error): void => {
+		toastMessage.error({ title, description: error.message });
+	};
 }
 
 interface DetailFieldProps {
@@ -190,6 +200,23 @@ export interface KybReviewPanelProps {
 	readonly initialPendingMerchants?: Envelope<MerchantTenantResponse[]> | undefined;
 }
 
+interface KybMerchantDecisionProps {
+	readonly merchant: AdminMerchantDetailResponse;
+	readonly isSaving: boolean;
+	readonly onSubmit: (tenantId: string, update: AdminKybUpdateInput) => void;
+}
+
+/** The review decision for the merchant on screen: a decision becomes that merchant's KYB update, stamped now. */
+function KybMerchantDecision({ merchant, isSaving, onSubmit }: KybMerchantDecisionProps): React.JSX.Element {
+	const handleSubmitReview = React.useCallback(
+		(decision: KybReviewDecision): void => {
+			onSubmit(merchant.id, buildKybUpdate(merchant.kybFields, decision, nowEpochMs()));
+		},
+		[merchant, onSubmit],
+	);
+	return <KybReviewDecisionForm kybStatus={merchant.kybStatus} kybFields={merchant.kybFields} isSaving={isSaving} onSubmitReview={handleSubmitReview} />;
+}
+
 /**
  * KYB verification queue. The merchant open in the side panel is
  * `?tenantId=` (lib/url-state/selection) — derived from the URL on every
@@ -231,16 +258,11 @@ export default function KybReviewPanel({ initialPendingMerchants }: KybReviewPan
 		[queryClient],
 	);
 
+	// Documents are listed only for the merchant open in the panel, so `tenantId` is always that merchant's here.
+	// The API answers no URL (`null`) for a document still being scanned, or one the scan rejected.
 	const fetchMerchantDocumentUrl = React.useCallback(
 		async (document: MerchantKybDocumentRecord, disposition: FileDownloadDisposition): Promise<string | null> => {
-			if (tenantId.length === 0) {
-				return null;
-			}
-			const response = await api.rewardsAdmin.downloadTenantDocument.fetchOrThrow({
-				tenantId,
-				documentId: document.id,
-				disposition,
-			});
+			const response = await api.rewardsAdmin.downloadTenantDocument.fetchOrThrow({ tenantId, documentId: document.id, disposition });
 			return response.data.downloadUrl;
 		},
 		[api, tenantId],
@@ -248,62 +270,39 @@ export default function KybReviewPanel({ initialPendingMerchants }: KybReviewPan
 
 	const handleViewDocument = React.useCallback(
 		(document: MerchantKybDocumentRecord): void => {
-			void (async (): Promise<void> => {
-				try {
-					const [viewUrl, downloadUrl] = await Promise.all([fetchMerchantDocumentUrl(document, "inline"), fetchMerchantDocumentUrl(document, "attachment")]);
-					if (viewUrl === null || downloadUrl === null) {
-						toastMessage.error({ title: "Document unavailable", description: "This document is still scanning or was rejected." });
-						return;
-					}
-					setDocumentPreview({
-						fileName: document.fileName,
-						mimeType: document.mimeType,
-						viewUrl,
-						downloadUrl,
-					});
-				} catch (error) {
-					const description = error instanceof Error ? error.message : "Could not open document.";
-					toastMessage.error({ title: "Preview failed", description });
+			void Promise.all([fetchMerchantDocumentUrl(document, "inline"), fetchMerchantDocumentUrl(document, "attachment")]).then(([viewUrl, downloadUrl]): void => {
+				if (viewUrl === null || downloadUrl === null) {
+					toastDocumentUnavailable();
+					return;
 				}
-			})();
+				setDocumentPreview({ fileName: document.fileName, mimeType: document.mimeType, viewUrl, downloadUrl });
+			}, documentFailureToast("Preview failed"));
 		},
 		[fetchMerchantDocumentUrl],
 	);
 
 	const handleDownloadDocument = React.useCallback(
 		(document: MerchantKybDocumentRecord): void => {
-			void (async (): Promise<void> => {
-				try {
-					const downloadUrl = await fetchMerchantDocumentUrl(document, "attachment");
-					if (downloadUrl === null) {
-						toastMessage.error({ title: "Document unavailable", description: "This document is still scanning or was rejected." });
-						return;
-					}
-					triggerBrowserDownload(downloadUrl, document.fileName);
-				} catch (error) {
-					const description = error instanceof Error ? error.message : "Download failed.";
-					toastMessage.error({ title: "Download failed", description });
+			void fetchMerchantDocumentUrl(document, "attachment").then((downloadUrl): void => {
+				if (downloadUrl === null) {
+					toastDocumentUnavailable();
+					return;
 				}
-			})();
+				triggerBrowserDownload(downloadUrl, document.fileName);
+			}, documentFailureToast("Download failed"));
 		},
 		[fetchMerchantDocumentUrl],
 	);
 
 	const handleViewDocumentSource = React.useCallback(
 		(document: MerchantKybDocumentRecord): void => {
-			void (async (): Promise<void> => {
-				try {
-					const viewUrl = await fetchMerchantDocumentUrl(document, "inline");
-					if (viewUrl === null) {
-						toastMessage.error({ title: "Document unavailable", description: "This document is still scanning or was rejected." });
-						return;
-					}
-					openExternalDocument(viewUrl);
-				} catch (error) {
-					const description = error instanceof Error ? error.message : "Could not open document.";
-					toastMessage.error({ title: "View source failed", description });
+			void fetchMerchantDocumentUrl(document, "inline").then((viewUrl): void => {
+				if (viewUrl === null) {
+					toastDocumentUnavailable();
+					return;
 				}
-			})();
+				openExternalDocument(viewUrl);
+			}, documentFailureToast("View source failed"));
 		},
 		[fetchMerchantDocumentUrl],
 	);
@@ -336,13 +335,10 @@ export default function KybReviewPanel({ initialPendingMerchants }: KybReviewPan
 	);
 
 	const handleSubmitReview = React.useCallback(
-		function handleSubmitReview(decision: KybReviewDecision): void {
-			if (merchant === null) {
-				return;
-			}
-			updateKyb.mutate({ tenantId: merchant.id, ...buildKybUpdate(merchant.kybFields, decision, nowEpochMs()) });
+		function handleSubmitReview(reviewedTenantId: string, update: AdminKybUpdateInput): void {
+			updateKyb.mutate({ tenantId: reviewedTenantId, ...update });
 		},
-		[merchant, updateKyb],
+		[updateKyb],
 	);
 
 	return (
@@ -389,8 +385,7 @@ export default function KybReviewPanel({ initialPendingMerchants }: KybReviewPan
 						</CardHeader>
 						<CardContent>
 							<div className="space-y-2">
-								<Label htmlFor="kyb-merchant-select">Merchant tenant</Label>
-								<MerchantPicker id="kyb-merchant-select" value={tenantId} onChange={handleMerchantSelect} selectedName={merchant?.businessName} />
+								<MerchantPicker id="kyb-merchant-select" label="Merchant tenant" value={tenantId} onChange={handleMerchantSelect} selectedName={merchant?.businessName} />
 							</div>
 						</CardContent>
 					</Card>
@@ -562,12 +557,11 @@ export default function KybReviewPanel({ initialPendingMerchants }: KybReviewPan
 							<Can I="APPROVE" a="MERCHANT_ORG" passThrough>
 								{({ isAllowed }): React.ReactNode =>
 									isAllowed ? (
-										<KybReviewDecisionForm
+										<KybMerchantDecision
 											key={`${merchant.id}-${String(merchant.updatedAt)}`}
-											kybStatus={merchant.kybStatus}
-											kybFields={merchant.kybFields}
+											merchant={merchant}
 											isSaving={updateKyb.isPending}
-											onSubmitReview={handleSubmitReview}
+											onSubmit={handleSubmitReview}
 										/>
 									) : (
 										<AccessRestrictedNotice description="Updating a merchant's KYB status requires the merchant tenant manage permission." />

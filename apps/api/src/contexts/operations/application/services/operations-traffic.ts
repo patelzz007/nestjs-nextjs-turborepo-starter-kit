@@ -142,11 +142,11 @@ export class OperationsTrafficService {
 
 function policySummary(policy: RateLimitPolicyDescriptor, refusals: readonly RecordedRateLimitRefusal[], since: number): RateLimitPolicySummary {
 	const own = refusals.filter((refusal: RecordedRateLimitRefusal): boolean => refusal.policyName === policy.name);
-	const buckets = Array.from({ length: BUCKETS }, (): number => 0);
-	for (const refusal of own) {
-		const index = Math.min(BUCKETS - 1, Math.max(0, Math.floor((refusal.atEpochMs - since) / BUCKET_MS)));
-		buckets.splice(index, 1, (buckets.at(index) ?? 0) + 1);
-	}
+	const bucketOf = (refusal: RecordedRateLimitRefusal): number => Math.min(BUCKETS - 1, Math.max(0, Math.floor((refusal.atEpochMs - since) / BUCKET_MS)));
+	const buckets = Array.from(
+		{ length: BUCKETS },
+		(_unused, bucket: number): number => own.filter((refusal: RecordedRateLimitRefusal): boolean => bucketOf(refusal) === bucket).length,
+	);
 	return {
 		name: policy.name,
 		algorithm: policy.algorithm,

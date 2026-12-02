@@ -97,6 +97,30 @@ describe("ResetPasswordForm token validation", () => {
 		expect(screen.queryByLabelText("New password")).toBeNull();
 	});
 
+	it.each([
+		["answers", true],
+		["fails", false],
+	])("ignores a token check that %s after the page was left", async (_case: string, succeeds: boolean) => {
+		const settle = { resolve: (_value: Envelope<ValidateResetTokenResponse>): void => undefined, reject: (_error: Error): void => undefined };
+		mocks.validateResetToken.mockReturnValue(
+			new Promise<Envelope<ValidateResetTokenResponse>>((resolve, reject): void => {
+				settle.resolve = resolve;
+				settle.reject = reject;
+			}),
+		);
+		const { unmount } = render(<ResetPasswordForm token={TOKEN} />, { wrapper: UiKitTestProviders });
+
+		unmount();
+		if (succeeds) {
+			settle.resolve(envelopeFixture({ valid: true }));
+		} else {
+			settle.reject(new Error("offline"));
+		}
+		await Promise.resolve();
+
+		expect(mocks.validateResetToken).toHaveBeenCalledTimes(1);
+	});
+
 	it("treats a failed token check as an invalid link", async () => {
 		mocks.validateResetToken.mockRejectedValue(new ApiError({ message: "Server error", statusCode: 500 }));
 		render(<ResetPasswordForm token={TOKEN} />, { wrapper: UiKitTestProviders });

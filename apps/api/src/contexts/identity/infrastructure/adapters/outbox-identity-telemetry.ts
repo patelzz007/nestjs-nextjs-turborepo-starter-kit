@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { SessionActionEventSchema } from "@workspace/shared";
 
 import { PlatformOutboxService } from "../../../../platform/infrastructure/outbox/platform-outbox.service";
@@ -7,7 +7,7 @@ import type { IdentityTelemetryPort, SessionActionTelemetry } from "../../applic
 /** `session.action` telemetry for outcomes with no write to be atomic with (own transaction; never throws). */
 @Injectable()
 export class OutboxIdentityTelemetry implements IdentityTelemetryPort {
-	public constructor(private readonly outbox: PlatformOutboxService) {}
+	public constructor(@Inject(PlatformOutboxService) private readonly outbox: Pick<PlatformOutboxService, "recordTelemetry">) {}
 
 	public async recordSessionAction(event: SessionActionTelemetry): Promise<void> {
 		await this.outbox.recordTelemetry({

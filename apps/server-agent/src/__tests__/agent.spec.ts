@@ -115,11 +115,27 @@ describe("ServerAgent", () => {
 		expect(agent.delayMs).toBe(30_000);
 	});
 
+	it("keeps its pace when the API takes the report but answers something it cannot read", async () => {
+		const { send } = transport([], { unexpected: true });
+		const agent = agentWith(send, { now: 0 });
+
+		expect(await agent.tick()).toBe(true);
+		expect(agent.delayMs).toBe(OPS_SAMPLE_INTERVAL_MS);
+	});
+
+	it("says which status the API answered when it is neither OK nor a refused token", async () => {
+		const log = new RecordingLog();
+		const { send } = transport([503]);
+
+		expect(await agentWith(send, { now: 0 }, log).tick()).toBe(false);
+		expect(log.warnings).toEqual([`The API answered 503; retrying in ${String(OPS_SAMPLE_INTERVAL_MS / 1_000)} s.`]);
+	});
+
 	it("never throws: a network failure is logged and retried", async () => {
 		const log = new RecordingLog();
 		const send: ReportTransport = () => Promise.reject(new Error("ECONNREFUSED"));
 
 		expect(await agentWith(send, { now: 0 }, log).tick()).toBe(false);
-		expect(log.warnings.join()).toContain("ECONNREFUSED");
+		expect(log.warnings.join()).toContain("Report failed: Error: ECONNREFUSED");
 	});
 });

@@ -209,20 +209,10 @@ function useToastLabels(): ToastLabels {
  * keeps the OTHER card's label ticking while its real timer is frozen, and the
  * "Dismisses in Xs" text drifts from the actual dismissal.
  */
-interface ToastInteractionContextValue {
+interface ToastInteraction {
 	readonly paused: boolean;
 	readonly setHovered: (hovered: boolean) => void;
 	readonly setFocused: (focused: boolean) => void;
-}
-
-const ToastInteractionContext = createContext<ToastInteractionContextValue | null>(null);
-
-function useToastInteraction(): ToastInteractionContextValue {
-	const value = useContext(ToastInteractionContext);
-	if (value === null) {
-		throw new Error("useToastInteraction must be used within a ToastProvider");
-	}
-	return value;
 }
 
 /** Single window focus/blur listener — lives in the provider so rows don't each add one.
@@ -248,30 +238,12 @@ function useWindowFocused(): boolean {
 	return focused;
 }
 
-// ── Manager ─────────────────────────────────────────────────────────────────
-
-const toast = ToastPrimitive.createToastManager<ToastData>();
-
-// ── Primitive wrappers (improvement 3: refs forwarded) ──────────────────────
-
-// `ToastProvider` is a plain `React.FC` in base-ui (no ref) — plain function.
-// It also exposes the provider `timeout` via context so cards can render an
-// accurate auto-dismiss countdown even when the toast didn't set one explicitly.
-export interface ToastProviderProps extends ToastPrimitive.Provider.Props {
-	/** Per-usage overrides of the `toast` copy from `UiKitLabelsProvider`. */
-	readonly labels?: UiKitLabelsOverride<"toast"> | undefined;
-	/** Countdown-label renderer — shorthand that overrides `labels.countdown`. */
-	readonly countdownLabel?: ((seconds: number) => ReactNode) | undefined;
-}
-
-/** Holds the toast manager for the toasts inside it. Used by `Toaster`. */
-function ToastProvider({ timeout = DEFAULT_TOAST_TIMEOUT_MS, labels, countdownLabel, ...props }: ToastProviderProps): React.JSX.Element {
-	const familyLabels = useUiKitLabels("toast", labels);
+/**
+ * The stack's shared pause, held by the list that renders the cards (the only thing that reads it): paused while
+ * any card is hovered or focused, or the window is blurred.
+ */
+function useToastInteraction(): ToastInteraction {
 	const windowFocused = useWindowFocused();
-	const resolvedLabels = useMemo<ToastLabels>(
-		() => (countdownLabel === undefined ? familyLabels : { ...familyLabels, countdown: countdownLabel }),
-		[familyLabels, countdownLabel],
-	);
 	// Ref-counted hover/focus: cards increment/decrement as the pointer or focus
 	// moves between them, so the shared pause never drops while still engaged
 	// (e.g. mouse leaving one card directly onto another).
@@ -306,17 +278,40 @@ function ToastProvider({ timeout = DEFAULT_TOAST_TIMEOUT_MS, labels, countdownLa
 		};
 	}, []);
 
-	const interactionValue = useMemo<ToastInteractionContextValue>(
+	return useMemo<ToastInteraction>(
 		() => ({ paused: interactionPaused || !windowFocused, setHovered, setFocused }),
 		[interactionPaused, windowFocused, setHovered, setFocused],
+	);
+}
+
+// ── Manager ─────────────────────────────────────────────────────────────────
+
+const toast = ToastPrimitive.createToastManager<ToastData>();
+
+// ── Primitive wrappers (improvement 3: refs forwarded) ──────────────────────
+
+// `ToastProvider` is a plain `React.FC` in base-ui (no ref) — plain function.
+// It also exposes the provider `timeout` via context so cards can render an
+// accurate auto-dismiss countdown even when the toast didn't set one explicitly.
+export interface ToastProviderProps extends ToastPrimitive.Provider.Props {
+	/** Per-usage overrides of the `toast` copy from `UiKitLabelsProvider`. */
+	readonly labels?: UiKitLabelsOverride<"toast"> | undefined;
+	/** Countdown-label renderer — shorthand that overrides `labels.countdown`. */
+	readonly countdownLabel?: ((seconds: number) => ReactNode) | undefined;
+}
+
+/** Holds the toast manager for the toasts inside it. Used by `Toaster`. */
+function ToastProvider({ timeout = DEFAULT_TOAST_TIMEOUT_MS, labels, countdownLabel, ...props }: ToastProviderProps): React.JSX.Element {
+	const familyLabels = useUiKitLabels("toast", labels);
+	const resolvedLabels = useMemo<ToastLabels>(
+		() => (countdownLabel === undefined ? familyLabels : { ...familyLabels, countdown: countdownLabel }),
+		[familyLabels, countdownLabel],
 	);
 
 	return (
 		<ToastTimeoutContext.Provider value={timeout}>
 			<ToastLabelsContext.Provider value={resolvedLabels}>
-				<ToastInteractionContext.Provider value={interactionValue}>
-					<ToastPrimitive.Provider timeout={timeout} {...props} />
-				</ToastInteractionContext.Provider>
+				<ToastPrimitive.Provider timeout={timeout} {...props} />
 			</ToastLabelsContext.Provider>
 		</ToastTimeoutContext.Provider>
 	);
@@ -576,6 +571,14 @@ const ToastCountdown = React.forwardRef<HTMLDivElement, ToastCountdownProps>(fun
  * during the pause). All ref access lives inside the interval callback or
  * effect — never during render (React Compiler rules).
  */
+/**
+ * Where a countdown picks up when it starts ticking: where it stood, or its full `duration` when it ran out while
+ * paused (base-ui's `resumeTimers`: `remaining > 0 ? remaining : delay`).
+ */
+function resumedCountdownMs(remainingMs: number, duration: number, wasPaused: boolean): number {
+	return wasPaused && remainingMs <= 0 ? duration : remainingMs;
+}
+
 function useCountdown(duration: number, paused: boolean, enabled: boolean): number {
 	const [remainingMs, setRemainingMs] = useState<number>(duration);
 	const remainingRef = useRef<number>(duration);
@@ -606,10 +609,10 @@ function useCountdown(duration: number, paused: boolean, enabled: boolean): numb
 		// base-ui restarts the timer from its FULL delay (`remaining = remaining > 0
 		// ? remaining : delay` in `resumeTimers`) — restart the label identically,
 		// or it would read "0s" while the toast lives another full round.
-		if (wasPausedRef.current && remainingRef.current <= 0) {
-			remainingRef.current = duration;
-			setRemainingMs(duration);
-		}
+		const resumed = resumedCountdownMs(remainingRef.current, duration, wasPausedRef.current);
+		remainingRef.current = resumed;
+		// The same value as the label shows unless it restarted: React skips that render.
+		setRemainingMs(resumed);
 		wasPausedRef.current = false;
 		let last = Date.now();
 		const id = window.setInterval(() => {
@@ -664,6 +667,8 @@ const ToastCountdownLabel = React.forwardRef<HTMLSpanElement, ToastCountdownLabe
 
 interface ToastRowProps {
 	readonly toastItem: ToastObject<ToastData>;
+	/** The stack's shared pause, from the list. */
+	readonly interaction: ToastInteraction;
 }
 
 /** Base-ui's promise toast options (not re-exported from the parts index). */
@@ -673,7 +678,7 @@ export interface ToastPromiseOptions<Value, TData extends object> {
 	readonly error: string | ToastObject<TData> | ((error: Error) => string | ToastObject<TData>);
 }
 
-const ToastRow = memo(function ToastRow({ toastItem }: ToastRowProps): React.JSX.Element {
+const ToastRow = memo(function ToastRow({ toastItem, interaction }: ToastRowProps): React.JSX.Element {
 	// Validate the manager-supplied type against the schema (no casts — rule 4).
 	const parsedType = toastItem.type !== undefined ? toastTypeSchema.safeParse(toastItem.type) : undefined;
 	const type: ToastType | undefined = parsedType?.success === true ? parsedType.data : undefined;
@@ -684,7 +689,7 @@ const ToastRow = memo(function ToastRow({ toastItem }: ToastRowProps): React.JSX
 	// Shared pause: base-ui freezes EVERY toast's dismiss timer when ANY toast is
 	// hovered/focused (viewport-wide) or the window blurs — mirror it so the
 	// label ticks and the real dismissal never drift apart.
-	const { paused, setHovered, setFocused } = useToastInteraction();
+	const { paused, setHovered, setFocused } = interaction;
 
 	// Countdown (bar + label) shows for every auto-dismissing, non-loading toast
 	// that isn't driving a manual progress bar. Computed before the hooks below
@@ -741,7 +746,8 @@ const ToastRow = memo(function ToastRow({ toastItem }: ToastRowProps): React.JSX
 
 function ToastList(): React.JSX.Element[] {
 	const { toasts } = ToastPrimitive.useToastManager<ToastData>();
-	return toasts.map((toastItem) => <ToastRow key={toastItem.id} toastItem={toastItem} />);
+	const interaction = useToastInteraction();
+	return toasts.map((toastItem) => <ToastRow key={toastItem.id} toastItem={toastItem} interaction={interaction} />);
 }
 
 // ── Toaster (improvement 6: per-row memo lives in ToastRow) ──────────────────
@@ -893,6 +899,7 @@ export {
 	ToastViewport,
 	createToastManager,
 	createToastMessage,
+	resumedCountdownMs,
 	toast,
 	toastMessage,
 	toastDataSchema,

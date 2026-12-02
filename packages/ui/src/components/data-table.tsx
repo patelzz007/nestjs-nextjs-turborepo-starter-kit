@@ -24,9 +24,8 @@ import { useElementWidth } from "@workspace/ui/hooks/use-element-width";
 import { DESKTOP_MEDIA_QUERY } from "@workspace/ui/hooks/use-mobile";
 import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
 import { cn } from "@workspace/ui/lib/core/utils";
-import { resolveDataTableRowMove, type DataTableDensity } from "@workspace/ui-kit-logic";
+import type { DataTableDensity } from "@workspace/ui-kit-logic";
 import type { RowData } from "@tanstack/react-table";
-import type { DragEndEvent } from "@dnd-kit/core";
 import { cva, type VariantProps } from "class-variance-authority";
 import { CircleAlert, Columns3, Redo2, Undo2 } from "lucide-react";
 import * as React from "react";
@@ -36,14 +35,14 @@ import { ExportMenu } from "../internal/data-table/export-menu";
 import { MobileCardView } from "../internal/data-table/mobile-card-view";
 import { Pager } from "../internal/data-table/pager";
 import type { DataTableLayout, DataTableProps, DataTableRowAction, DataTableRowStatus } from "../internal/data-table/props";
-import { TOOLBAR_MENU_TRIGGER_CLASS_NAME } from "../internal/data-table/shared";
+import { createDataTableRowDropHandler, getDataTableColumnTitle, TOOLBAR_MENU_TRIGGER_CLASS_NAME, type DataTableRowDrop } from "../internal/data-table/shared";
 import { EmptyState, ErrorState, NoResults } from "../internal/data-table/states";
 import { DensityMenu } from "../internal/data-table/density-menu";
 import { DetailPanel } from "../internal/data-table/detail-panel";
 import { ExportDialog } from "../internal/data-table/export-dialog";
 import { Toolbar, type ToolbarResultCount } from "../internal/data-table/toolbar";
 import { useDataTableState } from "../internal/data-table/use-table-state";
-import { getColumnHeaderLabel, TableEngine, TableEngineContainer, type TableEngineTableLayout } from "../internal/table-engine/table-engine";
+import { TableEngine, TableEngineContainer, type TableEngineTableLayout } from "../internal/table-engine/table-engine";
 import { isTableEngineEditableTarget } from "../internal/spreadsheet/cell-selection-model";
 import { useCellEditing } from "../internal/data-table/use-cell-editing";
 import { TableEngineColumnVisibility } from "../internal/table-engine/table-engine-column-visibility";
@@ -291,13 +290,7 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>): 
 
 	// The engine reports every cell write as a batch; a records table takes the committed edits only (never a
 	// clear, a cut, a paste or a fill, which belong to `Spreadsheet`). Saving, failed saves and undo live in the hook.
-	const columnTitle = React.useCallback(
-		(columnId: string): string => {
-			const column = table.getColumn(columnId);
-			return column === undefined ? columnId : getColumnHeaderLabel(column);
-		},
-		[table],
-	);
+	const columnTitle = React.useCallback((columnId: string): string => getDataTableColumnTitle(table, columnId), [table]);
 	const cellEditing = useCellEditing({ editing, data, getRowId: props.getRowId, columnTitle, labels });
 	const { handleCellsChange, undo, redo } = cellEditing;
 	const hasHistory = editing?.history === true;
@@ -338,7 +331,9 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>): 
 	}, [onPanelRowChange]);
 	const isRowClickable = onRowClick !== undefined || isDetailPanel;
 	const panelIndex = panelRowId === null ? -1 : controller.visibleRows.findIndex((row) => row.id === panelRowId);
-	const panelRow = panelRowId === null ? null : (data.find((row) => readRowId(row) === panelRowId) ?? null);
+	// Read from the rows on screen, which hold a tree's expanded children too (`data` holds only the top level). A row
+	// that just left the screen is gone for this render; the controller closes its panel.
+	const panelRow = panelRowId === null ? null : (table.getRowModel().rows.find((row) => row.id === panelRowId)?.original ?? null);
 	const canPanelStepBack = panelIndex > 0;
 	const canPanelStepForward = panelIndex >= 0 && panelIndex < controller.visibleRows.length - 1;
 	const handleRowStatus = React.useCallback((row: TData): DataTableRowStatus | undefined => rowStatus?.(row), [rowStatus]);
@@ -347,18 +342,9 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>): 
 	const onReorder = rowReorder?.onReorder;
 	const { visibleRows } = controller;
 	const visibleRowIds = React.useMemo((): string[] => visibleRows.map((row) => row.id), [visibleRows]);
-	const handleRowDragEnd = React.useCallback(
-		(event: DragEndEvent): void => {
-			const { active, over } = event;
-			if (onReorder === undefined || over === null) {
-				return;
-			}
-			// A drop on another branch, another level or the row itself moves nothing.
-			const move = resolveDataTableRowMove(visibleRows, String(active.id), String(over.id));
-			if (move !== null) {
-				onReorder(move);
-			}
-		},
+	// Built only for a reorderable table: its presence is what turns on the drag grips.
+	const handleRowDragEnd = React.useMemo(
+		(): ((drop: DataTableRowDrop) => void) | undefined => (onReorder === undefined ? undefined : createDataTableRowDropHandler(visibleRows, onReorder)),
 		[onReorder, visibleRows],
 	);
 
@@ -433,7 +419,7 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>): 
 	const infiniteSource = props.source?.mode === "infinite" ? props.source : undefined;
 
 	const tableBody =
-		rowReorder !== undefined ? (
+		handleRowDragEnd !== undefined ? (
 			<TableEngineTableDndRows handleDragEnd={handleRowDragEnd} dataIds={visibleRowIds} footerContent={footerContent} />
 		) : usesVirtualRows ? (
 			<TableEngineTableVirtual

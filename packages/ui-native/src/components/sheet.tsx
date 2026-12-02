@@ -122,10 +122,11 @@ function useSheetSlide(
 	);
 	const backdropStyle = useAnimatedStyle<ViewStyle>(() => ({ opacity: progress.get() * SHEET_SCRIM_OPACITY }));
 	const panelStyle = useAnimatedStyle<ViewStyle>(() => {
-		// Off screen until measured; then its own size away, less what has been shown, plus the drag.
-		const away = size.get() === NO_SIZE ? 0 : (OVERLAY_SHOWN - progress.get()) * size.get();
+		// Its own size away, less what has been shown, plus the drag. Unmeasured (size 0) that is no distance, and the
+		// panel stays unseen: its sign is 0 until it has a size, then 1.
+		const away = (OVERLAY_SHOWN - progress.get()) * size.get();
 		const offset = sign * (away + drag.get());
-		return { opacity: size.get() === NO_SIZE ? 0 : 1, transform: axis === "x" ? [{ translateX: offset }] : [{ translateY: offset }] };
+		return { opacity: Math.sign(size.get()), transform: axis === "x" ? [{ translateX: offset }] : [{ translateY: offset }] };
 	});
 	return { presented, backdropStyle, panelStyle, measure, size, drag };
 }
@@ -197,8 +198,6 @@ export const Sheet = React.memo(
 				case "left":
 				case "right":
 					return { paddingTop: insets.top, paddingBottom: insets.bottom };
-				default:
-					return {};
 			}
 		}, [insets.bottom, insets.top, side]);
 

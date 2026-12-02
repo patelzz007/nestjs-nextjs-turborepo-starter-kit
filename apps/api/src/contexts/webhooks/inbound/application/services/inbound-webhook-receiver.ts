@@ -23,6 +23,7 @@
 import { createHash } from "node:crypto";
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
@@ -97,7 +98,7 @@ export class InboundWebhookReceiver implements InboundWebhookReceiverPort {
 			});
 			return { kind: "handled", ...handling };
 		} catch (error) {
-			const thrown = error instanceof Error ? error : new Error("webhook handler failed");
+			const thrown: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			const failure = this.failures.read(thrown);
 			const outcome: CompletedWebhookOutcome = failure.httpStatus >= HTTP_SERVER_ERROR_MIN_STATUS ? "FAILED" : "REJECTED";
 			await this.complete({ id: claim.id, outcome, httpStatus: failure.httpStatus, eventType: null, errorSummary: failure.summary, completedAt: this.clock.now() });
@@ -128,7 +129,7 @@ export class InboundWebhookReceiver implements InboundWebhookReceiverPort {
 				event: "webhooks.inbound.refusal_not_logged",
 				provider: facts.provider,
 				verification,
-				...caughtErrorLogFields(error instanceof Error ? error : undefined),
+				...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data),
 			});
 		}
 		return answer;
@@ -147,7 +148,7 @@ export class InboundWebhookReceiver implements InboundWebhookReceiverPort {
 				event: "webhooks.inbound.outcome_not_logged",
 				receivedWebhookId: completion.id,
 				outcome: completion.outcome,
-				...caughtErrorLogFields(error instanceof Error ? error : undefined),
+				...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data),
 			});
 		}
 	}

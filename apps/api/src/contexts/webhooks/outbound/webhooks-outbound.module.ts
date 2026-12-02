@@ -84,7 +84,8 @@ import { WebhookSweepScheduler } from "./presentation/jobs/webhook-sweep.schedul
 		{ provide: WEBHOOK_URL_POLICY, useExisting: WebhookUrlPolicyAdapter },
 		WebhookIdsAdapter,
 		{ provide: WEBHOOK_IDS, useExisting: WebhookIdsAdapter },
-		{ provide: WEBHOOK_RANDOM, useValue: (): number => Math.random() },
+		// Retry jitter: `Math.random` itself, a [0, 1) draw per call (it reads no `this`).
+		{ provide: WEBHOOK_RANDOM, useValue: Math.random },
 		{
 			provide: WEBHOOK_DELIVERY_ENGINE,
 			inject: [WEBHOOKS_UNIT_OF_WORK, WEBHOOK_SECRETS, WEBHOOK_SENDER, WEBHOOK_IDS, CLOCK, WEBHOOK_RANDOM],

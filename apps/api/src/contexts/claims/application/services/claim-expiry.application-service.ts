@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -50,7 +51,7 @@ export class ClaimExpiryApplicationService {
 				});
 				expired += didExpire ? 1 : 0;
 			} catch (error) {
-				failures.push(error instanceof Error ? error : new Error(String(error)));
+				failures.push(caughtValueError(CaughtValueSchema.safeParse(error).data));
 			}
 		}
 		const result: ClaimExpiryResult = { expired, skipped: overdue.length - expired - failures.length };
@@ -85,7 +86,7 @@ export class ClaimExpiryApplicationService {
 				});
 				expired += didExpire ? 1 : 0;
 			} catch (error) {
-				failures.push(error instanceof Error ? error : new Error(String(error)));
+				failures.push(caughtValueError(CaughtValueSchema.safeParse(error).data));
 			}
 		}
 		const result: ClaimExpiryResult = { expired, skipped: overdue.length - expired - failures.length };

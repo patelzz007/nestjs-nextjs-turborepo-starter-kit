@@ -6,7 +6,7 @@ import { type DateSelectorPeriodType, type DateSelectorValue, formatDateSelector
 import * as React from "react";
 import { View } from "react-native";
 
-import { SAMPLE_LOCALE, SAMPLE_TODAY } from "../example-support";
+import { ignorePress, SAMPLE_LOCALE, SAMPLE_TODAY } from "../example-support";
 
 /** The years the selector offers. */
 const MIN_YEAR = 2020;
@@ -14,10 +14,6 @@ const MAX_YEAR = 2030;
 const TITLE = "Select due date";
 const PERIODS: readonly DateSelectorPeriodType[] = ["day", "month"];
 const NOTHING: DateSelectorValue = { period: "day", operator: "is" };
-
-function ignoreTyping(): void {
-	// The field is read only: the dialog sets it.
-}
 
 export function DateSelector3Example(): React.JSX.Element {
 	const [value, setValue] = React.useState<DateSelectorValue>(NOTHING);
@@ -38,7 +34,8 @@ export function DateSelector3Example(): React.JSX.Element {
 		<View className="gap-2">
 			<Input
 				value={formatDateSelectorValue(value, DEFAULT_DATE_SELECTOR_LABELS)}
-				onChange={ignoreTyping}
+				// The field is read only: the dialog sets it.
+				onChange={ignorePress}
 				editable={false}
 				placeholder="No due date"
 				accessibilityLabel="Due date"

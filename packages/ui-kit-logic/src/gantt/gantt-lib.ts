@@ -20,6 +20,7 @@ import type {
 	GanttOffDaysConfig,
 	GanttRecurrenceRule,
 	GanttResource,
+	GanttResourceReorder,
 	GanttScale,
 	GanttScheduleMode,
 	GanttSegment,
@@ -348,11 +349,15 @@ function packCluster(cluster: readonly PackItem[], preferredLanes: ReadonlyMap<s
 		item.interval = interval;
 	};
 	const release = (item: PackItem): void => {
-		const occupants = laneIntervals.at(item.lane) ?? [];
-		const at = item.interval === null ? -1 : occupants.indexOf(item.interval);
-		if (at >= 0) {
-			occupants.splice(at, 1);
-		}
+		// A settling item has claimed exactly one interval, in its own lane: that lane keeps every other interval.
+		laneIntervals.splice(
+			item.lane,
+			1,
+			laneIntervals
+				.slice(item.lane, item.lane + 1)
+				.flat()
+				.filter((interval: LaneInterval): boolean => interval !== item.interval),
+		);
 	};
 
 	// pass 1: schedules that did not move keep the lane they had
@@ -422,8 +427,9 @@ export function packTimedSegments<TData extends GanttData>(segments: readonly Ga
 	}
 	const items: PackItem[] = segments
 		.map((segment: GanttSegment<TData>, position: number): PackItem => {
-			const startMin = segment.startMin ?? 0;
-			const endMin = segment.endMin ?? startMin;
+			// Only timed segments are packed, and a timed segment carries both minutes.
+			const { startMin = 0 } = segment;
+			const { endMin = startMin } = segment;
 			return { position, occurrence: segment.occurrence, startMin, effEnd: Math.max(endMin, startMin + MIN_PACK_SLOT), lane: UNASSIGNED_LANE, interval: null };
 		})
 		.sort(sortPackItems);
@@ -436,7 +442,8 @@ export function packTimedSegments<TData extends GanttData>(segments: readonly Ga
 	const compacted = new Map(used.map((lane: number, index: number): [number, number] => [lane, index]));
 	const columnCount = used.length;
 	for (const item of items) {
-		item.lane = compacted.get(item.lane) ?? 0;
+		// Every item's lane is among the used ones.
+		item.lane = Number(compacted.get(item.lane));
 	}
 	const placement = new Map<number, { readonly column: number; readonly columnSpan: number }>();
 	for (const cluster of clusters) {
@@ -445,8 +452,9 @@ export function packTimedSegments<TData extends GanttData>(segments: readonly Ga
 		}
 	}
 	return segments.map((segment: GanttSegment<TData>, position: number): GanttSegment<TData> => {
-		const placed = placement.get(position);
-		return { ...segment, column: placed?.column ?? 0, columnCount, columnSpan: placed?.columnSpan ?? 1 };
+		// Every position was placed above.
+		const { column = 0, columnSpan = 1 } = { ...placement.get(position) };
+		return { ...segment, column, columnCount, columnSpan };
 	});
 }
 
@@ -634,6 +642,50 @@ export function reorderResources(resources: readonly GanttResource[], resourceId
 	const next = insertUnder(nodes, parentId, index, moved);
 	// unknown parentId: the node vanished — reject
 	return findResource(next, resourceId) === null ? null : next;
+}
+
+/** Where a stepped resource lands: its parent, its new place among the siblings, and the reordered level. */
+interface SiblingStep {
+	readonly parentId: string | null;
+	readonly index: number;
+	readonly resources: GanttResource[];
+}
+
+function stepWithin(nodes: readonly GanttResource[], parentId: string | null, resourceId: string, step: number): SiblingStep | null {
+	for (const [at, node] of nodes.entries()) {
+		if (node.id === resourceId) {
+			const index = at + step;
+			if (index < 0 || index >= nodes.length) {
+				return null;
+			}
+			return {
+				parentId,
+				index,
+				resources: insertAt(
+					nodes.filter((candidate: GanttResource): boolean => candidate !== node),
+					index,
+					node,
+				),
+			};
+		}
+	}
+	for (const [at, node] of nodes.entries()) {
+		const inner = stepWithin(node.children ?? [], node.id, resourceId, step);
+		if (inner !== null) {
+			const resources = nodes.map((candidate: GanttResource, position: number): GanttResource => (position === at ? { ...node, children: inner.resources } : candidate));
+			return { ...inner, resources };
+		}
+	}
+	return null;
+}
+
+/**
+ * The reorder that moves `resourceId` `step` places among its own siblings (negative is up), as a keyboard grip
+ * proposes it. Null when the resource is unknown or the step would leave its siblings.
+ */
+export function stepResource(resources: readonly GanttResource[], resourceId: string, step: number): GanttResourceReorder | null {
+	const moved = stepWithin(resources, null, resourceId, step);
+	return moved === null ? null : { resourceId, ...moved };
 }
 
 /** Saturday and Sunday (`Date#getDay()` numbers). */

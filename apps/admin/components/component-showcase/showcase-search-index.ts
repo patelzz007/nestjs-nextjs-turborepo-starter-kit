@@ -1,6 +1,6 @@
-import { SHOWCASE_FEATURE_INDEX } from "@/components/component-showcase/generated/feature-index";
 import { SHOWCASE_CATALOG_ORDER, type ShowcaseCatalogItem } from "@/components/component-showcase/showcase-catalog";
 import type { ShowcaseFeatureSummary } from "@/components/component-showcase/showcase-feature";
+import { showcaseFeaturesOf } from "@/components/component-showcase/showcase-feature-lookup";
 
 /** What a search result points at: a whole component, or one feature on its page. */
 export type ShowcaseSearchKind = "component" | "feature";
@@ -49,7 +49,7 @@ export function buildShowcaseSearchEntries(routes: ShowcaseSearchRoutes, catalog
 			href: routes.component(entry.slug),
 			haystack: foldForSearch(`${entry.name} ${entry.slug} ${entry.description} ${family.title}`),
 		};
-		const features = (SHOWCASE_FEATURE_INDEX.get(entry.slug) ?? []).map((feature: ShowcaseFeatureSummary): ShowcaseSearchEntry => ({
+		const features = showcaseFeaturesOf(entry.slug).map((feature: ShowcaseFeatureSummary): ShowcaseSearchEntry => ({
 			kind: "feature",
 			key: `feature:${entry.slug}:${feature.anchor}`,
 			title: feature.label,

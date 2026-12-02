@@ -9,7 +9,7 @@
 
 import { BadRequestException, ForbiddenException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
-import { JsonValueSchema, maskPhone, ResendDeliveryDetailSchema, ResendWebhookEventSchema, type EmailLogStatus, type ResendWebhookEvent } from "@workspace/shared";
+import { JsonValueSchema, maskPhone, ResendWebhookEventSchema, type EmailLogStatus, type ResendWebhookEvent } from "@workspace/shared";
 import { z } from "zod";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
@@ -75,12 +75,12 @@ function webhookStatusFor(eventType: string): EmailLogStatus | undefined {
 
 /** A short reason out of a bounce or complaint (`permanent — 550 5.1.1 user unknown`), capped for the `error` column. */
 function deliveryDetailOf(event: ResendWebhookEvent): string | undefined {
-	const rawDetail = event.type === "email.bounced" ? event.data.bounce : event.type === "email.complained" ? event.data.complaint : undefined;
-	const parsed = ResendDeliveryDetailSchema.safeParse(rawDetail);
-	if (rawDetail === undefined || !parsed.success) {
+	// The event schema already parsed `bounce` and `complaint` as delivery details.
+	const detail = event.type === "email.bounced" ? event.data.bounce : event.type === "email.complained" ? event.data.complaint : undefined;
+	if (detail === undefined) {
 		return undefined;
 	}
-	const { bounce_type: bounceType, complaint_type: complaintType, type, message, reason } = parsed.data;
+	const { bounce_type: bounceType, complaint_type: complaintType, type, message, reason } = detail;
 	const parts = [bounceType ?? complaintType ?? type ?? "", message ?? reason ?? ""].filter((part: string): boolean => part.length > 0);
 	return parts.length > 0 ? parts.join(" — ").slice(0, DELIVERY_DETAIL_MAX_LENGTH) : undefined;
 }

@@ -25,6 +25,31 @@ interface ProfileMenuItem {
 	readonly icon: React.ReactNode;
 }
 
+interface ProfileMenuButtonProps {
+	readonly item: ProfileMenuItem;
+	readonly onOpen: (href: string) => void;
+}
+
+/** One menu entry: opens its own page. */
+function ProfileMenuButton({ item, onOpen }: ProfileMenuButtonProps): React.JSX.Element {
+	const { href } = item;
+	const handleClick = React.useCallback((): void => {
+		onOpen(href);
+	}, [href, onOpen]);
+	return (
+		<Button
+			type="button"
+			variant="nav"
+			onClick={handleClick}
+			className="group h-auto justify-start rounded-lg px-3 py-2.5 transition-all duration-200 hover:translate-x-0.5 hover:bg-accent/50">
+			<div className="flex items-center gap-3">
+				<div className="text-muted-foreground transition-colors group-hover:text-foreground">{item.icon}</div>
+				<span className="text-sm font-medium text-foreground">{item.label}</span>
+			</div>
+		</Button>
+	);
+}
+
 /**
  * Profile dropdown content shown in the topbar: the signed-in user's card
  * (avatar, name, email) followed by the profile, account-security, GitHub-token and settings links
@@ -44,12 +69,9 @@ export function Profile01({ user, onLogout }: Profile01Props): React.JSX.Element
 	];
 	const menuItems = allMenuItems.filter((item) => canAccessRoute(item.href));
 
-	const handleMenuClick = React.useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const href = event.currentTarget.dataset.href;
-			if (href !== undefined) {
-				router.push(appRoute(href));
-			}
+	const openPage = React.useCallback(
+		(href: string): void => {
+			router.push(appRoute(href));
 		},
 		[router],
 	);
@@ -84,18 +106,7 @@ export function Profile01({ user, onLogout }: Profile01Props): React.JSX.Element
 				{/* Menu Items */}
 				<div className="space-y-1">
 					{menuItems.map((item) => (
-						<Button
-							key={item.label}
-							type="button"
-							variant="nav"
-							data-href={item.href}
-							onClick={handleMenuClick}
-							className="group h-auto justify-start rounded-lg px-3 py-2.5 transition-all duration-200 hover:translate-x-0.5 hover:bg-accent/50">
-							<div className="flex items-center gap-3">
-								<div className="text-muted-foreground transition-colors group-hover:text-foreground">{item.icon}</div>
-								<span className="text-sm font-medium text-foreground">{item.label}</span>
-							</div>
-						</Button>
+						<ProfileMenuButton key={item.label} item={item} onOpen={openPage} />
 					))}
 
 					{/* Divider before logout */}

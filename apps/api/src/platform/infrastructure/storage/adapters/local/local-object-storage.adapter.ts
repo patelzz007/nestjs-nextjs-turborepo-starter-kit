@@ -6,6 +6,7 @@ import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { apiPath, type StorageObjectLocator } from "@workspace/shared";
+import { z } from "zod";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import type {
@@ -37,16 +38,15 @@ export const LOCAL_UPLOAD_TOKEN_FIELD = "token";
 /** Query parameter of a local download URL. */
 export const LOCAL_DOWNLOAD_TOKEN_PARAM = "token";
 
-function isNotFoundError(error: Error): boolean {
-	return "code" in error && error.code === NOT_FOUND_ERROR_CODE;
-}
+/** The filesystem's "no such file" failure. */
+const NotFoundErrorSchema = z.object({ code: z.literal(NOT_FOUND_ERROR_CODE) });
 
 /** `null` for a missing file; every other filesystem failure propagates. */
 async function nullWhenMissing<T>(operation: () => Promise<T>): Promise<T | null> {
 	try {
 		return await operation();
 	} catch (error) {
-		if (error instanceof Error && isNotFoundError(error)) {
+		if (NotFoundErrorSchema.safeParse(error).success) {
 			return null;
 		}
 		throw error;

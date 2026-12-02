@@ -24,6 +24,23 @@ describe("BroadcastBodyEditor", () => {
 		expect(screen.getAllByRole("button").length).toBeGreaterThan(10);
 	});
 
+	it("offers a picture control only when given an upload", async () => {
+		const upload = vi.fn<(file: File) => Promise<{ readonly fileId: string; readonly src: string }>>();
+		const { unmount } = render(<BroadcastBodyEditor initialBody={null} onChange={vi.fn()} placeholder="Write it" disabled={false} invalid={false} />, {
+			wrapper: UiKitTestProviders,
+		});
+		await screen.findByRole("textbox", { name: "Message" });
+		const withoutPicture = screen.getAllByRole("button").length;
+		unmount();
+
+		render(<BroadcastBodyEditor initialBody={null} onChange={vi.fn()} placeholder="Write it" disabled={false} invalid={false} picture={{ upload, accept: "image/png" }} />, {
+			wrapper: UiKitTestProviders,
+		});
+		await screen.findByRole("textbox", { name: "Message" });
+
+		expect(screen.getAllByRole("button").length).toBeGreaterThan(withoutPicture);
+	});
+
 	it("starts empty for a new broadcast", async () => {
 		render(<BroadcastBodyEditor initialBody={null} onChange={vi.fn()} placeholder="Write it" disabled={false} invalid={false} />, { wrapper: UiKitTestProviders });
 

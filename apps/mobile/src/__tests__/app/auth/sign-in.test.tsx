@@ -6,6 +6,7 @@ import { createTestRuntime, markerScreen, type RenderedApp, renderInApp } from "
 import { mobileLoginJson, userJson } from "../../../../test/fixtures";
 import { FULL_ACCESS_TOKEN, REFRESH_TOKEN } from "../../../../test/jwt";
 import { memorySecureStore } from "../../../../test/secure-store-memory";
+import { UNEXPECTED_SIGN_IN_MESSAGE } from "../../../contexts/identity/auth/use-sign-in-step";
 import type { SignedOutReason } from "../../../features/session/state";
 import SignInScreen from "../../../app/auth/(forms)/sign-in";
 import * as fakePasskey from "../../../../test/react-native-passkey-fake";
@@ -45,6 +46,17 @@ describe("Sign in screen", () => {
 		expect(await screen.findByText("Invalid email address")).toBeOnTheScreen();
 		expect(screen.getByText("Password is required")).toBeOnTheScreen();
 		expect(api.calls).toHaveLength(0);
+	});
+
+	it("stores nothing and says sign-in could not be completed when the access token names no session scope", async () => {
+		stubApi({ "POST /auth/login": ok(mobileLoginJson("not-a-jwt")) });
+		const { runtime } = await renderSignIn();
+
+		await fillAndSubmit("member@example.com", "Secret@123");
+
+		expect(await screen.findByText(UNEXPECTED_SIGN_IN_MESSAGE)).toBeOnTheScreen();
+		expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "none" });
+		expect(memorySecureStore.peek("auth.accessToken")).toBeNull();
 	});
 
 	it("stores the body tokens and reports a full session when the login finishes", async () => {

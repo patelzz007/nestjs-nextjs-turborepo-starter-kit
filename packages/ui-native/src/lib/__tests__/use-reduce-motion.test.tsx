@@ -22,6 +22,22 @@ describe("useReduceMotion", () => {
 		await expect(unmount()).resolves.toBeUndefined();
 	});
 
+	it("ignores an answer that arrives after it unmounted", async () => {
+		let answer: (isEnabled: boolean) => void = (): void => undefined;
+		jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockReturnValue(
+			new Promise<boolean>((resolve): void => {
+				answer = resolve;
+			}),
+		);
+		const { result, unmount } = await renderHook(() => useReduceMotion());
+
+		await unmount();
+		answer(true);
+		await Promise.resolve();
+
+		expect(result.current).toBe(false);
+	});
+
 	it("keeps motion on when the OS cannot answer", async () => {
 		jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockRejectedValue(new Error("unavailable"));
 

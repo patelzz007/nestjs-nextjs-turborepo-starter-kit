@@ -72,7 +72,7 @@ const DEFAULT_SKIN_TONE: SkinTone = 0;
 /* The tone goes into the name, or two pills of one emoji would announce
    the same thing. The tone names come from the kit's label pack, so they
    follow the app's language. */
-function labelOf(emoji: EmojiPickerEmoji, tone: SkinTone, toneNames: SkinToneNames): string {
+export function labelOf(emoji: EmojiPickerEmoji, tone: SkinTone, toneNames: SkinToneNames): string {
 	return tone !== DEFAULT_SKIN_TONE && emoji.skins !== undefined ? `${emoji.label}, ${toneNames[tone].toLowerCase()} skin tone` : emoji.label;
 }
 
@@ -81,9 +81,11 @@ function countOf(reaction: Reaction): number {
 }
 
 /* "Amara Okafor, Priya Shah and you": you always come last. */
-function namesOf(reaction: Reaction): string {
+export function namesOf(reaction: Reaction): string {
 	const names = reaction.mine ? [...reaction.people, "you"] : reaction.people;
-	const last = names.at(-1) ?? "";
+	const last = names.at(-1);
+	// A pill nobody holds any more has no one to name.
+	if (last === undefined) return "";
 	if (names.length === 1) return reaction.mine ? "You" : last;
 	return `${names.slice(0, -1).join(", ")} and ${last}`;
 }
@@ -97,22 +99,38 @@ interface QuickReactionButtonProps {
 /* One quick reaction. Undefined emoji until the data arrives, which the
    trigger starts fetching on hover, so the button is rarely disabled for long. */
 function QuickReactionButton({ glyph, reactions, toneNames }: QuickReactionButtonProps): React.JSX.Element {
-	const { emojis, skinTone, select } = useEmojiPicker();
+	const { emojis, skinTone } = useEmojiPicker();
 	const emoji = findEmoji(emojis, glyph);
-	const value = emoji === undefined ? glyph : getEmojiValue(emoji, skinTone);
+	if (emoji === undefined) {
+		/* Not loaded yet: the bare glyph, and nothing to react with. */
+		return (
+			<Button variant="ghost" size="icon-sm" aria-pressed={false} aria-label={glyph} disabled>
+				<span aria-hidden="true" className="text-(length:--emoji-picker-emoji) leading-none">
+					<EmojiPickerValue value={glyph} />
+				</span>
+			</Button>
+		);
+	}
+	return <LoadedQuickReactionButton emoji={emoji} reactions={reactions} label={labelOf(emoji, skinTone, toneNames)} value={getEmojiValue(emoji, skinTone)} />;
+}
+
+interface LoadedQuickReactionButtonProps {
+	readonly emoji: EmojiPickerEmoji;
+	readonly reactions: readonly Reaction[];
+	readonly label: string;
+	readonly value: string;
+}
+
+/** A quick reaction once its emoji has loaded: pressing it reacts (or takes the reaction back). */
+function LoadedQuickReactionButton({ emoji, reactions, label, value }: LoadedQuickReactionButtonProps): React.JSX.Element {
+	const { select } = useEmojiPicker();
 	const mine = reactions.some((reaction) => reaction.mine && reaction.emoji === value);
 	const handleClick = React.useCallback((): void => {
-		if (emoji !== undefined) select(emoji);
+		select(emoji);
 	}, [emoji, select]);
 	return (
 		/* Pressed reads as a quiet fill, not a solid primary tile. */
-		<Button
-			variant={mine ? "secondary" : "ghost"}
-			size="icon-sm"
-			aria-pressed={mine}
-			aria-label={emoji === undefined ? glyph : labelOf(emoji, skinTone, toneNames)}
-			disabled={emoji === undefined}
-			onClick={handleClick}>
+		<Button variant={mine ? "secondary" : "ghost"} size="icon-sm" aria-pressed={mine} aria-label={label} onClick={handleClick}>
 			<span aria-hidden="true" className="text-(length:--emoji-picker-emoji) leading-none">
 				<EmojiPickerValue value={value} />
 			</span>

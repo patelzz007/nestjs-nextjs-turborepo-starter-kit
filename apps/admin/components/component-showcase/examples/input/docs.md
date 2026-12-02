@@ -13,13 +13,22 @@ import { Input } from "@workspace/ui/components/input";
 ```
 
 ```tsx
-<Label htmlFor="email">Email</Label>
-<Input id="email" type="email" autoComplete="email" aria-invalid={isInvalid} />
+<Input id="email" label="Email" type="email" autoComplete="email" aria-invalid={isInvalid} />
 ```
+
+A form field takes its name through `label`: the label rests inside the empty box and rises onto the border, through a gap cut to its width, on focus or once the field holds a value. The placeholder shows only while the field has focus. With a `label`, `className` styles the outlined box (its width and height) and `controlClassName` the typed text. `Textarea`, `PasswordInput`, `SelectTrigger`, `DatePicker`, `NativeSelect`, `InputGroup` (with `htmlFor`) and `ComboboxInput` take the same `label`, so every field of a form looks alike.
+
+A box with no visible label (a search box, a table filter) leaves `label` out and is named with `aria-label` or a screen-reader-only `Label`.
 
 `inputVariants`, also exported from `@workspace/ui/components/input`, gives the same look to a field that cannot be an `Input`.
 
 ## Examples
+
+### Floating label
+
+```showcase-example
+c-input-32
+```
 
 ### With a description
 

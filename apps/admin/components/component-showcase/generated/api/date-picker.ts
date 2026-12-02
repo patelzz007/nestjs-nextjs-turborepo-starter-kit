@@ -63,7 +63,15 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				name: "className",
 				type: "string",
 				defaultValue: null,
-				description: "Classes for the trigger.",
+				description: "Classes for the trigger, or for the outlined box when it has a `label`.",
+				required: false,
+			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label: it rests inside the empty trigger (the placeholder hidden in its place) and rises onto the outline on focus, while the calendar is open, or once a day is picked. It names the trigger.",
 				required: false,
 			},
 			{
@@ -78,6 +86,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				type: "string",
 				defaultValue: null,
 				description: "Id(s) of the element(s) describing the field — its hint and, when invalid, its error message.",
+				required: false,
+			},
+			{
+				name: "ariaLabel",
+				type: "string",
+				defaultValue: null,
+				description:
+					"Names the trigger when no visible `Label` points at its `id`. A hyphenated `aria-label` would type-check on this component and be dropped, so the name is a prop of its own, like `ariaDescribedBy`.",
 				required: false,
 			},
 			{

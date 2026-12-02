@@ -18,7 +18,8 @@ export class CacheInvalidationBus implements CacheInvalidationSource, OnModuleIn
 	private readonly logger: Logger = new Logger(CacheInvalidationBus.name);
 	private readonly channel: string;
 	private readonly handlers: ((message: CacheInvalidationMessage) => void)[] = [];
-	private isSubscribed = false;
+	/** The subscriber while this bus is subscribed on it; null before init and after destroy. */
+	private subscribed: Redis | null = null;
 
 	public constructor(
 		config: TypedConfigService,
@@ -45,15 +46,15 @@ export class CacheInvalidationBus implements CacheInvalidationSource, OnModuleIn
 			}
 		});
 		await this.subscriber.subscribe(this.channel);
-		this.isSubscribed = true;
+		this.subscribed = this.subscriber;
 	}
 
 	public async onModuleDestroy(): Promise<void> {
-		if (!this.isSubscribed || this.subscriber === null) {
+		if (this.subscribed === null) {
 			return;
 		}
-		await this.subscriber.unsubscribe(this.channel);
-		this.isSubscribed = false;
+		await this.subscribed.unsubscribe(this.channel);
+		this.subscribed = null;
 	}
 
 	/** Applies one message; a malformed one is logged and ignored. */

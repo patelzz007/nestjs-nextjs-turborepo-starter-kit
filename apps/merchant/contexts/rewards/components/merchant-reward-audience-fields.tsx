@@ -53,20 +53,17 @@ export function MerchantRewardAudienceFields({ editor, tenantSlug, initialCustom
 
 	const handleAudienceChange = React.useCallback(
 		(value: string): void => {
-			const parsed = RewardAudienceTypeSchema.safeParse(value);
-			if (parsed.success) {
-				setField("audienceType", parsed.data);
-			}
+			// The radios offer only the schema's values; anything else keeps the current audience.
+			setField("audienceType", RewardAudienceTypeSchema.catch(values.audienceType).parse(value));
 		},
-		[setField],
+		[setField, values.audienceType],
 	);
 
 	const handleAdd = React.useCallback(
 		(option: CustomerPickerOption): void => {
 			setPicked((current) => new Map(current).set(option.userId, option));
-			if (!audienceCustomerIds.includes(option.userId)) {
-				setField("audienceCustomerIds", [...audienceCustomerIds, option.userId]);
-			}
+			// A customer already picked stays listed once.
+			setField("audienceCustomerIds", [...new Set([...audienceCustomerIds, option.userId])]);
 		},
 		[audienceCustomerIds, setField],
 	);
@@ -122,8 +119,14 @@ export function MerchantRewardAudienceFields({ editor, tenantSlug, initialCustom
 			) : null}
 			{audienceType === "EVERYONE" && tiersEnabled ? (
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="minimumTier">Minimum tier</Label>
-					<MinimumTierSelect id="minimumTier" value={values.minimumTier} onValueChange={handleMinimumTierChange} disabled={disabled} describedById="minimumTier-hint" />
+					<MinimumTierSelect
+						id="minimumTier"
+						label="Minimum tier"
+						value={values.minimumTier}
+						onValueChange={handleMinimumTierChange}
+						disabled={disabled}
+						describedById="minimumTier-hint"
+					/>
 					<p id="minimumTier-hint" className="text-xs text-muted-foreground">
 						Customers below it see the reward locked, with how many more redemptions unlock it.
 					</p>

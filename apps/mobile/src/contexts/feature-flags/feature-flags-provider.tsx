@@ -151,9 +151,14 @@ export function FeatureFlagsProvider({ storage, children }: FeatureFlagsProvider
 				},
 			),
 	);
-	// Signed in or out, the person may have changed: what was seen belongs to the session before.
+	// Signed in or out, the person may have changed: what was seen belongs to the session before. Only a CHANGE
+	// resets — the screens' effects run before this provider's, so resetting on mount would drop the first view's exposures.
+	const signedInRef = React.useRef(signedIn);
 	React.useEffect((): void => {
-		queue.reset();
+		if (signedInRef.current !== signedIn) {
+			signedInRef.current = signedIn;
+			queue.reset();
+		}
 	}, [queue, signedIn]);
 	// Going to the background sends what is waiting (the app may not come back).
 	React.useEffect((): void => {

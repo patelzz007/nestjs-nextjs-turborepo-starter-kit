@@ -27,6 +27,7 @@ import {
 	type DndContextProps,
 	type DragCancelEvent,
 	type DragEndEvent,
+	type DraggableAttributes,
 	type DraggableSyntheticListeners,
 	type DragOverlayProps,
 	type DragStartEvent,
@@ -212,12 +213,22 @@ interface SortableInternalContextValue {
 const SortableInternalContext = React.createContext<SortableInternalContextValue>({ activeId: null, modifiers: NO_DRAG_MODIFIERS });
 
 interface SortableItemContextValue {
+	/** The drag source's keyboard and screen-reader props (role, tab stop, description); they belong on the handle, beside its listeners. */
+	readonly attributes: DraggableAttributes | undefined;
 	readonly listeners: DraggableSyntheticListeners;
+	/** Marks the handle as the activator, so focus returns to it after a keyboard drag. */
+	readonly setActivatorNodeRef: ((element: HTMLElement | null) => void) | undefined;
 	readonly isDragging: boolean;
 	readonly disabled: boolean;
 }
 
-const SortableItemContext = React.createContext<SortableItemContextValue>({ listeners: undefined, isDragging: false, disabled: false });
+const SortableItemContext = React.createContext<SortableItemContextValue>({
+	attributes: undefined,
+	listeners: undefined,
+	setActivatorNodeRef: undefined,
+	isDragging: false,
+	disabled: false,
+});
 
 export interface SortableCommitMeta<T> {
 	readonly event: DragEndEvent;
@@ -436,7 +447,7 @@ export interface SortableItemProps extends useRender.ComponentProps<"div"> {
 	readonly disabled?: boolean | undefined;
 }
 
-const OVERLAY_ITEM_CONTEXT: SortableItemContextValue = { listeners: undefined, isDragging: true, disabled: false };
+const OVERLAY_ITEM_CONTEXT: SortableItemContextValue = { attributes: undefined, listeners: undefined, setActivatorNodeRef: undefined, isDragging: true, disabled: false };
 
 /** One reorderable item, identified by its `value`. Dragged by its `SortableItemHandle`. */
 const SortableItem = React.forwardRef<HTMLDivElement, SortableItemProps>(function SortableItem(
@@ -444,15 +455,15 @@ const SortableItem = React.forwardRef<HTMLDivElement, SortableItemProps>(functio
 	ref,
 ): React.ReactElement {
 	const isOverlay = React.useContext(DragOverlayContext);
-	const { setNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({
+	const { setNodeRef, setActivatorNodeRef, transform, transition, attributes, listeners, isDragging } = useSortable({
 		id: value,
 		disabled: disabled || isOverlay,
 		animateLayoutChanges: DRAG_AND_DROP_PRESETS.animateLayoutChanges,
 	});
 	const state = resolveFieldState({ disabled, ariaInvalid });
 	const itemContext = React.useMemo(
-		(): SortableItemContextValue => (isOverlay ? OVERLAY_ITEM_CONTEXT : { listeners, isDragging, disabled }),
-		[isOverlay, listeners, isDragging, disabled],
+		(): SortableItemContextValue => (isOverlay ? OVERLAY_ITEM_CONTEXT : { attributes, listeners, setActivatorNodeRef, isDragging, disabled }),
+		[isOverlay, attributes, listeners, setActivatorNodeRef, isDragging, disabled],
 	);
 	const style = React.useMemo((): React.CSSProperties => ({ transition, transform: CSS.Transform.toString(transform) }), [transition, transform]);
 
@@ -466,7 +477,6 @@ const SortableItem = React.forwardRef<HTMLDivElement, SortableItemProps>(functio
 				: {
 						"aria-invalid": ariaInvalid,
 						style,
-						...attributes,
 						className: cn(sortableItemVariants({ dragging: isDragging, state }), className),
 						children,
 					},
@@ -492,15 +502,18 @@ const SortableItemHandle = React.forwardRef<HTMLDivElement, SortableItemHandlePr
 	{ className, render, cursor = true, children, ...props },
 	ref,
 ): React.ReactElement {
-	const { listeners, isDragging, disabled } = React.useContext(SortableItemContext);
+	const { attributes, listeners, setActivatorNodeRef, isDragging, disabled } = React.useContext(SortableItemContext);
 	const cursorClass = isDragging ? "cursor-grabbing!" : "cursor-grab!";
 
+	// The handle is the drag source, so it carries the keyboard and screen-reader props too: a tab stop announced as a
+	// button, whose Space / Enter starts the same drag its pointer listeners do.
 	return useRender({
-		ref,
+		ref: setActivatorNodeRef === undefined ? ref : [ref, setActivatorNodeRef],
 		defaultTagName: "div",
 		render,
 		props: mergeProps<"div">(
 			{
+				...attributes,
 				...listeners,
 				className: cn(cursor && cursorClass, className),
 				children,

@@ -175,7 +175,9 @@ function TerminalsPageContent({ tenantSlug, initialTerminals, initialSettings }:
 		(): readonly TerminalStoreOption[] => accessibleLocations.map((location): TerminalStoreOption => ({ id: location.id, name: location.name })),
 		[accessibleLocations],
 	);
-	const defaultStoreId: string | undefined = activeLocation?.id ?? (accessibleLocations.length === 1 ? accessibleLocations.at(0)?.id : undefined);
+	// The store in view. A member with a single store always has it in view ("All locations" needs two), so
+	// only a member looking at all of several stores picks one in the dialog.
+	const defaultStoreId: string | undefined = activeLocation?.id;
 
 	const resetCreate = createMutation.reset;
 	const handleAddOpenChange = React.useCallback(
@@ -218,69 +220,60 @@ function TerminalsPageContent({ tenantSlug, initialTerminals, initialSettings }:
 		[issuePairingCode],
 	);
 
-	const handleRepairDialogChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setTerminalToRepair(null);
-		}
+	// These dialogs have no trigger of their own (the page opens them by setting what they show), so they
+	// only ever report closing — and their confirm exists only while there is something to confirm.
+	const handleRepairDialogChange = React.useCallback((): void => {
+		setTerminalToRepair(null);
 	}, []);
 
-	const handleConfirmRepair = React.useCallback((): void => {
-		if (terminalToRepair === null) {
-			return;
-		}
-		setTerminalToRepair(null);
-		issuePairingCode(terminalToRepair);
-	}, [issuePairingCode, terminalToRepair]);
-
-	const handlePairingDialogChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				setPairing(null);
-				// The till may have paired while the dialog was open: the list shows its new state.
-				invalidateTerminals();
-			}
-		},
-		[invalidateTerminals],
+	const handleConfirmRepair = React.useMemo(
+		(): (() => void) | undefined =>
+			terminalToRepair === null
+				? undefined
+				: (): void => {
+						setTerminalToRepair(null);
+						issuePairingCode(terminalToRepair);
+					},
+		[issuePairingCode, terminalToRepair],
 	);
 
-	const handleNewCode = React.useCallback((): void => {
-		if (pairing !== null) {
-			issuePairingCode(pairing.terminal);
+	const handlePairingDialogChange = React.useCallback((): void => {
+		setPairing(null);
+		// The till may have paired while the dialog was open: the list shows its new state.
+		invalidateTerminals();
+	}, [invalidateTerminals]);
+
+	const handleRemoveDialogChange = React.useCallback((): void => {
+		if (removingTerminalId === null) {
+			setTerminalToRemove(null);
 		}
-	}, [issuePairingCode, pairing]);
+	}, [removingTerminalId]);
 
-	const handleRemoveDialogChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open && removingTerminalId === null) {
-				setTerminalToRemove(null);
-			}
-		},
-		[removingTerminalId],
-	);
-
-	const handleConfirmRemove = React.useCallback((): void => {
+	const handleConfirmRemove = React.useMemo((): (() => void) | undefined => {
 		if (terminalToRemove === null) {
-			return;
+			return undefined;
 		}
 		const removed = terminalToRemove;
-		setRemovingTerminalId(removed.id);
-		removeMutation.mutate(
-			{ tenantSlug, id: removed.id },
-			{
-				onSuccess: (): void => {
-					setTerminalToRemove(null);
-					toastMessage.success({ title: `“${removed.name}” removed`, description: "Its key no longer works." });
-					invalidateTerminals();
+		return (): void => {
+			setRemovingTerminalId(removed.id);
+			removeMutation.mutate(
+				{ tenantSlug, id: removed.id },
+				{
+					onSuccess: (): void => {
+						setTerminalToRemove(null);
+						toastMessage.success({ title: `“${removed.name}” removed`, description: "Its key no longer works." });
+						invalidateTerminals();
+					},
+					// Keep the dialog open so the merchant can retry.
+					onError: (error): void => {
+						toastMessage.error({ title: resolveAuthErrorMessage(error) });
+					},
+					onSettled: (): void => {
+						setRemovingTerminalId(null);
+					},
 				},
-				// Keep the dialog open so the merchant can retry.
-				onError: (error): void => {
-					toastMessage.error({ title: resolveAuthErrorMessage(error) });
-				},
-				onSettled: (): void => {
-					setRemovingTerminalId(null);
-				},
-			},
-		);
+			);
+		};
 	}, [invalidateTerminals, tenantSlug, removeMutation, terminalToRemove]);
 
 	const refetchTerminals = terminalsQuery.refetch;
@@ -389,12 +382,17 @@ function TerminalsPageContent({ tenantSlug, initialTerminals, initialSettings }:
 				onOpenChange={handlePairingDialogChange}
 				isPaired={isPaired}
 				apiBaseUrl={clientEnv.NEXT_PUBLIC_API_URL}
-				onNewCode={handleNewCode}
+				onNewCode={issuePairingCode}
 				isIssuingCode={pairingCodeMutation.isPending}
 			/>
 
 			<AlertDialog open={terminalToRepair !== null} onOpenChange={handleRepairDialogChange}>
-				<AlertDialogContent severity="warning" align="start" actionOrder="cancel-first" labels={REPAIR_DIALOG_LABELS} onConfirm={handleConfirmRepair}>
+				<AlertDialogContent
+					severity="warning"
+					align="start"
+					actionOrder="cancel-first"
+					labels={REPAIR_DIALOG_LABELS}
+					{...(handleConfirmRepair === undefined ? {} : { onConfirm: handleConfirmRepair })}>
 					<AlertDialogMedia severity="warning">
 						<RefreshCw aria-hidden="true" />
 					</AlertDialogMedia>
@@ -412,7 +410,7 @@ function TerminalsPageContent({ tenantSlug, initialTerminals, initialSettings }:
 					actionOrder="cancel-first"
 					labels={REMOVE_DIALOG_LABELS}
 					confirmLoading={removingTerminalId !== null}
-					onConfirm={handleConfirmRemove}>
+					{...(handleConfirmRemove === undefined ? {} : { onConfirm: handleConfirmRemove })}>
 					<AlertDialogMedia severity="critical">
 						<Trash2 aria-hidden="true" />
 					</AlertDialogMedia>

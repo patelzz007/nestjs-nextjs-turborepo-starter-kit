@@ -77,7 +77,8 @@ export function imageDataUrl(imagePath: string): string | null {
 	return dataUrl;
 }
 
-function onlyFile(files: Readonly<Record<string, string>>, what: string): string {
+/** The one file a glob was meant to match; a missing or extra one is a build setup error. */
+export function onlyFile(files: Readonly<Record<string, string>>, what: string): string {
 	const [content, ...others] = Object.values(files);
 	if (content === undefined || others.length > 0) {
 		throw new Error(`Expected exactly one ${what}.`);

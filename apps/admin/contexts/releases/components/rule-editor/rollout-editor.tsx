@@ -3,7 +3,6 @@
 import { epochMs, PERCENTAGE_MAX, PERCENTAGE_MIN, type RolloutInput as Rollout, type RolloutStep } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
@@ -68,21 +67,29 @@ function FixedShareEditor({
 	);
 	return (
 		<div className="max-w-40 space-y-1.5">
-			<Label htmlFor={`${id}-percentage`}>Share (%)</Label>
-			<Input id={`${id}-percentage`} type="number" inputMode="numeric" min={PERCENTAGE_MIN} max={PERCENTAGE_MAX} value={String(percentage)} onChange={setShare} />
+			<Input
+				id={`${id}-percentage`}
+				label="Share (%)"
+				type="number"
+				inputMode="numeric"
+				min={PERCENTAGE_MIN}
+				max={PERCENTAGE_MAX}
+				value={String(percentage)}
+				onChange={setShare}
+			/>
 		</div>
 	);
 }
 
 interface StepRowProps {
 	readonly id: string;
+	readonly step: RolloutStepInput;
 	readonly index: number;
 	readonly steps: readonly RolloutStepInput[];
 	readonly onChange: (rollout: Rollout) => void;
 }
 
-function StepRow({ id, index, steps, onChange }: StepRowProps): React.JSX.Element | null {
-	const step = steps.at(index);
+function StepRow({ id, step, index, steps, onChange }: StepRowProps): React.JSX.Element {
 	const replace = React.useCallback(
 		(next: RolloutStepInput): void => {
 			onChange({ kind: "SCHEDULED", steps: steps.map((existing, position) => (position === index ? next : existing)) });
@@ -92,7 +99,8 @@ function StepRow({ id, index, steps, onChange }: StepRowProps): React.JSX.Elemen
 	const setAt = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
 			const at = epochFromLocal(event.target.value);
-			if (at !== null && step !== undefined) {
+			// A cleared or half-typed time keeps the step where it was.
+			if (at !== null) {
 				replace({ ...step, at });
 			}
 		},
@@ -100,28 +108,30 @@ function StepRow({ id, index, steps, onChange }: StepRowProps): React.JSX.Elemen
 	);
 	const setShare = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
-			if (step !== undefined) {
-				replace({ ...step, percentage: clampPercentage(event.target.value) });
-			}
+			replace({ ...step, percentage: clampPercentage(event.target.value) });
 		},
 		[replace, step],
 	);
 	const remove = React.useCallback((): void => {
 		onChange({ kind: "SCHEDULED", steps: steps.filter((_existing, position) => position !== index) });
 	}, [index, onChange, steps]);
-	if (step === undefined) {
-		return null;
-	}
 	const stepId = `${id}-step-${String(index)}`;
 	return (
 		<div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_auto]">
 			<div className="space-y-1.5">
-				<Label htmlFor={`${stepId}-at`}>{`Step ${String(index + 1)} from`}</Label>
-				<Input id={`${stepId}-at`} type="datetime-local" value={localFromEpoch(step.at)} onChange={setAt} />
+				<Input id={`${stepId}-at`} label={`Step ${String(index + 1)} from`} type="datetime-local" value={localFromEpoch(step.at)} onChange={setAt} />
 			</div>
 			<div className="space-y-1.5">
-				<Label htmlFor={`${stepId}-share`}>Share (%)</Label>
-				<Input id={`${stepId}-share`} type="number" inputMode="numeric" min={PERCENTAGE_MIN} max={PERCENTAGE_MAX} value={String(step.percentage)} onChange={setShare} />
+				<Input
+					id={`${stepId}-share`}
+					label="Share (%)"
+					type="number"
+					inputMode="numeric"
+					min={PERCENTAGE_MIN}
+					max={PERCENTAGE_MAX}
+					value={String(step.percentage)}
+					onChange={setShare}
+				/>
 			</div>
 			<Button type="button" variant="ghost" size="icon" aria-label={`Remove step ${String(index + 1)}`} onClick={remove}>
 				<Trash2 className="size-4" />
@@ -145,7 +155,7 @@ function ScheduledStepsEditor({
 	return (
 		<div className="flex flex-col gap-2">
 			{steps.map((step, index): React.JSX.Element => (
-				<StepRow key={`${id}-step-${String(index)}-${String(step.at)}`} id={id} index={index} steps={steps} onChange={onChange} />
+				<StepRow key={`${id}-step-${String(index)}-${String(step.at)}`} id={id} step={step} index={index} steps={steps} onChange={onChange} />
 			))}
 			<div>
 				<Button type="button" variant="outline" size="sm" onClick={addStep}>

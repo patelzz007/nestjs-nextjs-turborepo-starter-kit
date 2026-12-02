@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	HttpsLinkSchema,
+	RICH_TEXT_MAX_TEXT_LENGTH,
 	RichTextDocumentResponseSchema,
 	RichTextDocumentSchema,
 	richTextLinks,
@@ -81,5 +82,26 @@ describe("richTextLinks / richTextPlainLength", () => {
 
 		expect(richTextLinks(body)).toEqual(["https://a.example", "https://b.example"]);
 		expect(richTextPlainLength(body)).toBe(5);
+	});
+
+	it("counts a code block's text and nothing for empty blocks, line breaks or unlinked text", () => {
+		const body = doc(
+			{ type: "paragraph" },
+			{ type: "codeBlock", content: [{ type: "text", text: "npm i" }] },
+			{ type: "codeBlock" },
+			{ type: "paragraph", content: [{ type: "text", text: "ab", marks: [{ type: "bold" }] }, { type: "hardBreak" }] },
+		);
+
+		expect(richTextLinks(body)).toEqual([]);
+		expect(richTextPlainLength(body)).toBe(7);
+	});
+});
+
+describe("RichTextDocumentSchema limits", () => {
+	it("holds at most one picture and a bounded amount of text", () => {
+		const picture: RichTextBlock = { type: "image", attrs: { fileId: "019b76da-a800-7000-8000-0000000000f1", alt: "" } };
+		expect(RichTextDocumentSchema.safeParse(doc(picture)).success).toBe(true);
+		expect(RichTextDocumentSchema.safeParse(doc(picture, picture)).success).toBe(false);
+		expect(RichTextDocumentSchema.safeParse(doc(paragraph("x".repeat(RICH_TEXT_MAX_TEXT_LENGTH + 1)))).success).toBe(false);
 	});
 });

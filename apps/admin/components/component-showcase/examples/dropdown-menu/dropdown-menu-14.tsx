@@ -37,15 +37,32 @@ const statuses: readonly StatusOption[] = [
 	{ value: "offline", label: "Offline", color: "bg-muted-foreground" },
 ];
 
+interface StatusMenuItemProps {
+	readonly status: StatusOption;
+	readonly active: boolean;
+	readonly onChoose: (status: StatusOption) => void;
+}
+
+/** One presence status; it reports itself, so the menu binds one stable handler. */
+function StatusMenuItem({ status, active, onChoose }: StatusMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(status);
+	}, [onChoose, status]);
+
+	return (
+		<DropdownMenuItem onClick={handleClick} className="justify-between">
+			<span className="flex items-center gap-2">
+				<span className={cn("size-2 rounded-full", status.color)} />
+				{status.label}
+			</span>
+			{active ? <CheckIcon className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
+		</DropdownMenuItem>
+	);
+}
+
 export function DropdownMenu14Example(): React.JSX.Element {
-	const [status, setStatus] = useState(AVAILABLE_STATUS.value);
+	const [activeStatus, setActiveStatus] = useState<StatusOption>(AVAILABLE_STATUS);
 	const [theme, setTheme] = useState("light");
-
-	const activeStatus = statuses.find((option: StatusOption): boolean => option.value === status) ?? AVAILABLE_STATUS;
-
-	const handleStatusClick = useCallback((event: React.MouseEvent<HTMLElement>): void => {
-		setStatus(event.currentTarget.dataset.status ?? AVAILABLE_STATUS.value);
-	}, []);
 
 	return (
 		<div className="flex items-center justify-center">
@@ -114,13 +131,7 @@ export function DropdownMenu14Example(): React.JSX.Element {
 						</DropdownMenuSubTrigger>
 						<DropdownMenuSubContent className="w-40">
 							{statuses.map((s: StatusOption): React.JSX.Element => (
-								<DropdownMenuItem key={s.value} data-status={s.value} onClick={handleStatusClick} className="justify-between">
-									<span className="flex items-center gap-2">
-										<span className={cn("size-2 rounded-full", s.color)} />
-										{s.label}
-									</span>
-									{status === s.value ? <CheckIcon className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
-								</DropdownMenuItem>
+								<StatusMenuItem key={s.value} status={s} active={activeStatus.value === s.value} onChoose={setActiveStatus} />
 							))}
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>

@@ -180,8 +180,9 @@ export function searchFilterBarFields(fields: readonly FilterBarField[], query: 
 				return;
 			}
 			const path = [...trail, field.id];
-			if ((field.fields ?? []).length > 0) {
-				walk(field.fields ?? [], path);
+			const children = field.fields ?? [];
+			if (children.length > 0) {
+				walk(children, path);
 			} else if (field.disabled !== true && [field.label, ...(field.keywords ?? [])].some((text): boolean => foldFilterText(text).includes(needle))) {
 				matches.push({ field, path });
 			}

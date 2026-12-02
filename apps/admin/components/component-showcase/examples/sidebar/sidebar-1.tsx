@@ -249,19 +249,31 @@ interface WorkspaceSwitcherProps {
 	readonly onSelect: (workspace: Workspace) => void;
 }
 
-function WorkspaceSwitcher({ workspace, onSelect }: WorkspaceSwitcherProps): React.JSX.Element {
-	// Each menu item carries its workspace id in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback(
-		(event: React.MouseEvent<HTMLDivElement>): void => {
-			const { value } = event.currentTarget.dataset;
-			const selected = WORKSPACES.find((item) => item.id === value);
-			if (selected !== undefined) {
-				onSelect(selected);
-			}
-		},
-		[onSelect],
-	);
+interface WorkspaceMenuItemProps {
+	readonly item: Workspace;
+	readonly current: boolean;
+	readonly onSelect: (workspace: Workspace) => void;
+}
 
+/** One workspace in the switcher; it reports itself, so the menu binds one stable handler. */
+function WorkspaceMenuItem({ item, current, onSelect }: WorkspaceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(item);
+	}, [item, onSelect]);
+
+	return (
+		<DropdownMenuItem onClick={handleClick}>
+			<Avatar size="sm">
+				<AvatarImage src={item.avatar} alt="" />
+				<AvatarFallback>{item.initials}</AvatarFallback>
+			</Avatar>
+			<span className="truncate">{item.name}</span>
+			{current ? <CheckIcon className="ml-auto size-3.5" aria-hidden="true" /> : null}
+		</DropdownMenuItem>
+	);
+}
+
+function WorkspaceSwitcher({ workspace, onSelect }: WorkspaceSwitcherProps): React.JSX.Element {
 	return (
 		<SidebarMenu>
 			<SidebarMenuItem>
@@ -278,14 +290,7 @@ function WorkspaceSwitcher({ workspace, onSelect }: WorkspaceSwitcherProps): Rea
 						<DropdownMenuGroup>
 							<DropdownMenuLabel>Workspaces</DropdownMenuLabel>
 							{WORKSPACES.map((item) => (
-								<DropdownMenuItem key={item.id} data-value={item.id} onClick={handleSelect}>
-									<Avatar size="sm">
-										<AvatarImage src={item.avatar} alt="" />
-										<AvatarFallback>{item.initials}</AvatarFallback>
-									</Avatar>
-									<span className="truncate">{item.name}</span>
-									{item.id === workspace.id ? <CheckIcon className="ml-auto size-3.5" aria-hidden="true" /> : null}
-								</DropdownMenuItem>
+								<WorkspaceMenuItem key={item.id} item={item} current={item.id === workspace.id} onSelect={onSelect} />
 							))}
 						</DropdownMenuGroup>
 						<DropdownMenuSeparator />

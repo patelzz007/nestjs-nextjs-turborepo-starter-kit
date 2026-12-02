@@ -30,6 +30,7 @@ import {
 	type PlatformBroadcastValues,
 	type PlatformSurface,
 } from "@/contexts/notifications/lib/platform-broadcast-composer";
+import { forwardParsed } from "@/lib/forward-parsed";
 import { useBroadcastPictureUpload, type BroadcastPictureTarget } from "@workspace/client/lib/features/broadcasts/use-broadcast-picture-upload";
 
 /** Platform notices take the staff member's own picture uploads. */
@@ -142,19 +143,17 @@ function PlatformAudienceFields({
 	);
 	const handleTenantStates = React.useCallback(
 		(value: string): void => {
-			const parsed = PlatformTenantStatesFilterSchema.safeParse(value);
-			if (parsed.success) {
-				onChange({ tenantStates: parsed.data });
-			}
+			forwardParsed(PlatformTenantStatesFilterSchema, value, (tenantStates): void => {
+				onChange({ tenantStates });
+			});
 		},
 		[onChange],
 	);
 	const handleCategory = React.useCallback(
 		(value: string): void => {
-			const parsed = PlatformBroadcastCategorySchema.safeParse(value);
-			if (parsed.success) {
-				onChange({ category: parsed.data });
-			}
+			forwardParsed(PlatformBroadcastCategorySchema, value, (category): void => {
+				onChange({ category });
+			});
 		},
 		[onChange],
 	);
@@ -204,7 +203,7 @@ function PlatformAudienceFields({
 						onValueChange={handleSignedUpAfter}
 						disabled={disabled}
 						placeholder="Pick a date"
-						aria-label="Signed up on or after"
+						ariaLabel="Signed up on or after"
 						className="sm:w-64"
 					/>
 				)}

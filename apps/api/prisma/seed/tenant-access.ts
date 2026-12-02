@@ -9,15 +9,8 @@ import { prisma } from "./client";
 import { deterministicUuid } from "./deterministic-uuid";
 import { REWARD_SEED_IDS } from "./rewards";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
+import { LAPSED_GRANT_HOURS_AGO, SEED_HOUR_MS, TEMPORARY_GRANT_HOURS, TEMPORARY_SHARE_HOURS } from "./tenant-access-durations";
 import { upsertSeedGrant } from "./tenant-roles";
-
-const HOUR_MS = 60 * 60 * 1000;
-/** The temporary grant runs out 48 hours after the seed (the "48 h for a cashier" case). */
-const TEMPORARY_GRANT_HOURS = 48;
-/** The temporary share runs out a week after the seed. */
-const TEMPORARY_SHARE_HOURS = 7 * 24;
-/** The lapsed grant ended this long before the seed: shown, but no longer in force. */
-const LAPSED_GRANT_HOURS_AGO = 6;
 
 export interface TenantAccessSeedSummary {
 	readonly tenantsProvisioned: number;
@@ -49,7 +42,7 @@ export async function seedTenantAccess(): Promise<TenantAccessSeedSummary> {
 	const owner = await prisma.membership.findUniqueOrThrow({ where: { id: TENANT_SEED_IDS.klOwnerMembership }, include: { tenantRole: true } });
 	const cashier = await prisma.membership.findUniqueOrThrow({ where: { id: TENANT_SEED_IDS.klCashierMembership } });
 	const now = Date.now();
-	const at = (hours: number): bigint => BigInt(now + hours * HOUR_MS);
+	const at = (hours: number): bigint => BigInt(now + hours * SEED_HOUR_MS);
 
 	const demoGrants: readonly DemoGrant[] = [
 		{ key: "temporary", action: "READ", resource: "ANALYTICS", locationId: null, expiresAt: at(TEMPORARY_GRANT_HOURS), effect: "ALLOW", lapsed: false },

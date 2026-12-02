@@ -10,6 +10,8 @@
 import { isStructurallySame, parse } from "@formatjs/icu-messageformat-parser";
 import { z } from "zod";
 
+import { caughtValueMessage, CaughtValueSchema } from "../../schemas/runtime/caught-error";
+
 /** One language's copy for a surface: groups of messages and lists of messages, nested. */
 export interface MessageCatalog {
 	readonly [key: string]: MessageCatalogEntry;
@@ -26,9 +28,10 @@ function messageProblem(source: string, translation: string): string | null {
 	try {
 		const translated = parse(translation);
 		const same = isStructurallySame(parse(source), translated);
-		return same.success ? null : `takes other values than English's (${same.error?.message ?? "different placeholders"})`;
+		// A failed comparison always carries its error (formatjs sets it with `success: false`).
+		return same.success ? null : `takes other values than English's (${caughtValueMessage(same.error)})`;
 	} catch (cause) {
-		return `is not a valid ICU message (${cause instanceof Error ? cause.message : "unreadable"})`;
+		return `is not a valid ICU message (${caughtValueMessage(CaughtValueSchema.safeParse(cause).data)})`;
 	}
 }
 
@@ -55,10 +58,14 @@ function entryIssues(path: string, source: MessageCatalogEntry, translation: Mes
 		if (list.data.length !== sourceList.data.length) {
 			return [`${path}: has ${String(list.data.length)} entries, English has ${String(sourceList.data.length)}`];
 		}
-		return sourceList.data.flatMap((entry: string, index: number): readonly string[] => entryIssues(`${path}[${String(index)}]`, entry, list.data[index] ?? ""));
+		// The lengths match, so each English entry has its translation at the same position.
+		return sourceList.data.flatMap((entry: string, index: number): readonly string[] =>
+			list.data.slice(index, index + 1).flatMap((translated: string): readonly string[] => entryIssues(`${path}[${String(index)}]`, entry, translated)),
+		);
 	}
 	const group = MessageCatalogSchema.safeParse(translation);
-	if (!sourceGroup.success || !group.success) {
+	// English's entry here is a group (neither a message nor a list): only the translation can be the wrong shape.
+	if (!group.success || !sourceGroup.success) {
 		return [`${path}: should be a group`];
 	}
 	return catalogIssues(sourceGroup.data, group.data, path);
@@ -87,15 +94,15 @@ export function catalogMessages(catalog: MessageCatalog, path = ""): ReadonlyMap
 		const at = path.length === 0 ? key : `${path}.${key}`;
 		const text = z.string().safeParse(entry);
 		const list = MessageListSchema.safeParse(entry);
-		const group = MessageCatalogSchema.safeParse(entry);
 		if (text.success) {
 			messages.set(at, text.data);
 		} else if (list.success) {
 			list.data.forEach((item: string, index: number): void => {
 				messages.set(`${at}[${String(index)}]`, item);
 			});
-		} else if (group.success) {
-			for (const [nested, message] of catalogMessages(group.data, at)) {
+		} else {
+			// An entry that is neither a message nor a list is a group (the catalogue's type allows nothing else).
+			for (const [nested, message] of catalogMessages(MessageCatalogSchema.parse(entry), at)) {
 				messages.set(nested, message);
 			}
 		}

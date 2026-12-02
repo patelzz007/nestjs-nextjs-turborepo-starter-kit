@@ -10,17 +10,12 @@ const SENT = <Text className="text-caption font-sans text-invert-foreground opac
 
 export function Sonner15Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const accept = React.useCallback((): void => {
 		toast.success("Invitation accepted");
 	}, [toast]);
 	const show = React.useCallback((): void => {
-		shownId.current = toast.info('Invited you to collaborate on "Design System v2"', {
+		toast.info('Invited you to collaborate on "Design System v2"', {
 			title: "Sarah Chen",
 			look: "invert",
 			leading: INVITER,

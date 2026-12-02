@@ -1,9 +1,8 @@
 "use client";
 
-import { ConsumerWebSignupSchema, LIST_SLOT_INDEX, SIGNUP_REFERRAL_CODE_LENGTH } from "@workspace/shared";
+import { ConsumerWebSignupSchema, firstIssueMessage, SIGNUP_REFERRAL_CODE_LENGTH } from "@workspace/shared";
 import { FormShell } from "@workspace/ui/components/form-shell";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import Link from "next/link";
@@ -62,7 +61,7 @@ export function SignupForm({ loginHref = "/auth/login" }: SignupFormProps): JSX.
 				...(trimmedReferralCode.length > 0 ? { referralCode: trimmedReferralCode } : {}),
 			});
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Invalid signup details");
+				setError(firstIssueMessage(parsed.error, "Invalid signup details"));
 				setIsLoading(false);
 				return;
 			}
@@ -97,27 +96,21 @@ export function SignupForm({ loginHref = "/auth/login" }: SignupFormProps): JSX.
 	return (
 		<>
 			<FormShell error={error} isLoading={isLoading} submitLabel="Create account" loadingLabel="Creating account..." submitClassName="h-11" onSubmit={handleSubmit}>
+				<Input id="fullName" label="Full name" value={fullName} onChange={handleFullNameChange} required autoComplete="name" className="h-11" />
+				<Input id="email" label="Email" type="email" value={email} onChange={handleEmailChange} required autoComplete="email" className="h-11" />
 				<div className="space-y-2">
-					<Label htmlFor="fullName">Full name</Label>
-					<Input id="fullName" value={fullName} onChange={handleFullNameChange} required autoComplete="name" className="h-11" />
-				</div>
-				<div className="space-y-2">
-					<Label htmlFor="email">Email</Label>
-					<Input id="email" type="email" value={email} onChange={handleEmailChange} required autoComplete="email" className="h-11" />
-				</div>
-				<div className="space-y-2">
-					<Label htmlFor="password">Password</Label>
-					<PasswordInput id="password" value={password} onChange={handlePasswordChange} required autoComplete="new-password" className="h-11" />
+					<PasswordInput id="password" label="Password" value={password} onChange={handlePasswordChange} required autoComplete="new-password" className="h-11" />
 					<PasswordStrengthMeter score={strength.score} label={strength.label} percent={strength.percent} criteria={strength.criteria} />
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="referralCode">Referral code</Label>
 					<Input
 						id="referralCode"
+						label="Referral code"
 						value={referralCode}
 						onChange={handleReferralCodeChange}
 						autoComplete="off"
-						className="h-11 font-mono tracking-widest uppercase"
+						className="h-11"
+						controlClassName="font-mono tracking-widest uppercase"
 						placeholder="Optional"
 						maxLength={SIGNUP_REFERRAL_CODE_LENGTH}
 					/>

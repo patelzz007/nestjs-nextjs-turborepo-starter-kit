@@ -144,6 +144,18 @@ describe("packages", () => {
 	});
 });
 
+describe("list and file panels", () => {
+	it("have a blank row past their end, and no package for Enter to open", () => {
+		const slowest = panel("slowest", [check(["@workspace/api:test:  ✓ src/quick.spec.ts (1 test) 5ms"])]);
+		const changes = panel("changes", []);
+
+		for (const target of [slowest, changes]) {
+			expect(target.row(target.length)).toBe("");
+			expect(target.packageAt(0)).toBeUndefined();
+		}
+	});
+});
+
 describe("slowest", () => {
 	it("puts the slowest first, across checks", () => {
 		const text = rows(panel("slowest", [check(["@workspace/api:test:  ✓ src/quick.spec.ts (1 test) 5ms", "@workspace/api:test:  ✓ src/slow.spec.ts (1 test) 2.5s"])]));

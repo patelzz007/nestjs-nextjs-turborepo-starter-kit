@@ -352,6 +352,21 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				description: "Stretch the trigger to the full width of its container (feature 11). Defaults to true for form fields.",
 				required: false,
 			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label: it rests inside the empty trigger (the placeholder hidden in its place) and rises onto the outline on focus, while the list is open, or once a value is chosen. `className` then styles the outlined box.",
+				required: false,
+			},
+			{
+				name: "className",
+				type: "string",
+				defaultValue: null,
+				description: "Classes for the trigger, or for the outlined box when it has a `label`.",
+				required: false,
+			},
 		],
 		inherits: ["Base UI select props", "HTML attributes"],
 		signature: null,

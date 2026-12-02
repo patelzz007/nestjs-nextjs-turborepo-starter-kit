@@ -2,7 +2,7 @@ import { Cascader, type CascaderLabels } from "@workspace/ui-native/components/c
 import type { CascaderNode } from "@workspace/ui-native/lib/cascader";
 import * as React from "react";
 
-const GERMAN: Partial<CascaderLabels> = {
+export const GERMAN: Partial<CascaderLabels> = {
 	search: "Suchen",
 	back: "Zurück",
 	loading: "Wird geladen…",

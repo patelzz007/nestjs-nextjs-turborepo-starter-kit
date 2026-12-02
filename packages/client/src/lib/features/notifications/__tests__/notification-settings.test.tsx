@@ -2,7 +2,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { epochMs, type NotificationPreferencesResponse, type PushDeviceResponse } from "@workspace/shared";
-import type { JSX, ReactNode } from "react";
+import type { TimePickerProps } from "@workspace/ui/components/time-picker";
+import { useCallback, type JSX, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { envelopeFixture } from "../../../../testing/auth-fixtures";
@@ -19,34 +20,114 @@ interface MutateOptions {
 	readonly onSettled?: () => void;
 }
 
+/** What a screen hands `useMutation`: what to do once the call succeeded or failed. */
+interface MutationCallbacks {
+	readonly onSuccess?: () => void;
+	readonly onError?: () => void;
+}
+
 const mocks = vi.hoisted(() => ({
-	preferences: vi.fn<() => NotificationPreferencesResponse>(),
-	devices: vi.fn<() => PushDeviceResponse[]>(),
+	preferences: vi.fn<() => NotificationPreferencesResponse | undefined>(),
+	preferencesFailed: vi.fn<() => boolean>(),
+	devices: vi.fn<() => PushDeviceResponse[] | undefined>(),
 	updatePreferences: vi.fn(),
-	updateSchedule: vi.fn(),
+	updateSchedule: vi.fn<(input: object) => void>(),
 	setConsent: vi.fn(),
 	leaveTenant: vi.fn<(input: object, options?: MutateOptions) => void>(),
 	removePushDevice: vi.fn(),
+	/** Every set of callbacks a mutation was created with, by the mutation's name. */
+	callbacks: new Map<string, MutationCallbacks>(),
+	/** The mutations a test holds in flight, by name. */
+	pending: new Set<string>(),
 }));
 
-function mutationOf(mutate: (input: object, options?: MutateOptions) => void): { readonly useMutation: () => object } {
-	return { useMutation: (): object => ({ mutate, isPending: false }) };
+function mutationOf(name: string, mutate: (input: object, options?: MutateOptions) => void): { readonly useMutation: (callbacks?: MutationCallbacks) => object } {
+	return {
+		useMutation: (callbacks: MutationCallbacks = {}): object => {
+			mocks.callbacks.set(name, callbacks);
+			return { mutate, isPending: mocks.pending.has(name) };
+		},
+	};
+}
+
+/** Settles the mutation `name` as the API would (its callbacks run inside `act`). */
+function settle(name: string, outcome: "onSuccess" | "onError"): void {
+	act((): void => {
+		mocks.callbacks.get(name)?.[outcome]?.();
+	});
 }
 
 vi.mock("../../../contexts/identity", () => {
 	const api = {
 		notifications: {
-			preferences: { useQuery: (): object => ({ data: envelopeFixture(mocks.preferences()), isError: false }) },
-			pushDevices: { useQuery: (): object => ({ data: envelopeFixture(mocks.devices()) }) },
-			updatePreferences: mutationOf(mocks.updatePreferences),
-			updateSchedule: mutationOf(mocks.updateSchedule),
-			setConsent: mutationOf(mocks.setConsent),
-			leaveTenant: mutationOf(mocks.leaveTenant),
-			removePushDevice: mutationOf(mocks.removePushDevice),
+			preferences: {
+				useQuery: (): object => {
+					const preferences = mocks.preferences();
+					return { data: preferences === undefined ? undefined : envelopeFixture(preferences), isError: mocks.preferencesFailed() };
+				},
+			},
+			pushDevices: {
+				useQuery: (): object => {
+					const devices = mocks.devices();
+					return { data: devices === undefined ? undefined : envelopeFixture(devices) };
+				},
+			},
+			updatePreferences: mutationOf("updatePreferences", mocks.updatePreferences),
+			updateSchedule: mutationOf("updateSchedule", mocks.updateSchedule),
+			setConsent: mutationOf("setConsent", mocks.setConsent),
+			leaveTenant: mutationOf("leaveTenant", mocks.leaveTenant),
+			removePushDevice: mutationOf("removePushDevice", mocks.removePushDevice),
 		},
 	};
 	return { useAuth: (): { readonly api: typeof api } => ({ api }), useAuthClientType: (): "web" => "web" };
 });
+
+/** Stands in for the kit's time picker: buttons that pick a time, an invalid value, or nothing. */
+function TimePickerProbe({ onValueChange, "aria-labelledby": labelledBy = "time" }: Pick<TimePickerProps, "onValueChange" | "aria-labelledby">): JSX.Element {
+	const pick = useCallback((): void => {
+		onValueChange?.("08:30");
+	}, [onValueChange]);
+	const pickInvalid = useCallback((): void => {
+		onValueChange?.("late");
+	}, [onValueChange]);
+	const clear = useCallback((): void => {
+		onValueChange?.(null);
+	}, [onValueChange]);
+	return (
+		<span>
+			<button type="button" onClick={pick}>{`${labelledBy}: 08:30`}</button>
+			<button type="button" onClick={pickInvalid}>{`${labelledBy}: invalid`}</button>
+			<button type="button" onClick={clear}>{`${labelledBy}: clear`}</button>
+		</span>
+	);
+}
+
+vi.mock("@workspace/ui/components/time-picker", () => ({ TimePicker: TimePickerProbe }));
+
+/** Stands in for the kit's select: buttons that pick a known digest frequency, or a value no option has. */
+function SelectProbe({ onValueChange }: { readonly onValueChange: (value: string | null) => void }): JSX.Element {
+	const pickDaily = useCallback((): void => {
+		onValueChange("DAILY");
+	}, [onValueChange]);
+	const pickUnknown = useCallback((): void => {
+		onValueChange("HOURLY");
+	}, [onValueChange]);
+	return (
+		<span>
+			<button type="button" onClick={pickDaily}>
+				digest: DAILY
+			</button>
+			<button type="button" onClick={pickUnknown}>
+				digest: unknown
+			</button>
+		</span>
+	);
+}
+
+vi.mock("@workspace/ui/components/select", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@workspace/ui/components/select")>()),
+	Select: SelectProbe,
+}));
 
 const PREFERENCES: NotificationPreferencesResponse = {
 	tenantId: null,
@@ -83,6 +164,8 @@ function Providers({ children }: { readonly children: ReactNode }): JSX.Element 
 
 beforeEach(() => {
 	queryClient = new QueryClient();
+	mocks.callbacks.clear();
+	mocks.preferencesFailed.mockReturnValue(false);
 	mocks.preferences.mockReturnValue(PREFERENCES);
 	mocks.devices.mockReturnValue([
 		{
@@ -261,6 +344,24 @@ describe("NotificationSettings", () => {
 		});
 	});
 
+	it("closes the leave dialog on Cancel, but keeps it open while leaving is in flight", async () => {
+		const { rerender } = render(<NotificationSettings />, { wrapper: Providers });
+		fireEvent.click(screen.getByRole("button", { name: NOTIFICATION_SETTINGS_LABELS.leave }));
+		expect(await screen.findByText(NOTIFICATION_SETTINGS_LABELS.leaveTitle("Sunrise Cafe"))).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText(NOTIFICATION_SETTINGS_LABELS.leaveTitle("Sunrise Cafe"))).toBeNull();
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: NOTIFICATION_SETTINGS_LABELS.leave }));
+		expect(await screen.findByText(NOTIFICATION_SETTINGS_LABELS.leaveTitle("Sunrise Cafe"))).toBeTruthy();
+		mocks.pending.add("leaveTenant");
+		rerender(<NotificationSettings />);
+		fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.leaveTitle("Sunrise Cafe"))).toBeTruthy();
+		mocks.pending.clear();
+	});
+
 	it("records consent per store with the wording version, and leaves a store only once asked", async () => {
 		render(<NotificationSettings />, { wrapper: Providers });
 		fireEvent.click(screen.getByRole("switch", { name: /Sunrise Cafe/u }));
@@ -297,6 +398,116 @@ describe("NotificationSettings", () => {
 
 		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.leftTenant)).toBeTruthy();
 		expect(screen.queryByRole("switch", { name: /Sunrise Cafe/u })).toBeNull();
+	});
+
+	it("holds the page's shape while the settings load, and says when they could not", () => {
+		mocks.preferences.mockReturnValue(undefined);
+		mocks.devices.mockReturnValue(undefined);
+		mocks.preferencesFailed.mockReturnValue(true);
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.loadError)).toBeTruthy();
+		expect(screen.queryByRole("switch", { name: NOTIFICATION_SETTINGS_LABELS.quietHours })).toBeNull();
+		expect(screen.queryByText("Pixel 9")).toBeNull();
+	});
+
+	it("says when there is no store and no phone", () => {
+		mocks.preferences.mockReturnValue({ ...PREFERENCES, tenants: [] });
+		mocks.devices.mockReturnValue([]);
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.noTenants)).toBeTruthy();
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.noDevices)).toBeTruthy();
+	});
+
+	it("records platform marketing consent with the wording version", async () => {
+		render(<NotificationSettings />, { wrapper: Providers });
+		fireEvent.click(screen.getByRole("switch", { name: NOTIFICATION_SETTINGS_LABELS.platformConsent }));
+
+		await waitFor(() => {
+			expect(mocks.setConsent).toHaveBeenCalledWith(expect.objectContaining({ scope: "PLATFORM", tenantId: null, granted: true, source: "SETTINGS" }));
+		});
+	});
+
+	it("saves the quiet hours' start and end, and a digest frequency, ignoring a time or frequency it cannot read", async () => {
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		for (const field of ["quiet-start-label", "quiet-end-label"]) {
+			fireEvent.click(screen.getByRole("button", { name: `${field}: clear` }));
+			fireEvent.click(screen.getByRole("button", { name: `${field}: invalid` }));
+			fireEvent.click(screen.getByRole("button", { name: `${field}: 08:30` }));
+		}
+		fireEvent.click(screen.getByRole("button", { name: "digest: unknown" }));
+		fireEvent.click(screen.getByRole("button", { name: "digest: DAILY" }));
+
+		await waitFor(() => {
+			expect(mocks.updateSchedule.mock.calls.map((call) => call.at(0))).toEqual([
+				{ ...PREFERENCES.schedule, quietStartMinute: 510 },
+				{ ...PREFERENCES.schedule, quietEndMinute: 510 },
+				{ ...PREFERENCES.schedule, digestFrequency: "DAILY" },
+			]);
+		});
+	});
+
+	it("hides the quiet-hours times while quiet hours are off", () => {
+		mocks.preferences.mockReturnValue({ ...PREFERENCES, schedule: { ...PREFERENCES.schedule, quietHoursEnabled: false } });
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		expect(screen.queryByText(NOTIFICATION_SETTINGS_LABELS.quietUntil)).toBeNull();
+	});
+
+	it("switches the schedule to this device's time zone", async () => {
+		mocks.preferences.mockReturnValue({ ...PREFERENCES, schedule: { ...PREFERENCES.schedule, timeZone: "Pacific/Chatham" } });
+		render(<NotificationSettings />, { wrapper: Providers });
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+		fireEvent.click(screen.getByRole("button", { name: NOTIFICATION_SETTINGS_LABELS.useDeviceZone(zone) }));
+
+		await waitFor(() => {
+			expect(mocks.updateSchedule).toHaveBeenCalledWith(expect.objectContaining({ timeZone: zone }));
+		});
+	});
+
+	it.each(["updatePreferences", "updateSchedule", "setConsent"])("reloads the settings after %s settles, either way", (name: string) => {
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		settle(name, "onSuccess");
+		settle(name, "onError");
+
+		expect(invalidate).toHaveBeenCalledTimes(2);
+	});
+
+	it("reloads the phones once one was removed, and keeps them when the removal failed", () => {
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		settle("removePushDevice", "onError");
+		expect(invalidate).not.toHaveBeenCalled();
+		settle("removePushDevice", "onSuccess");
+		expect(invalidate).toHaveBeenCalledTimes(1);
+	});
+
+	it("names an unlabelled phone by its platform and marks the one in use", () => {
+		mocks.devices.mockReturnValue([
+			{
+				id: DEVICE,
+				platform: "IOS",
+				surface: "CUSTOMER",
+				deviceLabel: null,
+				appVersion: "1.0.0",
+				lastSeenAt: epochMs(0),
+				isCurrentSession: true,
+				createdAt: epochMs(0),
+				updatedAt: epochMs(0),
+				isDeleted: false,
+				deletedAt: null,
+			},
+		]);
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.platforms.IOS)).toBeTruthy();
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.thisDevice)).toBeTruthy();
 	});
 
 	it("lists the phones and removes one", async () => {

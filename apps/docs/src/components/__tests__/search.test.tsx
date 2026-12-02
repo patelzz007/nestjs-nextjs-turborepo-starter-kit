@@ -6,7 +6,7 @@ import { fetchSearchIndex } from "@/hooks/use-search-index";
 
 import { LearningCenterView } from "../learning-center";
 import { isSearchShortcut, useOpenSearch } from "../search-provider";
-import { SearchPage } from "../search-page";
+import { PAGE_RESULT_LIMIT, SearchPage } from "../search-page";
 import { SiteHeader } from "../site-header";
 import { jsonFetch, SEARCH_ENTRIES, SECTIONS } from "./fixtures";
 import { renderWithRouter } from "./render-with-router";
@@ -62,6 +62,17 @@ describe("useOpenSearch", () => {
 		}
 		vi.spyOn(console, "error").mockImplementation(() => undefined);
 		expect(() => render(<Orphan />)).toThrow(/SearchProvider/);
+	});
+});
+
+describe("search dialog, other keys", () => {
+	it("should stay closed for a key that is not the shortcut", async () => {
+		await renderWithRouter(<p>Page</p>);
+		await act(async () => {
+			fireEvent.keyDown(document, { key: "a" });
+			await Promise.resolve();
+		});
+		expect(screen.queryByRole("combobox", { name: "Search the docs" })).toBeNull();
 	});
 });
 
@@ -123,6 +134,29 @@ describe("SearchPage", () => {
 		});
 	});
 
+	it("should show a heading hit without an excerpt, stay on the page when submitted, and mark a full page of results with +", async () => {
+		await renderWithRouter(<SearchPage query="tenant" onQueryChange={vi.fn()} />);
+		const hit = await screen.findByRole("link", { name: /Tenant boundary/ });
+		expect(hit.querySelectorAll("span")).toHaveLength(2);
+		const form = screen.getByRole("searchbox").closest("form");
+		if (form === null) {
+			throw new Error("no search form");
+		}
+		expect(fireEvent.submit(form)).toBe(false);
+		cleanup();
+
+		const many = Array.from({ length: PAGE_RESULT_LIMIT + 1 }, (_unused, index) => ({
+			kind: "page",
+			title: `Widget ${String(index)}`,
+			href: `/docs/w/${String(index)}`,
+			context: "Widgets",
+			text: "widget",
+		}));
+		vi.stubGlobal("fetch", jsonFetch(many));
+		await renderWithRouter(<SearchPage query="widget" onQueryChange={vi.fn()} />);
+		expect(await screen.findByText(`${String(PAGE_RESULT_LIMIT)}+ results for “widget”`)).toBeTruthy();
+	});
+
 	it("should prompt before a search, explain an empty result and report a failed index", async () => {
 		const { unmount } = await renderWithRouter(<SearchPage query="" onQueryChange={vi.fn()} />);
 		expect(await screen.findByText(/Type to search/)).toBeTruthy();
@@ -168,6 +202,14 @@ describe("SiteHeader", () => {
 			await Promise.resolve();
 		});
 		expect(await screen.findByRole("dialog", { name: "Search the docs" })).toBeTruthy();
+	});
+});
+
+describe("LearningCenterView, without guides", () => {
+	it("should draw no picture grid when there is no section", async () => {
+		await renderWithRouter(<LearningCenterView center={{ sections: [], quickLinks: {}, covers: {} }} />);
+		expect(screen.getByRole("heading", { level: 1, name: "Monorepo Learning Center" })).toBeTruthy();
+		expect(document.querySelector("header ul")).toBeNull();
 	});
 });
 

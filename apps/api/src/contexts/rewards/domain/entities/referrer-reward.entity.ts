@@ -67,18 +67,6 @@ export class ReferrerReward {
 		return this.changed;
 	}
 
-	public get currentStatus(): RewardReviewState["status"] {
-		return this.review.status;
-	}
-
-	public get currentExpiry(): EpochMs {
-		return this.expiryDate;
-	}
-
-	public get currentTitle(): string {
-		return this.title;
-	}
-
 	public followLifecycle(review: RewardReviewState, now: EpochMs): void {
 		this.review = review;
 		this.touch(now);

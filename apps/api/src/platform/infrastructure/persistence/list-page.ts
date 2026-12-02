@@ -25,6 +25,9 @@
 //
 // `fetchSegmentedPage` is the grouped variant: offset pages over one group of
 // rows, then the next (each in the list order). It has no keyset.
+//
+// `fetchOffsetListPage` serves a list whose default order is no keyset (offset
+// pages only): it refuses a cursor and needs no way to join one.
 
 import { buildOffsetPaginationMeta, type OffsetPaginationMeta, type PaginatedServiceResult } from "@workspace/shared";
 
@@ -65,6 +68,20 @@ export interface ListPageSpec<TWhere, TOrderBy, TRow> {
 export async function fetchListPage<TWhere, TOrderBy, TRow>(request: ListPageRequest, spec: ListPageSpec<TWhere, TOrderBy, TRow>): Promise<RepositoryListResult<TRow>> {
 	if (request.cursor !== undefined) {
 		return fetchKeysetPage(request.cursor, request.limit, spec);
+	}
+	return fetchOffsetPage(request, spec);
+}
+
+/** A list whose default order is no keyset: nothing continues it after a cursor, so it has neither a keyset nor a way to join one. */
+export type OffsetListPageSpec<TWhere, TOrderBy, TRow> = Omit<ListPageSpec<TWhere, TOrderBy, TRow>, "keyset" | "and">;
+
+/** {@link fetchListPage} for an offset-only list: a cursor is refused (400), never ignored. */
+export async function fetchOffsetListPage<TWhere, TOrderBy, TRow>(
+	request: ListPageRequest,
+	spec: OffsetListPageSpec<TWhere, TOrderBy, TRow>,
+): Promise<RepositoryListResult<TRow>> {
+	if (request.cursor !== undefined) {
+		throw new CursorPaginationUnsupportedError();
 	}
 	return fetchOffsetPage(request, spec);
 }
@@ -140,7 +157,7 @@ interface BoundedCount {
 }
 
 /** Counts `where` exactly, or up to `countCap` (one more row is asked for, to know whether there are more). */
-export async function boundedCount<TWhere, TOrderBy, TRow>(spec: ListPageSpec<TWhere, TOrderBy, TRow>, where: TWhere): Promise<BoundedCount> {
+export async function boundedCount<TWhere, TOrderBy, TRow>(spec: Pick<ListPageSpec<TWhere, TOrderBy, TRow>, "count" | "countCap">, where: TWhere): Promise<BoundedCount> {
 	if (spec.countCap === undefined) {
 		return { count: await spec.count(where), capped: false };
 	}
@@ -153,7 +170,10 @@ function cappedFlag(capped: boolean): { readonly totalIsCapped?: boolean } {
 	return capped ? { totalIsCapped: true } : {};
 }
 
-async function fetchOffsetPage<TWhere, TOrderBy, TRow>(request: ListPageRequest, spec: ListPageSpec<TWhere, TOrderBy, TRow>): Promise<RepositoryListResult<TRow>> {
+async function fetchOffsetPage<TWhere, TOrderBy, TRow>(
+	request: ListPageRequest,
+	spec: OffsetListPageSpec<TWhere, TOrderBy, TRow> & Pick<ListPageSpec<TWhere, TOrderBy, TRow>, "keyset">,
+): Promise<RepositoryListResult<TRow>> {
 	const counted: BoundedCount = await boundedCount(spec, spec.where);
 	const total: number = counted.count;
 	const offsetMeta: OffsetPaginationMeta = buildOffsetPaginationMeta(total, request.page, request.limit);

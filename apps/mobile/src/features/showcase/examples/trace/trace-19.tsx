@@ -73,7 +73,7 @@ function isDecisive(verdict: Verdict): boolean {
 
 // Rules run in order and the first allow or deny decides. Everything after it is still listed, as pending,
 // so a reader sees which rules never got a say instead of wondering whether they were checked.
-function evaluate(memberId: string | null, resourceId: string | null): Evaluation {
+export function evaluate(memberId: string | null, resourceId: string | null): Evaluation {
 	const member = MEMBERS.find((candidate: Member): boolean => candidate.value === memberId) ?? MARIA;
 	const resource = RESOURCES.find((candidate: Resource): boolean => candidate.value === resourceId) ?? BILLING_SETTINGS;
 	const { firstName } = member;

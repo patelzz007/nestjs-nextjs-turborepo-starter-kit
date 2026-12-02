@@ -89,9 +89,11 @@ export const RowActionsMenu = memoGeneric(function RowActionsMenu<TData extends 
 	const handleActionClick = React.useCallback(
 		(event: React.SyntheticEvent): void => {
 			const key = event.currentTarget.getAttribute("data-action-key");
-			const action = actions.find((candidate) => candidate.key === key);
-			if (action !== undefined) {
-				void runRowAction(action, row, setRunState);
+			// The control was rendered for one of these actions: find which.
+			for (const action of actions) {
+				if (action.key === key) {
+					void runRowAction(action, row, setRunState);
+				}
 			}
 		},
 		[actions, row],

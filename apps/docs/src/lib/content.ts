@@ -296,15 +296,15 @@ export function createContentStore(sources: ContentSources): ContentStore {
 	}
 
 	async function learningCenter(): Promise<LearningCenter> {
+		// The sections are built from the guides, so every guide listed in them is one of `guides`.
+		const listed = new Set(flattenNav(sections).map((item) => item.id));
 		const entries = await Promise.all(
-			flattenNav(sections).map(async (item): Promise<readonly [string, readonly TocItem[]]> => {
-				const entry = guidesById.get(item.id);
-				if (entry === undefined) {
-					return [item.id, []];
-				}
-				const { headings } = await renderOnce("docs", entry);
-				return [item.id, topSections(headings, QUICK_LINKS_PER_CARD)];
-			}),
+			guides
+				.filter((entry) => listed.has(entry.id))
+				.map(async (entry): Promise<readonly [string, readonly TocItem[]]> => {
+					const { headings } = await renderOnce("docs", entry);
+					return [entry.id, topSections(headings, QUICK_LINKS_PER_CARD)];
+				}),
 		);
 		const covers = Object.fromEntries(
 			flattenNav(sections).flatMap((item): [string, string][] => {

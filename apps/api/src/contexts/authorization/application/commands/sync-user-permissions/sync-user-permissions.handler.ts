@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
 import type { UserAuthorizationAggregate } from "../../../domain/aggregates/user-authorization.aggregate";
@@ -16,8 +17,8 @@ import { SyncUserPermissionsCommand } from "./sync-user-permissions.command";
 @CommandHandler(SyncUserPermissionsCommand)
 export class SyncUserPermissionsHandler implements ICommandHandler<SyncUserPermissionsCommand, void> {
 	public constructor(
-		private readonly rbac: RbacMutationScope,
-		private readonly guard: RbacMutationGuard,
+		@Inject(RbacMutationScope) private readonly rbac: Pick<RbacMutationScope, "run">,
+		@Inject(RbacMutationGuard) private readonly guard: Pick<RbacMutationGuard, "requireManageableAccount" | "assertCanGrantPermissions">,
 	) {}
 
 	public async execute(command: SyncUserPermissionsCommand): Promise<void> {

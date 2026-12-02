@@ -11,16 +11,23 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 
 const ROLES: readonly string[] = ["Admin", "Member", "Viewer"];
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup32Example(): React.JSX.Element {
 	const [role, setRole] = useState("Admin");
-
-	// Each menu item carries its role in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setRole(value);
-		}
-	}, []);
 
 	return (
 		<Field className="max-w-xs">
@@ -41,9 +48,9 @@ export function InputGroup32Example(): React.JSX.Element {
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="min-w-32">
 							{ROLES.map((option) => (
-								<DropdownMenuItem key={option} data-value={option} onClick={handleSelect}>
+								<ChoiceMenuItem key={option} choice={option} onChoose={setRole}>
 									{option}
-								</DropdownMenuItem>
+								</ChoiceMenuItem>
 							))}
 						</DropdownMenuContent>
 					</DropdownMenu>

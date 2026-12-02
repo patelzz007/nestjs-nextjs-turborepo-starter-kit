@@ -40,5 +40,12 @@
 		"description": "Auto-resize textarea with character count. Best for a 280 character Bio whose live count by the label turns to the warning tone 20 short of the cap and red at it.",
 		"file": "textarea-6",
 		"export": "Textarea6Example"
+	},
+	{
+		"id": "c-textarea-7",
+		"label": "Floating Label",
+		"description": "Outlined textarea with a floating label. Best for a message field whose label rests on the first line and rises onto the border on focus or once it holds text.",
+		"file": "textarea-7",
+		"export": "Textarea7Example"
 	}
 ]

@@ -10,6 +10,7 @@
 import { BlockList, isIP } from "node:net";
 
 import { LIST_SLOT_INDEX, type IpAddressScope } from "@workspace/shared";
+import { z } from "zod";
 
 import { normalizeAddress } from "./client-ip";
 
@@ -35,13 +36,14 @@ const SPECIAL_PURPOSE_RANGES: readonly (readonly [Exclude<IpAddressScope, "PUBLI
 	["RESERVED", ["0.0.0.0/8", "192.0.0.0/24", "240.0.0.0/4", "255.255.255.255/32", "::/128", "100::/64"]],
 ];
 
+/** Every range above is written `network/prefix`. */
+const CidrGroupsSchema = z.object({ network: z.string(), prefix: z.coerce.number() });
+
 function compile(ranges: readonly string[]): BlockList {
 	const list = new BlockList();
 	for (const range of ranges) {
-		const [network, prefix] = range.split("/");
-		if (network !== undefined && prefix !== undefined) {
-			list.addSubnet(network, Number(prefix), isIP(network) === IPV4_FAMILY ? "ipv4" : "ipv6");
-		}
+		const { network, prefix } = CidrGroupsSchema.parse(/^(?<network>[^/]+)\/(?<prefix>\d+)$/u.exec(range)?.groups);
+		list.addSubnet(network, prefix, isIP(network) === IPV4_FAMILY ? "ipv4" : "ipv6");
 	}
 	return list;
 }

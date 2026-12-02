@@ -10,7 +10,7 @@ export default defineConfig({
 			provider: "v8",
 			reporter: ["text-summary"],
 			include: ["src/**/*.ts"],
-			thresholds: { lines: 96, statements: 96, functions: 96, branches: 85 },
+			thresholds: { lines: 98, statements: 98, functions: 99, branches: 95 },
 		},
 		environment: "node",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

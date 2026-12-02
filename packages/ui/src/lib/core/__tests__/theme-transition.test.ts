@@ -104,6 +104,29 @@ describe("runThemeTransition", () => {
 	});
 });
 
+describe("runThemeTransition when the browser skips the transition", () => {
+	it("keeps the applied theme and draws no clip", async () => {
+		const skipped = Promise.reject(new DOMException("Skipped", "AbortError"));
+		const start = vi.fn<(update: () => void) => FakeViewTransition>((update) => {
+			update();
+			return { ready: skipped, finished: Promise.resolve() };
+		});
+		Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+		stubReducedMotion(false);
+		const animate = vi.fn();
+		Object.defineProperty(document.documentElement, "animate", { configurable: true, value: animate });
+		const apply = vi.fn();
+
+		runThemeTransition(apply, ORIGIN);
+		await vi.waitFor((): void => {
+			expect(document.documentElement.dataset.themeTransition).toBeUndefined();
+		});
+
+		expect(apply).toHaveBeenCalledTimes(1);
+		expect(animate).not.toHaveBeenCalled();
+	});
+});
+
 describe("themeTransitionOrigin", () => {
 	it("is the centre of the control that switched the theme", () => {
 		const button = document.createElement("button");

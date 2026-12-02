@@ -121,6 +121,24 @@ describe("NetworkQualityMonitor", () => {
 		monitor.stop();
 	});
 
+	it("ignores a second start, a stop before any start, and news it already had", async () => {
+		const network = instantProbe();
+		const monitor = new NetworkQualityMonitor({ probe: network.probe, now: (): number => Date.now(), clock: (): number => Date.now() });
+		monitor.stop();
+		monitor.start();
+		monitor.start();
+		await settle();
+		const afterStart = network.calls();
+
+		monitor.setOnline(true);
+		monitor.setVisible(true);
+		await settle();
+
+		expect(afterStart).toBe(REQUESTS_PER_TEST);
+		expect(network.calls()).toBe(afterStart);
+		monitor.stop();
+	});
+
 	it("does not test while created offline", async () => {
 		const network = instantProbe();
 		const monitor = monitorWith(network.probe, false);

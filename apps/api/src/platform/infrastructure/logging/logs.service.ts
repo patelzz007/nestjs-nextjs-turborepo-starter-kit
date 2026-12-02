@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 
 import { LogServiceOptionsSchema, MetadataValueSchema, type LogServiceOptions } from "@workspace/shared";
 
@@ -22,7 +22,7 @@ export type LogOptions = LogServiceOptions;
 export class LogService {
 	private readonly logger: Logger = new Logger(LogService.name);
 
-	public constructor(private readonly requestContext: RequestContextService) {}
+	public constructor(@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "logFields">) {}
 
 	public info(message: string, options?: LogOptions): void {
 		const parsed = options === undefined ? undefined : LogServiceOptionsSchema.parse(options);

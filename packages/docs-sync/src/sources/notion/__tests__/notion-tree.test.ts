@@ -63,6 +63,17 @@ describe("placementOf", () => {
 		expect(reasonsOf(row("p", { kind: "page", ownSlug: "p", parentIds: ["host"] }), tree(host))).toEqual(['The Parent of this page is the page "Host", not a folder.']);
 	});
 
+	it("names the folder above the page when it is the one with two Parents or a page for a Parent", () => {
+		const twoParents = row("f", { title: "Guides", parentIds: ["technical", "api"] });
+		expect(reasonsOf(row("p", { kind: "page", ownSlug: "p", parentIds: ["f"] }), tree(technical, api, twoParents))).toEqual(['The folder "Guides" has more than one Parent.']);
+
+		const host = row("host", { kind: "page", ownSlug: "host", title: "Host" });
+		const inPage = row("g", { title: "Inner", parentIds: ["host"] });
+		expect(reasonsOf(row("p", { kind: "page", ownSlug: "p", parentIds: ["g"] }), tree(host, inPage))).toEqual([
+			'The Parent of the folder "Inner" is the page "Host", not a folder.',
+		]);
+	});
+
 	it("refuses folders that go round in a circle", () => {
 		const a = row("a", { parentIds: ["b"] });
 		const b = row("b", { parentIds: ["a"] });

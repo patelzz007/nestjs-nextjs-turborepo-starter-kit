@@ -31,7 +31,7 @@ export function findMissingThemeVariables(themes: ReadonlyMap<string, readonly s
 }
 
 /** Orders strings by UTF-16 code units — unlike `localeCompare`, identical on every machine and locale. */
-function compareCodeUnits(left: string, right: string): number {
+export function compareCodeUnits(left: string, right: string): number {
 	if (left === right) {
 		return 0;
 	}

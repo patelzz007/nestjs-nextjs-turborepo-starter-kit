@@ -38,7 +38,7 @@ import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels
 import { cva } from "class-variance-authority";
 import { Loader2Icon } from "lucide-react";
 import * as React from "react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 
 // ── Zod schemas (rule 13: no inline unions, no `typeof` checks) ─────────────
@@ -248,12 +248,27 @@ interface AlertDialogActionContextValue {
 	readonly confirmLoading: boolean;
 	readonly confirmDisabled: boolean;
 	readonly onConfirm: (() => void) | undefined;
+	/**
+	 * A footer composed with its own buttons announces itself, so the content leaves out its built-in Cancel and
+	 * action (one row of buttons, never two). Returns the footer's goodbye, run when it unmounts.
+	 */
+	readonly registerComposedFooter: () => () => void;
+}
+
+/** Outside a content (a footer rendered on its own), nothing listens: registering is a no-op. */
+function noComposedFooterRegistry(): () => void {
+	return noComposedFooterGoodbye;
+}
+
+function noComposedFooterGoodbye(): void {
+	// Nothing was registered, so there is nothing to undo.
 }
 
 const AlertDialogActionContext = React.createContext<AlertDialogActionContextValue>({
 	confirmLoading: false,
 	confirmDisabled: false,
 	onConfirm: undefined,
+	registerComposedFooter: noComposedFooterRegistry,
 });
 
 /** The dialog's window, with `severity` styling and the options real confirmations need: typed confirmation, a required reason, a countdown, a third action, an undo hint and a remembered choice. */
@@ -339,7 +354,19 @@ const AlertDialogContent = React.forwardRef<HTMLDivElement, AlertDialogContentPr
 		[onReasonValueChange],
 	);
 
-	const contextValue = useMemo<AlertDialogActionContextValue>(() => ({ confirmLoading, confirmDisabled, onConfirm }), [confirmLoading, confirmDisabled, onConfirm]);
+	// How many footers composed with their own buttons are mounted: while any is, the built-in one stays out.
+	const [composedFooters, setComposedFooters] = useState(0);
+	const registerComposedFooter = useCallback((): (() => void) => {
+		setComposedFooters((count) => count + 1);
+		return (): void => {
+			setComposedFooters((count) => count - 1);
+		};
+	}, []);
+
+	const contextValue = useMemo<AlertDialogActionContextValue>(
+		() => ({ confirmLoading, confirmDisabled, onConfirm, registerComposedFooter }),
+		[confirmLoading, confirmDisabled, onConfirm, registerComposedFooter],
+	);
 
 	// Unique per instance — two open dialogs (or a nested one) must not share ids.
 	const fieldIdPrefix = React.useId();
@@ -413,21 +440,23 @@ const AlertDialogContent = React.forwardRef<HTMLDivElement, AlertDialogContentPr
 								) : null}
 							</div>
 
-							{/* Footer */}
-							<AlertDialogFooter
-								actionOrder={actionOrder}
-								stackOrder={stackOrder}
-								confirmShortcut={confirmShortcut}
-								confirmLoading={confirmLoading}
-								loadingLabel={resolvedLabels.loading}
-								confirmLabel={resolvedLabels.confirm}
-								cancelLabel={resolvedLabels.cancel}
-								countdownLabel={countdownActive ? String(remaining) : undefined}
-								thirdAction={thirdAction}
-								onConfirm={onConfirm}
-								onCancel={onCancel}
-								severity={severity}
-							/>
+							{/* Footer: the built-in one, unless the dialog composes its own buttons */}
+							{composedFooters > 0 ? null : (
+								<AlertDialogFooter
+									actionOrder={actionOrder}
+									stackOrder={stackOrder}
+									confirmShortcut={confirmShortcut}
+									confirmLoading={confirmLoading}
+									loadingLabel={resolvedLabels.loading}
+									confirmLabel={resolvedLabels.confirm}
+									cancelLabel={resolvedLabels.cancel}
+									countdownLabel={countdownActive ? String(remaining) : undefined}
+									thirdAction={thirdAction}
+									onConfirm={onConfirm}
+									onCancel={onCancel}
+									severity={severity}
+								/>
+							)}
 						</AlertDialogActionContext.Provider>
 					</div>
 				</div>
@@ -547,6 +576,7 @@ const AlertDialogFooter = React.forwardRef<HTMLDivElement, AlertDialogFooterProp
 		onConfirm,
 		onCancel,
 		severity = "info",
+		children,
 		...props
 	},
 	ref,
@@ -554,6 +584,10 @@ const AlertDialogFooter = React.forwardRef<HTMLDivElement, AlertDialogFooterProp
 	const labels = useUiKitLabels("alertDialog");
 	const context = React.useContext(AlertDialogActionContext);
 	const isConfirmDisabled = context.confirmDisabled;
+	// Composed with its own buttons: show those, and keep the content's built-in row out.
+	const isComposed = children !== undefined && children !== null;
+	const { registerComposedFooter } = context;
+	useLayoutEffect((): (() => void) | undefined => (isComposed ? registerComposedFooter() : undefined), [isComposed, registerComposedFooter]);
 
 	return (
 		<div
@@ -566,19 +600,25 @@ const AlertDialogFooter = React.forwardRef<HTMLDivElement, AlertDialogFooterProp
 				className,
 			)}
 			{...props}>
-			{thirdAction}
-			<AlertDialogCancel onCancel={onCancel}>{cancelLabel ?? labels.cancel}</AlertDialogCancel>
-			<AlertDialogAction
-				confirmLoading={confirmLoading}
-				loadingLabel={loadingLabel}
-				confirmLabel={confirmLabel}
-				confirmShortcut={confirmShortcut}
-				countdownLabel={countdownLabel}
-				onConfirm={onConfirm}
-				disabled={isConfirmDisabled}
-				severity={severity}
-				className={cn(actionOrder === "cancel-first" && "order-first sm:order-0")}
-			/>
+			{isComposed ? (
+				children
+			) : (
+				<>
+					{thirdAction}
+					<AlertDialogCancel onCancel={onCancel}>{cancelLabel ?? labels.cancel}</AlertDialogCancel>
+					<AlertDialogAction
+						confirmLoading={confirmLoading}
+						loadingLabel={loadingLabel}
+						confirmLabel={confirmLabel}
+						confirmShortcut={confirmShortcut}
+						countdownLabel={countdownLabel}
+						onConfirm={onConfirm}
+						disabled={isConfirmDisabled}
+						severity={severity}
+						className={cn(actionOrder === "cancel-first" && "order-first sm:order-0")}
+					/>
+				</>
+			)}
 		</div>
 	);
 });

@@ -59,8 +59,9 @@ function GuardedNavigator({ runtime, fontsReady }: AppShellProps): React.JSX.Ele
 
 	React.useEffect((): void => {
 		startAppRuntime(runtime, loadPreferences).catch((): void => {
-			// Nothing on the device could be read: start signed out rather than stay on the splash screen.
-			session.signedOut("none");
+			// Nothing on the device could be read: start signed out rather than stay on the splash screen. This finishes the
+			// restore (a "Signed Out" is ignored while the session is still starting, so it would leave the splash up).
+			session.restored({ status: "signedOut", reason: "none" });
 		});
 	}, [runtime, session]);
 

@@ -70,12 +70,10 @@ function FlagDetailLoaded({ flag, revisions }: { readonly flag: FeatureFlagDetai
 	const { mutateAsync: putOverride } = setOverride;
 	const { mutateAsync: dropOverride } = removeOverride;
 	const decidePending = React.useCallback(
-		async (approve: boolean, reason: string): Promise<void> => {
-			if (pending !== null) {
-				await decideRevision({ key: flag.key, number: pending.number, decision: approve ? "APPROVE" : "REJECT", reason });
-			}
+		async (number: number, approve: boolean, reason: string): Promise<void> => {
+			await decideRevision({ key: flag.key, number, decision: approve ? "APPROVE" : "REJECT", reason });
 		},
-		[decideRevision, flag.key, pending],
+		[decideRevision, flag.key],
 	);
 	const saveOverride = React.useCallback(
 		async (override: OverrideInput): Promise<void> => {

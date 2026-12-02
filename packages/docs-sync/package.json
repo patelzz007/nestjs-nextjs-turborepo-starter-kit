@@ -24,14 +24,14 @@
 	},
 	"devDependencies": {
 		"@types/mdast": "^4.0.4",
-		"@types/node": "^26.6.6",
+		"@types/node": "^26.6.11",
 		"@workspace/oxlint-config": "workspace:*",
 		"@workspace/typescript-config": "workspace:*",
-		"oxfmt": "0.79.0",
-		"oxlint": "1.94.0",
-		"oxlint-tsgolint": "7.0.2007",
-		"tsrs": "7.1.0-beta.tsrs2",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsrs": "7.1.0-beta.tsrs7",
 		"typescript": "7.0.2",
-		"vitest": "^5.1.0"
+		"vitest": "^5.1.2"
 	}
 }

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GripVerticalIcon } from "lucide-react";
 import { useState } from "react";
+import { itemAt } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Sortable, SortableItem, SortableItemHandle, type SortableCommitMeta } from "@workspace/ui/components/sortable";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -58,9 +59,13 @@ export function Sortable8Example(): React.JSX.Element {
 	// new order optimistically; meta.previousValue is the order before the drag.
 	const handleValueCommit = React.useCallback((next: Item[], meta: SortableCommitMeta<Item>): void => {
 		const previous = meta.previousValue;
-		const moved = next.at(meta.overIndex);
-		const position = String(meta.overIndex + 1);
-		const savedMessage = moved === undefined ? `Saved position ${position}` : `Saved "${moved.title}" at position ${position}`;
+		// The drop index is always a slot of the committed order, so it names the item that was moved.
+		const movedTitle = itemAt(
+			next.map((item: Item): string => item.title),
+			meta.overIndex,
+			"",
+		);
+		const savedMessage = `Saved "${movedTitle}" at position ${String(meta.overIndex + 1)}`;
 
 		toastMessage
 			.promise(persistOrder(), {

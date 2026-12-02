@@ -68,26 +68,23 @@ const phoneInputVariants = cva("flex", {
 /** Marks the library's container element, which receives `className`. */
 const PHONE_INPUT_CONTAINER_PROPS: Readonly<Record<"data-slot", string>> = { "data-slot": "phone-input" };
 
-interface PhoneInputContextValue {
+/** What the field hands its number input, through the library's `numberInputProps` (spread onto `inputComponent`). */
+interface PhoneNumberInputExtras {
+	readonly variant: PhoneInputSize;
+	/** The ref the caller gave `PhoneInput`, which reaches the input. */
+	readonly forwardedInputRef: React.ForwardedRef<HTMLInputElement>;
+}
+
+/** What the field hands its country picker, through the library's `countrySelectProps` (spread onto `countrySelectComponent`). */
+interface PhoneCountrySelectExtras {
 	readonly variant: PhoneInputSize;
 	readonly popupClassName: string | undefined;
 	readonly scrollAreaClassName: string | undefined;
 	readonly labels: PhoneInputLabels;
-	readonly inputRef: React.ForwardedRef<HTMLInputElement>;
-}
-
-const PhoneInputContext = React.createContext<PhoneInputContextValue | null>(null);
-
-function usePhoneInputContext(): PhoneInputContextValue {
-	const context = React.useContext(PhoneInputContext);
-	if (context === null) {
-		throw new Error("PhoneInput parts must be rendered inside <PhoneInput>.");
-	}
-	return context;
 }
 
 type PhoneInputProps = Omit<React.ComponentProps<"input">, "onChange" | "value" | "ref" | "size" | "defaultValue" | "style"> &
-	Omit<BasePhoneInput.FeatureProps<object>, "flagComponent" | "countrySelectComponent" | "inputComponent"> & {
+	Omit<BasePhoneInput.FeatureProps<object>, "flagComponent" | "countrySelectComponent" | "countrySelectProps" | "inputComponent" | "numberInputProps"> & {
 		/** The current phone number value in E.164 format. */
 		readonly value?: BasePhoneInput.Value | undefined;
 		/** Called with the number in E.164 (e.g. "+60123456789"), or "" once the field is emptied. */
@@ -112,9 +109,14 @@ function FlagComponent({ country, countryName }: BasePhoneInput.FlagProps): Reac
 	);
 }
 
-function InputComponent({ className, ref, ...props }: InputProps & { readonly ref?: React.Ref<HTMLInputElement> }): React.JSX.Element {
-	const { variant, inputRef } = usePhoneInputContext();
-	const setRefs = React.useMemo(() => mergeRefs(ref, inputRef), [ref, inputRef]);
+function InputComponent({
+	className,
+	ref,
+	variant,
+	forwardedInputRef,
+	...props
+}: InputProps & PhoneNumberInputExtras & { readonly ref?: React.Ref<HTMLInputElement> }): React.JSX.Element {
+	const setRefs = React.useMemo(() => mergeRefs(ref, forwardedInputRef), [ref, forwardedInputRef]);
 
 	return <Input ref={setRefs} size={variant} className={cn("rounded-s-none focus:z-1", PHONE_INPUT_HEIGHT[variant], className)} {...props} />;
 }
@@ -124,8 +126,8 @@ interface CountryEntry {
 	readonly value: BasePhoneInput.Country | undefined;
 }
 
-/** The props react-phone-number-input passes its `countrySelectComponent`. */
-interface CountrySelectProps {
+/** The props react-phone-number-input passes its `countrySelectComponent`, with the field's own extras. */
+interface CountrySelectProps extends PhoneCountrySelectExtras {
 	readonly disabled?: boolean | undefined;
 	readonly readOnly?: boolean | undefined;
 	readonly value: BasePhoneInput.Country | undefined;
@@ -155,8 +157,17 @@ function CountryRow({ country, label }: CountryRowProps): React.JSX.Element {
 	);
 }
 
-function CountrySelect({ disabled = false, readOnly = false, value: selectedCountry, options, onChange }: CountrySelectProps): React.JSX.Element {
-	const { variant, popupClassName, scrollAreaClassName, labels } = usePhoneInputContext();
+function CountrySelect({
+	disabled = false,
+	readOnly = false,
+	value: selectedCountry,
+	options,
+	onChange,
+	variant,
+	popupClassName,
+	scrollAreaClassName,
+	labels,
+}: CountrySelectProps): React.JSX.Element {
 	const [searchValue, setSearchValue] = React.useState("");
 	const inert = disabled || readOnly;
 
@@ -171,11 +182,14 @@ function CountrySelect({ disabled = false, readOnly = false, value: selectedCoun
 
 	const handleValueChange = React.useCallback(
 		(country: BasePhoneInput.Country | null): void => {
-			if (country !== null) {
-				onChange(country);
+			// The picker reports one of the countries it listed (or none, when cleared): find which.
+			for (const entry of countryOptions) {
+				if (entry.value === country) {
+					onChange(entry.value);
+				}
 			}
 		},
-		[onChange],
+		[countryOptions, onChange],
 	);
 
 	const handleInputValueChange = React.useCallback((query: string): void => {
@@ -231,9 +245,10 @@ const PhoneInput = React.forwardRef<HTMLInputElement, PhoneInputProps>(function 
 	const labels = useUiKitLabels("phoneInput", uiKitLabels);
 	const state = resolveFieldState({ disabled, ariaInvalid });
 
-	const contextValue = React.useMemo<PhoneInputContextValue>(
-		() => ({ variant, popupClassName, scrollAreaClassName, labels, inputRef: ref }),
-		[variant, popupClassName, scrollAreaClassName, labels, ref],
+	const numberInputProps = React.useMemo((): PhoneNumberInputExtras => ({ variant, forwardedInputRef: ref }), [variant, ref]);
+	const countrySelectProps = React.useMemo(
+		(): PhoneCountrySelectExtras => ({ variant, popupClassName, scrollAreaClassName, labels }),
+		[variant, popupClassName, scrollAreaClassName, labels],
 	);
 
 	// The library reads an absent value as an empty field ("" would be parsed as a number).
@@ -247,21 +262,21 @@ const PhoneInput = React.forwardRef<HTMLInputElement, PhoneInputProps>(function 
 	);
 
 	return (
-		<PhoneInputContext.Provider value={contextValue}>
-			<BasePhoneInput.default
-				className={cn(phoneInputVariants({ state }), className)}
-				containerComponentProps={PHONE_INPUT_CONTAINER_PROPS}
-				flagComponent={FlagComponent}
-				countrySelectComponent={CountrySelect}
-				inputComponent={InputComponent}
-				smartCaret={false}
-				disabled={disabled === true}
-				aria-invalid={ariaInvalid}
-				{...valueProps}
-				onChange={handleChange}
-				{...props}
-			/>
-		</PhoneInputContext.Provider>
+		<BasePhoneInput.default
+			className={cn(phoneInputVariants({ state }), className)}
+			containerComponentProps={PHONE_INPUT_CONTAINER_PROPS}
+			flagComponent={FlagComponent}
+			countrySelectComponent={CountrySelect}
+			countrySelectProps={countrySelectProps}
+			inputComponent={InputComponent}
+			numberInputProps={numberInputProps}
+			smartCaret={false}
+			disabled={disabled === true}
+			aria-invalid={ariaInvalid}
+			{...valueProps}
+			onChange={handleChange}
+			{...props}
+		/>
 	);
 });
 

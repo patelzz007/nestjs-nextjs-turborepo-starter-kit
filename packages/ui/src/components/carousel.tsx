@@ -63,8 +63,8 @@ const Carousel = React.forwardRef<HTMLDivElement, React.ComponentProps<"div"> & 
 	const [canScrollPrev, setCanScrollPrev] = React.useState(false);
 	const [canScrollNext, setCanScrollNext] = React.useState(false);
 
-	const onSelect = React.useCallback((selectedApi: CarouselApi): void => {
-		if (!selectedApi) return;
+	/* Called with the running api only: from the effect below once it exists, and from its own events. */
+	const onSelect = React.useCallback((selectedApi: NonNullable<CarouselApi>): void => {
 		setCanScrollPrev(selectedApi.canScrollPrev());
 		setCanScrollNext(selectedApi.canScrollNext());
 	}, []);

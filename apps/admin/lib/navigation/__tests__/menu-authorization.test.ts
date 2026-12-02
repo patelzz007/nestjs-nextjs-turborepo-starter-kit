@@ -6,7 +6,7 @@ import { filterCompiledSidebarMenu } from "@workspace/client/lib/navigation/filt
 import { ADMIN_MENU_AUTHORIZATION, applyMenuAuthorization } from "@/lib/navigation/menu-authorization";
 import { ADMIN_ROUTE_AUTHORIZATION, filterMenuByRouteAccess, type RouteAccessSession } from "@/lib/navigation/route-authorization";
 import type { SidebarMenuData } from "@/lib/navigation/sidebar";
-import { SIDEBAR_MENU } from "@/lib/navigation/sidebar-menu";
+import { compileMenu, SIDEBAR_MENU } from "@/lib/navigation/sidebar-menu";
 import { buildSearchableItems } from "@/lib/palette/search";
 
 /** A multi-tenant deployment: the API offers merchant invites, so only permissions decide what shows. */
@@ -110,6 +110,40 @@ describe("admin sidebar authorization", () => {
 		const urls = visibleUrls([PERMISSION.MERCHANT_ORG.LIST, PERMISSION.MERCHANT_ORG.CREATE], false, []);
 		expect(urls).not.toContain("/merchants/invites");
 		expect(urls).toContain("/merchants/verification");
+	});
+
+	it("hides a section page the session may not open when it has no children to show instead", () => {
+		const menu: SidebarMenuData = {
+			header: { title: "T", subtitle: "S" },
+			sections: [{ title: "Main", labelKey: "main", items: [{ title: "Geography", labelKey: "geography", url: "/geography", children: [] }] }],
+			bottomItems: [],
+		};
+		const session = routeSession([], false, MULTI_TENANT_FLAGS);
+
+		const compiled = filterCompiledSidebarMenu(compileMenu(applyMenuAuthorization(menu, ADMIN_MENU_AUTHORIZATION)), [], { enabledFeatureFlags: MULTI_TENANT_FLAGS });
+
+		expect(filterMenuByRouteAccess(compiled, ADMIN_ROUTE_AUTHORIZATION, session).sections).toEqual([]);
+	});
+
+	it("keeps a childless section page the route guard allows, and drops one it denies, by the page rule alone", () => {
+		const menu = compileMenu({
+			header: { title: "T", subtitle: "S" },
+			sections: [
+				{
+					title: "Main",
+					labelKey: "main",
+					items: [
+						{ title: "Inbox", labelKey: "inbox", url: "/notifications", children: [] },
+						{ title: "Users", labelKey: "users", url: "/users", children: [] },
+					],
+				},
+			],
+			bottomItems: [],
+		});
+
+		const shown = filterMenuByRouteAccess(menu, ADMIN_ROUTE_AUTHORIZATION, routeSession([], false, MULTI_TENANT_FLAGS));
+
+		expect(shown.sections.flatMap((section) => section.items.map((item) => item.url))).toEqual(["/notifications"]);
 	});
 
 	it("keeps a structural section visible through one granted child", () => {

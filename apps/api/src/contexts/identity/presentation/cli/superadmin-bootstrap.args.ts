@@ -2,7 +2,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 
 import { z } from "zod";
 
-import { SignupSchema } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, SignupSchema } from "@workspace/shared";
 
 import { BOOTSTRAP_FLAGS, FORBIDDEN_PASSWORD_FLAGS, FULL_NAME_MAX_LENGTH } from "./superadmin-bootstrap.cli.constants";
 import { BootstrapUsageError } from "./superadmin-bootstrap.cli.errors";
@@ -78,7 +78,7 @@ function readOptions(argv: readonly string[]): ReturnType<typeof parseOptions> {
 	try {
 		return parseOptions(argv);
 	} catch (error) {
-		throw new BootstrapUsageError(error instanceof Error ? error.message : "Invalid command line");
+		throw new BootstrapUsageError(caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 	}
 }
 

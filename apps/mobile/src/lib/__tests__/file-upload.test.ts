@@ -68,6 +68,25 @@ describe("uploadLocalFile", () => {
 		});
 	});
 
+	it("sends no extra fields or headers when the ticket names none", async () => {
+		stubApi({
+			...signedPutRoutes(),
+			"POST /files/upload-url": ok({ fileId: FILE_ID, objectPath: "staging/a.png", expiresIn: 300, method: "PUT", uploadUrl: "https://storage.example.com/signed-put" }),
+		});
+		await uploadLocalFile(await signedInApi(), { category: "GITHUB_COMMENT_IMAGE", userId: USER_ID }, PHOTO);
+
+		stubApi({
+			...signedPutRoutes(),
+			"POST /files/upload-url": ok({ fileId: FILE_ID, objectPath: "staging/a.png", expiresIn: 300, method: "POST_MULTIPART", uploadUrl: "https://storage.example.com/post" }),
+		});
+		await uploadLocalFile(await signedInApi(), { category: "GITHUB_COMMENT_IMAGE", userId: USER_ID }, PHOTO);
+
+		expect(fileSystem.uploads()).toMatchObject([
+			{ url: "https://storage.example.com/signed-put", options: { httpMethod: "PUT", headers: {} } },
+			{ url: "https://storage.example.com/post", options: { httpMethod: "POST", parameters: {} } },
+		]);
+	});
+
 	it("never confirms an upload storage refused", async () => {
 		const api = stubApi(signedPutRoutes());
 		fileSystem.answerUploadsWith(403);

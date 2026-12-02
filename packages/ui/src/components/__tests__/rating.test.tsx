@@ -72,6 +72,17 @@ describe("Rating", () => {
 		const star = screen.getByRole("radio", { name: "3 stars out of 5" });
 		expect(star).toHaveProperty("disabled", true);
 		fireEvent.click(star);
+		fireEvent.keyDown(star, { key: "End" });
+		fireEvent.mouseEnter(star);
+		expect(onRatingChange).not.toHaveBeenCalled();
+		const fills = Array.from(group.querySelectorAll<SVGElement>('[data-slot="rating-star-filled"]'));
+		expect(fills[LIST_SLOT_INDEX.third]?.parentElement?.style.width).toBe("0%");
+	});
+
+	it("ignores keys that do not move the rating", (): void => {
+		const onRatingChange = vi.fn();
+		render(<Rating rating={2} editable onRatingChange={onRatingChange} />, { wrapper: UiKitTestProviders });
+		fireEvent.keyDown(screen.getByRole("radio", { name: "2 stars out of 5" }), { key: "a" });
 		expect(onRatingChange).not.toHaveBeenCalled();
 	});
 

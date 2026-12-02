@@ -30,7 +30,7 @@ const QUESTIONS: readonly QuestionnaireQuestion[] = [
 ];
 
 /** Single sign-on needs the Pro plan: a failed check sends people back to the plan. */
-function freePlanRule(answers: QuestionnaireAnswers): { readonly question: string; readonly message: string } | null {
+export function freePlanRule(answers: QuestionnaireAnswers): { readonly question: string; readonly message: string } | null {
 	return answers.plan?.values.includes("free") === true && answers.sso?.values.includes("yes") === true
 		? { question: "plan", message: "Single sign-on needs the Pro plan. Change the plan, or turn single sign-on off." }
 		: null;

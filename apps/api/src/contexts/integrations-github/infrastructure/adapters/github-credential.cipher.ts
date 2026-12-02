@@ -6,12 +6,13 @@
 // id as additional authenticated data — a ciphertext copied onto another user's
 // row does not decrypt. Stored as `iv:tag:ciphertext` plus the key version.
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { GithubPullRequestsOffError, GithubStoredTokenUnreadableError } from "../../application/errors/github.errors";
 import type { EncryptedGithubToken, GithubTokenCipherPort } from "../../application/ports/github-credentials.port";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, GcmEnvelopeError, parseGcmEnvelope } from "../../../../platform/infrastructure/encryption/aes-256-gcm";
+import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "../../../../platform/infrastructure/encryption/aes-256-gcm";
 
 /** Binds a ciphertext to its owner. */
 function ownerContext(userId: string): Buffer {
@@ -20,7 +21,7 @@ function ownerContext(userId: string): Buffer {
 
 @Injectable()
 export class GithubCredentialCipher implements GithubTokenCipherPort {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "github">) {}
 
 	/** Whether the deployment can store tokens at all (`GITHUB_CREDENTIAL_ENCRYPTION_KEYS` is set). */
 	public isEnabled(): boolean {
@@ -39,11 +40,10 @@ export class GithubCredentialCipher implements GithubTokenCipherPort {
 		const keys = this.keyRing();
 		try {
 			return gcmDecrypt(this.keyOf(keys, stored.keyVersion), parseGcmEnvelope(stored.ciphertext), ownerContext(userId)).toString("utf8");
-		} catch (error: unknown) {
-			if (error instanceof GcmEnvelopeError || error instanceof GithubStoredTokenUnreadableError) {
-				throw new GithubStoredTokenUnreadableError(error.message);
-			}
-			throw error;
+		} catch (error) {
+			// A key that is missing or malformed, an envelope that does not parse, or one sealed for another owner:
+			// whichever way it fails, the stored token cannot be read.
+			throw new GithubStoredTokenUnreadableError(caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 	}
 

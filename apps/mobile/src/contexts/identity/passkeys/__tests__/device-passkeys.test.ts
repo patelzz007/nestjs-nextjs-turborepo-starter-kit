@@ -49,6 +49,36 @@ describe("the phone's half of a passkey ceremony (ADR 080)", () => {
 		});
 	});
 
+	it("hands the module only the options that are set", () => {
+		const bare: PasskeyRegistrationOptions = {
+			rp: { id: "example.com", name: "Starter" },
+			user: { id: "dXNlcg", name: "a@example.com", displayName: "A" },
+			challenge: "Y2hhbGxlbmdl",
+			pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+		};
+		expect(createRequestOf(bare)).toStrictEqual({
+			challenge: "Y2hhbGxlbmdl",
+			rp: { id: "example.com", name: "Starter" },
+			user: { id: "dXNlcg", name: "a@example.com", displayName: "A" },
+			pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+		});
+		expect(createRequestOf({ ...bare, authenticatorSelection: { authenticatorAttachment: "platform", requireResidentKey: true } }).authenticatorSelection).toStrictEqual({
+			authenticatorAttachment: "platform",
+			requireResidentKey: true,
+		});
+		expect(getRequestOf({ challenge: "Y2hhbGxlbmdl", rpId: "example.com", timeout: 60_000 })).toStrictEqual({
+			challenge: "Y2hhbGxlbmdl",
+			rpId: "example.com",
+			timeout: 60_000,
+		});
+	});
+
+	it("reads a rejection outside the module's own shape as a failure", async () => {
+		fakePasskey.crashNext(new Error("native crash"));
+
+		await expect(getPasskeyAssertion(SIGN_IN_OPTIONS)).rejects.toMatchObject({ name: "PasskeyDeviceError", message: PASSKEY_DEVICE_MESSAGES.failed, reason: "unknown" });
+	});
+
 	it("refuses options that name no relying party (the module needs one)", () => {
 		expect(() => createRequestOf({ ...REGISTRATION_OPTIONS, rp: { name: "Starter" } })).toThrow(PasskeyDeviceError);
 		expect(() => getRequestOf({ challenge: "Y2hhbGxlbmdl" })).toThrow(PASSKEY_DEVICE_MESSAGES.noRelyingParty);

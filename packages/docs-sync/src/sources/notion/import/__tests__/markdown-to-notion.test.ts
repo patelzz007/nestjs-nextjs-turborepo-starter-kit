@@ -141,6 +141,59 @@ describe("markdownToNotion", () => {
 		expect(typesOf("Words ![a](images/b.png) more")).toEqual(["paragraph", "image"]);
 	});
 
+	it("gives an image without alt text no caption", () => {
+		expect(blocksOf("![](images/b.png)").at(0)?.content.caption).toEqual([]);
+	});
+
+	it("carries italic, struck-through, line-broken and inline-HTML text, and drops inline nodes Notion has no text for", () => {
+		const [block] = blocksOf("*it* ~~gone~~ a  \nb <kbd>K</kbd> [^1]\n\n[^1]: Note.");
+
+		expect(block?.content.rich_text).toEqual([
+			{ type: "text", text: { content: "it" }, annotations: { italic: true } },
+			{ type: "text", text: { content: " " } },
+			{ type: "text", text: { content: "gone" }, annotations: { strikethrough: true } },
+			{ type: "text", text: { content: " a" } },
+			{ type: "text", text: { content: "\n" } },
+			{ type: "text", text: { content: "b " } },
+			{ type: "text", text: { content: "<kbd>" } },
+			{ type: "text", text: { content: "K" } },
+			{ type: "text", text: { content: "</kbd>" } },
+			{ type: "text", text: { content: " " } },
+		]);
+	});
+
+	it("reports a block Notion has none for", () => {
+		const { blocks, reviews } = markdownToNotion("[^1]: A footnote.", CONTEXT);
+
+		expect(blocks).toEqual([]);
+		expect(reviews).toEqual(["A footnoteDefinition node has no Notion block."]);
+	});
+
+	it("nests the blocks of a list item that does not start with words", () => {
+		const [item] = blocksOf("- ```ts\n  const a = 1;\n  ```");
+
+		expect(item).toMatchObject({ type: "bulleted_list_item", content: { rich_text: [] } });
+		expect(item?.children.map((child) => child.type)).toEqual(["code"]);
+	});
+
+	it("keeps a quote that starts with a block, or with styled words, a quote", () => {
+		const [listQuote] = blocksOf("> - one");
+		expect(listQuote).toMatchObject({ type: "quote", content: { rich_text: [] } });
+		expect(listQuote?.children.map((child) => child.type)).toEqual(["bulleted_list_item"]);
+		expect(blocksOf("> **[!NOTE]** words").at(0)?.type).toBe("quote");
+	});
+
+	it("gives a callout of a kind it does not know the default icon", () => {
+		expect(blocksOf("> [!CUSTOM] words").at(0)?.content.icon).toEqual({ type: "emoji", emoji: "💡" });
+	});
+
+	it("imports a fence without a language as plain text, with nothing to review", () => {
+		const { blocks, reviews } = markdownToNotion("```\nraw\n```", CONTEXT);
+
+		expect(blocks.at(0)?.content.language).toBe("plain text");
+		expect(reviews).toEqual([]);
+	});
+
 	it("draws a divider", () => {
 		expect(typesOf("a\n\n---\n\nb")).toEqual(["paragraph", "divider", "paragraph"]);
 	});

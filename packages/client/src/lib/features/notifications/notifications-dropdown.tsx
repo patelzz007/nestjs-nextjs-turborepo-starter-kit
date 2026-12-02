@@ -57,10 +57,12 @@ export function NotificationsDropdown({ viewAllHref, region = PLATFORM_DISPLAY_R
 	const handleNotificationClick = useCallback(
 		(event: MouseEvent<HTMLButtonElement>): void => {
 			const notificationId = event.currentTarget.dataset.notificationId;
-			const notification = notifications.find((candidate: InAppNotificationResponse): boolean => candidate.id === notificationId);
-			if (notification !== undefined) {
-				openNotification(notification);
-			}
+			// The button was rendered from this list, so exactly one notification matches its id.
+			notifications
+				.filter((candidate: InAppNotificationResponse): boolean => candidate.id === notificationId)
+				.forEach((notification: InAppNotificationResponse): void => {
+					openNotification(notification);
+				});
 		},
 		[notifications, openNotification],
 	);

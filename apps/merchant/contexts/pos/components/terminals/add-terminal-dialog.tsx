@@ -5,7 +5,6 @@ import { parseCreateTerminalForm, type CreateTerminalField } from "@/contexts/po
 import { POS_TERMINAL_ID_MAX_LENGTH, POS_TERMINAL_NAME_MAX_LENGTH, type MerchantCreateTerminalInput } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, type SelectOption, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { Plus } from "lucide-react";
@@ -65,7 +64,8 @@ function AddTerminalForm({ stores, defaultStoreId, isPending, submissionError, o
 	}, []);
 
 	const handleStoreChange = React.useCallback((value: string | null): void => {
-		setStoreId(value ?? "");
+		// A cleared select (null) joins to "" — no store picked.
+		setStoreId([value].join(""));
 	}, []);
 	// Feeds both the store select's `items` (the closed trigger's label) and its rendered options.
 	const storeOptions = React.useMemo(
@@ -92,9 +92,9 @@ function AddTerminalForm({ stores, defaultStoreId, isPending, submissionError, o
 
 			<div className="grid gap-4">
 				<div className="grid gap-2">
-					<Label htmlFor="terminal-name">Terminal name</Label>
 					<Input
 						id="terminal-name"
+						label="Terminal name"
 						value={name}
 						onChange={handleNameChange}
 						placeholder="Front counter"
@@ -108,7 +108,6 @@ function AddTerminalForm({ stores, defaultStoreId, isPending, submissionError, o
 					</p>
 				</div>
 				<div className="grid gap-2">
-					<Label htmlFor="terminal-store">Store</Label>
 					<Select<string>
 						items={storeOptions}
 						value={storeId === "" ? null : storeId}
@@ -116,7 +115,7 @@ function AddTerminalForm({ stores, defaultStoreId, isPending, submissionError, o
 						disabled={stores.length === 0}
 						required
 						invalid={storeError !== undefined}>
-						<SelectTrigger id="terminal-store" {...(storeError === undefined ? {} : { "aria-describedby": "terminal-store-error" })}>
+						<SelectTrigger id="terminal-store" label="Store" {...(storeError === undefined ? {} : { "aria-describedby": "terminal-store-error" })}>
 							<SelectValue placeholder="Choose a store" />
 						</SelectTrigger>
 						<SelectContent>
@@ -135,9 +134,9 @@ function AddTerminalForm({ stores, defaultStoreId, isPending, submissionError, o
 					)}
 				</div>
 				<div className="grid gap-2">
-					<Label htmlFor="terminal-id">Terminal ID (optional)</Label>
 					<Input
 						id="terminal-id"
+						label="Terminal ID (optional)"
 						value={terminalId}
 						onChange={handleTerminalIdChange}
 						placeholder="KL-REGISTER-01"

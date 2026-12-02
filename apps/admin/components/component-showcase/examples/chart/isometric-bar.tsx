@@ -37,9 +37,12 @@ function svgPoints(points: readonly Point[]): string {
 	return points.map(([x, y]: Point): string => `${String(x)},${String(y)}`).join(" ");
 }
 
+/** The bar box the shape reads, out of everything recharts hands a bar shape. */
+export type IsometricBarBox = Pick<BarShapeProps, "x" | "y" | "width" | "height">;
+
 /** Builds the bar shape for `<Bar shape={…} />`, painting each face as given. */
-export function createIsometricBarShape(faces: IsometricBarFaces): (props: BarShapeProps) => React.JSX.Element {
-	return function renderIsometricBar({ x, y, width, height }: BarShapeProps): React.JSX.Element {
+export function createIsometricBarShape(faces: IsometricBarFaces): (props: IsometricBarBox) => React.JSX.Element {
+	return function renderIsometricBar({ x, y, width, height }: IsometricBarBox): React.JSX.Element {
 		const depth = Math.min(width * DEPTH_TO_WIDTH_RATIO, MAX_DEPTH_PX);
 		const right = x + width;
 		const bottom = y + height;

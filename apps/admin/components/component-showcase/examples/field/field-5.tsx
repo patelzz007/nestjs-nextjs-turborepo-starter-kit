@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { useCallback, useState } from "react";
 
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@workspace/ui/components/field";
@@ -18,7 +18,7 @@ export function Field5Example(): React.JSX.Element {
 	const [cpuPercent = DEFAULT_CPU_PERCENT] = cpuLimit;
 
 	const handleValueChange = useCallback((value: number | readonly number[]): void => {
-		setCpuLimit(isArrayValue(value) ? value : [value]);
+		setCpuLimit(toValueList(value));
 	}, []);
 
 	return (

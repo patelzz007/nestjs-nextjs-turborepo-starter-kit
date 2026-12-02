@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import type { AuthFlowRecorder } from "../../../../../application/ports/access-token.port";
-import { AuthFlowTrackingError, identifyAuthFlowSubject, TrackAuthFlow } from "../track-auth-flow.decorator";
+import { DomainError } from "../../../../../domain/errors/domain-error";
+import { AuthFlowTrackingError, authFlowErrorCode, identifyAuthFlowSubject, TrackAuthFlow, type TrackAuthFlowOptions } from "../track-auth-flow.decorator";
 
 const mocks = vi.hoisted(() => ({
 	recordFlow: vi.fn<AuthFlowRecorder["recordFlow"]>(),
@@ -131,6 +132,44 @@ describe("@TrackAuthFlow", () => {
 		expect(() => {
 			identifyAuthFlowSubject(KNOWN_USER_ID);
 		}).toThrow(AuthFlowTrackingError);
+	});
+});
+
+describe("TrackAuthFlow client type", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		mocks.recordFlow.mockResolvedValue({ recorded: true, eventId: "evt-1" });
+	});
+
+	async function run(options: TrackAuthFlowOptions): Promise<void> {
+		const tracked = TrackAuthFlow(options)({}, "login", { value: loginFlow, writable: true, configurable: true }).value;
+		await tracked?.call(createHost(), "accept");
+	}
+
+	it("records no client type for a flow that names no way to read one, or whose reader finds none", async () => {
+		await run({ flow: "login" });
+		await run({ flow: "login", clientType: (): string | undefined => undefined });
+
+		expect(mocks.recordFlow.mock.calls.map(([event]) => event.clientType)).toEqual([null, null]);
+	});
+
+	it("refuses to decorate anything but a method", () => {
+		expect(() => TrackAuthFlow({ flow: "login" })({}, "notAMethod", {})).toThrow("TrackAuthFlow can only decorate async methods (notAMethod)");
+	});
+});
+
+/** A domain refusal raised inside a flow: it carries its own stable code. */
+class EmailTakenProbe extends DomainError {
+	public readonly code = "EMAIL_TAKEN";
+
+	public constructor() {
+		super("This email is already registered.");
+	}
+}
+
+describe("authFlowErrorCode", () => {
+	it("records a domain refusal by its own code, the one the client receives", () => {
+		expect(authFlowErrorCode(new EmailTakenProbe())).toBe("EMAIL_TAKEN");
 	});
 });
 

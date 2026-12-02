@@ -2,6 +2,7 @@
 // platform/infrastructure/cache/redis-cache-client.ts — what the cache needs of Redis
 // ============================================
 
+import { CaughtValueSchema, caughtValueMessage, type CaughtValue } from "@workspace/shared";
 import type Redis from "ioredis";
 import { z } from "zod";
 
@@ -36,9 +37,12 @@ export interface CacheStoreClient {
 const NumberReplySchema = z.number();
 const KeysReplySchema = z.array(z.string());
 const MemoryLinePattern = /^(?<field>used_memory|maxmemory|maxmemory_policy):(?<value>\S+)$/;
+/** The groups of a line {@link MemoryLinePattern} matched (absent for every other `INFO memory` line). */
+const MemoryLineGroupsSchema = z.object({ field: z.string(), value: z.string() });
 
-function isNoScriptError(error: Error): boolean {
-	return error.message.startsWith("NOSCRIPT");
+/** Redis evicted (or never loaded) the script: run it from source, which also caches it again. */
+function isNoScriptError(error: CaughtValue): boolean {
+	return caughtValueMessage(error).startsWith("NOSCRIPT");
 }
 
 /** The shared ioredis client as a {@link CacheStoreClient}. Every reply is checked, never trusted. */
@@ -48,7 +52,7 @@ export function ioredisCacheClient(redis: Redis): CacheStoreClient {
 		try {
 			return parsed.parse(await redis.evalsha(script.sha, keys.length, ...keys, ...args));
 		} catch (error) {
-			if (error instanceof Error && isNoScriptError(error)) {
+			if (isNoScriptError(CaughtValueSchema.safeParse(error).data)) {
 				return parsed.parse(await redis.eval(script.source, keys.length, ...keys, ...args));
 			}
 			throw error;
@@ -81,9 +85,9 @@ export function ioredisCacheClient(redis: Redis): CacheStoreClient {
 		memory: async (): Promise<RedisMemoryInfo> => {
 			const fields = new Map<string, string>();
 			for (const line of (await redis.info("memory")).split(/\r?\n/)) {
-				const groups = MemoryLinePattern.exec(line)?.groups;
-				if (groups?.field !== undefined && groups.value !== undefined) {
-					fields.set(groups.field, groups.value);
+				const groups = MemoryLineGroupsSchema.safeParse(MemoryLinePattern.exec(line)?.groups);
+				if (groups.success) {
+					fields.set(groups.data.field, groups.data.value);
 				}
 			}
 			const maxBytes = Number(fields.get("maxmemory") ?? "0");

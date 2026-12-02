@@ -10,6 +10,8 @@
  * the reference cannot drift from the code that enforces it.
  */
 
+import { z } from "zod";
+
 /** What protects one endpoint (class-level decorators merged with the method's own). */
 export interface EndpointAccess {
 	readonly sourceFile: string;
@@ -76,12 +78,13 @@ function scanControllers(source: string): Map<string, { readonly classDecorators
 	let current: { readonly methods: Map<string, DecoratorSet> } | undefined;
 	let index = 0;
 	while (index < lines.length) {
-		const line = lines[index] ?? "";
+		// Every index read here is inside the list; `join` reads the (never missing) line as a string.
+		const line = [lines[index]].join("");
 		if (DECORATOR_START.test(line)) {
 			let text = line;
 			while (parenthesisBalance(text) > 0 && index + 1 < lines.length) {
 				index += 1;
-				text += `\n${lines[index] ?? ""}`;
+				text += `\n${[lines[index]].join("")}`;
 			}
 			pending.push(normalize(text));
 			index += 1;
@@ -106,8 +109,14 @@ function scanControllers(source: string): Map<string, { readonly classDecorators
 	return classes;
 }
 
+/* The named groups of each pattern; a group outside an optional part always takes part in a match. */
+const StringArgumentGroupsSchema = z.object({ value: z.string() });
+const NumericConstantGroupsSchema = z.object({ name: z.string(), value: z.string() });
+const AliasConstantGroupsSchema = z.object({ name: z.string(), target: z.string() });
+const PolicyGetterGroupsSchema = z.object({ key: z.string(), throttler: z.string(), tracker: z.string(), limit: z.string(), window: z.string().optional() });
+
 function stringArguments(decorator: string): readonly string[] {
-	return [...decorator.matchAll(STRING_ARGUMENT_PATTERN)].map((match) => match.groups?.value ?? "");
+	return [...decorator.matchAll(STRING_ARGUMENT_PATTERN)].map((match) => StringArgumentGroupsSchema.parse(match.groups).value);
 }
 
 /** A config-driven limit or window, shown by the environment variable that sets it. */
@@ -130,12 +139,14 @@ const POLICY_GETTER_PATTERN =
 export function extractRateLimitPolicies(policySource: string): ReadonlyMap<string, string> {
 	const constants = new Map<string, number>();
 	for (const match of policySource.matchAll(NUMERIC_CONSTANT_PATTERN)) {
-		constants.set(match.groups?.name ?? "", Number((match.groups?.value ?? "").replaceAll("_", "")));
+		const { name, value } = NumericConstantGroupsSchema.parse(match.groups);
+		constants.set(name, Number(value.replaceAll("_", "")));
 	}
 	for (const match of policySource.matchAll(ALIAS_CONSTANT_PATTERN)) {
-		const value = constants.get(match.groups?.target ?? "");
+		const { name, target } = AliasConstantGroupsSchema.parse(match.groups);
+		const value = constants.get(target);
 		if (value !== undefined) {
-			constants.set(match.groups?.name ?? "", value);
+			constants.set(name, value);
 		}
 	}
 	const describeValue = (expression: string): string => {
@@ -145,13 +156,13 @@ export function extractRateLimitPolicies(policySource: string): ReadonlyMap<stri
 	};
 	const policies = new Map<string, string>();
 	for (const match of policySource.matchAll(POLICY_GETTER_PATTERN)) {
-		const groups = match.groups ?? {};
+		const groups = PolicyGetterGroupsSchema.parse(match.groups);
 		const windowExpression = groups.window;
 		const windowMs = windowExpression === undefined ? undefined : constants.get(windowExpression.trim());
 		const window =
 			windowExpression === undefined ? DEFAULT_WINDOW : windowMs === undefined ? `${describeValue(windowExpression)} ms` : `${String(windowMs / MS_PER_SECOND)} s`;
 		const who = groups.tracker === "principal" ? "signed-in principal" : "client IP";
-		policies.set(groups.key ?? "", `${describeValue(groups.limit ?? "")} requests per ${window} per ${who} (${groups.throttler ?? ""} limiter)`);
+		policies.set(groups.key, `${describeValue(groups.limit)} requests per ${window} per ${who} (${groups.throttler} limiter)`);
 	}
 	return policies;
 }

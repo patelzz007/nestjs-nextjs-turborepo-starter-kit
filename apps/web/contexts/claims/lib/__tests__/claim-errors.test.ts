@@ -11,6 +11,7 @@ function apiError(code: string): ApiError {
 describe("formatClaimApiError", () => {
 	it.each([
 		["REWARD_OUT_OF_STOCK", "This reward just sold out. Browse other offers."],
+		["CLAIM_HOLD_LIMIT_REACHED", "You have too many rewards on hold. Finish a claim, or try again later."],
 		["REWARD_EXPIRED", "This reward has expired."],
 		["OTP_INVALID", "Invalid or expired OTP. Request a new code."],
 		["OTP_RATE_LIMITED", "Too many OTP attempts. Request a new code and try again."],

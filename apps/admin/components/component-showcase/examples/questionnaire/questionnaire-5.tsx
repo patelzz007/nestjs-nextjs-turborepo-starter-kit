@@ -82,7 +82,7 @@ interface Summary {
 // The optional question takes a written note as well as three choices, and
 // either of them marks it answered. An entry matching no choice is that note,
 // so it comes back as typed rather than mapped.
-function answerLabel(options: readonly Option[], value: FormDataEntryValue | null): string {
+export function answerLabel(options: readonly Option[], value: FormDataEntryValue | null): string {
 	if (!isStringPrimitive(value) || value.trim() === "") {
 		return NOT_ANSWERED;
 	}

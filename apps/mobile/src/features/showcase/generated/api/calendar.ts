@@ -26,9 +26,9 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			},
 			{
 				name: "onChange",
-				type: "((day: string) => void) | ((days: readonly string[]) => void) | ((range: DateRangeDraft) => void)",
+				type: "((day: string) => void) | ((days: readonly string[]) => void) | ((range: PickedRange) => void)",
 				defaultValue: null,
-				description: "",
+				description: "A tap always sets the start, so the range handed over always has one.",
 				required: true,
 			},
 			{

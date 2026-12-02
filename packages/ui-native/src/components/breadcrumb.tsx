@@ -94,8 +94,7 @@ export function breadcrumbCrumbsOf(items: readonly BreadcrumbItemData[], maxItem
 		return items.map((item: BreadcrumbItemData): Crumb => ({ kind: "item", item }));
 	}
 	const tail = Math.max(maxItems - FOLD_HEAD, 1);
-	const [first] = items;
-	const head: Crumb[] = first === undefined ? [] : [{ kind: "item", item: first }];
+	const head: Crumb[] = items.slice(0, 1).map((item): Crumb => ({ kind: "item", item }));
 	return [
 		...head,
 		{ kind: "ellipsis", hidden: items.slice(1, items.length - tail) },

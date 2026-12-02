@@ -55,8 +55,14 @@ const ToastShowcase = dynamic(() => import("@/components/dashboard/showcase/toas
 	loading: toastSectionLoading,
 });
 
+/** One in-page demo the index jumps to. */
+interface DemoAnchor {
+	readonly id: string;
+	readonly label: string;
+}
+
 /** Anchor targets for the in-page demo index — data lives at the page (rule 10). */
-const DEMO_ANCHORS: readonly { readonly id: string; readonly label: string }[] = [
+const DEMO_ANCHORS: readonly DemoAnchor[] = [
 	{ id: "demo-breadcrumbs", label: "Breadcrumbs" },
 	{ id: "demo-table", label: "Table" },
 	{ id: "demo-accordion", label: "Accordion" },
@@ -75,21 +81,24 @@ function scrollToDemo(id: string): void {
 	document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/** A jump-to button for one demo: it knows its own anchor, so no shared handler reads it back from the DOM. */
+function DemoJumpButton({ anchor }: { readonly anchor: DemoAnchor }): React.JSX.Element {
+	const jump = React.useCallback((): void => {
+		scrollToDemo(anchor.id);
+	}, [anchor.id]);
+	return (
+		<Button type="button" size="sm" variant="outline" onClick={jump}>
+			{anchor.label}
+		</Button>
+	);
+}
+
 export interface DashboardGalleryProps {
 	/** Whether this deployment serves the developer component showcase (the `showcase` flag, decided on the server). */
 	readonly showShowcase: boolean;
 }
 
 export default function Page({ showShowcase }: DashboardGalleryProps): React.JSX.Element {
-	// Single delegated handler — reads the target id from the button's data
-	// attribute, so the mapped buttons never bind per-item closures (rule 16).
-	const handleDemoNav = React.useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const id = event.currentTarget.dataset.demoId;
-		if (id !== undefined) {
-			scrollToDemo(id);
-		}
-	}, []);
-
 	return (
 		<div className="@container/main flex flex-1 flex-col gap-2">
 			<div className="flex flex-col gap-4 pt-4 pb-0 md:gap-6 md:pt-6 md:pb-0">
@@ -99,9 +108,7 @@ export default function Page({ showShowcase }: DashboardGalleryProps): React.JSX
 					<nav aria-label="Jump to component demos" className="flex flex-wrap items-center gap-2 px-4 lg:px-6">
 						<span className="text-xs font-medium text-muted-foreground">Jump to</span>
 						{DEMO_ANCHORS.map((anchor) => (
-							<Button key={anchor.id} type="button" size="sm" variant="outline" data-demo-id={anchor.id} onClick={handleDemoNav}>
-								{anchor.label}
-							</Button>
+							<DemoJumpButton key={anchor.id} anchor={anchor} />
 						))}
 					</nav>
 				) : null}

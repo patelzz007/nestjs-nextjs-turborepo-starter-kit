@@ -32,8 +32,17 @@ export function loadViewShotModule(): ViewShotNativeModule | null {
 	return TurboModuleRegistry.get<ViewShotNativeModule>(VIEW_SHOT_NATIVE_MODULE) ?? null;
 }
 
+/** The native tag of `view`, or `undefined` once it has left the screen (React throws for an unmounted view). */
+function nativeTagOf(view: ViewInstance): number | undefined {
+	try {
+		return findNodeHandle(view);
+	} catch {
+		return undefined;
+	}
+}
+
 /** A file URI of `view` as it looks now, or a refusal when it is not on screen. */
 export function snapshotView(module: ViewShotNativeModule, view: ViewInstance, options: ViewShotOptions): Promise<string> {
-	const tag = findNodeHandle(view);
+	const tag = nativeTagOf(view);
 	return tag === undefined ? Promise.reject(new Error("The view is not on screen")) : module.captureRef(tag, options);
 }

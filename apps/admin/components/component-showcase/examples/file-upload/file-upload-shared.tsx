@@ -89,9 +89,13 @@ export function isImageFile(file: File | FileMetadata): boolean {
 }
 
 /** One recognisable family of files, with its icon and a short label. */
-interface FileKind {
+/** How a file's family reads: its name and its icon. */
+interface FileKindDisplay {
 	readonly label: string;
 	readonly icon: LucideIcon;
+}
+
+interface FileKind extends FileKindDisplay {
 	/** Whether a MIME type belongs to this family. */
 	readonly matches: (mimeType: string) => boolean;
 }
@@ -109,9 +113,10 @@ const FILE_KINDS: readonly FileKind[] = [
 	{ label: "Text", icon: FileTextIcon, matches: (mimeType: string): boolean => mimeType.includes("text") },
 ];
 
-const FALLBACK_FILE_KIND: FileKind = { label: "File", icon: FileTextIcon, matches: (): boolean => true };
+/** What a file of no listed family shows: it is reached by matching nothing, so it needs no matcher of its own. */
+const FALLBACK_FILE_KIND: FileKindDisplay = { label: "File", icon: FileTextIcon };
 
-function fileKindOf(file: File | FileMetadata): FileKind {
+function fileKindOf(file: File | FileMetadata): FileKindDisplay {
 	return FILE_KINDS.find((kind: FileKind): boolean => kind.matches(file.type)) ?? FALLBACK_FILE_KIND;
 }
 

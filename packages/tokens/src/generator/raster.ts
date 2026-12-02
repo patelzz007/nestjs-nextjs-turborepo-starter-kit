@@ -11,6 +11,7 @@
 // in a few milliseconds. Pure arithmetic — no canvas, no dependency.
 
 import type { BrandMarkFacet } from "../brand";
+import { valueAt } from "./indexed";
 
 /** The tile in the mark's coordinate box (24 units), with #rrggbb colours. */
 export interface TileSpec {
@@ -91,7 +92,7 @@ function polygonSpan(polygon: readonly Point[], y: number): Span | null {
 	let from = Number.POSITIVE_INFINITY;
 	let to = Number.NEGATIVE_INFINITY;
 	polygon.forEach((current: Point, index: number): void => {
-		const previous = polygon.at(index - 1) ?? current;
+		const previous = valueAt(polygon, (index + polygon.length - 1) % polygon.length);
 		if (current.y > y !== previous.y > y) {
 			const x = previous.x + ((y - previous.y) * (current.x - previous.x)) / (current.y - previous.y);
 			from = Math.min(from, x);
@@ -101,11 +102,8 @@ function polygonSpan(polygon: readonly Point[], y: number): Span | null {
 	return from <= to ? { from, to } : null;
 }
 
-/** Where a horizontal line crosses the rounded square, or `null` when it misses. */
-function roundedSquareSpan(size: number, radius: number, y: number): Span | null {
-	if (y < 0 || y > size) {
-		return null;
-	}
+/** Where a horizontal line crosses the rounded square. Every sample row lies inside it (`0 < y < size`), so it always does. */
+function roundedSquareSpan(size: number, radius: number, y: number): Span {
 	const distanceIntoCorner = y < radius ? radius - y : y > size - radius ? y - (size - radius) : 0;
 	const inset = radius - Math.sqrt(Math.max(0, radius ** 2 - distanceIntoCorner ** 2));
 	return { from: inset, to: size - inset };
@@ -137,7 +135,7 @@ interface RowColors {
 function accumulateSampleRow(sums: Float64Array, shares: Float32Array, samplesPerAxis: number, colors: RowColors): void {
 	let column = 0;
 	while (column < shares.length) {
-		const markShare = shares[column] ?? OUTSIDE;
+		const markShare = valueAt(shares, column);
 		let runEnd = column + 1;
 		while (runEnd < shares.length && shares[runEnd] === markShare) {
 			runEnd += 1;
@@ -152,10 +150,10 @@ function accumulateSampleRow(sums: Float64Array, shares: Float32Array, samplesPe
 			const baseBlue = colors.base.blue * tileShare;
 			for (let sample = column; sample < runEnd; sample += 1) {
 				const offset = Math.floor(sample / samplesPerAxis) * BYTES_PER_PIXEL;
-				sums[offset] = (sums[offset] ?? 0) + markRed + baseRed;
-				sums[offset + 1] = (sums[offset + 1] ?? 0) + markGreen + baseGreen;
-				sums[offset + 2] = (sums[offset + 2] ?? 0) + markBlue + baseBlue;
-				sums[offset + 3] = (sums[offset + 3] ?? 0) + markShare + tileShare;
+				sums[offset] = valueAt(sums, offset) + markRed + baseRed;
+				sums[offset + 1] = valueAt(sums, offset + 1) + markGreen + baseGreen;
+				sums[offset + 2] = valueAt(sums, offset + 2) + markBlue + baseBlue;
+				sums[offset + 3] = valueAt(sums, offset + 3) + markShare + tileShare;
 			}
 		}
 		column = runEnd;
@@ -212,11 +210,11 @@ export function rasterizeTile(spec: TileSpec, facets: readonly BrandMarkFacet[],
 			}
 			for (let column = 0; column < pixels; column += 1) {
 				const offset = column * BYTES_PER_PIXEL;
-				const alpha = sums[offset + 3] ?? 0;
+				const alpha = valueAt(sums, offset + 3);
 				const unpremultiply = alpha === 0 ? 0 : 1 / alpha;
-				bytes[target + offset] = Math.round((sums[offset] ?? 0) * unpremultiply);
-				bytes[target + offset + 1] = Math.round((sums[offset + 1] ?? 0) * unpremultiply);
-				bytes[target + offset + 2] = Math.round((sums[offset + 2] ?? 0) * unpremultiply);
+				bytes[target + offset] = Math.round(valueAt(sums, offset) * unpremultiply);
+				bytes[target + offset + 1] = Math.round(valueAt(sums, offset + 1) * unpremultiply);
+				bytes[target + offset + 2] = Math.round(valueAt(sums, offset + 2) * unpremultiply);
 				bytes[target + offset + 3] = Math.round((alpha / samples) * BYTE_MAX);
 			}
 		}

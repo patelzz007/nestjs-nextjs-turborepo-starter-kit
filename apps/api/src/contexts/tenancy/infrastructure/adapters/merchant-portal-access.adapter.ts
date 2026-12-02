@@ -1,5 +1,6 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { MerchantPortalAccess, MerchantPortalAccessPort } from "../../../identity/public-api";
 
@@ -13,7 +14,7 @@ const MERCHANT_PORTAL_LOOKUP_OPERATION = "auth.merchant_portal.lookup";
  */
 @Injectable()
 export class MerchantPortalAccessAdapter implements MerchantPortalAccessPort {
-	public constructor(private readonly transactions: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner) {}
 
 	public async findAccess(userId: string, email: string, now: number): Promise<MerchantPortalAccess> {
 		return this.transactions.withSystemOperation(

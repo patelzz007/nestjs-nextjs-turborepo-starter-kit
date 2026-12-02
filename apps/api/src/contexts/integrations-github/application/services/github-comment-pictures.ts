@@ -11,7 +11,7 @@
 // upload is deleted by the storage sweep once its category's staging time is up.
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { FILE_CATEGORY_POLICIES, type GithubPullRequestParams } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, FILE_CATEGORY_POLICIES, type GithubPullRequestParams } from "@workspace/shared";
 
 import { isOwnReadyCommentPicture, linkedPicturesIn, type LinkedPicture } from "../../domain/policies/comment-picture.policy";
 import { GithubPictureUnavailableError, GithubWriteRejectedError } from "../errors/github.errors";
@@ -80,7 +80,7 @@ export class GithubCommentPictures {
 		try {
 			await this.uploads.discard(fileId, userId);
 		} catch (error: unknown) {
-			this.logger.warn(`The uploaded copy of comment picture ${fileId} could not be deleted: ${error instanceof Error ? error.message : "unknown error"}`);
+			this.logger.warn(`The uploaded copy of comment picture ${fileId} could not be deleted: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

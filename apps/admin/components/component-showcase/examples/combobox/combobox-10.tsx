@@ -50,6 +50,19 @@ function renderCountryItem(country: Country): React.JSX.Element {
 	);
 }
 
+/** The trigger's face: the picked country with its flag, or the prompt while the value is empty. */
+export function CountryTriggerLabel({ country }: { readonly country: Country | null }): React.JSX.Element {
+	if (country === null) {
+		return <span className="text-muted-foreground">Select a country</span>;
+	}
+	return (
+		<span className="flex items-center gap-2">
+			<CountryFlag country={country} />
+			<span>{country.label}</span>
+		</span>
+	);
+}
+
 export function Combobox10Example(): React.JSX.Element {
 	const [country, setCountry] = useState<Country | null>(AFGHANISTAN);
 
@@ -57,14 +70,7 @@ export function Combobox10Example(): React.JSX.Element {
 		<Field className="max-w-xs">
 			<Combobox items={COUNTRIES} value={country} onValueChange={setCountry} itemToStringValue={countryLabel}>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
-					{country === null ? (
-						<span className="text-muted-foreground">Select a country</span>
-					) : (
-						<span className="flex items-center gap-2">
-							<CountryFlag country={country} />
-							<span>{country.label}</span>
-						</span>
-					)}
+					<CountryTriggerLabel country={country} />
 				</ComboboxTrigger>
 				<ComboboxContent className="max-w-(--anchor-width) min-w-(--anchor-width)">
 					<ComboboxInput showTrigger={false} placeholder="Search" />

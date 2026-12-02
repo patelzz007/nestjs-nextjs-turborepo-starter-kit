@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SessionAbilityProvider } from "@workspace/client/lib/contexts/authorization";
 import { epochMs, PERMISSION, type StatusIncident } from "@workspace/shared";
+import { toastMessage } from "@workspace/ui/components/toast";
 import { accessibilityViolations } from "@workspace/ui/testing/axe";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
@@ -20,7 +21,24 @@ const { listQuery, detailQuery, createMutate, postMutate, push, permissions } = 
 	permissions: { granted: new Set<string>() },
 }));
 
+/** The update mutation's callbacks, as the detail page passes them. */
+interface PostOptions {
+	readonly onSuccess: () => Promise<void>;
+	readonly onError: (error: Error) => void;
+}
+
+const postOptions = vi.hoisted((): { current: PostOptions | null } => ({ current: null }));
+
+/** The create mutation's callbacks, as the new-incident form passes them. */
+interface CreateOptions {
+	readonly onSuccess: (response: { readonly data: StatusIncident }) => Promise<void>;
+	readonly onError: (error: Error) => void;
+}
+
+const createOptions = vi.hoisted((): { current: CreateOptions | null } => ({ current: null }));
+
 vi.mock("next/navigation", () => ({ useRouter: (): object => ({ push }) }));
+vi.mock("@workspace/client/lib/navigation/use-progress-router", () => ({ useProgressRouter: (): object => ({ push }) }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({ ...(await importOriginal<object>()), useQueryClient: (): object => ({ invalidateQueries: vi.fn() }) }));
 vi.mock("@workspace/client/lib/contexts/identity", () => ({
 	useAuth: (): object => ({
@@ -28,8 +46,18 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 			operations: {
 				statusIncidents: { useQuery: listQuery },
 				statusIncident: { useQuery: detailQuery },
-				createStatusIncident: { useMutation: (): object => ({ mutateAsync: createMutate, isPending: false }) },
-				postStatusIncidentUpdate: { useMutation: (): object => ({ mutateAsync: postMutate, isPending: false }) },
+				createStatusIncident: {
+					useMutation: (options: CreateOptions): object => {
+						createOptions.current = options;
+						return { mutateAsync: createMutate, isPending: false };
+					},
+				},
+				postStatusIncidentUpdate: {
+					useMutation: (options: PostOptions): object => {
+						postOptions.current = options;
+						return { mutateAsync: postMutate, isPending: false };
+					},
+				},
 			},
 		},
 	}),
@@ -101,6 +129,18 @@ describe("StatusIncidentsView", () => {
 		render(<StatusIncidentsView />, { wrapper: Providers });
 		expect(screen.queryByRole("button", { name: "Open an incident" })).toBeNull();
 	});
+
+	it("holds a placeholder while the incidents load, and says when there are none yet", () => {
+		listQuery.mockReturnValue({ data: undefined });
+		const { unmount } = render(<StatusIncidentsView />, { wrapper: Providers });
+		expect(screen.queryByRole("table", { name: "Incidents" })).toBeNull();
+		expect(document.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+		unmount();
+
+		listQuery.mockReturnValue({ data: { data: { incidents: [] } } });
+		render(<StatusIncidentsView />, { wrapper: Providers });
+		expect(screen.getByText(/No incidents yet/u)).toBeTruthy();
+	});
 });
 
 describe("StatusIncidentDetail", () => {
@@ -153,6 +193,35 @@ describe("StatusIncidentDetail", () => {
 		render(<StatusIncidentDetail incidentId={INCIDENT.id} />, { wrapper: Providers });
 		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);
 	});
+
+	it("holds a placeholder while the incident loads", () => {
+		detailQuery.mockReturnValue({ data: undefined });
+		render(<StatusIncidentDetail incidentId={INCIDENT.id} />, { wrapper: Providers });
+		expect(screen.queryByRole("heading")).toBeNull();
+	});
+
+	it("names nobody for an incident and an update posted by no one known", () => {
+		detailQuery.mockReturnValue({
+			data: { data: { ...INCIDENT, openedByName: null, updates: INCIDENT.updates.map((update) => ({ ...update, postedByName: null })) } },
+		});
+		render(<StatusIncidentDetail incidentId={INCIDENT.id} />, { wrapper: Providers });
+		expect(screen.queryByText(/Sam Staff/u)).toBeNull();
+	});
+
+	it("says the update is posted and reloads the incident, or says why posting failed", async () => {
+		const success = vi.spyOn(toastMessage, "success");
+		const failure = vi.spyOn(toastMessage, "error");
+		render(<StatusIncidentDetail incidentId={INCIDENT.id} />, { wrapper: Providers });
+		await act(async (): Promise<void> => {
+			await postOptions.current?.onSuccess();
+		});
+		expect(success).toHaveBeenCalledWith({ title: "Update posted", description: "It's on the public status page now." });
+
+		act((): void => {
+			postOptions.current?.onError(new Error("offline"));
+		});
+		expect(failure).toHaveBeenCalled();
+	});
 });
 
 describe("NewStatusIncidentForm", () => {
@@ -176,6 +245,23 @@ describe("NewStatusIncidentForm", () => {
 				message: "Emails are arriving late. We're on it.",
 			});
 		});
+	});
+
+	it("says the incident is open and goes to it, or says why it could not be opened", async () => {
+		const success = vi.spyOn(toastMessage, "success");
+		const failure = vi.spyOn(toastMessage, "error");
+		render(<NewStatusIncidentForm />, { wrapper: Providers });
+
+		await act(async (): Promise<void> => {
+			await createOptions.current?.onSuccess({ data: INCIDENT });
+		});
+		expect(success).toHaveBeenCalledWith({ title: "Incident opened", description: "It's on the public status page now." });
+		expect(push).toHaveBeenCalledWith(`/operations/status/${INCIDENT.id}`);
+
+		act((): void => {
+			createOptions.current?.onError(new Error("offline"));
+		});
+		expect(failure).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not open the incident" }));
 	});
 
 	it("needs at least one affected part", async () => {

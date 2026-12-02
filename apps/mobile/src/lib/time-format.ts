@@ -4,6 +4,8 @@
 
 import { PLATFORM_DISPLAY_REGION, type DisplayRegion } from "@workspace/shared";
 
+import { itemAt } from "@workspace/ui-native/lib/array";
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
@@ -17,12 +19,10 @@ interface RelativeUnit {
 	readonly plural: string;
 }
 
+const MINUTE_UNIT: RelativeUnit = { ms: MINUTE_MS, singular: "minute", plural: "minutes" };
+
 /** Largest unit first. */
-const RELATIVE_UNITS: readonly RelativeUnit[] = [
-	{ ms: DAY_MS, singular: "day", plural: "days" },
-	{ ms: HOUR_MS, singular: "hour", plural: "hours" },
-	{ ms: MINUTE_MS, singular: "minute", plural: "minutes" },
-];
+const RELATIVE_UNITS: readonly RelativeUnit[] = [{ ms: DAY_MS, singular: "day", plural: "days" }, { ms: HOUR_MS, singular: "hour", plural: "hours" }, MINUTE_UNIT];
 
 /** "5 minutes ago", "in 6 days", "just now". */
 export function formatRelativeTime(epochMs: number, nowMs: number): string {
@@ -31,7 +31,12 @@ export function formatRelativeTime(epochMs: number, nowMs: number): string {
 	if (distanceMs < JUST_NOW_MS) {
 		return deltaMs < 0 ? "just now" : "in a moment";
 	}
-	const unit = RELATIVE_UNITS.find((candidate: RelativeUnit): boolean => distanceMs >= candidate.ms) ?? { ms: MINUTE_MS, singular: "minute", plural: "minutes" };
+	// At least a minute away by now, so the minute (the smallest unit) always fits.
+	const unit = itemAt(
+		RELATIVE_UNITS.filter((candidate: RelativeUnit): boolean => distanceMs >= candidate.ms),
+		0,
+		MINUTE_UNIT,
+	);
 	const count = Math.floor(distanceMs / unit.ms);
 	const label = `${String(count)} ${count === 1 ? unit.singular : unit.plural}`;
 	return deltaMs < 0 ? `${label} ago` : `in ${label}`;

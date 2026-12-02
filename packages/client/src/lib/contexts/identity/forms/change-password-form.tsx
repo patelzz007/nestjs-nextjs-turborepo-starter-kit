@@ -1,8 +1,7 @@
 "use client";
 
-import { LIST_SLOT_INDEX, ChangePasswordSchema } from "@workspace/shared";
+import { firstIssueMessage, ChangePasswordSchema } from "@workspace/shared";
 import { FormShell } from "@workspace/ui/components/form-shell";
-import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import { useCallback, useMemo, useState, type JSX } from "react";
@@ -48,7 +47,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps): JSX.
 
 			const parsed = ChangePasswordSchema.safeParse({ currentPassword, newPassword, confirmPassword });
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Invalid password details");
+				setError(firstIssueMessage(parsed.error, "Invalid password details"));
 				setIsLoading(false);
 				return;
 			}
@@ -74,19 +73,28 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps): JSX.
 	return (
 		<FormShell error={error} isLoading={isLoading} submitLabel="Change password" loadingLabel="Changing..." submitClassName="h-11" onSubmit={handleSubmit}>
 			{success ? <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground">{success}</div> : null}
+			<PasswordInput
+				id="current-password"
+				label="Current password"
+				autoComplete="current-password"
+				value={currentPassword}
+				onChange={handleCurrentPasswordChange}
+				required
+				className="h-11"
+			/>
 			<div className="space-y-2">
-				<Label htmlFor="current-password">Current password</Label>
-				<PasswordInput id="current-password" autoComplete="current-password" value={currentPassword} onChange={handleCurrentPasswordChange} required className="h-11" />
-			</div>
-			<div className="space-y-2">
-				<Label htmlFor="new-password">New password</Label>
-				<PasswordInput id="new-password" autoComplete="new-password" value={newPassword} onChange={handleNewPasswordChange} required className="h-11" />
+				<PasswordInput id="new-password" label="New password" autoComplete="new-password" value={newPassword} onChange={handleNewPasswordChange} required className="h-11" />
 				<PasswordStrengthMeter score={strength.score} label={strength.label} percent={strength.percent} criteria={strength.criteria} />
 			</div>
-			<div className="space-y-2">
-				<Label htmlFor="confirm-password">Confirm new password</Label>
-				<PasswordInput id="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={handleConfirmPasswordChange} required className="h-11" />
-			</div>
+			<PasswordInput
+				id="confirm-password"
+				label="Confirm new password"
+				autoComplete="new-password"
+				value={confirmPassword}
+				onChange={handleConfirmPasswordChange}
+				required
+				className="h-11"
+			/>
 		</FormShell>
 	);
 }

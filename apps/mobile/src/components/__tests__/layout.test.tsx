@@ -227,6 +227,27 @@ describe("Screen", () => {
 		expect(screen.queryByRole("header")).toBeNull();
 	});
 
+	it("pads its own content outside the shell, and names no parts when it is given no test ID", async () => {
+		await renderScreen(
+			<SafeAreaProvider initialMetrics={METRICS}>
+				<Screen scrollable={false}>
+					<BodyText>Pages</BodyText>
+				</Screen>
+			</SafeAreaProvider>,
+		);
+		expect(screen.getByText("Pages")).toBeOnTheScreen();
+
+		await renderScreen(
+			<SafeAreaProvider initialMetrics={METRICS}>
+				<Screen stickyHeader={<BodyText>Search</BodyText>}>
+					<BodyText>Content</BodyText>
+				</Screen>
+			</SafeAreaProvider>,
+		);
+		expect(screen.getByText("Search")).toBeOnTheScreen();
+		expect(screen.queryByTestId(/sticky-header$/)).toBeNull();
+	});
+
 	it("drops the pull-to-refresh spinner below the app shell's header, where the content starts", async () => {
 		await renderScreen(
 			<SafeAreaProvider initialMetrics={METRICS}>

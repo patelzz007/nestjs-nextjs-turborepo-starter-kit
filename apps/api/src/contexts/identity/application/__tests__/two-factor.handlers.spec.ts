@@ -4,16 +4,22 @@ import { epochMs } from "@workspace/shared";
 import { TwoFactorEnrollment, type TwoFactorEnrollmentState } from "../../domain/aggregates/two-factor-enrollment.aggregate";
 import { MFA_CHALLENGE_MAX_ATTEMPTS, MFA_CHALLENGE_TTL_MS } from "../../domain/aggregates/two-factor-login-challenge.aggregate";
 import {
+	AccountNotFoundError,
 	BackupCodeRejectedError,
 	InvalidCredentialsError,
 	InvalidRotationPasswordError,
 	InvalidTotpTokenError,
 	InvalidTwoFactorCodeError,
 	MfaChallengeAlreadyUsedError,
+	MfaChallengeNotFoundError,
 	MfaChallengePurposeMismatchError,
 	TwoFactorAlreadyEnabledError,
+	TwoFactorNotEnabledError,
+	TwoFactorNotEnabledForLoginError,
+	TwoFactorSetupExpiredError,
 } from "../../domain/errors/identity.errors";
 import { EmailAddress } from "../../domain/value-objects/email-address.value-object";
+import { LockoutState, MAX_FAILED_SIGN_IN_ATTEMPTS } from "../../domain/value-objects/lockout-state.value-object";
 import { TokenVersion } from "../../domain/value-objects/token-version.value-object";
 import { CompleteBackupCodeLoginCommand } from "../commands/complete-backup-code-login/complete-backup-code-login.command";
 import { CompleteBackupCodeLoginHandler } from "../commands/complete-backup-code-login/complete-backup-code-login.handler";
@@ -126,6 +132,31 @@ describe("Two-factor enrollment", () => {
 		expect(store.eventNames()).toEqual(["identity.UserCredentialsChanged"]);
 	});
 
+	it("refuses to enable without a setup, and enables without a notice when the account vanished", async () => {
+		const handler = new EnableTwoFactorHandler(store.uow, authenticator, cipher, clock);
+		await expect(handler.execute(new EnableTwoFactorCommand(userActor(USER_ID), { userId: USER_ID, token: VALID_TOTP_CODE }))).rejects.toBeInstanceOf(
+			TwoFactorSetupExpiredError,
+		);
+
+		const subject = enrollment();
+		subject.startSetup(cipher.encrypt("JBSWY3DPEHPK3PXP", "totp-pending"), ["hash:BACKUP-ONE"], NOW);
+		store.twoFactor.enrollments.set(USER_ID, subject);
+		store.accounts.rows.delete(USER_ID);
+		await handler.execute(new EnableTwoFactorCommand(userActor(USER_ID), { userId: USER_ID, token: VALID_TOTP_CODE }));
+
+		expect(subject.enabled).toBe(true);
+		expect(store.emails.kinds()).toEqual([]);
+	});
+
+	it("refuses a setup for an account or an enrollment that is gone", async () => {
+		const handler = new StartTwoFactorSetupHandler(store.uow, authenticator, cipher, crypto, TEST_SETTINGS, clock);
+
+		await expect(handler.execute(new StartTwoFactorSetupCommand(userActor(USER_ID), { userId: USER_ID }))).rejects.toBeInstanceOf(AccountNotFoundError);
+		store.twoFactor.enrollments.set(USER_ID, enrollment());
+		store.accounts.rows.delete(USER_ID);
+		await expect(handler.execute(new StartTwoFactorSetupCommand(userActor(USER_ID), { userId: USER_ID }))).rejects.toBeInstanceOf(AccountNotFoundError);
+	});
+
 	it("rotates only with the password and a second factor, handing out a fresh setup", async () => {
 		const subject = enrolled();
 		store.twoFactor.enrollments.set(USER_ID, subject);
@@ -139,6 +170,32 @@ describe("Two-factor enrollment", () => {
 
 		expect(subject.enabled).toBe(false);
 		expect(subject.pendingChanges.map((change) => change.kind)).toEqual(["backup_code_consumed", "cleared", "setup_started"]);
+	});
+
+	it("rotates with the password and a code from the live secret, and refuses a code while 2FA is off or with neither factor", async () => {
+		const handler = new RotateTwoFactorHandler(store.uow, authenticator, cipher, crypto, TEST_SETTINGS, clock);
+		const rotate = (token: string | undefined): ReturnType<RotateTwoFactorHandler["execute"]> =>
+			handler.execute(new RotateTwoFactorCommand(userActor(USER_ID), { userId: USER_ID, password: PASSWORD, token, backupCode: undefined }));
+
+		store.twoFactor.enrollments.set(USER_ID, enrolled());
+		await expect(rotate(VALID_TOTP_CODE)).resolves.toMatchObject({ backupCodes: ["BACKUP-ONE", "BACKUP-TWO"] });
+
+		store.twoFactor.enrollments.set(USER_ID, enrolled());
+		await expect(rotate(undefined)).rejects.toBeInstanceOf(BackupCodeRejectedError);
+
+		store.twoFactor.enrollments.set(USER_ID, enrollment());
+		await expect(rotate(VALID_TOTP_CODE)).rejects.toBeInstanceOf(TwoFactorNotEnabledError);
+	});
+
+	it("refuses to rotate for an account or an enrollment that is gone", async () => {
+		const handler = new RotateTwoFactorHandler(store.uow, authenticator, cipher, crypto, TEST_SETTINGS, clock);
+		const rotate = (): ReturnType<RotateTwoFactorHandler["execute"]> =>
+			handler.execute(new RotateTwoFactorCommand(userActor(USER_ID), { userId: USER_ID, password: PASSWORD, token: VALID_TOTP_CODE, backupCode: undefined }));
+
+		await expect(rotate()).rejects.toBeInstanceOf(AccountNotFoundError);
+		store.twoFactor.enrollments.set(USER_ID, enrolled());
+		store.accounts.rows.delete(USER_ID);
+		await expect(rotate()).rejects.toBeInstanceOf(AccountNotFoundError);
 	});
 });
 
@@ -213,5 +270,45 @@ describe("Completing a sign-in with the second factor", () => {
 
 		expect(store.twoFactor.enrollments.get(USER_ID)?.activeBackupCodes).toEqual([]);
 		expect(store.sessions.rows.get("session-1")).toMatchObject({ signInMethod: "PASSWORD_BACKUP_CODE" });
+	});
+
+	it("answers not found for a challenge that is gone", async () => {
+		store.challenges.rows.delete("challenge-1");
+
+		await expect(withTotp(VALID_TOTP_CODE)).rejects.toBeInstanceOf(MfaChallengeNotFoundError);
+		await expect(completion().countWrongCode(anonymousActor(), await completion().verifyLoginRef(TEMP_TOKEN), new Error("wrong code"))).rejects.toBeInstanceOf(
+			MfaChallengeNotFoundError,
+		);
+	});
+
+	it("refuses a sign-in whose 2FA was turned off or whose account is gone meanwhile", async () => {
+		store.twoFactor.enrollments.delete(USER_ID);
+		await expect(withTotp(VALID_TOTP_CODE)).rejects.toBeInstanceOf(TwoFactorNotEnabledForLoginError);
+
+		store.twoFactor.enrollments.set(USER_ID, enrolled());
+		store.accounts.rows.delete(USER_ID);
+		await expect(withTotp(VALID_TOTP_CODE)).rejects.toBeInstanceOf(TwoFactorNotEnabledForLoginError);
+	});
+
+	it("refuses another wrong code on a challenge that was already used", async () => {
+		const row = store.challenges.rows.get("challenge-1");
+		if (row !== undefined) {
+			store.challenges.rows.set("challenge-1", { ...row, consumedAt: NOW });
+		}
+
+		await expect(completion().countWrongCode(anonymousActor(), await completion().verifyLoginRef(TEMP_TOKEN), new Error("wrong code"))).rejects.toBeInstanceOf(
+			MfaChallengeAlreadyUsedError,
+		);
+	});
+
+	it("locks the account when the burnt challenge was its last allowed failure, and mails the notice", async () => {
+		store.accounts.seed(accountState({ id: USER_ID, email: EmailAddress.of(EMAIL), twoFactorEnabled: true, lockout: LockoutState.of(MAX_FAILED_SIGN_IN_ATTEMPTS - 1, null) }));
+		for (let attempt = 1; attempt < MFA_CHALLENGE_MAX_ATTEMPTS; attempt += 1) {
+			await expect(withTotp("000000")).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
+		}
+
+		await expect(withTotp("000000")).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+		expect(store.emails.kinds()).toEqual(["account_locked"]);
 	});
 });

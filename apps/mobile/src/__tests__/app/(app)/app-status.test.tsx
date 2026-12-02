@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-lib
 
 import { dynamic, ok, stubApi, type StubResponse } from "../../../../test/api-stub";
 import { createTestRuntime, markerScreen, renderInApp } from "../../../../test/app-harness";
-import { openStreams, sendToStreams } from "../../../../test/expo-fetch-fake";
+import { AppState, type AppStateStatus, type EventSubscription } from "react-native";
+
+import { openStreams, sendEventToStreams, sendToStreams } from "../../../../test/expo-fetch-fake";
 import { FAKE_DEVICE_TOKEN, permissionRequests, rotatePushToken, setNotificationPermission } from "../../../../test/expo-notifications-fake";
 import { profileJson, sessionStatusJson, userJson } from "../../../../test/fixtures";
 import { testAccessToken } from "../../../../test/jwt";
@@ -148,6 +150,48 @@ describe("app status: the bell's unread count (ADR 070), live", () => {
 		expect(await within(screen.getByTestId("app-header")).findByRole("button", { name: "Notifications, 3 unread" })).toBeOnTheScreen();
 	});
 
+	it("ignores the stream's keep-alives, closes it in the background, and reads the inbox again on a new stream", async () => {
+		const appStateListeners: ((state: AppStateStatus) => void)[] = [];
+		jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler): EventSubscription => {
+			appStateListeners.push(handler);
+			return { remove: jest.fn() };
+		});
+		const api = stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/profile": ok(profileJson()),
+			"GET /session": dynamic((): StubResponse => ok(sessionStatusJson(Date.now() + EXPIRES_IN_MS))),
+			"GET /health/ping": ok({ timestamp: Date.now() }),
+			"GET /notifications/unread-count": dynamic((): StubResponse => ok({ unread })),
+		});
+		const inboxStreams = (): number => openStreams().filter((stream): boolean => stream.url.includes("/notifications/stream")).length;
+		await renderSignedIn("/");
+		await within(screen.getByTestId("app-header")).findByRole("button", { name: "Notifications, 2 unread" });
+		await act(async (): Promise<void> => {
+			sendEventToStreams("/notifications/stream", "ping", "");
+			await Promise.resolve();
+		});
+		const reads = api.callsTo("GET /notifications/unread-count").length;
+
+		await act((): void => {
+			appStateListeners.forEach((listener): void => {
+				listener("background");
+			});
+		});
+		expect(inboxStreams()).toBe(0);
+
+		await act((): void => {
+			appStateListeners.forEach((listener): void => {
+				listener("active");
+			});
+		});
+		await waitFor(() => {
+			expect(inboxStreams()).toBe(1);
+		});
+		await waitFor(() => {
+			expect(api.callsTo("GET /notifications/unread-count").length).toBeGreaterThan(reads);
+		});
+	});
+
 	it("shows no count once everything is read", async () => {
 		unread = 0;
 		await renderSignedIn("/");
@@ -224,5 +268,21 @@ describe("app status: this phone stays registered for push (ADR 070)", () => {
 		await waitFor(() => {
 			expect(api.callsTo("PUT /notifications/push-devices").at(-1)?.body).toContain('"token":"fcm-token-rotated"');
 		});
+	});
+
+	it("registers nothing for a token event that carries no native token", async () => {
+		setNotificationPermission("granted");
+		const api = stubWithPush();
+		await renderSignedIn("/");
+		await waitFor(() => {
+			expect(api.callsTo("PUT /notifications/push-devices")).toHaveLength(1);
+		});
+
+		await act(async (): Promise<void> => {
+			rotatePushToken("");
+			await Promise.resolve();
+		});
+
+		expect(api.callsTo("PUT /notifications/push-devices")).toHaveLength(1);
 	});
 });

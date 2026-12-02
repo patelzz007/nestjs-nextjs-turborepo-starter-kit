@@ -163,7 +163,31 @@ describe("Kanban", () => {
 			expect(part?.dataset.disabled).toBeUndefined();
 			expect(part?.className).not.toContain("opacity-50");
 		}
-		expect(item?.getAttribute("aria-disabled")).toBe("true");
+		expect(screen.getByRole("button", { name: "Drag Write spec" }).getAttribute("aria-disabled")).toBe("true");
+	});
+
+	it("makes a card's handle, not the card, its keyboard drag source", (): void => {
+		render(
+			<Kanban<Card> value={BOARD} onValueChange={noop} getItemValue={getCardId}>
+				<KanbanBoard>
+					<KanbanColumn value="todo">
+						<KanbanColumnContent value="todo">
+							<KanbanItem value="t1">
+								<KanbanItemHandle aria-label="Drag Write spec">Write spec</KanbanItemHandle>
+							</KanbanItem>
+						</KanbanColumnContent>
+					</KanbanColumn>
+				</KanbanBoard>
+			</Kanban>,
+			{ wrapper: UiKitTestProviders },
+		);
+		const handle = screen.getByRole("button", { name: "Drag Write spec" });
+
+		handle.focus();
+
+		expect(document.activeElement).toBe(handle);
+		expect(handle.getAttribute("aria-roledescription")).toBe("sortable");
+		expect(handle.closest("[data-slot=kanban-item]")?.hasAttribute("tabindex")).toBe(false);
 	});
 
 	it("reorders a column's items with the keyboard sensor", async (): Promise<void> => {

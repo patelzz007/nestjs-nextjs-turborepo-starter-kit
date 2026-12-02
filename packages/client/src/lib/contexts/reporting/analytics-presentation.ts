@@ -109,11 +109,6 @@ export function toKpiChange(comparison: AnalyticsComparison, polarity: KpiPolari
 	return { status: "change", direction: isRise ? "up" : "down", sentiment: isGood ? "positive" : "negative", label };
 }
 
-/** A value in percent units (`87.8`) as "87.8%". */
-export function formatPercentValue(percent: number, locale: string): string {
-	return formatPercent(percent, locale);
-}
-
 /** Percent units of `part` in `total` (0 when the total is 0). */
 const PERCENT_SCALE = 100;
 

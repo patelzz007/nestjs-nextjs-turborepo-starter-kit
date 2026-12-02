@@ -24,12 +24,16 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader } from "@workspace/ui/components/card";
 import { PopoverTitle } from "@workspace/ui/components/popover";
 import { Separator } from "@workspace/ui/components/separator";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import Link from "next/link";
 
 import { SHOWCASE_ROUTES } from "@/components/component-showcase/showcase-routes";
 import { ROUTES } from "@/lib/routes";
 
 const RANDOM_CATEGORIES: ReadonlySet<string> = new Set<string>(["nature", "food", "travel", "activities", "objects"]);
+
+/** What the trigger draws as its icon: the picked emoji, or the add-icon glyph. */
+const ICON_MARK_SELECTOR = "svg, [data-slot=emoji-picker-value]";
 
 /* Rendered inside the picker for its loaded emoji and its select(), so
    Random commits and closes the popover exactly like a click on a cell. */
@@ -45,8 +49,11 @@ function IconMenuTitle({ titleId }: IconMenuTitleProps): React.JSX.Element {
 	   letters on Windows. */
 	const handleRandom = React.useCallback((): void => {
 		const pool = emojis.filter((emoji) => RANDOM_CATEGORIES.has(emoji.category));
-		const pick = pool.at(Math.floor(Math.random() * pool.length));
-		if (pick !== undefined) select(pick);
+		const index = Math.floor(Math.random() * pool.length);
+		// One emoji from the pool; an empty pool (nothing loaded in those categories) picks nothing.
+		for (const pick of pool.slice(index, index + 1)) {
+			select(pick);
+		}
 	}, [emojis, select]);
 
 	/* Closing hands focus back to the trigger, the same button now reading Add icon. */
@@ -76,22 +83,24 @@ export function EmojiPicker4Example(): React.JSX.Element {
      itself so it fits a plain text column. */
 	const [icon, setIcon] = React.useState<string | null>("🎯");
 	const slotRef = React.useRef<HTMLDivElement>(null);
+	/* Both states render the same trigger in the same place, so this is one node throughout. */
+	const triggerRef = React.useRef<HTMLButtonElement>(null);
 	const hasIcon = icon !== null && icon !== "";
 
 	/* Every style pads a ghost button differently, so the pull is read off the
      button: it puts the glyph, not the box, on the title's edge. The trigger
      stays one node across both states, and each swap resizes it. */
-	React.useLayoutEffect((): (() => void) | undefined => {
-		const slot = slotRef.current;
-		const button = slot?.firstElementChild;
-		if (slot === null || button === null || button === undefined) return undefined;
+	React.useLayoutEffect((): (() => void) => {
+		const slot = requireCurrent(slotRef, "icon slot");
+		const button = requireCurrent(triggerRef, "icon trigger");
 		const observer = new ResizeObserver((): void => {
-			const mark = button.querySelector("svg, [data-slot=emoji-picker-value]");
-			if (mark === null) return;
-			const box = button.getBoundingClientRect();
-			const glyph = mark.getBoundingClientRect();
-			const inset = getComputedStyle(slot).direction === "rtl" ? box.right - glyph.right : glyph.left - box.left;
-			slot.style.marginInlineStart = `${String(-inset)}px`;
+			// The trigger always draws one mark: the emoji, or the add-icon glyph.
+			for (const mark of Array.from(button.querySelectorAll(ICON_MARK_SELECTOR)).slice(0, 1)) {
+				const box = button.getBoundingClientRect();
+				const glyph = mark.getBoundingClientRect();
+				const inset = getComputedStyle(slot).direction === "rtl" ? box.right - glyph.right : glyph.left - box.left;
+				slot.style.marginInlineStart = `${String(-inset)}px`;
+			}
 		});
 		observer.observe(button);
 		return (): void => {
@@ -138,7 +147,7 @@ export function EmojiPicker4Example(): React.JSX.Element {
                   -ms-1.5 is the stored icon's pull, for the server render. */}
 							<div ref={slotRef} className="-ms-1.5 flex h-18 items-end">
 								{hasIcon ? (
-									<EmojiPickerTrigger variant="ghost" className="size-18">
+									<EmojiPickerTrigger ref={triggerRef} variant="ghost" className="size-18">
 										{/* The value draws at the font size around it, custom
                         image emoji included. */}
 										<span className="text-6xl">
@@ -148,7 +157,7 @@ export function EmojiPicker4Example(): React.JSX.Element {
 								) : (
 									/* Still the one trigger, so the popover keeps its anchor
                      and focus its target. The label matches the text. */
-									<EmojiPickerTrigger variant="ghost" size="sm" aria-label="Add icon">
+									<EmojiPickerTrigger ref={triggerRef} variant="ghost" size="sm" aria-label="Add icon">
 										<SmilePlusIcon data-icon="inline-start" aria-hidden="true" />
 										Add icon
 									</EmojiPickerTrigger>

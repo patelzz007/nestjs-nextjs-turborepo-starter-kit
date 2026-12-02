@@ -14,7 +14,7 @@ import { ModeServedTenantPolicy } from "./served-tenant.policy";
 import { ModeTenantProvisioningGate } from "./tenant-provisioning.gate";
 
 /** Single mode serves the fixed tenant. Multi mode resolves `:tenantSlug`. This is the mode branch. */
-export function selectTenantSource(tenancy: TenancyConfigService, fixed: FixedTenantSource, route: RouteTenantSource): TenantSource {
+export function selectTenantSource(tenancy: Pick<TenancyConfigService, "mode">, fixed: TenantSource, route: TenantSource): TenantSource {
 	return tenancy.mode === "single" ? fixed : route;
 }
 

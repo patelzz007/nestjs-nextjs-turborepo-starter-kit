@@ -65,6 +65,19 @@ describe("takeImage", () => {
 		expect(close).toHaveBeenCalled();
 	});
 
+	it("refuses a photo whose export failed, in the export's words, and releases it", async () => {
+		const { image, close } = bitmap(5760, 3240);
+		readUprightImage.mockResolvedValue(image);
+		exportPreparedImage.mockRejectedValue(new Error("The image could not be prepared. Try another photo."));
+
+		await expect(takeImage(photo(), rulesOf("REWARD_IMAGE"))).resolves.toEqual({
+			kind: "refused",
+			fileName: "kuih.jpg",
+			message: "The image could not be prepared. Try another photo.",
+		});
+		expect(close).toHaveBeenCalled();
+	});
+
 	it("asks for a crop when a photo has another shape, keeping it open for the cropper", async () => {
 		const { image, close } = bitmap(4032, 3024);
 		readUprightImage.mockResolvedValue(image);

@@ -14,10 +14,8 @@ function moveInOrder(order: readonly string[], key: string, direction: SectionMo
 		return order;
 	}
 	const next = [...order];
-	const [moved] = next.splice(currentIndex, 1);
-	if (moved !== undefined) {
-		next.splice(targetIndex, 0, moved);
-	}
+	// Both indexes were checked above, so the inner splice always removes exactly the moved key.
+	next.splice(targetIndex, 0, ...next.splice(currentIndex, 1));
 	return next;
 }
 

@@ -8,7 +8,7 @@ import { SHOWCASE_FEATURE_INDEX, SHOWCASE_FEATURE_PARTS } from "@/components/com
 import { featuresOnPage, ShowcaseFeatureList } from "@/components/component-showcase/showcase-feature-list";
 import type { ShowcaseFeature } from "@/components/component-showcase/showcase-feature";
 import { SHOWCASE_CATALOG_ORDER, SHOWCASE_FAMILIES, showcaseItemBySlug, showcaseNeighbours } from "@/components/component-showcase/showcase-catalog";
-import { resolveShowcasePart, ShowcaseComponentPage } from "@/components/component-showcase/showcase-component-page";
+import { FeatureJumpLinks, resolveShowcasePart, ShowcaseComponentPage } from "@/components/component-showcase/showcase-component-page";
 import type { ShowcaseOverview } from "@/components/component-showcase/showcase-content";
 import { MissingShowcaseFeaturesError } from "@/components/component-showcase/showcase-errors";
 import { ShowcaseFeatures } from "@/components/component-showcase/showcase-features";
@@ -140,6 +140,42 @@ describe("ShowcaseComponentPage", () => {
 		expect(more.map((link) => link.getAttribute("href"))).toEqual(
 			[previous, next].filter((neighbour) => neighbour !== undefined).map((neighbour) => SHOWCASE_ROUTES.component(neighbour.entry.slug)),
 		);
+	});
+
+	it("leaves out the Notes panel when the overview has none", () => {
+		const item = showcaseItemBySlug("kbd");
+		if (item === undefined) {
+			throw new Error("kbd is in the catalog");
+		}
+		render(<ShowcaseComponentPage item={item} overview={{ ...OVERVIEW, notes: [] }} part={null} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("region", { name: "When to use" })).toBeTruthy();
+		expect(screen.queryByRole("region", { name: "Notes" })).toBeNull();
+	});
+
+	it("links only forward from the first component and only back from the last", () => {
+		const first = SHOWCASE_CATALOG_ORDER.at(0);
+		const last = SHOWCASE_CATALOG_ORDER.at(-1);
+		if (first === undefined || last === undefined) {
+			throw new Error("the catalog has components");
+		}
+		const neighbourLinks = (): readonly (string | null)[] =>
+			within(screen.getByRole("navigation", { name: "More components" }))
+				.getAllByRole("link")
+				.map((link) => link.getAttribute("href"));
+
+		const { unmount } = render(<ShowcaseComponentPage item={first} overview={null} part={null} />, { wrapper: UiKitTestProviders });
+		expect(neighbourLinks()).toEqual([SHOWCASE_ROUTES.component(showcaseNeighbours(first.key).next?.entry.slug ?? "")]);
+		unmount();
+
+		render(<ShowcaseComponentPage item={last} overview={null} part={null} />, { wrapper: UiKitTestProviders });
+		expect(neighbourLinks()).toEqual([SHOWCASE_ROUTES.component(showcaseNeighbours(last.key).previous?.entry.slug ?? "")]);
+	});
+
+	it("draws no jump links for a single feature, which is the whole page", () => {
+		const { container } = render(<FeatureJumpLinks name="Kbd" features={[{ id: "c-kbd-1", label: "Basic", anchor: "basic", part: null }]} />);
+
+		expect(container.childElementCount).toBe(0);
 	});
 
 	it("fails loudly for a component without generated features", () => {

@@ -17,8 +17,8 @@
  * `loadHighlighter`, so importing a helper from here bundles no engine.
  */
 
-import type { Element, ElementContent, Properties, Root } from "hast";
-import { isArrayValue, isNumberPrimitive, isStringPrimitive } from "@workspace/shared";
+import type { Element, Properties, Root } from "hast";
+import { isArrayValue, isNumberPrimitive, isStringPrimitive, itemAt } from "@workspace/shared";
 import type { ReactNode } from "react";
 import type { DecorationItem, HighlighterCore, LanguageInput, ShikiTransformer, ThemeInput } from "shiki";
 import { z } from "zod";
@@ -244,10 +244,13 @@ export function oneDarkProAccessibleForeground(color: string): string {
 
 async function loadOneDarkProTheme(): Promise<ThemeInput> {
 	const { default: theme } = await import("shiki/themes/one-dark-pro.mjs");
-	const tokenColors = theme.tokenColors?.map((rule) =>
-		rule.settings.foreground === undefined ? rule : { ...rule, settings: { ...rule.settings, foreground: oneDarkProAccessibleForeground(rule.settings.foreground) } },
-	);
-	return tokenColors === undefined ? theme : { ...theme, tokenColors };
+	const { tokenColors = [] } = theme;
+	return {
+		...theme,
+		tokenColors: tokenColors.map((rule) =>
+			rule.settings.foreground === undefined ? rule : { ...rule, settings: { ...rule.settings, foreground: oneDarkProAccessibleForeground(rule.settings.foreground) } },
+		),
+	};
 }
 
 /* Theme names are the shiki names, so the loaders are named functions: the
@@ -280,12 +283,24 @@ function ownValue<T>(record: Record<string, T>, key: string): T | undefined {
 	return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** Resolves an alias and reports whether the grammar is actually available. */
-export function resolveCodeBlockLanguage(language?: string): string | undefined {
+/** A registered grammar: its name and its loader. */
+interface CodeBlockGrammar {
+	readonly name: string;
+	readonly load: () => Promise<LanguageInput>;
+}
+
+/** The registered grammar a language name or alias stands for, or `undefined` when none is. */
+function findCodeBlockGrammar(language?: string): CodeBlockGrammar | undefined {
 	if (!language) return undefined;
 	const normalized = language.trim().toLowerCase();
-	const resolved = ownValue(LANGUAGE_ALIASES, normalized) ?? normalized;
-	return Object.hasOwn(codeBlockLanguages, resolved) ? resolved : undefined;
+	const name = ownValue(LANGUAGE_ALIASES, normalized) ?? normalized;
+	const load = ownValue(codeBlockLanguages, name);
+	return load === undefined ? undefined : { name, load };
+}
+
+/** Resolves an alias and reports whether the grammar is actually available. */
+export function resolveCodeBlockLanguage(language?: string): string | undefined {
+	return findCodeBlockGrammar(language)?.name;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -368,7 +383,7 @@ export function buildWordDecorations(code: string, words?: CodeBlockWordSpec[]):
 		let high = lineStarts.length - 1;
 		while (low < high) {
 			const mid = Math.ceil((low + high) / 2);
-			if ((lineStarts[mid] ?? 0) <= offset) low = mid;
+			if (itemAt(lineStarts, mid, 0) <= offset) low = mid;
 			else high = mid - 1;
 		}
 		return low + 1;
@@ -653,12 +668,10 @@ async function ensureTheme(highlighter: HighlighterCore, name: string, side: key
 	return resolved;
 }
 
-async function ensureLanguage(highlighter: HighlighterCore, language: string): Promise<void> {
-	if (loadedLanguages.has(language)) return;
-	const loader = ownValue(codeBlockLanguages, language);
-	if (!loader) return;
-	await highlighter.loadLanguage(await loader());
-	loadedLanguages.add(language);
+async function ensureLanguage(highlighter: HighlighterCore, grammar: CodeBlockGrammar): Promise<void> {
+	if (loadedLanguages.has(grammar.name)) return;
+	await highlighter.loadLanguage(await grammar.load());
+	loadedLanguages.add(grammar.name);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -725,10 +738,6 @@ function stateFromClasses(classes: string[]): CodeBlockLineState | undefined {
 	return Object.keys(state).length ? state : undefined;
 }
 
-function textOf(node: ElementContent): string {
-	return node.type === "text" ? node.value : "";
-}
-
 function collectTokens(node: Element, out: CodeBlockToken[], inWord: boolean): void {
 	for (const child of node.children) {
 		if (child.type === "text") {
@@ -745,10 +754,11 @@ function collectTokens(node: Element, out: CodeBlockToken[], inWord: boolean): v
 
 		/* A styled leaf is a token; a wrapper (a decoration span) is descended into
 		   so its own children keep their individual colours. */
-		const onlyText = child.children.every((grandChild) => grandChild.type === "text");
+		const texts = child.children.flatMap((grandChild): string[] => (grandChild.type === "text" ? [grandChild.value] : []));
+		const onlyText = texts.length === child.children.length;
 
 		if (hasStyle && onlyText) {
-			const content = child.children.map(textOf).join("");
+			const content = texts.join("");
 			if (!content) continue;
 			out.push({
 				content,
@@ -819,9 +829,9 @@ function reuseUnchangedLines(key: string, next: CodeBlockLine[]): CodeBlockLine[
 		: next;
 
 	previousDocuments.set(key, reused);
-	if (previousDocuments.size > MAX_TRACKED_DOCUMENTS) {
-		const oldest = previousDocuments.keys().next().value;
-		if (oldest !== undefined) previousDocuments.delete(oldest);
+	// A Map keeps insertion order: the overflow is the oldest documents.
+	for (const oldest of Array.from(previousDocuments.keys()).slice(0, Math.max(0, previousDocuments.size - MAX_TRACKED_DOCUMENTS))) {
+		previousDocuments.delete(oldest);
 	}
 
 	return reused;
@@ -867,14 +877,14 @@ function applyPropState(lines: CodeBlockLine[], options: CodeBlockHighlightOptio
 export async function highlightCode(code: string, options: CodeBlockHighlightOptions = {}): Promise<CodeBlockLine[]> {
 	const source = normalizeCode(code);
 	const startLine = options.startLine ?? 1;
-	const language = resolveCodeBlockLanguage(options.language);
+	const grammar = findCodeBlockGrammar(options.language);
 
-	if (!language) return toPlainLines(source, startLine);
+	if (grammar === undefined) return toPlainLines(source, startLine);
 
 	const themes = options.themes ?? DEFAULT_CODE_BLOCK_THEMES;
 	const signature = JSON.stringify([
 		options.instanceKey ?? null,
-		language,
+		grammar.name,
 		themes,
 		startLine,
 		options.highlightedLines ?? null,
@@ -889,10 +899,10 @@ export async function highlightCode(code: string, options: CodeBlockHighlightOpt
 	try {
 		const highlighter = await loadHighlighter();
 		const [light, dark] = await Promise.all([ensureTheme(highlighter, themes.light, "light"), ensureTheme(highlighter, themes.dark, "dark")]);
-		await ensureLanguage(highlighter, language);
+		await ensureLanguage(highlighter, grammar);
 
 		root = highlighter.codeToHast(source, {
-			lang: language,
+			lang: grammar.name,
 			themes: { light, dark },
 			defaultColor: "light",
 			cssVariablePrefix: "--shiki-",
@@ -947,9 +957,9 @@ export async function preloadCodeBlockHighlighter(options: CodeBlockPreloadOptio
 	await Promise.all([ensureTheme(highlighter, themes.light, "light"), ensureTheme(highlighter, themes.dark, "dark")]);
 	const languages = options.languages ?? Object.keys(codeBlockLanguages);
 	for (const language of languages) {
-		const resolved = resolveCodeBlockLanguage(language);
-		if (resolved !== undefined) {
-			await ensureLanguage(highlighter, resolved);
+		const grammar = findCodeBlockGrammar(language);
+		if (grammar !== undefined) {
+			await ensureLanguage(highlighter, grammar);
 		}
 	}
 }
@@ -1044,11 +1054,11 @@ interface AnsiStyle {
 	underline: boolean;
 }
 
+/** Each of the 16 slots as a colour: its override variable, falling back to its kit token. */
+const ANSI_SLOT_COLOURS: readonly string[] = ANSI_SLOTS.map(([name, token]) => `var(--code-ansi-${name}, var(${token}))`);
+
 function ansiSlotColour(slot: number): string | undefined {
-	const entry = ANSI_SLOTS.at(slot);
-	if (entry === undefined) return undefined;
-	const [name, token] = entry;
-	return `var(--code-ansi-${name}, var(${token}))`;
+	return ANSI_SLOT_COLOURS.at(slot);
 }
 
 function hexChannel(value: number): string {
@@ -1068,7 +1078,7 @@ function ansi256(index: number): string | undefined {
 		return hexColour(grey, grey, grey);
 	}
 	const cubeIndex = index - XTERM_CUBE_FIRST;
-	const level = (digit: number): number => XTERM_CUBE_LEVELS.at(digit) ?? 0;
+	const level = (digit: number): number => itemAt(XTERM_CUBE_LEVELS, digit, 0);
 	return hexColour(
 		level(Math.floor(cubeIndex / (XTERM_CUBE_SIDE * XTERM_CUBE_SIDE))),
 		level(Math.floor(cubeIndex / XTERM_CUBE_SIDE) % XTERM_CUBE_SIDE),
@@ -1135,7 +1145,7 @@ function stripNonSgrEscapes(text: string): string {
 /** Applies one SGR parameter list (`1;31`, `38;5;208`, …) to the running style. */
 function applySgr(style: AnsiStyle, parameters: readonly number[]): void {
 	for (let index = 0; index < parameters.length; index += 1) {
-		const code = parameters.at(index) ?? SGR.reset;
+		const code = itemAt(parameters, index, SGR.reset);
 		if (code === SGR.reset) {
 			style.color = undefined;
 			style.bold = false;
@@ -1340,8 +1350,10 @@ export function parseUnifiedDiff(patch: string): CodeBlockPatchFile[] {
 			newRemaining = hunk.newCount === undefined ? DIFF_DEFAULT_HUNK_COUNT : Number(hunk.newCount);
 			width = Math.max(String(oldNumber + oldRemaining).length, String(newNumber + newRemaining).length, DIFF_MIN_GUTTER_WIDTH);
 			current.hunks.push({ header: raw, at: current.lines.length + 1 });
-			const context = (hunk.context ?? "").trim();
-			push(current, context || raw, { level: "info" }, `${DIFF_HUNK_GUTTER_MARK.padStart(width)} ${DIFF_HUNK_GUTTER_MARK.padStart(width)}`);
+			// The pattern's `.*` always takes part, so the group is always there (empty when the header has no context).
+			const { context = "" } = hunk;
+			const heading = context.trim();
+			push(current, heading || raw, { level: "info" }, `${DIFF_HUNK_GUTTER_MARK.padStart(width)} ${DIFF_HUNK_GUTTER_MARK.padStart(width)}`);
 		}
 		/* "\ No newline at end of file" and stray text between hunks carry no line. */
 	}

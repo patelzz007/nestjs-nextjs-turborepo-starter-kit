@@ -65,7 +65,8 @@ export interface NumberedImportRow {
 /** One reported import error (1-based row). */
 export type GeoImportRowError = GeoImportResult["errors"][number];
 
-function issuesOf(error: z.ZodError): GeoRowIssue[] {
+/** Each issue with the top-level field it names; an issue about the whole row (no path) names none. */
+export function geoRowIssuesOf(error: z.ZodError): GeoRowIssue[] {
 	return error.issues.map((issue): GeoRowIssue => {
 		const [first] = issue.path;
 		return { field: isStringPrimitive(first) ? first : null, message: issue.message };
@@ -73,11 +74,7 @@ function issuesOf(error: z.ZodError): GeoRowIssue[] {
 }
 
 function toParsedRow<TRow>(result: z.ZodSafeParseResult<TRow>, toValue: (row: TRow) => GeoImportRow): ParsedImportRow {
-	return result.success ? { ok: true, value: toValue(result.data) } : { ok: false, issues: issuesOf(result.error) };
-}
-
-function assertNever(value: never): never {
-	throw new Error(`Unhandled geo import entity: ${JSON.stringify(value)}`);
+	return result.success ? { ok: true, value: toValue(result.data) } : { ok: false, issues: geoRowIssuesOf(result.error) };
 }
 
 /** Validates one raw row against its entity's contract. */
@@ -93,8 +90,6 @@ export function parseGeoImportRow(entity: GeoEntityKind, row: JsonObject): Parse
 			return toParsedRow(StateImportRowSchema.safeParse(row), (parsed) => ({ entity: "state", row: parsed }));
 		case "city":
 			return toParsedRow(CityImportRowSchema.safeParse(row), (parsed) => ({ entity: "city", row: parsed }));
-		default:
-			return assertNever(entity);
 	}
 }
 
@@ -121,8 +116,6 @@ export function naturalKeyParentId(row: GeoImportRow): number | null {
 			return row.row.countryId;
 		case "city":
 			return row.row.stateId;
-		default:
-			return assertNever(row);
 	}
 }
 
@@ -131,7 +124,8 @@ export function geoImportNaturalKey(row: GeoImportRow): string {
 	return geoNaturalKey(row.entity, row.row.name, naturalKeyParentId(row));
 }
 
-function issueMessage(issues: readonly GeoRowIssue[]): string {
+/** A row's issues as one message: `field: message`, or the bare message for an issue about the whole row. */
+export function geoRowIssueMessage(issues: readonly GeoRowIssue[]): string {
 	return issues.map((issue): string => (issue.field === null ? issue.message : `${issue.field}: ${issue.message}`)).join("; ");
 }
 
@@ -145,7 +139,7 @@ export function splitGeoImportRows(entity: GeoEntityKind, data: readonly JsonObj
 		if (parsed.ok) {
 			valid.push({ rowNumber, value: parsed.value });
 		} else {
-			errors.push({ row: rowNumber, message: issueMessage(parsed.issues) });
+			errors.push({ row: rowNumber, message: geoRowIssueMessage(parsed.issues) });
 		}
 	});
 	return { valid, errors };

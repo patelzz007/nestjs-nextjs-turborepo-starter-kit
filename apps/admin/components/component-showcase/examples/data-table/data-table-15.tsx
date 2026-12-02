@@ -27,19 +27,31 @@ function rowsOf(view: View): readonly DocumentSection[] {
 	return view === "ready" || view === "refreshing" ? SECTIONS : NO_SECTIONS;
 }
 
+interface ViewButtonProps {
+	readonly view: View;
+	readonly active: boolean;
+	readonly onChoose: (view: View) => void;
+}
+
+/** One state button; it reports its own view, so the heading binds one stable handler and needs no parsing back. */
+function ViewButton({ view, active, onChoose }: ViewButtonProps): React.JSX.Element {
+	const handleClick = React.useCallback((): void => {
+		onChoose(view);
+	}, [onChoose, view]);
+
+	return (
+		<Button size="sm" variant={active ? "default" : "outline"} aria-pressed={active} onClick={handleClick}>
+			{VIEW_LABELS[view]}
+		</Button>
+	);
+}
+
 /**
  * The states a table moves through, picked by the buttons in the heading: skeleton rows on a first load, dimmed rows
  * on a refresh, your own empty state, and an error with a retry.
  */
 export function DataTable15Example(): React.JSX.Element {
 	const [view, setView] = React.useState<View>("loading");
-
-	const handleViewClick = React.useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const next = viewSchema.safeParse(event.currentTarget.dataset.view);
-		if (next.success) {
-			setView(next.data);
-		}
-	}, []);
 
 	const showReady = React.useCallback((): void => {
 		setView("ready");
@@ -51,14 +63,12 @@ export function DataTable15Example(): React.JSX.Element {
 			actions: (
 				<div className="flex flex-wrap gap-1">
 					{viewSchema.options.map((option) => (
-						<Button key={option} size="sm" variant={option === view ? "default" : "outline"} aria-pressed={option === view} data-view={option} onClick={handleViewClick}>
-							{VIEW_LABELS[option]}
-						</Button>
+						<ViewButton key={option} view={option} active={option === view} onChoose={setView} />
 					))}
 				</div>
 			),
 		}),
-		[view, handleViewClick],
+		[view],
 	);
 
 	const status = React.useMemo((): DataTableStatus | undefined => {

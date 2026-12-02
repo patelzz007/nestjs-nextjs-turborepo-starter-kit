@@ -80,7 +80,9 @@ try {
 		run("node", [path.join(release, "packages/tooling/src/deploy/release-cli.ts")], { cwd: release, env: { ...process.env, DEPLOY_ROOT: root } });
 	}
 } catch (error) {
-	process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+	// Everything above throws an Error; the gate imports nothing outside its installed folder, so it narrows here.
+	const [message = String(error)] = [error].filter((caught): caught is Error => caught instanceof Error).map((caught: Error): string => caught.message);
+	process.stderr.write(`${message}\n`);
 	exitCode = 1;
 } finally {
 	rmSync(layout.lock, { recursive: true, force: true });

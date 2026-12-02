@@ -40,6 +40,8 @@ export interface ToastCommands {
 	readonly update: (id: number, tone: ToastTone, message: string, options?: ToastOptions) => void;
 	readonly promise: <TResult>(work: Promise<TResult>, messages: ToastPromiseMessages<TResult>, options?: ToastOptions) => Promise<TResult>;
 	readonly dismissed: (id: number) => void;
+	/** Closes the toast on show, if any: what an action on the toast calls once it is done. */
+	readonly dismissCurrent: () => void;
 }
 
 export function useToast(): ToastCommands {
@@ -77,6 +79,12 @@ export function useToast(): ToastCommands {
 			},
 			dismissed: (id: number): void => {
 				dispatch(toastActions.dismissed(id));
+			},
+			dismissCurrent: (): void => {
+				const { current } = store.api.getState();
+				if (current !== null) {
+					dispatch(toastActions.dismissed(current.id));
+				}
 			},
 		};
 	}, [dispatch, store]);

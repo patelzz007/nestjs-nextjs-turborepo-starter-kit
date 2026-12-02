@@ -63,18 +63,11 @@ export function CreateKanbanTaskDialog({ draft, board, columns, parentLabel, onC
 		},
 		[createTask, idempotencyKey],
 	);
-	const handleOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onClose();
-			}
-		},
-		[onClose],
-	);
 	const title = draft === null ? "Add item" : `Add ${KANBAN_TYPE_DISPLAY[draft.type].label.toLowerCase()}`;
 
 	return (
-		<Dialog open={draft !== null} onOpenChange={handleOpenChange}>
+		// No trigger: the dialog opens from `draft`, so a change of open is only ever a close.
+		<Dialog open={draft !== null} onOpenChange={onClose}>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>{title}</DialogTitle>

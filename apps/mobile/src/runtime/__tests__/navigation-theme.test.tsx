@@ -8,7 +8,7 @@ import { NavigationThemeProvider, useNavigationTheme } from "../navigation-theme
 
 const mockTheme = { current: "dark" };
 /** Token colours as the stylesheet resolves them, per CSS variable. */
-const mockColors: Readonly<Record<string, string>> = {
+const RESOLVED_COLORS: Readonly<Record<string, string>> = {
 	"--background": "#1d1d1d",
 	"--card": "#2b2b2b",
 	"--foreground": "#f5f5f5",
@@ -16,11 +16,16 @@ const mockColors: Readonly<Record<string, string>> = {
 	"--primary": "#f1f4f9",
 	"--destructive": "#e5484d",
 };
+const mockColors: { current: Readonly<Record<string, string>> } = { current: RESOLVED_COLORS };
+
+beforeEach((): void => {
+	mockColors.current = RESOLVED_COLORS;
+});
 
 jest.mock("uniwind", () => ({
 	...mockUniwindDefaults,
 	useUniwind: (): { readonly theme: string; readonly hasAdaptiveThemes: boolean } => ({ theme: mockTheme.current, hasAdaptiveThemes: true }),
-	useCSSVariable: (name: string): string | undefined => mockColors[name],
+	useCSSVariable: (name: string): string | undefined => mockColors.current[name],
 }));
 
 describe("useNavigationTheme", () => {
@@ -60,5 +65,21 @@ describe("NavigationThemeProvider", () => {
 		);
 
 		expect(setBackground).toHaveBeenCalledWith("#1d1d1d");
+	});
+
+	it("keeps the navigators' own colours until the stylesheet resolves the tokens, and carries on where the root window cannot be painted", async () => {
+		mockTheme.current = "light";
+		mockColors.current = {};
+		const setBackground = jest.spyOn(SystemUI, "setBackgroundColorAsync").mockRejectedValue(new Error("not available"));
+
+		const { result } = await renderHook(() => useNavigationTheme());
+		await render(
+			<NavigationThemeProvider>
+				<Text>screen</Text>
+			</NavigationThemeProvider>,
+		);
+
+		expect(result.current.colors.background).toEqual(expect.any(String));
+		expect(setBackground).toHaveBeenCalledTimes(1);
 	});
 });

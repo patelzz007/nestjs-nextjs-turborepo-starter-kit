@@ -1,7 +1,7 @@
-import { PassThrough, type Readable } from "node:stream";
+import type { Readable } from "node:stream";
 
-import { Injectable } from "@nestjs/common";
-import { assertNever, localDateInTimeZone, PLATFORM_DISPLAY_REGION, type AnalyticsExportFormat, type AnalyticsInterval } from "@workspace/shared";
+import { Inject, Injectable } from "@nestjs/common";
+import { localDateInTimeZone, PLATFORM_DISPLAY_REGION, type AnalyticsExportFormat, type AnalyticsInterval } from "@workspace/shared";
 import PDFDocument from "pdfkit";
 
 import type { AnalyticsReport, AnalyticsReportCell, AnalyticsReportColumn, AnalyticsReportKpi, AnalyticsReportTable } from "../../../application/reports/analytics-report";
@@ -19,6 +19,7 @@ import {
 import type { AnalyticsReportRenderer } from "../../../application/ports/report-renderer.port";
 import { drawChart, type ChartCanvas, type ChartStyle } from "./pdf-chart";
 import { PdfText, type PdfTextBox, type PdfTextStyle } from "./pdf-text";
+import { forwardedStream } from "./report-stream";
 import { ReportFontLoader } from "../fonts/report-font-registry";
 import type { ReportFontWeight } from "../fonts/report-fonts";
 
@@ -147,7 +148,7 @@ function canvasOf(doc: PdfDocument, text: PdfText): ChartCanvas {
 export class PdfAnalyticsReportRenderer implements AnalyticsReportRenderer {
 	public readonly format: AnalyticsExportFormat = "pdf";
 
-	public constructor(private readonly fonts: ReportFontLoader) {}
+	public constructor(@Inject(ReportFontLoader) private readonly fonts: Pick<ReportFontLoader, "load">) {}
 
 	public render(report: AnalyticsReport): Readable {
 		// Loaded for this export only (ADR 059); a missing font fails here, before any byte is streamed.
@@ -163,11 +164,7 @@ export class PdfAnalyticsReportRenderer implements AnalyticsReportRenderer {
 				CreationDate: new Date(report.generatedAt),
 			},
 		});
-		const output = new PassThrough();
-		doc.on("error", (error: Error) => {
-			output.destroy(error);
-		});
-		doc.pipe(output);
+		const output = forwardedStream(doc);
 		new PdfReportLayout(doc, new PdfText(doc, fonts), report).draw();
 		doc.end();
 		return output;
@@ -312,20 +309,18 @@ class PdfReportLayout {
 		}
 		const fixedTotal = columns.filter((column) => column.kind !== "text").reduce((total, column) => total + fixedWidthOf(column), 0);
 		const textSpace = Math.max(MIN_TEXT_COLUMN_WIDTH * textIndexes.length, available - fixedTotal);
-		const widest = new Map(
-			textIndexes.map((index) => [
-				index,
-				Math.max(
-					MIN_TEXT_COLUMN_WIDTH,
-					...table.rows.map((row) => {
-						const cell = row[index];
-						return cell?.kind === "text" ? this.text.width(cell.value, TABLE_FONT_SIZE, "regular") + 2 * TABLE_CELL_PADDING : 0;
-					}),
-				),
-			]),
-		);
-		const totalWidest = [...widest.values()].reduce((total, width) => total + width, 0);
-		return columns.map((column, index) => (column.kind === "text" ? (textSpace * (widest.get(index) ?? MIN_TEXT_COLUMN_WIDTH)) / totalWidest : fixedWidthOf(column)));
+		// Each text column's widest content (at least the minimum); a number / date column keeps its fixed width.
+		const widestOf = (index: number): number =>
+			Math.max(
+				MIN_TEXT_COLUMN_WIDTH,
+				...table.rows.map((row) => {
+					const cell = row[index];
+					return cell?.kind === "text" ? this.text.width(cell.value, TABLE_FONT_SIZE, "regular") + 2 * TABLE_CELL_PADDING : 0;
+				}),
+			);
+		const sized = columns.map((column, index) => ({ isText: column.kind === "text", width: column.kind === "text" ? widestOf(index) : fixedWidthOf(column) }));
+		const totalWidest = sized.filter((column) => column.isText).reduce((total, column) => total + column.width, 0);
+		return sized.map((column) => (column.isText ? (textSpace * column.width) / totalWidest : column.width));
 	}
 
 	private drawTable(table: AnalyticsReportTable): void {
@@ -408,8 +403,6 @@ class PdfReportLayout {
 				return { text: localDateInTimeZone(cell.epochMs, range.timeZone), align: "right" };
 			case "boolean":
 				return { text: cell.value ? "Yes" : "No", align: "right" };
-			default:
-				return assertNever(cell, "report cell");
 		}
 	}
 

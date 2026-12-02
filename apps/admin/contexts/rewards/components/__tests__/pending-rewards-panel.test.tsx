@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within, type RenderResult } from "@
 import { SessionAbilityProvider } from "@workspace/client/lib/contexts/authorization";
 import { LIST_SLOT_INDEX, ApiPaginatedMetaSchema, PERMISSION, type ApiPaginatedMeta } from "@workspace/shared";
 import { ClientTestProviders } from "@workspace/client/testing/client-test-providers";
+import { flushUrlUpdates } from "@workspace/client/testing/flush-url-updates";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -154,13 +155,21 @@ describe("PendingRewardsPanel", () => {
 		expect(within(screen.getByRole("article", { name: "Free coffee" })).getByText("Merchant")).toBeDefined();
 	});
 
-	it("queries the page the URL names, and pages through the queue", () => {
+	it("queries the page the URL names, and pages through the queue", async () => {
 		window.history.replaceState(null, "", "/rewards/review?page=2");
 		pendingQuery.mockReturnValue({ data: { data: [REWARD], meta: pageMeta(2, 23, 3) }, isLoading: false, isError: false, refetch });
 		renderPanel();
 
 		expect(pendingQuery.mock.lastCall?.[LIST_SLOT_INDEX.first]).toMatchObject({ page: 2, limit: 10 });
 		expect(screen.getByText("Page 2 of 3")).toBeDefined();
+
+		fireEvent.click(screen.getByRole("button", { name: /Next/u }));
+		await flushUrlUpdates();
+		expect(new URLSearchParams(window.location.search).get("page")).toBe("3");
+
+		fireEvent.click(screen.getByRole("button", { name: /Previous/u }));
+		await flushUrlUpdates();
+		expect(new URLSearchParams(window.location.search).get("page")).toBe("2");
 	});
 
 	it("shows row skeletons inside the queue card while the first page loads", () => {

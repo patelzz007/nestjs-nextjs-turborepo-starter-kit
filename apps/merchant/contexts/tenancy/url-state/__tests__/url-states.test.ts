@@ -49,6 +49,12 @@ describe("TEAM_MEMBERS_URL_STATE / TEAM_INVITES_URL_STATE", () => {
 		expect(TEAM_INVITES_URL_STATE.serialize({ ...TEAM_INVITES_URL_STATE.parse(url), page: 4 }, url)).toBe("membersPage=2&membersCursor=abc&invitesPage=4");
 	});
 
+	it("carries the invitations' own cursor", () => {
+		const url = new URLSearchParams("invitesPage=2&invitesCursor=xyz");
+
+		expect(toTeamInvitesQuery(TEST_ORG_SLUG, TEAM_INVITES_URL_STATE.parse(url))).toEqual({ tenantSlug: TEST_ORG_SLUG, page: 2, limit: TEAM_LIST_PAGE_SIZE, cursor: "xyz" });
+	});
+
 	it("builds inputs the contracts accept, and omits the defaults from the URL", () => {
 		expect(MembersRequestSchema.safeParse(toTeamMembersQuery(TEST_ORG_SLUG, TEAM_MEMBERS_URL_STATE.parse({}))).success).toBe(true);
 		expect(InvitesRequestSchema.safeParse(toTeamInvitesQuery(TEST_ORG_SLUG, TEAM_INVITES_URL_STATE.parse({ invitesSort: "expiresAt" }))).success).toBe(true);
@@ -63,5 +69,35 @@ describe("STORES_URL_STATE", () => {
 		expect(input).toEqual({ page: 2, limit: STORES_PAGE_SIZE, search: "bean" });
 		expect(OwnMembershipListQuerySchema.safeParse(input).success).toBe(true);
 		expect(STORES_URL_STATE.serialize(STORES_URL_STATE.parse({}))).toBe("");
+	});
+
+	it("sends a chosen order by name", () => {
+		const input = toStoresQuery(STORES_URL_STATE.parse({ sort: "displayName" }));
+
+		expect(input).toEqual({ page: 1, limit: STORES_PAGE_SIZE, sort: "displayName" });
+		expect(OwnMembershipListQuerySchema.safeParse(input).success).toBe(true);
+	});
+});
+
+describe("chosen orders", () => {
+	it("sends the banned customers' and the team lists' chosen order, dropping the default order's cursor", () => {
+		expect(toBannedCustomersQuery(TEST_ORG_SLUG, BANNED_CUSTOMERS_URL_STATE.parse({ page: "2", cursor: "abc", sort: "bannedAt" }))).toEqual({
+			tenantSlug: TEST_ORG_SLUG,
+			page: 2,
+			limit: TENANT_CUSTOMER_BAN_LIST_DEFAULT_LIMIT,
+			sort: "bannedAt",
+		});
+		expect(toTeamMembersQuery(TEST_ORG_SLUG, TEAM_MEMBERS_URL_STATE.parse({ membersSort: "role" }))).toEqual({
+			tenantSlug: TEST_ORG_SLUG,
+			page: 1,
+			limit: TEAM_LIST_PAGE_SIZE,
+			sort: "role",
+		});
+		expect(toTeamInvitesQuery(TEST_ORG_SLUG, TEAM_INVITES_URL_STATE.parse({ invitesSort: "expiresAt", invitesCursor: "abc" }))).toEqual({
+			tenantSlug: TEST_ORG_SLUG,
+			page: 1,
+			limit: TEAM_LIST_PAGE_SIZE,
+			sort: "expiresAt",
+		});
 	});
 });

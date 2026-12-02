@@ -22,18 +22,30 @@ export interface GuidelineTreeProps {
 	readonly label?: string | undefined;
 }
 
+/** The row for an id. Every id the tree asks for comes from `rows` itself, so a miss is a typo in the data. */
+export function lookupGuidelineRow(rows: Readonly<Record<string, GuidelineTreeRow>>, itemId: string): GuidelineTreeRow {
+	const row = rows[itemId];
+	if (row === undefined) {
+		throw new Error(`Unknown tree row: ${itemId}`);
+	}
+	return row;
+}
+
+/** The ids under a row; none for a leaf. */
+export function guidelineRowChildren(rows: Readonly<Record<string, GuidelineTreeRow>>, itemId: string): string[] {
+	return [...(lookupGuidelineRow(rows, itemId).children ?? [])];
+}
+
 export function GuidelineTree({ rows, rootId, label }: GuidelineTreeProps): React.JSX.Element {
-	const lookup = React.useCallback(
-		(itemId: string): GuidelineTreeRow => {
-			const row = rows[itemId];
-			if (row === undefined) {
-				throw new Error(`Unknown tree row: ${itemId}`);
-			}
-			return row;
-		},
+	const lookup = React.useCallback((itemId: string): GuidelineTreeRow => lookupGuidelineRow(rows, itemId), [rows]);
+	const children = React.useCallback((itemId: string): string[] => guidelineRowChildren(rows, itemId), [rows]);
+	const folders = React.useMemo(
+		(): string[] =>
+			Object.entries(rows)
+				.filter(([, row]: [string, GuidelineTreeRow]): boolean => (row.children?.length ?? 0) > 0)
+				.map(([id]: [string, GuidelineTreeRow]): string => id),
 		[rows],
 	);
-	const folders = React.useMemo((): string[] => Object.keys(rows).filter((id: string): boolean => (rows[id]?.children?.length ?? 0) > 0), [rows]);
 	const tree = useTree<GuidelineTreeRow>({
 		initialState: { expandedItems: folders },
 		indent: INDENT,
@@ -42,7 +54,7 @@ export function GuidelineTree({ rows, rootId, label }: GuidelineTreeProps): Reac
 		isItemFolder: (item) => (item.getItemData().children?.length ?? 0) > 0,
 		dataLoader: {
 			getItem: lookup,
-			getChildren: (itemId: string): string[] => [...(lookup(itemId).children ?? [])],
+			getChildren: children,
 		},
 		features: [syncDataLoaderFeature, hotkeysCoreFeature],
 	});

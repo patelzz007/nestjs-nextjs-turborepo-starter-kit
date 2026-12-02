@@ -46,6 +46,12 @@ describe("minutePoint", () => {
 		expect(point).toMatchObject({ stealPercentAvg: 3, iowaitPercentAvg: 6 });
 	});
 
+	it("reads a zero-sized memory or disk as 0% full, not as a division by zero", () => {
+		const point = minutePoint([liveSample({ memoryTotalBytes: 0, disks: [{ mount: "/", usedBytes: 0, totalBytes: 0, inodesPercent: null }] })], 0);
+
+		expect(point).toMatchObject({ memoryPercentMax: 0, diskPercentMax: 0 });
+	});
+
 	it("treats a machine without disks as an empty disk", () => {
 		expect(minutePoint([liveSample({ disks: [] })], 0)).toMatchObject({ diskUsedBytes: 0, diskTotalBytes: 0, diskPercentMax: 0, inodesPercentMax: null });
 	});

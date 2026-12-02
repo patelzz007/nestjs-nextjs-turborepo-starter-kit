@@ -42,7 +42,7 @@ const SETUPS: Readonly<Record<Style, StyleSetup>> = {
 };
 
 /** Two lines: the field's name, then the app it lives in. */
-function TwoLines(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
+export function TwoLines(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
 	const [path = []] = paths;
 	return (
 		<View>
@@ -58,9 +58,9 @@ function TwoLines(paths: readonly (readonly CascaderNode[])[]): React.JSX.Elemen
 }
 
 export function Cascader6Example(): React.JSX.Element {
-	const [style, setStyle] = React.useState<Style | null>("collapsed");
+	const [style, setStyle] = React.useState<Style>("collapsed");
 	const [value, setValue] = React.useState<string | null>("acme.crm.contacts.email");
-	const setup = SETUPS[style ?? "collapsed"];
+	const setup = SETUPS[style];
 	return (
 		<View className="gap-3">
 			<ToggleGroup type="single" label="Path style" options={STYLES} value={style} onChange={setStyle} size="sm" variant="outline" />

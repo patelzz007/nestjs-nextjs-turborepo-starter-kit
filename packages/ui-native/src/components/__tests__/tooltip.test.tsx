@@ -123,4 +123,28 @@ describe("Tooltip", () => {
 		await fireEvent(button, "pressOut");
 		expect(screen.queryByTestId("tip-bubble", { includeHiddenElements: true })).toBeNull();
 	});
+
+	it("gives a disabled tooltip's control no long press, and ignores a lift with no bubble open", async () => {
+		const onOpenChange = jest.fn();
+		await render(
+			<Tooltip content="Search" accessibilityLabel="Search" asChild disabled onOpenChange={onOpenChange}>
+				<IconButton icon={SearchIcon} label="Search" onPress={jest.fn()} />
+			</Tooltip>,
+		);
+		const button = screen.getByRole("button", { name: "Search" });
+
+		expect(button).not.toHaveProp("onLongPress", expect.anything());
+		await fireEvent(button, "pressOut");
+		expect(onOpenChange).not.toHaveBeenCalled();
+	});
+
+	it("shows its bubble without a test id", async () => {
+		await render(
+			<Tooltip content={CONTENT} accessibilityLabel="Verified" open>
+				<Text className="font-sans">Verified</Text>
+			</Tooltip>,
+		);
+
+		expect(screen.getByText(CONTENT, { includeHiddenElements: true })).toBeOnTheScreen();
+	});
 });

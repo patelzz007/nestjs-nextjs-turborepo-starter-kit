@@ -1,5 +1,5 @@
-import type { DataTableCellScalar } from "@workspace/ui-kit-logic";
 import { DataTable } from "@workspace/ui-native/components/data-table";
+import type { DataTableEditedCell } from "@workspace/ui-native/lib/data-table";
 import * as React from "react";
 
 import { useToast } from "../../../toast/facade";
@@ -20,13 +20,13 @@ export function DataTable6Example(): React.JSX.Element {
 	// The table reports the column and the row it came from: the edit lands on
 	// the record by its id, so it stays right under any sort, filter or page.
 	const handleCellEdit = React.useCallback(
-		(_rowIndex: number, columnId: string, value: DataTableCellScalar, row: DocumentSection): void => {
-			if (!isEditableField(columnId)) {
-				return;
-			}
-			const text = value === null ? "" : String(value);
-			setRows((current): readonly DocumentSection[] => current.map((item): DocumentSection => (item.id === row.id ? { ...item, [columnId]: text } : item)));
-			toast.success(`${columnId} is now “${text}”`, { title: `Updated “${row.header}”` });
+		(_rowIndex: number, columnId: string, value: DataTableEditedCell, row: DocumentSection): void => {
+			const text = String(value);
+			// Only the editable columns are edited: the check narrows the id to a field the record has.
+			[columnId].filter(isEditableField).forEach((field: EditableField): void => {
+				setRows((current): readonly DocumentSection[] => current.map((item): DocumentSection => (item.id === row.id ? { ...item, [field]: text } : item)));
+				toast.success(`${field} is now “${text}”`, { title: `Updated “${row.header}”` });
+			});
 		},
 		[toast],
 	);

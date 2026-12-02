@@ -1705,7 +1705,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			"Google-style overlap packing for one day's timed segments: greedy columns per overlap cluster, then each block widens rightward into free columns. Returns packed copies in start order; the input is left untouched.",
 		props: [],
 		inherits: [],
-		signature: "<TData extends EventCalendarEventData>(segments: readonly EventCalendarSegment<TData>[]) => EventCalendarSegment<TData>[]",
+		signature: "<TData extends EventCalendarEventData>(segments: readonly EventCalendarSegment<TData>[]) => EventCalendarTimedSegment<TData>[]",
 	},
 	{
 		name: "packWeekRowLanes",
@@ -1716,7 +1716,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		props: [],
 		inherits: [],
 		signature:
-			"<TData extends EventCalendarEventData>(segments: readonly EventCalendarSegment<TData>[], rowIndex: number, rowStart: Date, timeZone: string, columnCount?: number) => EventCalendarSegment<...>[]",
+			"<TData extends EventCalendarEventData>(segments: readonly EventCalendarSegment<TData>[], rowIndex: number, rowStart: Date, timeZone: string, columnCount?: number) => EventCalendarWeekBar<...>[]",
 	},
 	{
 		name: "rangeColumnSpan",
@@ -1726,6 +1726,34 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		props: [],
 		inherits: [],
 		signature: "(range: EventCalendarDateRange, rowStart: Date, columnCount: number, timeZone: string) => { readonly colStart: number; readonly colSpan: number; } | null",
+	},
+	{
+		name: "visibleWeekBarPosition",
+		kind: "function",
+		module: "@workspace/ui/components/event-calendar/event-calendar-lib",
+		description:
+			"Visible-column position of a bar packed from VISIBLE days only (the time grid's all-day row): its first day is always a shown column, so unlike `gridPosition` there is no fully hidden case. Hidden days inside it are skipped.",
+		props: [],
+		inherits: [],
+		signature: "(offsets: readonly number[], bar: EventCalendarWeekBar<EventCalendarEventData>) => GridPosition",
+	},
+	{
+		name: "weekBarCovers",
+		kind: "function",
+		module: "@workspace/ui/components/event-calendar/event-calendar-lib",
+		description: "Whether a week bar covers the day `offset` columns from its row start.",
+		props: [],
+		inherits: [],
+		signature: "(bar: EventCalendarWeekBar<EventCalendarEventData>, offset: number) => boolean",
+	},
+	{
+		name: "weekBarLaneCount",
+		kind: "function",
+		module: "@workspace/ui/components/event-calendar/event-calendar-lib",
+		description: "How many lanes a week row's bars stack into: one past the highest lane, 0 for no bars.",
+		props: [],
+		inherits: [],
+		signature: "(bars: readonly EventCalendarWeekBar<EventCalendarEventData>[]) => number",
 	},
 	{
 		name: "rangesIntersect",

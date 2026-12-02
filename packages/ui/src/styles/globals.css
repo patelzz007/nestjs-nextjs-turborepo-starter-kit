@@ -9,6 +9,18 @@
  * one class per theme, so Nord cannot also carry `.dark`; every dark-mode utility applies under it instead.
  */
 @custom-variant dark (&:is(.dark *, .nord *));
+
+/*
+ * `floating-label-raised:` styles a floating-label field's parts while its label sits on the outline
+ * (components/floating-label-frame.tsx), and `floating-label-resting:` while the label rests in the empty box.
+ * The label rises when the field has focus or an open popup, or holds a value: a text control's
+ * `:placeholder-shown` tells an empty one from a filled one (controlled, uncontrolled or autofilled alike); a
+ * select's trigger loses `data-placeholder` once a value is chosen; a group with a leading addon ("RM") always
+ * holds its label up; and any other control says so itself with `data-filled` (a date picker's picked day).
+ * The two variants list the same conditions, one negated: keep them in step.
+ */
+@custom-variant floating-label-raised (&:where([data-slot=floating-label-field]:is(:focus-within, [data-filled=true], :has([data-popup-open]), :has(:is([data-slot=input], [data-slot=textarea], [data-slot=input-group-control]):not(:placeholder-shown)), :has([data-slot=select-trigger]:not([data-placeholder])), :has([data-slot=input-group] > [data-align=inline-start])) *));
+@custom-variant floating-label-resting (&:where([data-slot=floating-label-field]:not(:focus-within, [data-filled=true], :has([data-popup-open]), :has(:is([data-slot=input], [data-slot=textarea], [data-slot=input-group-control]):not(:placeholder-shown)), :has([data-slot=select-trigger]:not([data-placeholder])), :has([data-slot=input-group] > [data-align=inline-start])) *));
 @source "../../../../apps/**/*.{ts,tsx}";
 @source "../../../../components/**/*.{ts,tsx}";
 @source "../../../../packages/**/*.{ts,tsx}";

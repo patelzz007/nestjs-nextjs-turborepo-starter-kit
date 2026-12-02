@@ -124,6 +124,14 @@ describe("MemoryRateLimiter — security penalty", () => {
 		expect((await limiter.consume(request(penalized))).allowed).toBe(true);
 	});
 
+	it("falls back to the reset period as the penalty when the rule lists no steps", async () => {
+		const limiter = new MemoryRateLimiter({ maxKeys: MAX_KEYS, now: new ManualClock().now });
+		const stepless = slidingRule({ penalty: { ...SECURITY_PENALTY, stepsMs: [] } });
+		await consumeTimes(limiter, LIMIT + SECURITY_STRIKE_THRESHOLD - 1, stepless);
+
+		expect(await limiter.consume(request(stepless))).toMatchObject({ allowed: false, penalized: true, retryAfterMs: SECURITY_PENALTY_RESET_MS });
+	});
+
 	it("never penalizes a policy without a penalty rule", async () => {
 		const limiter = new MemoryRateLimiter({ maxKeys: MAX_KEYS, now: new ManualClock().now });
 		await consumeTimes(limiter, LIMIT + SECURITY_STRIKE_THRESHOLD, slidingRule());
@@ -146,6 +154,14 @@ describe("MemoryRateLimiter — token bucket", () => {
 		expect(refused.retryAfterMs).toBe(MS_PER_SECOND / RATE_PER_SECOND);
 		clock.advance(MS_PER_SECOND / RATE_PER_SECOND);
 		expect(await consumeTimes(limiter, HALF, bucket)).toEqual([true, false]);
+	});
+
+	it("at capacity refuses a NEW subject's bucket when closed and lets it through when open", async () => {
+		const limiter = new MemoryRateLimiter({ maxKeys: 1, now: new ManualClock().now });
+		await limiter.consume(request(bucket, "203.0.113.1"));
+
+		expect(await limiter.consume(request(bucket, "203.0.113.2", "closed"))).toMatchObject({ allowed: false, retryAfterMs: MS_PER_SECOND / RATE_PER_SECOND });
+		expect((await limiter.consume(request(bucket, "203.0.113.2", "open"))).allowed).toBe(true);
 	});
 });
 
@@ -172,5 +188,19 @@ describe("MemoryRateLimiter — concurrency", () => {
 
 		clock.advance(LEASE_MS);
 		expect((await limiter.acquire(concurrency)).acquired).toBe(true);
+	});
+
+	it("at capacity refuses a NEW subject's lease when closed and grants it when open", async () => {
+		const limiter = new MemoryRateLimiter({ maxKeys: 1, now: new ManualClock().now });
+		const lease = (id: string, failMode: ConcurrencyRequest["failMode"]): ConcurrencyRequest => ({
+			policyName: "export",
+			rule: { algorithm: "concurrency", limit: 1, leaseMs: LEASE_MS },
+			subject: { kind: "principal", id },
+			failMode,
+		});
+		await limiter.acquire(lease("user:1", "closed"));
+
+		expect(await limiter.acquire(lease("user:2", "closed"))).toStrictEqual({ acquired: false, retryAfterMs: LEASE_MS });
+		expect((await limiter.acquire(lease("user:2", "open"))).acquired).toBe(true);
 	});
 });

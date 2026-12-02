@@ -15,8 +15,8 @@ import type { ModuleHealthIndicator, ModuleHealthReport } from "../../presentati
 @Injectable()
 export class CacheHealthIndicator implements ModuleHealthIndicator {
 	public constructor(
-		@Inject(APP_CACHE) private readonly cache: AppCache,
-		private readonly config: TypedConfigService,
+		@Inject(APP_CACHE) private readonly cache: Pick<AppCache, "isCircuitOpen" | "memory">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "caches">,
 	) {}
 
 	public async isHealthy(): Promise<boolean> {

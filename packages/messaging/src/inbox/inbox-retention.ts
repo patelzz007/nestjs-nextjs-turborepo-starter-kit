@@ -1,4 +1,4 @@
-import { purgeInBatches, type BatchedPurgePolicy, type BatchedPurgeResult } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, purgeInBatches, type BatchedPurgePolicy, type BatchedPurgeResult } from "@workspace/shared";
 
 import type { ConsumerLogger } from "./message-handler";
 
@@ -176,7 +176,7 @@ export class RetentionScheduler {
 			try {
 				await runLedgerRetention(ledger, this._deps);
 			} catch (error) {
-				this._deps.logger.error({ event: "analytics.retention_failed", ledger, error: error instanceof Error ? error.message : String(error) });
+				this._deps.logger.error({ event: "analytics.retention_failed", ledger, error: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 			}
 		}
 	}

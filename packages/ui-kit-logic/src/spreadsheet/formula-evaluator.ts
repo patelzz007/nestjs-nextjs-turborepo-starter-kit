@@ -90,7 +90,8 @@ function toBoolean(value: SpreadsheetValue): SpreadsheetValue {
 // ── Operators ──────────────────────────────────────────────────────────────
 
 /** Order across kinds when two values of different kinds are compared: numbers, then text, then booleans. */
-const KIND_ORDER: Readonly<Record<"number" | "string" | "boolean", number>> = { number: 0, string: 1, boolean: 2 };
+/** Mixed kinds compare number < text < logical; errors fail before a comparison and empties take the other side's kind. */
+const KIND_ORDER: Readonly<Record<SpreadsheetValue["kind"], number>> = { number: 0, string: 1, boolean: 2, error: 0, empty: 0 };
 
 /** A step that either gives a result or fails with the value (an error) the formula then shows. */
 type Outcome<TResult> = { readonly ok: true; readonly result: TResult } | { readonly ok: false; readonly failure: SpreadsheetValue };
@@ -134,7 +135,7 @@ function emptyLike(other: SpreadsheetValue): SpreadsheetValue {
 }
 
 function kindRank(value: SpreadsheetValue): number {
-	return value.kind === "number" || value.kind === "string" || value.kind === "boolean" ? KIND_ORDER[value.kind] : 0;
+	return KIND_ORDER[value.kind];
 }
 
 /** Whether an order (negative, zero, positive) meets a comparison operator. */

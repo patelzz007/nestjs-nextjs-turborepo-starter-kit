@@ -6,6 +6,9 @@ export interface LintReport {
 	readonly message: string;
 }
 
+/** The rule id a canary reports for a snippet oxlint could not parse. */
+export declare const PARSE_ERROR_RULE_ID: "parse-error";
+
 /** Lints each snippet as if it were the workspace file at its key (see testing.js). */
 export declare function lintAsIf(config: OxlintConfig, files: Readonly<Record<string, string>>): Record<string, LintReport[]>;
 /** The rule ids reported for one snippet. */

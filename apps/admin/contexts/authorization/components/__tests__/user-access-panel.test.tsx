@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { apiRouter } from "@workspace/client/lib/api/endpoints";
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SessionAbilityProvider } from "@workspace/client/lib/contexts/authorization";
-import { AdminUserDetailSchema, PERMISSION, type CapabilitySlug } from "@workspace/shared";
+import { AdminUserDetailSchema, PERMISSION, type CapabilitySlug, type CheckPermissionResponse } from "@workspace/shared";
 import * as React from "react";
 import { ApiError } from "@workspace/client/lib/api/api-request";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as IdentityModule from "@workspace/client/lib/contexts/identity";
 import { UserAccessPanel } from "@/contexts/authorization/components/user-access-panel";
 import { ClientTestProviders } from "@workspace/client/testing/client-test-providers";
+import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
 
 interface MutationStub {
 	readonly mutate: () => void;
@@ -20,7 +21,8 @@ interface MutationStub {
 
 interface MutationOptionsStub {
 	readonly onError?: (error: Error) => void;
-	readonly onSuccess?: () => Promise<void>;
+	/** The check's answer for the permission checker; the other mutations take none. */
+	readonly onSuccess?: (response?: { readonly data: CheckPermissionResponse }) => Promise<void> | void;
 }
 
 interface MutationHookStub {
@@ -52,6 +54,26 @@ const { mutateMock, mutationOptions, listCalls } = vi.hoisted(() => {
 	const options: MutationOptionsStub[] = [];
 	const calls: { resource: string; input: object; enabled: boolean }[] = [];
 	return { mutateMock: vi.fn<() => void>(), mutationOptions: options, listCalls: calls };
+});
+
+// The real picker (its role search is asserted below), plus a button standing in for a pick from its list.
+vi.mock("@/contexts/authorization/components/role-picker", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/contexts/authorization/components/role-picker")>();
+	function PickerWithShortcut(props: React.ComponentProps<typeof actual.RolePicker>): React.JSX.Element {
+		const { onChange } = props;
+		const pickViewer = React.useCallback((): void => {
+			onChange("role-viewer");
+		}, [onChange]);
+		return (
+			<>
+				<actual.RolePicker {...props} />
+				<button type="button" onClick={pickViewer}>
+					Pick Viewer
+				</button>
+			</>
+		);
+	}
+	return { ...actual, RolePicker: PickerWithShortcut };
 });
 
 vi.mock("next/navigation", () => ({
@@ -229,6 +251,37 @@ describe("UserAccessPanel mutation failures", () => {
 			"Could not check the permission",
 		]);
 		expect(errorToast.mock.calls.every(([toast]) => toast.description === "A user can have at most 5 roles.")).toBe(true);
+	});
+});
+
+describe("UserAccessPanel controls", () => {
+	installJsdomUiShims();
+
+	it("removes a role, assigns a picked one, revokes a direct grant and runs a check", async () => {
+		renderPanel([PERMISSION.ROLE.UPDATE, PERMISSION.ROLE.LIST, PERMISSION.PERMISSION.UPDATE, PERMISSION.PERMISSION.LIST, PERMISSION.PERMISSION.READ]);
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+		expect(mutateMock).toHaveBeenLastCalledWith({ userId: USER.id, roleId: "role-editor" });
+
+		// Nothing picked yet: Assign does nothing.
+		fireEvent.click(screen.getByRole("button", { name: "Assign role" }));
+		fireEvent.click(screen.getByRole("button", { name: "Pick Viewer" }));
+		fireEvent.click(screen.getByRole("button", { name: "Assign role" }));
+		expect(mutateMock).toHaveBeenLastCalledWith({ userId: USER.id, roleId: "role-viewer" });
+
+		fireEvent.click(screen.getByRole("tab", { name: /^Direct Permission Grants/u }));
+		const tree = await screen.findByRole("tabpanel");
+		fireEvent.click(within(tree).getByRole("button", { name: /^Uncategorized/u }));
+		fireEvent.click(await within(tree).findByRole("button", { name: /^GEO/u }));
+		const [granted] = await within(tree).findAllByRole("checkbox");
+		fireEvent.click(granted ?? tree);
+		expect(mutateMock).toHaveBeenLastCalledWith({ userId: USER.id, permissionId: "perm-geo-read" });
+
+		// The fifth registered mutation is the check; its answer is drawn under the form.
+		act((): void => {
+			void mutationOptions.at(4)?.onSuccess?.({ data: { allowed: true, grants: [{ via: "role", detail: "Editor" }] } });
+		});
+		expect(await screen.findByText("Allowed")).toBeDefined();
 	});
 });
 

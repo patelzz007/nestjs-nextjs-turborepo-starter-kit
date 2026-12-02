@@ -19,17 +19,16 @@ function SideTrigger({ side, onOpen }: { readonly side: SheetSide; readonly onOp
 
 export function Drawer5Example(): React.JSX.Element {
 	const [side, setSide] = React.useState<SheetSide | null>(null);
-	const changeOpen = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setSide(null);
-		}
+	// A controlled drawer only ever reports closing.
+	const close = React.useCallback((): void => {
+		setSide(null);
 	}, []);
 	return (
 		<View className="flex-row flex-wrap">
 			{SIDES.map((edge: SheetSide): React.JSX.Element => (
 				<SideTrigger key={edge} side={edge} onOpen={setSide} />
 			))}
-			<Drawer open={side !== null} onOpenChange={changeOpen} side={side ?? "right"} title={`From the ${side ?? "right"}`}>
+			<Drawer open={side !== null} onOpenChange={close} side={side ?? "right"} title={`From the ${side ?? "right"}`}>
 				<Text className="text-body font-sans text-muted-foreground">{BODY}</Text>
 			</Drawer>
 		</View>

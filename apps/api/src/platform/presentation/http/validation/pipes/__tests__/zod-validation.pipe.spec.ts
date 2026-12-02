@@ -122,6 +122,40 @@ describe("ZodValidationPipe (compiled ajv)", () => {
 	});
 });
 
+/** The messages the Ajv check answers `value` with (the request must fail it). */
+function ajvMessages(schema: z.ZodType, value: JsonValue): readonly string[] {
+	try {
+		new ZodValidationPipe(schema, { engine: "ajv" }).transform(value);
+	} catch (error) {
+		if (error instanceof BadRequestException) {
+			return ValidationErrorBodySchema.parse(error.getResponse()).errors.map((issue) => issue.message);
+		}
+		throw error;
+	}
+	throw new Error("Expected the Ajv check to refuse the value");
+}
+
+describe("ZodValidationPipe Ajv messages", () => {
+	it("names the allowed values of an enum", () => {
+		expect(ajvMessages(z.object({ role: z.enum(["ADMIN", "MEMBER"]) }), { role: "OWNER" })).toEqual(["Field 'role' must be one of: ADMIN, MEMBER"]);
+	});
+
+	it("names the bounds a value broke", () => {
+		expect(ajvMessages(z.object({ name: z.string().max(3), age: z.number().min(18) }), { name: "Alexander", age: 9 })).toEqual([
+			"Field 'name' must be at most 3 characters",
+			"Field 'age' must be at least 18",
+		]);
+	});
+
+	it("names every type a nullable field accepts, never 'unknown'", () => {
+		expect(ajvMessages(z.object({ nickname: z.string().nullable() }), { nickname: { first: "Al" } })).toEqual(["Field 'nickname' must be of type string or null"]);
+	});
+
+	it("answers Ajv's own message for a rule it has no wording of its own for", () => {
+		expect(ajvMessages(z.object({ tags: z.array(z.string()).min(1) }), { tags: [] })).toEqual(["must NOT have fewer than 1 items"]);
+	});
+});
+
 describe('ZodValidationPipe ("ajv+zod" engine) — refinements JSON Schema cannot express', () => {
 	it("the Ajv-only engine skips a refinement; ajv+zod enforces it", () => {
 		const rejectedNeedsReason = { kybStatus: "REJECTED" };

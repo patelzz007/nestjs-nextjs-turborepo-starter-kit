@@ -1,5 +1,6 @@
 import { Inject, Logger } from "@nestjs/common";
 import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
+import { caughtValueMessage, CaughtValueSchema } from "@workspace/shared";
 
 import { EmailRequested } from "../../../domain/events/email-requested.event";
 import type { EmailRequestRelayPort } from "../../ports/email-request-relay.port";
@@ -21,7 +22,9 @@ export class HandOffRequestedEmailOnEmailRequested implements IEventHandler<Emai
 		try {
 			await this.relay.relayNow(event.outboxEventId);
 		} catch (error) {
-			this.logger.warn(`Immediate hand-off of email ${event.emailLogId} failed; the outbox sweep will relay it: ${error instanceof Error ? error.message : "unknown error"}`);
+			this.logger.warn(
+				`Immediate hand-off of email ${event.emailLogId} failed; the outbox sweep will relay it: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`,
+			);
 		}
 	}
 }

@@ -195,6 +195,20 @@ describe("handlePlatformMessage", () => {
 		]);
 	});
 
+	it("partitions an event without a tenant by its type", async () => {
+		const platformWide = JSON.stringify({
+			eventId: EVENT_ID,
+			type: "reward.platform",
+			correlationId: null,
+			occurredAt: OCCURRED_AT_MS,
+			payload: { event: "reward.auto_published", actorUserId: null, tenantId: null, metadata: {} },
+		});
+
+		await handlePlatformMessage(record(platformWide), deps);
+
+		expect(store.analytics).toMatchObject([{ partitionKey: "reward.platform", payload: { tenantId: null } }]);
+	});
+
 	it("processes a redelivered message (same offset) exactly once", async () => {
 		await handlePlatformMessage(record(rewardMessage()), deps);
 		const redelivery = await handlePlatformMessage(record(rewardMessage()), deps);
@@ -259,6 +273,34 @@ describe("handlePlatformMessage", () => {
 		await expect(handlePlatformMessage(record(rewardMessage()), deps)).rejects.toBeInstanceOf(ProcessingAbortedError);
 		expect(store.deadLetters.size).toBe(0);
 		expect(store.analytics).toEqual([]);
+	});
+
+	it("releases the record un-committed when shutdown cuts a retry wait short", async () => {
+		store.analyticsFailures.push(transient());
+		deps = {
+			...deps,
+			sleep: (): Promise<void> => {
+				shutdown.abort();
+				return Promise.reject(new Error("aborted"));
+			},
+		};
+
+		await expect(handlePlatformMessage(record(rewardMessage()), deps)).rejects.toBeInstanceOf(ProcessingAbortedError);
+		expect(store.deadLetters.size).toBe(0);
+	});
+
+	it("lets a failure that is not a poison message through instead of parking it", async () => {
+		const unreadable: KafkaRecord = {
+			topic: "platform.rewards",
+			partition: 0,
+			offset: "42",
+			get value(): Buffer | null {
+				throw new Error("broken record");
+			},
+		};
+
+		await expect(handlePlatformMessage(unreadable, deps)).rejects.toThrow("broken record");
+		expect(store.deadLetters.size).toBe(0);
 	});
 
 	it.each([

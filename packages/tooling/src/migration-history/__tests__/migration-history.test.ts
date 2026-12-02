@@ -216,3 +216,30 @@ describe("parseNameStatus", () => {
 		]);
 	});
 });
+
+describe("checkMigrationHistory, the remaining git statuses", () => {
+	it("allows a new top-level file in the migrations folder", () => {
+		expect(check({ changes: [{ status: "A", path: "README.md" }] }).violations).toEqual([]);
+	});
+
+	it("names a committed migration that was renamed, and one changed in a way git has no word for", () => {
+		const reasons = check({
+			changes: [
+				{ status: "R100", path: `${INIT}/migration.sql` },
+				{ status: "T", path: `${ORDERS}/migration.sql` },
+			],
+		}).violations.map((violation) => violation.reason);
+
+		expect(reasons).toEqual(["committed migration renamed", "committed migration changed (git status T)"]);
+	});
+
+	it("refuses a new migration that git reports as anything but added", () => {
+		expect(check({ changes: [{ status: "M", path: "20260401000000_new/migration.sql" }] }).violations).toEqual([
+			{ path: "20260401000000_new/migration.sql", reason: "unexpected git status M for a new migration" },
+		]);
+	});
+
+	it("ignores a git line with no path", () => {
+		expect(parseNameStatus("garbage\n", "apps/api/prisma/migrations/")).toEqual([]);
+	});
+});

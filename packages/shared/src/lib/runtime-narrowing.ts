@@ -71,6 +71,15 @@ export function isArrayValue(value: RuntimeValue): boolean {
 }
 
 /**
+ * A single-or-many value as a list: the list itself, or the single value wrapped in one.
+ * For APIs that hand back `T | readonly T[]` (a slider's one thumb or many) to callers
+ * that keep a list either way.
+ */
+export function toValueList<T>(value: T | readonly T[]): readonly T[] {
+	return isArrayValue(value) ? value : [value];
+}
+
+/**
  * `true` when `value` is callable (plain, async, generator or class). Returns a plain
  * boolean: wrap it in a local guard that names the exact callable type the union holds
  * (e.g. `ref is React.RefCallback<T>`), since there is no safe "any function" type.

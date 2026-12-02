@@ -32,7 +32,7 @@ interface LocaleCopy {
    These are the picker's own strings and the copy around it. No `panel`
    label: the card title names the panel instead. English needs no
    overrides, the picker's defaults are English. */
-const LOCALES: Readonly<Record<Locale, LocaleCopy>> = {
+export const LOCALES: Readonly<Record<Locale, LocaleCopy>> = {
 	en: {
 		name: "English",
 		language: "Language",

@@ -67,6 +67,16 @@ describe("CleanUpStaleUploadsHandler", () => {
 		expect(fixture.files.status(FILE_ID)).toBe("SCANNING");
 	});
 
+	it("leaves an upload a completion claimed between the read and the save", async () => {
+		const fixture = setup(storedFileState());
+		fixture.reads.stalePending = [viewOf(storedFileState())];
+		fixture.files.raceOnNextSave = true;
+
+		await expect(fixture.handler.execute(new CleanUpStaleUploadsCommand(cleanupActor()))).resolves.toMatchObject({ abandonedDeleted: 0, failures: 0 });
+		expect(fixture.files.status(FILE_ID)).toBe("PENDING");
+		expect(fixture.scope.events.take()).toEqual([]);
+	});
+
 	it("deletes READY staging copies nothing consumed within their category's retention (a comment picture never posted)", async () => {
 		const first = storedFileState({ status: "READY", category: "GITHUB_COMMENT_IMAGE", tenantId: null });
 		const second = storedFileState({ id: OTHER_FILE_ID, status: "READY", category: "GITHUB_COMMENT_IMAGE", tenantId: null });

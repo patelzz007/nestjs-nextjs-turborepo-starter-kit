@@ -40,30 +40,33 @@ const intervals: readonly Interval[] = [
 	},
 ];
 
+interface IntervalButtonProps {
+	readonly interval: Interval;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One interval; pressing it makes it the active one. */
+function IntervalButton({ interval, active, onSelect }: IntervalButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(interval.id);
+	}, [interval.id, onSelect]);
+
+	return (
+		<Button variant="outline" size="sm" className={cn("h-7 gap-1.5 px-2.5 text-xs tabular-nums", active ? "bg-muted" : "")} aria-pressed={active} onClick={handleClick}>
+			{interval.icon}
+			{interval.id}
+		</Button>
+	);
+}
+
 export function ButtonGroup46Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("1H");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup>
 			{intervals.map((interval) => (
-				<Button
-					key={interval.id}
-					variant="outline"
-					size="sm"
-					className={cn("h-7 gap-1.5 px-2.5 text-xs tabular-nums", active === interval.id ? "bg-muted" : "")}
-					data-id={interval.id}
-					aria-pressed={active === interval.id}
-					onClick={handleSelect}>
-					{interval.icon}
-					{interval.id}
-				</Button>
+				<IntervalButton key={interval.id} interval={interval} active={active === interval.id} onSelect={setActive} />
 			))}
 		</ButtonGroup>
 	);

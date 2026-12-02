@@ -1,6 +1,8 @@
 import { Logger } from "@nestjs/common";
 import {
 	apiPath,
+	CaughtValueSchema,
+	caughtValueMessage,
 	epochMs,
 	MERCHANT_CAPABILITY,
 	PAYMENT_PROVIDER_REFUNDS,
@@ -233,13 +235,13 @@ export class PaymentsService {
 				if ((await this.applyUpdate(PAYMENT_RECONCILE_OPERATION, actor, payment.provider, update, "RECONCILE")) === "APPLIED") {
 					changed += 1;
 				}
-			} catch (error: unknown) {
+			} catch (error) {
 				failed += 1;
 				this.logger.warn({
 					event: "payments.reconcile.failed",
 					paymentId: payment.id,
 					provider: payment.provider,
-					reason: error instanceof Error ? error.message : "unknown",
+					reason: caughtValueMessage(CaughtValueSchema.safeParse(error).data),
 				});
 			}
 		}

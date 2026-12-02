@@ -198,8 +198,8 @@ export class PrismaTwoFactorLoginChallengeRepository implements TwoFactorLoginCh
 	}
 
 	public async saveConsumed(challenge: TwoFactorLoginChallenge): Promise<void> {
-		const consumedAt: EpochMs | null = challenge.snapshot.consumedAt;
-		if (!challenge.wasConsumed || consumedAt === null) {
+		const consumedAt: EpochMs | null = challenge.consumedInThisUnit;
+		if (consumedAt === null) {
 			return;
 		}
 		// D13: honour the compare-and-set — a challenge consumed by a concurrent completion issues no second session.

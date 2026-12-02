@@ -1,11 +1,11 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { nowEpochMs } from "@workspace/shared";
 
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
 import { OutboxDispatchRepository } from "./outbox-dispatch.repository";
 import { OUTBOX_PUBLISH_OPERATION } from "./outbox-operations";
 import type { OutboxClock } from "./outbox-dispatcher";
-import { OutboxEmailRelay, OutboxEmailRouteRegistry, type OutboxEmailRelayOutcome, type OutboxEmailRelaySummary } from "./outbox-email-relay";
+import { OutboxEmailRelay, OutboxEmailRouteRegistry, type OutboxEmailRelayOutcome, type OutboxEmailRelayStore, type OutboxEmailRelaySummary } from "./outbox-email-relay";
 
 const SYSTEM_CLOCK: OutboxClock = { nowEpochMs: (): number => nowEpochMs() };
 
@@ -19,7 +19,7 @@ export class OutboxEmailRelayService {
 	private readonly logger: Logger = new Logger(OutboxEmailRelayService.name);
 	private readonly relay: OutboxEmailRelay;
 
-	public constructor(store: OutboxDispatchRepository, routes: OutboxEmailRouteRegistry) {
+	public constructor(@Inject(OutboxDispatchRepository) store: OutboxEmailRelayStore, @Inject(OutboxEmailRouteRegistry) routes: Pick<OutboxEmailRouteRegistry, "current">) {
 		this.relay = new OutboxEmailRelay(store, routes, SYSTEM_CLOCK, this.logger);
 	}
 

@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import * as React from "react";
 
 import { failNext, pickNext as pickDocumentNext } from "../../../../test/expo-document-picker-fake";
-import { pickNext as pickImageNext } from "../../../../test/expo-image-picker-fake";
+import { failNext as failImageNext, pickNext as pickImageNext } from "../../../../test/expo-image-picker-fake";
 import { fakeDeviceBoundaries, renderShowcaseExample, settle } from "../../../../test/showcase-example";
 import { SHOWCASE_FEATURE_SETS } from "../generated/feature-sets";
 import type { ShowcaseComponentModule } from "../showcase-feature";
@@ -56,19 +56,17 @@ describe("the file upload examples, used", () => {
 		}
 	});
 
-	it("leave the list as it was when the picker cannot open", async () => {
+	it("leave the list as it was when the picker cannot open, in every example", async () => {
 		const { features } = await loadFileUpload();
-		const [first] = features;
-		if (first === undefined) {
-			throw new Error("No file-upload example");
+		for (const feature of features) {
+			await renderShowcaseExample(feature.render(), `refused-${feature.anchor}`);
+			for (const button of screen.queryAllByRole("button")) {
+				failNext(new Error("No picker"));
+				failImageNext(new Error("No photo library"));
+				await fireEvent.press(button);
+				await settle();
+			}
+			expect(screen.getByTestId(`refused-${feature.anchor}`)).toBeOnTheScreen();
 		}
-		await renderShowcaseExample(first.render());
-		failNext(new Error("No picker"));
-		const [choose] = screen.getAllByRole("button");
-		if (choose !== undefined) {
-			await fireEvent.press(choose);
-		}
-		await settle();
-		expect(screen.getByTestId("example")).toBeOnTheScreen();
 	});
 });

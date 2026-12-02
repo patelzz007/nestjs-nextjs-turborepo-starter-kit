@@ -28,6 +28,16 @@ class FakeChild extends EventEmitter {
 	}
 }
 
+/** A child started without pipes: it has no output streams to read. */
+class StreamlessChild extends EventEmitter {
+	public readonly stdout = null;
+	public readonly stderr = null;
+
+	public kill(): boolean {
+		return true;
+	}
+}
+
 /** A process-like signal source the test fires by hand. */
 class FakeSignals extends EventEmitter {
 	public fire(signal: NodeJS.Signals): void {
@@ -66,7 +76,7 @@ function manualTimers(): {
 		clearTimer: (handle: TimerHandle): void => {
 			pending.delete(handle);
 		},
-		fireAll: () => {
+		fireAll: (): void => {
 			for (const [handle, { callback }] of [...pending]) {
 				pending.delete(handle);
 				callback();
@@ -198,5 +208,27 @@ describe("runWatchers", () => {
 		compiler.emit("exit", null, null);
 		await expect(done).resolves.toBe(WATCHER_FAILED_EXIT_CODE);
 		expect(stderr.lines.join("")).toContain("failed to start: spawn tsrs ENOENT");
+	});
+
+	it("uses real timers by default, clearing the kill timer once every watcher has exited", async () => {
+		const child = new FakeChild(true);
+		const signals = new FakeSignals();
+		const done = runWatchers({ commands: [parseCommand("tsc --watch")], spawn: () => child, signals, stdout: sink(), stderr: sink() });
+
+		signals.fire("SIGINT");
+
+		await expect(done).resolves.toBe(0);
+		expect(child.signals).toEqual(["SIGINT"]);
+	});
+
+	it("reads no output from a watcher without output streams", async () => {
+		const child = new StreamlessChild();
+		const stdout = sink();
+		const done = runWatchers({ commands: [parseCommand("tsc --watch")], spawn: () => child, signals: new FakeSignals(), stdout, stderr: sink() });
+
+		child.emit("exit", 1, null);
+
+		await expect(done).resolves.toBe(1);
+		expect(stdout.lines).toEqual([]);
 	});
 });

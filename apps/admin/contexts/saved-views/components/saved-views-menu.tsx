@@ -120,8 +120,7 @@ export function SavedViewsMenu({ listKey }: SavedViewsMenuProps): React.JSX.Elem
 					)}
 					<form className="flex flex-col gap-3 border-t border-border pt-3" onSubmit={handleSave}>
 						<div className="flex flex-col gap-1.5">
-							<Label htmlFor={nameId}>Save the current view as</Label>
-							<Input id={nameId} value={name} onChange={handleName} placeholder="e.g. Locked out this week" />
+							<Input id={nameId} label="Save the current view as" value={name} onChange={handleName} placeholder="e.g. Locked out this week" />
 						</div>
 						<div className="flex items-center justify-between gap-3">
 							<Label htmlFor={shareId}>Share with the other staff</Label>

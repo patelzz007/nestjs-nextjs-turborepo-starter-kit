@@ -1,8 +1,7 @@
 "use client";
 
-import { LIST_SLOT_INDEX, ResetPasswordSchema, APP_LINKS } from "@workspace/shared";
+import { firstIssueMessage, ResetPasswordSchema, APP_LINKS } from "@workspace/shared";
 import { FormShell } from "@workspace/ui/components/form-shell";
-import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import Link from "next/link";
@@ -75,7 +74,7 @@ export function ResetPasswordForm({ token, loginHref = APP_LINKS.auth.login, for
 
 			const parsed = ResetPasswordSchema.safeParse({ token, password });
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Invalid password");
+				setError(firstIssueMessage(parsed.error, "Invalid password"));
 				setIsLoading(false);
 				return;
 			}
@@ -118,14 +117,18 @@ export function ResetPasswordForm({ token, loginHref = APP_LINKS.auth.login, for
 	return (
 		<FormShell error={error} isLoading={isLoading} submitLabel="Reset password" loadingLabel="Resetting..." submitClassName="h-11" onSubmit={handleSubmit}>
 			<div className="space-y-2">
-				<Label htmlFor="new-password">New password</Label>
-				<PasswordInput id="new-password" autoComplete="new-password" value={password} onChange={handlePasswordChange} required className="h-11" />
+				<PasswordInput id="new-password" label="New password" autoComplete="new-password" value={password} onChange={handlePasswordChange} required className="h-11" />
 				<PasswordStrengthMeter score={strength.score} label={strength.label} percent={strength.percent} criteria={strength.criteria} />
 			</div>
-			<div className="space-y-2">
-				<Label htmlFor="confirm-password">Confirm password</Label>
-				<PasswordInput id="confirm-password" autoComplete="new-password" value={confirmPassword} onChange={handleConfirmPasswordChange} required className="h-11" />
-			</div>
+			<PasswordInput
+				id="confirm-password"
+				label="Confirm password"
+				autoComplete="new-password"
+				value={confirmPassword}
+				onChange={handleConfirmPasswordChange}
+				required
+				className="h-11"
+			/>
 			<p className="text-center text-sm text-muted-foreground">
 				<Link href={appRoute(loginHref)} className="font-medium text-primary hover:underline">
 					Back to sign in

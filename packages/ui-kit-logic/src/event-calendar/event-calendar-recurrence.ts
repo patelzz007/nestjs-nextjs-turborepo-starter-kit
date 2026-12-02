@@ -302,10 +302,12 @@ function weeklyDaysOf(rule: EventCalendarRecurrenceRule): readonly number[] | nu
 }
 
 function createPlan(rule: EventCalendarRecurrenceRule, zonedStart: TZDate, timeZone: string): RecurrencePlan {
-	const hasByWeekday = rule.byWeekday !== undefined && rule.byWeekday.length > 0;
-	const hasByMonthDay = rule.byMonthDay !== undefined && rule.byMonthDay.length > 0;
+	const byWeekday = rule.byWeekday ?? [];
+	const byMonthDay = rule.byMonthDay ?? [];
+	const hasByWeekday = byWeekday.length > 0;
+	const hasByMonthDay = byMonthDay.length > 0;
 	const validByMonth = (rule.byMonth ?? []).filter((month: number): boolean => month >= 1 && month <= MONTHS_PER_YEAR);
-	const monthlyByDay = (rule.freq === "monthly" || rule.freq === "yearly") && hasByWeekday ? (rule.byWeekday ?? null) : null;
+	const monthlyByDay = (rule.freq === "monthly" || rule.freq === "yearly") && hasByWeekday ? byWeekday : null;
 	return {
 		rule,
 		interval: Math.max(1, rule.interval ?? 1),
@@ -318,8 +320,8 @@ function createPlan(rule: EventCalendarRecurrenceRule, zonedStart: TZDate, timeZ
 		hasMonthDayParts:
 			(rule.freq === "monthly" && (hasByMonthDay || monthlyByDay !== null)) || (rule.freq === "yearly" && (validByMonth.length > 0 || hasByMonthDay || monthlyByDay !== null)),
 		limitByMonth: rule.freq !== "yearly" && validByMonth.length > 0 ? validByMonth : null,
-		limitByMonthDay: rule.freq === "daily" && hasByMonthDay ? (rule.byMonthDay ?? null) : null,
-		limitByWeekday: rule.freq === "daily" && hasByWeekday ? (rule.byWeekday ?? []).map((entry: EventCalendarByWeekday): number => weekdayIndex(weekdayOf(entry))) : null,
+		limitByMonthDay: rule.freq === "daily" && hasByMonthDay ? byMonthDay : null,
+		limitByWeekday: rule.freq === "daily" && hasByWeekday ? byWeekday.map((entry: EventCalendarByWeekday): number => weekdayIndex(weekdayOf(entry))) : null,
 	};
 }
 
@@ -479,7 +481,10 @@ function periodEdge(plan: RecurrencePlan, period: number, edge: PeriodEdge): TZD
 	}
 	const year = addYears(plan.zonedStart, period * plan.interval).getFullYear();
 	const anchorMonth = plan.zonedStart.getMonth() + 1;
-	const month = (edge === "first" ? (plan.yearlyMonths.at(0) ?? anchorMonth) : (plan.yearlyMonths.at(-1) ?? anchorMonth)) - 1;
+	// The plan always names at least one month (the start's own when the rule names none).
+	const [firstMonth = anchorMonth] = plan.yearlyMonths;
+	const [lastMonth = anchorMonth] = [...plan.yearlyMonths].reverse();
+	const month = (edge === "first" ? firstMonth : lastMonth) - 1;
 	return zonedDate(plan, year, month, edge === "first" ? 1 : zonedDaysInMonth(plan, year, month));
 }
 

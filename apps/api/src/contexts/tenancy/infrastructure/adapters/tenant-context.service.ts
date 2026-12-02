@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { LIST_SLOT_INDEX, epochMs, IanaTimeZoneSchema, UuidParamSchema, type TenantContextResponse, type MembershipResponse } from "@workspace/shared";
 
@@ -19,8 +19,8 @@ export interface ResolvedTenantContext {
 @Injectable()
 export class TenantContextService {
 	public constructor(
-		private readonly tenantTx: TenantTransactionService,
-		private readonly publicUrls: PublicUrlResolver,
+		@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation" | "withTenantTransaction">,
+		@Inject(PublicUrlResolver) private readonly publicUrls: Pick<PublicUrlResolver, "resolve">,
 	) {}
 
 	/** Resolve slug or tenant id → tenant id for pre-membership flows (uniform not-found). */

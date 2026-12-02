@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowUpIcon, SparklesIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { itemAt } from "@workspace/shared";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/avatar";
 import { Bubble, BubbleContent } from "@workspace/ui/components/bubble";
@@ -137,7 +138,7 @@ export function MessageScroller3Example(): React.JSX.Element {
 						id: `th_4b8t2v_a${String(round)}`,
 						role: "assistant",
 						author: "Nimbus",
-						text: REPLIES.at(round % REPLIES.length) ?? "",
+						text: itemAt(REPLIES, round % REPLIES.length, ""),
 					},
 				]);
 			}, REPLY_DELAY_MS);

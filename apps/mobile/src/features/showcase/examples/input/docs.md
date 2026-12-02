@@ -28,6 +28,14 @@ c-input-2
 c-input-5
 ```
 
+### Floating label
+
+With `labelPlacement="floating"` on the `Field`, the input draws the label inside its own box: it rests there while the field is empty and rises onto the border, a quarter smaller, on focus or once there is a value. The placeholder shows only while the field has focus. `TextField` uses it by default (`labelPlacement="above"` puts the label back over the box).
+
+```showcase-example
+c-input-32
+```
+
 ## Keyboards
 
 The keyboard follows the value's kind.

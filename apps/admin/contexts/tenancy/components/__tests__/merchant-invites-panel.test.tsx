@@ -56,6 +56,9 @@ const { previewQuery, previewState, createMutate, createOptions } = vi.hoisted((
 	};
 });
 
+/** Whether an invite is on its way to the API. */
+const sending = vi.hoisted((): { current: boolean } => ({ current: false }));
+
 vi.mock("@/lib/server/merchant-invite-availability", () => ({ loadMerchantInvitingOffered: vi.fn<() => Promise<boolean>>() }));
 vi.mock("next/navigation", () => ({
 	notFound: (): void => {
@@ -76,7 +79,7 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 				createInvite: {
 					useMutation: (options: MutationOptions): object => {
 						createOptions.current = options;
-						return { mutate: createMutate, isPending: false };
+						return { mutate: createMutate, isPending: sending.current };
 					},
 				},
 			},
@@ -135,6 +138,7 @@ function lastPreviewQuery(): AdminMerchantInvitePreviewQuery | undefined {
 }
 
 beforeEach(() => {
+	sending.current = false;
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	previewState.mockReturnValue({ data: { data: PREVIEW }, isFetching: false, isError: false, refetch });
 });
@@ -188,6 +192,29 @@ describe("MerchantInvitesPanel live preview", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Melaka" }));
 
 		expect(lastPreviewQuery()).toEqual({ city: "MELAKA" });
+	});
+
+	it("keeps the chosen city when it is pressed again: one city is always chosen", () => {
+		renderPanel();
+
+		fireEvent.click(screen.getByRole("button", { name: "Kuala Lumpur" }));
+
+		expect(lastPreviewQuery()).toEqual({ city: "KUALA_LUMPUR" });
+		expect(screen.getByRole("button", { name: "Kuala Lumpur" }).getAttribute("aria-pressed")).toBe("true");
+	});
+
+	it("says the preview is loading before its first render arrives", () => {
+		previewState.mockReturnValue({ data: undefined, isFetching: true, isError: false, refetch });
+		renderPanel();
+
+		expect(screen.getByText("Rendering preview…")).toBeTruthy();
+	});
+
+	it("says it is sending while an invite is on its way", () => {
+		sending.current = true;
+		renderPanel();
+
+		expect(screen.getByRole("button", { name: "Sending…" })).toHaveProperty("disabled", true);
 	});
 
 	it("leaves a blank business name to the template's sample", () => {
@@ -284,6 +311,27 @@ describe("MerchantInvitesPanel sending", () => {
 		expect(screen.getByText("Invite sent to owner@cafe.demo")).toBeTruthy();
 		expect(screen.getByText(CREATED.inviteToken)).toBeTruthy();
 		expect(screen.getByLabelText<HTMLInputElement>("To").value).toBe("");
+	});
+
+	it("copies the token for manual sharing, and says so when the browser blocks the clipboard", async () => {
+		createMutate.mockImplementation((_input, callbacks) => {
+			callbacks.onSuccess?.({ data: CREATED });
+		});
+		const successToast = vi.spyOn(toastMessage, "success").mockImplementation(() => "toast-id");
+		const errorToast = vi.spyOn(toastMessage, "error").mockImplementation(() => "toast-id");
+		const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("blocked"));
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		renderPanel();
+		type("To", "owner@cafe.demo");
+		type("Business", "Sunrise Café");
+		await clickAndSettle(screen.getByRole("button", { name: "Send invite" }));
+
+		await clickAndSettle(screen.getByRole("button", { name: "Copy token" }));
+		await clickAndSettle(screen.getByRole("button", { name: "Copy token" }));
+
+		expect(writeText).toHaveBeenCalledWith(CREATED.inviteToken);
+		expect(successToast).toHaveBeenCalledWith({ title: "Token copied", description: "Share it only with the merchant." });
+		expect(errorToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Copy failed" }));
 	});
 
 	it("surfaces a failed send as an error toast with the API reason", () => {

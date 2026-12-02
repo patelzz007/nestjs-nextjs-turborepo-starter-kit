@@ -3,6 +3,7 @@ import { Kanban, KanbanBoard, type KanbanMove } from "@workspace/ui-native/compo
 import * as React from "react";
 
 import { useToast } from "../../../toast/facade";
+import { lookupOr } from "../example-support";
 import { type Task, TaskCard, TaskColumn, taskId } from "./kanban-sample";
 
 const COLUMN_TITLES: Readonly<Record<string, string>> = { todo: "To Do", inProgress: "In Progress", done: "Done" };
@@ -39,7 +40,7 @@ function persistBoard(): Promise<void> {
 }
 
 function titleOf(column: string): string {
-	return COLUMN_TITLES[column] ?? column;
+	return lookupOr(COLUMN_TITLES, column, column);
 }
 
 /** What the success toast says about a move. */

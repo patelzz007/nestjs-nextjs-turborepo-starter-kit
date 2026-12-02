@@ -116,7 +116,8 @@ function remainingOf(check: CheckProgress, expectedMs: number, nowMs: number): n
 	if (check.status === "waiting") {
 		return expectedMs;
 	}
-	return check.status === "running" ? Math.max(expectedMs - (nowMs - (check.startedAtMs ?? nowMs)), 0) : 0;
+	// A running check was started, so it has its start time.
+	return check.status === "running" ? Math.max(expectedMs - (nowMs - Number(check.startedAtMs)), 0) : 0;
 }
 
 /** How far along the run is, going by how long each check took last time. */
@@ -126,6 +127,7 @@ export function estimateRun(checks: readonly CheckProgress[], history: RunHistor
 	if (totalMs === 0 || expected.some((item) => item.expectedMs === undefined)) {
 		return countedEstimate(checks);
 	}
-	const remainingMs = expected.reduce((sum, { check, expectedMs }) => sum + remainingOf(check, expectedMs ?? 0, nowMs), 0);
+	// Every check has its expected time here (the line above returned otherwise).
+	const remainingMs = expected.reduce((sum, { check, expectedMs }) => sum + remainingOf(check, Number(expectedMs), nowMs), 0);
 	return { fraction: 1 - remainingMs / totalMs, remainingMs };
 }

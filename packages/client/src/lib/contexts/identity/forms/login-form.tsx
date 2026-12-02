@@ -248,59 +248,62 @@ export function LoginForm({
 		runPasskeyStep(passkeySignIn.signInWithPasskey);
 	}, [passkeySignIn, runPasskeyStep]);
 
-	const handlePasskeySecondFactor = useCallback((): void => {
-		if (twoFactorTempToken === null) {
-			return;
-		}
-		const tempToken = twoFactorTempToken;
-		runPasskeyStep((): Promise<PasskeyLoginAnswer> => passkeySignIn.finishWithPasskey(tempToken));
-	}, [passkeySignIn, runPasskeyStep, twoFactorTempToken]);
-
-	const handleTwoFactorSubmit = useCallback(
-		(event: React.SyntheticEvent<HTMLFormElement>): void => {
-			event.preventDefault();
-			if (twoFactorTempToken === null) {
-				return;
-			}
-
-			setIsLoading(true);
-			setError(null);
-
-			if (twoFactorUseBackupCode) {
-				if (backupCode.length !== BACKUP_CODE_LENGTH) {
-					setIsLoading(false);
-					return;
-				}
-
-				void catchCaught(
-					backupCodeMutation.mutateAsync({ tempToken: twoFactorTempToken, backupCode }).then((answer): void => {
-						handleLoginResponse(answer);
-					}),
-					(err): void => {
-						setError(resolveAuthErrorMessage(err));
+	// The second step exists only while the password step left a temp token, so its handlers exist only then too.
+	const handlePasskeySecondFactor = useMemo(
+		(): (() => void) | null =>
+			twoFactorTempToken === null
+				? null
+				: (): void => {
+						runPasskeyStep((): Promise<PasskeyLoginAnswer> => passkeySignIn.finishWithPasskey(twoFactorTempToken));
 					},
-				).finally((): void => {
-					setIsLoading(false);
-				});
-				return;
-			}
+		[passkeySignIn, runPasskeyStep, twoFactorTempToken],
+	);
 
-			if (twoFactorCode.length !== TOTP_CODE_LENGTH) {
-				setIsLoading(false);
-				return;
-			}
+	const handleTwoFactorSubmit = useMemo(
+		(): ((event: React.SyntheticEvent<HTMLFormElement>) => void) | null =>
+			twoFactorTempToken === null
+				? null
+				: (event: React.SyntheticEvent<HTMLFormElement>): void => {
+						event.preventDefault();
 
-			void catchCaught(
-				twoFactorMutation.mutateAsync({ tempToken: twoFactorTempToken, token: twoFactorCode }).then((answer): void => {
-					handleLoginResponse(answer);
-				}),
-				(err): void => {
-					setError(resolveAuthErrorMessage(err));
-				},
-			).finally((): void => {
-				setIsLoading(false);
-			});
-		},
+						setIsLoading(true);
+						setError(null);
+
+						if (twoFactorUseBackupCode) {
+							if (backupCode.length !== BACKUP_CODE_LENGTH) {
+								setIsLoading(false);
+								return;
+							}
+
+							void catchCaught(
+								backupCodeMutation.mutateAsync({ tempToken: twoFactorTempToken, backupCode }).then((answer): void => {
+									handleLoginResponse(answer);
+								}),
+								(err): void => {
+									setError(resolveAuthErrorMessage(err));
+								},
+							).finally((): void => {
+								setIsLoading(false);
+							});
+							return;
+						}
+
+						if (twoFactorCode.length !== TOTP_CODE_LENGTH) {
+							setIsLoading(false);
+							return;
+						}
+
+						void catchCaught(
+							twoFactorMutation.mutateAsync({ tempToken: twoFactorTempToken, token: twoFactorCode }).then((answer): void => {
+								handleLoginResponse(answer);
+							}),
+							(err): void => {
+								setError(resolveAuthErrorMessage(err));
+							},
+						).finally((): void => {
+							setIsLoading(false);
+						});
+					},
 		[backupCode, backupCodeMutation, handleLoginResponse, twoFactorCode, twoFactorMutation, twoFactorTempToken, twoFactorUseBackupCode],
 	);
 
@@ -394,7 +397,7 @@ export function LoginForm({
 						/>
 					</div>
 				</FormShell>
-			) : twoFactorTempToken !== null ? (
+			) : handleTwoFactorSubmit !== null ? (
 				<FormShell
 					error={error}
 					isLoading={isLoading}
@@ -449,7 +452,7 @@ export function LoginForm({
 						<Button type="button" variant="link" className="h-auto p-0 text-sm" onClick={twoFactorUseBackupCode ? handleUseAuthenticatorCode : handleUseBackupCode}>
 							{twoFactorUseBackupCode ? "Use authenticator code instead" : "Use a backup code instead"}
 						</Button>
-						{twoFactorPasskeyAvailable && canUsePasskeys ? (
+						{handlePasskeySecondFactor !== null && twoFactorPasskeyAvailable && canUsePasskeys ? (
 							<div className="space-y-2 border-t pt-3">
 								<p className="text-sm text-muted-foreground">{PASSKEYS_LABELS.passkeySecondStep}</p>
 								<Button type="button" variant="outline" className="h-11 w-full" onClick={handlePasskeySecondFactor} disabled={isLoading}>
@@ -462,21 +465,21 @@ export function LoginForm({
 				</FormShell>
 			) : (
 				<FormShell error={error} isLoading={isLoading} submitLabel="Sign in" loadingLabel="Signing in..." submitClassName="h-11" onSubmit={handleFormSubmit}>
+					<Input
+						id="email"
+						label="Email"
+						type="email"
+						placeholder={resolvedPlaceholder}
+						value={email}
+						onChange={handleEmailChange}
+						required
+						autoComplete="email"
+						className="h-11"
+					/>
 					<div className="space-y-2">
-						<Label htmlFor="email">Email</Label>
-						<Input id="email" type="email" placeholder={resolvedPlaceholder} value={email} onChange={handleEmailChange} required autoComplete="email" className="h-11" />
-					</div>
-					<div className="space-y-2">
-						<div className="flex items-center justify-between">
-							<Label htmlFor="password">Password</Label>
-							{forgotPasswordHref === null ? null : (
-								<Link href={appRoute(forgotPasswordHref)} className="text-sm font-medium text-primary hover:underline">
-									Forgot password?
-								</Link>
-							)}
-						</div>
 						<PasswordInput
 							id="password"
+							label="Password"
 							placeholder="Enter your password"
 							value={password}
 							onChange={handlePasswordChange}
@@ -484,6 +487,13 @@ export function LoginForm({
 							autoComplete="current-password"
 							className="h-11"
 						/>
+						{forgotPasswordHref === null ? null : (
+							<div className="flex justify-end">
+								<Link href={appRoute(forgotPasswordHref)} className="text-sm font-medium text-primary hover:underline">
+									Forgot password?
+								</Link>
+							</div>
+						)}
 						<PasswordStrengthMeter score={strength.score} label={strength.label} percent={strength.percent} criteria={strength.criteria} />
 					</div>
 				</FormShell>

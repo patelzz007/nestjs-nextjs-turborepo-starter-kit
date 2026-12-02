@@ -38,12 +38,12 @@ const TICK_COUNT = 8;
 const Y_TICKS = 5;
 
 /** A tick's label: clock times within a day, dates beyond. */
-function tickFormatter(spanMs: number): (at: number) => string {
+export function tickFormatter(spanMs: number): (at: number) => string {
 	return spanMs <= DAY_MS ? formatClock : (at: number): string => DATE_FORMAT.format(at);
 }
 
 /** The tooltip's heading: the moment in full. */
-function momentLabel(_label: React.ReactNode, payload: readonly { readonly payload?: { readonly at?: number } }[]): string {
+export function momentLabel(_label: React.ReactNode, payload: readonly { readonly payload?: { readonly at?: number } }[]): string {
 	const [first] = payload;
 	return first?.payload?.at === undefined ? "" : formatDateTimeShort(first.payload.at);
 }

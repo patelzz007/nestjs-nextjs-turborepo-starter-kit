@@ -6,13 +6,20 @@ import { FEATURE_EXAMPLES as TRACE_EXAMPLES } from "@/components/component-showc
 
 import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
 import { Trace14Example } from "@/components/component-showcase/examples/trace/trace-14";
+import { Trace16Example } from "@/components/component-showcase/examples/trace/trace-16";
 import { Trace17Example } from "@/components/component-showcase/examples/trace/trace-17";
 import { Trace19Example } from "@/components/component-showcase/examples/trace/trace-19";
 import { Trace2Example } from "@/components/component-showcase/examples/trace/trace-2";
+import { Trace22Example } from "@/components/component-showcase/examples/trace/trace-22";
 import { Trace3Example } from "@/components/component-showcase/examples/trace/trace-3";
 import { Trace5Example } from "@/components/component-showcase/examples/trace/trace-5";
 import { Trace9Example } from "@/components/component-showcase/examples/trace/trace-9";
 import { ROUTES } from "@/lib/routes";
+
+/** The video pipeline's longest wait: one step after encoding. */
+const PIPELINE_TICK_MS = 1_200;
+/** Far more ticks than encoding and the two later steps take, so a stuck pipeline still ends the loop. */
+const MAX_PIPELINE_TICKS = 200;
 
 /** The examples that render a CodeBlock inside the trace. */
 const CODE_BLOCK_TRACE_IDS: readonly string[] = [
@@ -117,5 +124,52 @@ describe("Trace gallery example interactions", (): void => {
 
 		expect(await screen.findByText("Guarded the null user")).toBeTruthy();
 		expect(screen.getByText("1 open")).toBeTruthy();
+
+		fireEvent.click(screen.getByText("Password in the error log"));
+		fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+
+		expect(await screen.findByText("Dismissed: Password in the error log")).toBeTruthy();
+		expect(screen.getByText("0 open")).toBeTruthy();
+	});
+
+	it("folds a review finding away again from its own row", (): void => {
+		render(<Trace17Example />, { wrapper: UiKitTestProviders });
+		const finding = screen.getByRole("button", { name: /Null user in getInvoice/u });
+
+		fireEvent.click(finding);
+		expect(finding.getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(finding);
+
+		expect(finding.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("encodes every rendition, makes thumbnails, publishes, and then stops", (): void => {
+		vi.useFakeTimers();
+		try {
+			render(<Trace22Example />, { wrapper: UiKitTestProviders });
+			for (let tick = 0; tick < MAX_PIPELINE_TICKS && screen.queryByText(/^Video ready/u) === null; tick += 1) {
+				act((): void => {
+					vi.advanceTimersByTime(PIPELINE_TICK_MS);
+				});
+			}
+
+			expect(screen.getByText("Video ready, 3 renditions published")).toBeTruthy();
+			expect(screen.getByText("Published to the CDN")).toBeTruthy();
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("says all fixed once every advisory's fix is applied", (): void => {
+		render(<Trace16Example />, { wrapper: UiKitTestProviders });
+		for (const trigger of screen.getAllByRole("button", { expanded: false })) {
+			fireEvent.click(trigger);
+		}
+		for (const fix of screen.getAllByRole("button", { name: /^(Upgrade express to 4\.20\.0|Update the lockfile)$/u, hidden: true })) {
+			fireEvent.click(fix);
+		}
+
+		expect(screen.getByText("all fixed")).toBeTruthy();
 	});
 });

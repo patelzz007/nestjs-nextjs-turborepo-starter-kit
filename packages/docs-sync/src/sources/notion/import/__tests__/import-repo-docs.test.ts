@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { apiPage } from "../../__tests__/notion-fixtures.ts";
 import { NotionClient } from "../../notion-client.ts";
-import { clearImportTargets, EMPTY_IMPORT_STATE, importRepoDocs, linkedFile, type ImportRepository, type ImportState } from "../import-repo-docs.ts";
+import { clearImportTargets, EMPTY_IMPORT_STATE, foldersFor, importRepoDocs, linkedFile, type ImportRepository, type ImportState } from "../import-repo-docs.ts";
 import { markdownToNotion } from "../markdown-to-notion.ts";
 import { NotionWriter } from "../notion-writer.ts";
 
@@ -121,6 +121,39 @@ describe("importRepoDocs", () => {
 		expect(calls.filter((call) => call.url.endsWith("/pages")).at(2)?.body).not.toContain('"cover"');
 	});
 
+	it("skips a file whose address is not a safe slug, keeps web links as they are and drops a link to no page", async () => {
+		const { writer, calls } = fakeNotion();
+		const files = {
+			...FILES,
+			"docs/a.md": PAGE_A.replace("See [B](b.md).", "See [B](b.md), [the web](https://example.com/x) and [a picture](images/shot.png)."),
+			"docs/_drafts/odd.md": PAGE_B,
+		};
+
+		const outcome = await importRepoDocs(writer, repository(files), TARGETS, saved, options);
+
+		expect(outcome.skipped).toContain("docs/_drafts/odd.md");
+		expect(calls.some((call) => call.body.includes('"url":"https://example.com/x"'))).toBe(true);
+	});
+
+	it("reports a page image Notion does not take, and leaves it out", async () => {
+		const { writer } = fakeNotion();
+		const files = { ...FILES, "docs/b.md": PAGE_B.replace("images/shot.png", "images/shot.svg") };
+
+		const outcome = await importRepoDocs(writer, repository(files), TARGETS, saved, options);
+
+		expect(outcome.reviews).toEqual([expect.stringContaining("images/shot.svg is not an image Notion takes")]);
+	});
+
+	it("keeps the folders it already made when it resumes", async () => {
+		const files = { ...FILES, "docs/guides/deep.md": PAGE_B };
+		await importRepoDocs(fakeNotion().writer, repository(files), TARGETS, saved, options);
+		const second = fakeNotion();
+
+		await importRepoDocs(second.writer, repository(files), TARGETS, saved, options);
+
+		expect(second.calls.filter((call) => call.url.endsWith("/pages"))).toEqual([]);
+	});
+
 	it("resumes without creating or filling a page twice", async () => {
 		const first = fakeNotion();
 		await importRepoDocs(first.writer, repository(FILES), TARGETS, saved, options);
@@ -227,6 +260,12 @@ describe("clearImportTargets", () => {
 	});
 });
 
+describe("foldersFor", () => {
+	it("orders folders by depth, then by name", () => {
+		expect(foldersFor(["zeta/b/page", "alpha/page"])).toEqual(["alpha", "zeta", "zeta/b"]);
+	});
+});
+
 describe("NotionWriter.createDatabases", () => {
 	it("creates the four databases of the plan and answers their data sources", async () => {
 		const { writer, calls } = fakeNotion();
@@ -238,6 +277,36 @@ describe("NotionWriter.createDatabases", () => {
 		expect(calls.at(0)?.body).toContain('"initial_data_source"');
 		expect(calls.at(0)?.body).toContain('"Title":{"type":"title"');
 		expect(databases.docsPublished).toContain("ds-");
+	});
+
+	it("leaves a database that already has Last updated alone", async () => {
+		const methods: string[] = [];
+		const client = new NotionClient("token", {
+			fetch: (_url, init): Promise<Response> => {
+				methods.push(init?.method ?? "GET");
+				return Promise.resolve(
+					new Response(JSON.stringify({ parent: { database_id: "db" }, properties: { ...TREE_PROPERTIES, "Last updated": { id: "lu", type: "date" } } })),
+				);
+			},
+			sleep: (): Promise<void> => Promise.resolve(),
+			now: (): number => 0,
+			random: (): number => 0,
+		});
+
+		await new NotionWriter(client).ensureLastUpdated("docs-ds");
+
+		expect(methods).toEqual(["GET"]);
+	});
+
+	it("stops when Notion creates a database with no data source", async () => {
+		const client = new NotionClient("token", {
+			fetch: (): Promise<Response> => Promise.resolve(new Response(JSON.stringify({ id: "db", data_sources: [] }))),
+			sleep: (): Promise<void> => Promise.resolve(),
+			now: (): number => 0,
+			random: (): number => 0,
+		});
+
+		await expect(new NotionWriter(client).createDatabases("parent-page")).rejects.toThrow("with no data source");
 	});
 });
 

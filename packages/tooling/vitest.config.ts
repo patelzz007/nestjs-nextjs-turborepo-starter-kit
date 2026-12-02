@@ -8,7 +8,10 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 97, statements: 97, functions: 97, branches: 91 },
+			// Every source file counts, tested or not; test helpers in `__tests__/` are not product code.
+			include: ["src/**/*.ts"],
+			exclude: ["src/**/__tests__/**", "src/testing/**"],
+			thresholds: { lines: 99, statements: 99, functions: 98, branches: 95 },
 		},
 	},
 });

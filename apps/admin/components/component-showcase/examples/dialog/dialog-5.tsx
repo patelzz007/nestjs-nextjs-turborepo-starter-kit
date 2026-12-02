@@ -23,11 +23,9 @@ export function Dialog5Example(): React.JSX.Element {
 	const handleSubmit = useCallback((event: React.SubmitEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		// Form fields are untyped `FormDataEntryValue`s: parse them into the profile shape.
-		const parsed = ProfileSchema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
-		if (parsed.success) {
-			setProfile(parsed.data);
-			setOpen(false);
-		}
+		// Both inputs are always in the form, so the entries always parse.
+		setProfile(ProfileSchema.parse(Object.fromEntries(new FormData(event.currentTarget))));
+		setOpen(false);
 	}, []);
 
 	return (

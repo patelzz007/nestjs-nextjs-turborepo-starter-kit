@@ -14,6 +14,7 @@ const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
 const TENANT_ID = "33333333-3333-4333-8333-333333333333";
 const RECORD_ID = "55555555-5555-4555-8555-555555555555";
 const CHANGE_ID = "66666666-6666-4666-8666-666666666666";
+const OTHER_ID = "77777777-7777-4777-8777-777777777777";
 const OCCURRED_AT = 1_790_812_800_000;
 /** How long the fixture request took, in ms. */
 const REQUEST_DURATION_MS = 10;
@@ -114,7 +115,7 @@ const CHANGE_FULL_ROW: DataChangeLog = {
 };
 
 /** A raw row as `$queryRaw` answers it (snake_case columns). */
-type RawRow = Readonly<Record<string, string | number>>;
+type RawRow = Readonly<Record<string, string | number | readonly string[]>>;
 /** `$queryRaw` called as a tagged template: the SQL text parts, then the bound values. */
 type QueryRaw = (strings: TemplateStringsArray, ...values: readonly (object | string | number)[]) => Promise<readonly RawRow[]>;
 
@@ -191,6 +192,16 @@ describe("PrismaHttpAuditLogReadRepository", () => {
 		expect(detail).toMatchObject({ id: RECORD_ID, requestBody: { name: "Mug" }, responseBody: { success: true }, host: "api.example.com" });
 	});
 
+	it("continues after a cursor", async () => {
+		stub.auditLog.count.mockResolvedValue(2);
+		stub.auditLog.findMany.mockResolvedValueOnce([REQUEST_ROW, { ...REQUEST_ROW, id: OTHER_ID }]).mockResolvedValueOnce([{ ...REQUEST_ROW, id: OTHER_ID }]);
+
+		const first = await repository.list(HttpAuditLogListQuerySchema.parse({ limit: "1" }));
+		const next = await repository.list(HttpAuditLogListQuerySchema.parse({ limit: "1", cursor: first.nextCursor }));
+
+		expect(next.items).toMatchObject([{ id: OTHER_ID }]);
+	});
+
 	it("answers null for an unknown id and resolves no names", async () => {
 		stub.auditLog.findUnique.mockResolvedValue(null);
 
@@ -216,6 +227,16 @@ describe("PrismaDataChangeLogReadRepository", () => {
 
 		expect(stub.tenants).toHaveBeenCalledWith({ where: { id: { in: [TENANT_ID] } }, select: { id: true, displayName: true } });
 		expect(page.items[LIST_SLOT_INDEX.first]).toMatchObject({ id: CHANGE_ID, changeSequence: 7, actor: { fullName: "Admin" }, tenant: { name: "Kopi Corner" } });
+	});
+
+	it("continues after a cursor", async () => {
+		stub.dataChangeLog.count.mockResolvedValue(2);
+		stub.dataChangeLog.findMany.mockResolvedValueOnce([CHANGE_ROW, { ...CHANGE_ROW, id: OTHER_ID }]).mockResolvedValueOnce([{ ...CHANGE_ROW, id: OTHER_ID }]);
+
+		const first = await repository.list(DataChangeLogListQuerySchema.parse({ limit: "1" }));
+		const next = await repository.list(DataChangeLogListQuerySchema.parse({ limit: "1", cursor: first.nextCursor }));
+
+		expect(next.items).toMatchObject([{ id: OTHER_ID }]);
 	});
 
 	it("answers one complete change with its row images, or null for an unknown id", async () => {
@@ -279,6 +300,30 @@ describe("PrismaAuditTrailReadRepository", () => {
 		const page = await repository.list(AuditTrailListQuerySchema.parse({}));
 
 		expect(page.items).toEqual([]);
+	});
+
+	it("names how many rows a request changed and in which tables, and continues after a cursor", async () => {
+		const positions: readonly RawRow[] = [
+			{ kind: "REQUEST", id: RECORD_ID, occurredAt: OCCURRED_AT },
+			{ kind: "REQUEST", id: OTHER_ID, occurredAt: OCCURRED_AT - 1 },
+		];
+		stub.queryRaw.mockImplementation((strings: TemplateStringsArray): Promise<readonly RawRow[]> => {
+			const sql = strings.join("?");
+			if (sql.includes("count(*) AS total")) {
+				return Promise.resolve([{ total: positions.length }]);
+			}
+			if (sql.includes("group_key")) {
+				return Promise.resolve([{ group_key: "corr-1", change_count: 2, tables: ["Reward", "User"] }]);
+			}
+			return Promise.resolve(positions);
+		});
+		stub.auditLog.findMany.mockResolvedValue([REQUEST_ROW]);
+
+		const first = await repository.list(AuditTrailListQuerySchema.parse({ limit: "1" }));
+		await repository.list(AuditTrailListQuerySchema.parse({ limit: "1", cursor: first.nextCursor }));
+
+		expect(first.items).toMatchObject([{ kind: "REQUEST", id: RECORD_ID, changeCount: 2, changedTables: ["Reward", "User"] }]);
+		expect(stub.queryRaw.mock.calls.filter(([strings]) => strings.join("?").includes("SELECT t.kind"))).toHaveLength(2);
 	});
 
 	it("reads nothing more for an empty timeline", async () => {

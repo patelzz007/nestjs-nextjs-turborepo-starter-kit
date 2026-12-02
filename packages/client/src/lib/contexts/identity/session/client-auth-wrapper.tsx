@@ -41,8 +41,9 @@ export interface ClientAuthWrapperProps {
 
 /** The pathname part of an app-relative URL (`/auth/login?redirect=…` → `/auth/login`). */
 function pathnameOf(url: string): string {
-	const queryStart: number = url.search(/[?#]/);
-	return queryStart === -1 ? url : url.slice(0, queryStart);
+	// `split` always yields the part before the first `?` or `#` (the whole URL when it has neither).
+	const [pathname = url] = url.split(/[?#]/u);
+	return pathname;
 }
 
 export function ClientAuthWrapper({

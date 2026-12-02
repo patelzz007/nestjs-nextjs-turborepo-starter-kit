@@ -29,7 +29,8 @@ export function niceTicks(max: number, intervals: number): readonly number[] {
 	const top = max > 0 ? max : 1;
 	const rawStep = top / intervals;
 	const magnitude = DECIMAL_BASE ** Math.floor(Math.log10(rawStep));
-	const factor = NICE_STEP_FACTORS.find((candidate: number): boolean => candidate * magnitude >= rawStep) ?? DECIMAL_BASE;
+	// The smallest factor that reaches the step; 10 always does, as the magnitude is the step's power of ten.
+	const factor = Math.min(...NICE_STEP_FACTORS.filter((candidate: number): boolean => candidate * magnitude >= rawStep));
 	const step = factor * magnitude;
 	const count = Math.ceil(top / step);
 	return [...Array<number>(count + 1).keys()].map((index: number): number => index * step);
@@ -75,29 +76,56 @@ function pair(point: ChartPoint): string {
 	return `${coordinate(point.x)} ${coordinate(point.y)}`;
 }
 
+/** At least one item. */
+type NonEmpty<T> = readonly [T, ...T[]];
+
+/** Each item with the one after it, in order: [a, b], [b, c], … (none for a single item). */
+function neighbours<T>([first, ...rest]: NonEmpty<T>): readonly (readonly [T, T])[] {
+	const pairs: (readonly [T, T])[] = [];
+	rest.reduce((previous: T, item: T): T => {
+		pairs.push([previous, item]);
+		return item;
+	}, first);
+	return pairs;
+}
+
+/** A stretch of the line between two neighbouring points, and how steeply it climbs. */
+interface Segment {
+	readonly from: ChartPoint;
+	readonly to: ChartPoint;
+	readonly slope: number;
+}
+
+/** A point of the line, and the direction the curve passes through it in. */
+interface Anchor {
+	readonly point: ChartPoint;
+	readonly tangent: number;
+}
+
+function segmentOf([from, to]: readonly [ChartPoint, ChartPoint]): Segment {
+	const dx = to.x - from.x;
+	return { from, to, slope: dx === 0 ? 0 : (to.y - from.y) / dx };
+}
+
 /**
- * The tangent at each point of a monotone cubic (Fritsch–Carlson): the curve
+ * Each point with its tangent on a monotone cubic (Fritsch–Carlson): the curve
  * passes through every point and never overshoots between two of them, so a
  * line never dips below zero or rises above a peak that is not in the data.
+ * An end point follows its one segment; a lone point is level.
  */
-function monotoneTangents(points: readonly ChartPoint[]): readonly number[] {
-	const slopes = points.slice(1).map((point: ChartPoint, index: number): number => {
-		const previous = points.at(index) ?? point;
-		const dx = point.x - previous.x;
-		return dx === 0 ? 0 : (point.y - previous.y) / dx;
-	});
-	return points.map((_point: ChartPoint, index: number): number => {
-		const before = slopes.at(index - 1);
-		const after = slopes.at(index);
-		if (index === 0 || before === undefined) {
-			return after ?? 0;
-		}
-		if (index === points.length - 1 || after === undefined) {
-			return before;
-		}
+function monotoneAnchors(points: NonEmpty<ChartPoint>): NonEmpty<Anchor> {
+	const [firstSegment, ...laterSegments] = neighbours(points).map(segmentOf);
+	if (firstSegment === undefined) {
+		const [lone] = points;
+		return [{ point: lone, tangent: 0 }];
+	}
+	const lastSegment = laterSegments.reduce((_last: Segment, segment: Segment): Segment => segment, firstSegment);
+	const inner = neighbours([firstSegment, ...laterSegments]).map(([before, after]: readonly [Segment, Segment]): Anchor => ({
+		point: before.to,
 		// A peak, a trough or a flat stretch: a level tangent keeps the curve from overshooting it.
-		return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
-	});
+		tangent: before.slope * after.slope <= 0 ? 0 : (2 * before.slope * after.slope) / (before.slope + after.slope),
+	}));
+	return [{ point: firstSegment.from, tangent: firstSegment.slope }, ...inner, { point: lastSegment.to, tangent: lastSegment.slope }];
 }
 
 /** One third: a cubic's control points sit a third of the way along each segment. */
@@ -109,15 +137,13 @@ export function linePath(points: readonly ChartPoint[]): string {
 	if (first === undefined) {
 		return "";
 	}
-	const tangents = monotoneTangents(points);
-	const segments = rest.map((point: ChartPoint, offset: number): string => {
-		const previous = points.at(offset) ?? first;
-		const dx = (point.x - previous.x) * CONTROL_FRACTION;
-		const controlStart: ChartPoint = { x: previous.x + dx, y: previous.y + dx * (tangents.at(offset) ?? 0) };
-		const controlEnd: ChartPoint = { x: point.x - dx, y: point.y - dx * (tangents.at(offset + 1) ?? 0) };
-		return `C ${pair(controlStart)} ${pair(controlEnd)} ${pair(point)}`;
+	const curves = neighbours(monotoneAnchors([first, ...rest])).map(([start, end]: readonly [Anchor, Anchor]): string => {
+		const dx = (end.point.x - start.point.x) * CONTROL_FRACTION;
+		const controlStart: ChartPoint = { x: start.point.x + dx, y: start.point.y + dx * start.tangent };
+		const controlEnd: ChartPoint = { x: end.point.x - dx, y: end.point.y - dx * end.tangent };
+		return `C ${pair(controlStart)} ${pair(controlEnd)} ${pair(end.point)}`;
 	});
-	return [`M ${pair(first)}`, ...segments].join(" ");
+	return [`M ${pair(first)}`, ...curves].join(" ");
 }
 
 /** The line closed down to `baselineY`: the wash under a line. Empty for no points. */

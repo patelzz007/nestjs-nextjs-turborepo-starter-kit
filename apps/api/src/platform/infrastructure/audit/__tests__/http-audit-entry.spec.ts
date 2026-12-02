@@ -1,3 +1,4 @@
+import { AUDIT_REQUEST_HEADER_NAME_MAX_LENGTH, AUDIT_REQUEST_HEADER_VALUE_MAX_LENGTH, AUDIT_TRUNCATION_MARK } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { captureFastifyRequest } from "../../../../../e2e/support/fastify-request";
@@ -6,6 +7,8 @@ import { REDACTED } from "../../nest-logging/redaction";
 import { AUDIT_PAYLOAD_MAX_BYTES, PII_MASK } from "../audit-data-policy";
 import { auditRequestHeaders, buildHttpAuditEntry, defaultSuccessStatus, isAuditedRoute, toAuditPayload, toWireJson, UNMATCHED_ENDPOINT } from "../http-audit-entry";
 
+/** Digits of a whole number far past the largest double (about 1.8e308), which becomes Infinity as a number. */
+const BEYOND_DOUBLE_DIGITS = 400;
 const RECEIVED_AT = 1_790_812_800_000;
 const COMPLETED_AT = RECEIVED_AT + 25;
 
@@ -103,6 +106,44 @@ describe("toWireJson", () => {
 	it("converts the pre-serialization form exactly like the response hook (bigint → number)", () => {
 		expect(toWireJson({ count: BigInt(7), list: [BigInt(1)] })).toEqual({ count: 7, list: [1] });
 		expect(toWireJson(undefined)).toBeNull();
+	});
+
+	it("stores no body for a result that has no JSON form: a symbol, or a bigint beyond a double's range", () => {
+		expect(toWireJson(Symbol("handle"))).toBeNull();
+		expect(toWireJson({ total: BigInt(`1${"0".repeat(BEYOND_DOUBLE_DIGITS)}`) })).toBeNull();
+	});
+});
+
+describe("buildHttpAuditEntry — request shapes", () => {
+	it("marks a body sent without a content type, and stores parameters that are absent as empty and ones with no JSON form as null", async () => {
+		const request = await captureFastifyRequest({ headers: {} });
+		request.headers["content-type"] = undefined;
+		request.params = undefined;
+		request.query = { since: BigInt(1) };
+
+		const entry = buildHttpAuditEntry(request, context(), { outcome: "SUCCEEDED", status: 201, responseBody: undefined }, COMPLETED_AT);
+
+		expect(entry.requestBody).toStrictEqual({ omitted: "non-JSON body", contentType: null });
+		expect(entry.requestParams).toStrictEqual({ params: {}, query: null });
+	});
+
+	it("records an actor whose credential carried no full name", async () => {
+		const request = await captureFastifyRequest({ headers: {} });
+		const principal: RequestPrincipal = {
+			userId: "user-2",
+			impersonatorId: undefined,
+			impersonationSessionId: undefined,
+			authMethod: "SESSION_COOKIE",
+			sessionId: undefined,
+			identity: { email: "anon@example.com", fullName: undefined },
+		};
+		request.params = { id: BigInt(1) };
+		request.query = undefined;
+
+		const entry = buildHttpAuditEntry(request, context({ principal }), { outcome: "SUCCEEDED", status: 201, responseBody: undefined }, COMPLETED_AT);
+
+		expect(entry.requestParams).toStrictEqual({ params: null, query: {} });
+		expect(entry.actorIdentity).toStrictEqual({ email: "anon@example.com", fullName: null });
 	});
 });
 
@@ -343,6 +384,26 @@ describe("auditRequestHeaders", () => {
 			"x-forwarded-for": "198.51.100.1, 10.0.0.2",
 			"x-tenant-id": "t-1",
 		});
+	});
+
+	it("keeps a header sent with capitals under its lower-cased name, skips an absent one, and cuts an overlong name or value", () => {
+		const longName = `x-${"n".repeat(AUDIT_REQUEST_HEADER_NAME_MAX_LENGTH)}`;
+		const longValue = "v".repeat(AUDIT_REQUEST_HEADER_VALUE_MAX_LENGTH + 1);
+
+		const stored = auditRequestHeaders({ "X-Request-Source": "kiosk", "x-absent": undefined, [longName]: longValue });
+
+		expect(stored["x-request-source"]).toBe("kiosk");
+		expect(Object.keys(stored)).toHaveLength(2);
+		const [, cutEntry] = Object.entries(stored).toSorted(([left], [right]) => right.localeCompare(left));
+		const [cutName = "", cutValue = ""] = cutEntry ?? [];
+		expect(cutName).toHaveLength(AUDIT_REQUEST_HEADER_NAME_MAX_LENGTH);
+		expect(cutName.endsWith(AUDIT_TRUNCATION_MARK)).toBe(true);
+		expect(cutValue).toHaveLength(AUDIT_REQUEST_HEADER_VALUE_MAX_LENGTH);
+		expect(cutValue.endsWith(AUDIT_TRUNCATION_MARK)).toBe(true);
+	});
+
+	it("redacts a cookie header that names no cookie", () => {
+		expect(auditRequestHeaders({ cookie: "; =orphan" })).toStrictEqual({ cookie: REDACTED });
 	});
 
 	it("never keeps a credential: Authorization and X-Api-Key are redacted, a cookie keeps its names only", () => {

@@ -974,6 +974,7 @@ export const SHOWCASE_FEATURE_INDEX: ReadonlyMap<string, readonly ShowcaseFeatur
 			{ id: "c-input-29", label: "Range", anchor: "range" },
 			{ id: "c-input-30", label: "Pill Shape", anchor: "pill-shape" },
 			{ id: "c-input-31", label: "Borderless", anchor: "borderless" },
+			{ id: "c-input-32", label: "Floating Label", anchor: "floating-label" },
 		],
 	],
 	[

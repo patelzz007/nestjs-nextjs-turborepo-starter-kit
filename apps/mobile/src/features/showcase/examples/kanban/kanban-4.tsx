@@ -7,6 +7,7 @@ import { Progress } from "@workspace/ui-native/components/progress";
 import * as React from "react";
 import { Text, View } from "react-native";
 
+import { lookupOr } from "../example-support";
 import { GRIP } from "./kanban-sample";
 
 interface ProgressTask {
@@ -76,7 +77,7 @@ export function Kanban4Example(): React.JSX.Element {
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={idOf}>
 			<KanbanBoard>
 				{Object.entries(columns).map(([column, tasks]: [string, ProgressTask[]]): React.JSX.Element => {
-					const meta = COLUMNS[column] ?? { title: column, description: "" };
+					const meta = lookupOr(COLUMNS, column, { title: column, description: "" });
 					return (
 						<KanbanColumn key={column} value={column} label={meta.title} className="w-60 border-0 bg-transparent p-0">
 							<Frame stacked spacing="sm">

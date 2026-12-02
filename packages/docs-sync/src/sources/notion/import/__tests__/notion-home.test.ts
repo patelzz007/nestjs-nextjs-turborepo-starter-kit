@@ -53,13 +53,30 @@ interface Call {
 }
 
 /** A page holding the four databases, any `extra` blocks and, from an earlier layout, a linked view of Docs Published. */
-function workspace(extra: readonly string[] = [], laidOutBefore = false): { readonly writer: NotionWriter; readonly calls: Call[] } {
+interface WorkspaceShape {
+	/** The page the databases sit on; null for databases not on a page. */
+	readonly homePage?: string | null;
+	/** The Drafts databases the page has (both by default). */
+	readonly drafts?: boolean;
+	/** A second original database titled "Docs Published", listed after the first. */
+	readonly duplicateTitle?: boolean;
+	/** How many block ids Notion answers when the layout's blocks are added. */
+	readonly answeredBlocks?: number;
+	/** Whether the page's children come back over two pages of results. */
+	readonly paged?: boolean;
+}
+
+const LAYOUT_BLOCK_ANSWER = 20;
+
+function workspace(extra: readonly string[] = [], laidOutBefore = false, shape: WorkspaceShape = {}): { readonly writer: NotionWriter; readonly calls: Call[] } {
+	const { homePage = "home", drafts = true, duplicateTitle = false, answeredBlocks = LAYOUT_BLOCK_ANSWER, paged = false } = shape;
 	const calls: Call[] = [];
 	const originals: Readonly<Record<string, string>> = {
 		"docs-db": "Docs Published",
-		"drafts-db": "Docs Drafts",
+		...(drafts ? { "drafts-db": "Docs Drafts" } : {}),
 		"blog-db": "Blog Published",
-		"blog-drafts-db": "Blog Drafts",
+		...(drafts ? { "blog-drafts-db": "Blog Drafts" } : {}),
+		...(duplicateTitle ? { "docs-db-2": "Docs Published" } : {}),
 	};
 	const sourceOf: Readonly<Record<string, string>> = {
 		"docs-db": "docs-ds",
@@ -67,8 +84,15 @@ function workspace(extra: readonly string[] = [], laidOutBefore = false): { read
 		"blog-db": "blog-ds",
 		"blog-drafts-db": "blog-drafts-ds",
 		"linked-db": "docs-ds",
+		"docs-db-2": "docs-2-ds",
 	};
-	const databaseOfSource: Readonly<Record<string, string>> = { "docs-ds": "docs-db", "drafts-ds": "drafts-db", "blog-ds": "blog-db", "blog-drafts-ds": "blog-drafts-db" };
+	const databaseOfSource: Readonly<Record<string, string>> = {
+		"docs-ds": "docs-db",
+		"drafts-ds": "drafts-db",
+		"blog-ds": "blog-db",
+		"blog-drafts-ds": "blog-drafts-db",
+		"docs-2-ds": "docs-db-2",
+	};
 	const answer = (value: object): Promise<Response> => Promise.resolve(new Response(JSON.stringify(value)));
 	const client = new NotionClient("token", {
 		fetch: (url, init): Promise<Response> => {
@@ -84,7 +108,11 @@ function workspace(extra: readonly string[] = [], laidOutBefore = false): { read
 				});
 			}
 			if (path.startsWith("/databases/")) {
-				return answer({ parent: { page_id: "home" }, data_sources: [{ id: sourceOf[id] ?? "" }] });
+				return answer({ parent: homePage === null ? {} : { page_id: homePage }, data_sources: [{ id: sourceOf[id] ?? "" }] });
+			}
+			// The first page of a paged listing holds nothing but a cursor to the rest.
+			if (paged && method === "GET" && path === "/blocks/home/children?page_size=100") {
+				return answer({ results: [], has_more: true, next_cursor: "more" });
 			}
 			if (method === "GET" && path.startsWith("/blocks/home/children")) {
 				const databases = [...Object.entries(originals), ...(laidOutBefore ? [["linked-db", "Docs Published"]] : [])].map(([blockId = "", title = ""]) => ({
@@ -101,7 +129,7 @@ function workspace(extra: readonly string[] = [], laidOutBefore = false): { read
 				return answer({ results: [...paragraphs, ...databases], has_more: false, next_cursor: null });
 			}
 			if (method === "PATCH" && path === "/blocks/home/children") {
-				return answer({ results: Array.from({ length: 20 }, (_unused, index) => ({ id: `new-${String(index)}` })) });
+				return answer({ results: Array.from({ length: answeredBlocks }, (_unused, index) => ({ id: `new-${String(index)}` })) });
 			}
 			return answer({ id: "ok" });
 		},
@@ -179,5 +207,32 @@ describe("applyHomeLayout", () => {
 		const trashed = calls.filter((call) => call.method === "PATCH" && call.body === '{"in_trash":true}').map((call) => call.path);
 		expect(trashed).toEqual(["/blocks/note-1", "/blocks/linked-db"]);
 		expect(calls.filter((call) => call.method === "POST" && call.body.includes('"database_id":"docs-db"'))).toEqual([]);
+	});
+
+	it("refuses databases that are not on a page", async () => {
+		await expect(applyHomeLayout(workspace([], false, { homePage: null }).writer, published, options)).rejects.toThrow("Docs Published is not on a page");
+	});
+
+	it("reads a paged list of the page's blocks, links no Drafts database the page lacks, and keeps the first of two same-titled databases", async () => {
+		const { writer, calls } = workspace([], false, { drafts: false, duplicateTitle: true, paged: true });
+
+		await applyHomeLayout(writer, published, options);
+
+		expect(calls.some((call) => call.path.includes("start_cursor=more"))).toBe(true);
+		const added = calls.find((call) => call.method === "PATCH" && call.path === "/blocks/home/children")?.body ?? "";
+		expect(added).not.toContain("drafts-db");
+		expect(added).not.toContain("docs-db-2");
+	});
+
+	it("sends a view with no sorts without a sorts field", async () => {
+		const { writer, calls } = workspace();
+
+		await writer.createLinkedView("home", "anchor", { dataSourceId: "docs-ds", name: "Plain", type: "list", configuration: null, sorts: [] });
+
+		expect(calls.at(-1)?.body).not.toContain('"sorts"');
+	});
+
+	it("stops when Notion answers fewer blocks than a view goes after", async () => {
+		await expect(applyHomeLayout(workspace([], false, { answeredBlocks: 1 }).writer, published, options)).rejects.toThrow("Notion did not answer with the block");
 	});
 });

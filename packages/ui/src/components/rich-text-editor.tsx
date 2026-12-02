@@ -44,8 +44,9 @@ import * as React from "react";
 /** The size of a new table: a header row plus two body rows, three columns. */
 const NEW_TABLE = { rows: 3, cols: 3, withHeaderRow: true };
 
+/** What the parts read: only provided once the editor exists, so every part works on a real editor. */
 interface RichTextEditorContextValue {
-	readonly editor: Editor | null;
+	readonly editor: Editor;
 	readonly disabled: boolean;
 }
 
@@ -107,22 +108,24 @@ function RichTextEditorRoot({ editor, children, disabled = false, invalid = fals
 			editor.setEditable(!disabled);
 		}
 	}, [editor, disabled]);
-	const value = React.useMemo((): RichTextEditorContextValue => ({ editor, disabled }), [editor, disabled]);
+	const value = React.useMemo((): RichTextEditorContextValue | null => (editor === null ? null : { editor, disabled }), [editor, disabled]);
 
 	return (
-		<RichTextEditorContext.Provider value={value}>
-			<div
-				data-slot="rich-text-editor"
-				data-invalid={invalid ? "" : undefined}
-				data-disabled={disabled ? "" : undefined}
-				className={cn(
-					"flex flex-col overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive data-disabled:opacity-60",
-					className,
-				)}>
-				{/* The parts subscribe to the editor's state when they mount, so they wait for the editor itself. */}
-				{editor === null ? <div aria-hidden="true" className="min-h-60" data-slot="rich-text-editor-pending" /> : children}
-			</div>
-		</RichTextEditorContext.Provider>
+		<div
+			data-slot="rich-text-editor"
+			data-invalid={invalid ? "" : undefined}
+			data-disabled={disabled ? "" : undefined}
+			className={cn(
+				"flex flex-col overflow-hidden rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 data-invalid:border-destructive data-disabled:opacity-60",
+				className,
+			)}>
+			{/* The parts subscribe to the editor's state when they mount, so they wait for the editor itself. */}
+			{value === null ? (
+				<div aria-hidden="true" className="min-h-60" data-slot="rich-text-editor-pending" />
+			) : (
+				<RichTextEditorContext.Provider value={value}>{children}</RichTextEditorContext.Provider>
+			)}
+		</div>
 	);
 }
 
@@ -182,13 +185,14 @@ function Content({ className }: { readonly className?: string }): React.JSX.Elem
 
 function Footer({ limit }: { readonly limit: number }): React.JSX.Element | null {
 	const { editor } = useRichTextEditorContext();
-	const characters = useEditorState({ editor, selector: ({ editor: current }): number => current?.storage.characterCount.characters() ?? 0 });
-	if (editor === null) {
+	// A destroyed editor has dropped its storage: there is nothing left to count.
+	const characters = useEditorState({ editor, selector: ({ editor: current }): number | null => (current.isDestroyed ? null : current.storage.characterCount.characters()) });
+	if (characters === null) {
 		return null;
 	}
 	return (
 		<div data-slot="rich-text-editor-footer" className="flex justify-end border-t border-border px-3 py-1.5 text-xs text-muted-foreground tabular-nums">
-			{`${String(characters ?? 0)} / ${String(limit)}`}
+			{`${String(characters)} / ${String(limit)}`}
 		</div>
 	);
 }
@@ -239,15 +243,16 @@ function createControl(definition: ControlDefinition): () => React.JSX.Element {
 		const state = useEditorState({
 			editor,
 			selector: ({ editor: current }): { readonly active: boolean; readonly disabled: boolean } =>
-				current === null || current.isDestroyed ? { active: false, disabled: true } : { active: definition.isActive(current), disabled: definition.isDisabled(current) },
+				current.isDestroyed ? { active: false, disabled: true } : { active: definition.isActive(current), disabled: definition.isDisabled(current) },
 		});
 		const handlePress = React.useCallback((): void => {
-			if (editor !== null && !editor.isDestroyed) {
+			// The editor can be destroyed between its last transaction and this press.
+			if (!editor.isDestroyed) {
 				definition.run(editor);
 			}
 		}, [editor]);
 		return (
-			<ControlButton label={definition.label} active={state?.active ?? false} disabled={disabled || (state?.disabled ?? true)} onPress={handlePress}>
+			<ControlButton label={definition.label} active={state.active} disabled={disabled || state.disabled} onPress={handlePress}>
 				{definition.icon}
 			</ControlButton>
 		);
@@ -455,22 +460,20 @@ function Link(): React.JSX.Element {
 	const state = useEditorState({
 		editor,
 		selector: ({ editor: current }): { readonly active: boolean; readonly empty: boolean } =>
-			current === null || current.isDestroyed ? { active: false, empty: true } : { active: current.isActive("link"), empty: current.state.selection.empty },
+			current.isDestroyed ? { active: false, empty: true } : { active: current.isActive("link"), empty: current.state.selection.empty },
 	});
 	const handleSubmit = React.useCallback(
 		(href: string): void => {
-			editor?.chain().focus().extendMarkRange("link").setLink({ href }).run();
+			editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
 			setOpen(false);
 		},
 		[editor],
 	);
-	const unavailable = disabled || editor === null || (state?.empty ?? true);
+	const unavailable = disabled || state.empty;
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
-				render={
-					<Toggle size="sm" pressed={state?.active ?? false} disabled={unavailable} aria-label="Link" className="h-8 min-w-8 px-1.5" title="Select words, then add a link" />
-				}>
+				render={<Toggle size="sm" pressed={state.active} disabled={unavailable} aria-label="Link" className="h-8 min-w-8 px-1.5" title="Select words, then add a link" />}>
 				<LinkIcon aria-hidden="true" />
 			</PopoverTrigger>
 			<PopoverContent align="start">
@@ -488,7 +491,7 @@ function CallToAction(): React.JSX.Element {
 		editor,
 		selector: ({ editor: current }): boolean => {
 			let found = false;
-			current?.state.doc.descendants((node): boolean => {
+			current.state.doc.descendants((node): boolean => {
 				if (node.type.name === "callToAction") {
 					found = true;
 				}
@@ -499,7 +502,7 @@ function CallToAction(): React.JSX.Element {
 	});
 	const handleSubmit = React.useCallback(
 		(href: string, label: string): void => {
-			editor?.chain().focus().insertCallToAction({ href, label }).run();
+			editor.chain().focus().insertCallToAction({ href, label }).run();
 			setOpen(false);
 		},
 		[editor],
@@ -511,10 +514,10 @@ function CallToAction(): React.JSX.Element {
 					<Toggle
 						size="sm"
 						pressed={false}
-						disabled={disabled || editor === null || hasOne === true}
+						disabled={disabled || hasOne}
 						aria-label="Add a button"
 						className="h-8 min-w-8 px-1.5"
-						title={hasOne === true ? "A message holds one button" : "Add a button"}
+						title={hasOne ? "A message holds one button" : "Add a button"}
 					/>
 				}>
 				<MousePointerClickIcon aria-hidden="true" />
@@ -553,7 +556,7 @@ function Picture({ upload, accept }: RichTextPictureProps): React.JSX.Element {
 		editor,
 		selector: ({ editor: current }): boolean => {
 			let found = false;
-			current?.state.doc.descendants((node): boolean => {
+			current.state.doc.descendants((node): boolean => {
 				if (node.type.name === "image") {
 					found = true;
 				}
@@ -579,7 +582,7 @@ function Picture({ upload, accept }: RichTextPictureProps): React.JSX.Element {
 			setError(null);
 			try {
 				const uploaded = await upload(file);
-				editor?.chain().focus().insertBroadcastImage({ fileId: uploaded.fileId, alt: alt.trim(), src: uploaded.src }).run();
+				editor.chain().focus().insertBroadcastImage({ fileId: uploaded.fileId, alt: alt.trim(), src: uploaded.src }).run();
 				setOpen(false);
 				setFile(null);
 				setAlt("");
@@ -605,10 +608,10 @@ function Picture({ upload, accept }: RichTextPictureProps): React.JSX.Element {
 					<Toggle
 						size="sm"
 						pressed={false}
-						disabled={disabled || editor === null || hasOne === true}
+						disabled={disabled || hasOne}
 						aria-label="Add a picture"
 						className="h-8 min-w-8 px-1.5"
-						title={hasOne === true ? "A message holds one picture" : "Add a picture"}
+						title={hasOne ? "A message holds one picture" : "Add a picture"}
 					/>
 				}>
 				<ImageIcon aria-hidden="true" />

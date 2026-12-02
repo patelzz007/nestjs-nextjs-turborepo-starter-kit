@@ -170,6 +170,23 @@ export interface EventCalendarSegment<TData extends EventCalendarEventData = Eve
 	readonly endMin?: number;
 }
 
+/** A timed segment from `packTimedSegments`: its minutes and its overlap columns are always written. */
+export interface EventCalendarTimedSegment<TData extends EventCalendarEventData = EventCalendarEventData> extends EventCalendarSegment<TData> {
+	readonly startMin: number;
+	readonly endMin: number;
+	readonly column: number;
+	readonly columnCount: number;
+	readonly columnSpan: number;
+}
+
+/** A week-row bar from `packWeekRowLanes`: its lane and row placement are always written. */
+export interface EventCalendarWeekBar<TData extends EventCalendarEventData = EventCalendarEventData> extends EventCalendarSegment<TData> {
+	readonly lane: number;
+	readonly rowIndex: number;
+	readonly colStart: number;
+	readonly colSpan: number;
+}
+
 export interface EventCalendarSlot {
 	readonly start: Date;
 	readonly end: Date;

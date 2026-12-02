@@ -38,7 +38,7 @@ export class AccessRequest extends AggregateRoot<TenantsDomainEvent> {
 	public static rehydrate(state: AccessRequestState): AccessRequest {
 		const status = TenantAccessRequestStatusSchema.safeParse(state.status);
 		if (!status.success) {
-			throw new CorruptAggregateStateError("tenant", state.id);
+			throw new CorruptAggregateStateError("access_request", state.id);
 		}
 		return new AccessRequest(state.id, state.tenantId, state.userId, state.message, status.data, status.data);
 	}

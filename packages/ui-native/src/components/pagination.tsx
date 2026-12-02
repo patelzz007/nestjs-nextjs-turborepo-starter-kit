@@ -18,6 +18,7 @@ import ChevronsRightIcon from "lucide-react-native/icons/chevrons-right";
 import * as React from "react";
 import { Pressable, Text, View, type ViewInstance } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import { isInactiveState, resolveControlState } from "../lib/control-state";
 import { Button, type ButtonSize } from "./button";
@@ -132,7 +133,7 @@ export function paginationRange(page: number, pageCount: number, options: Pagina
 		}
 		items.push(at);
 	});
-	if (!options.showLastPage && (sorted.at(-1) ?? pageCount) < pageCount) {
+	if (!options.showLastPage && itemAt(sorted, -1, pageCount) < pageCount) {
 		items.push(PAGINATION_ELLIPSIS);
 	}
 	return items;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BACKUP_CODE_COUNT, TwoFactorSetupResponseSchema, type TwoFactorSetupResponse } from "../two-factor";
+import { BACKUP_CODE_COUNT, normalizeBackupCodeInput, RotateTwoFactorSchema, TwoFactorSetupResponseSchema, type TwoFactorSetupResponse } from "../two-factor";
 
 const BACKUP_CODE = "ABCDEFGHJKMNPQRS";
 
@@ -28,5 +28,21 @@ describe("TwoFactorSetupResponseSchema", () => {
 
 	it("bounds the key URI length", () => {
 		expect(TwoFactorSetupResponseSchema.safeParse({ ...setup, otpAuthUrl: `otpauth://totp/${"a".repeat(2048)}` }).success).toBe(false);
+	});
+});
+
+describe("normalizeBackupCodeInput", () => {
+	it("upper-cases, keeps only the code's alphabet, and stops at one code's length", () => {
+		expect(normalizeBackupCodeInput("abcd-efgh jkmn_pqrs-extra")).toBe(BACKUP_CODE);
+		expect(normalizeBackupCodeInput("0O1I")).toBe("");
+	});
+});
+
+describe("RotateTwoFactorSchema", () => {
+	it("needs exactly one of an authenticator code and a backup code", () => {
+		expect(RotateTwoFactorSchema.safeParse({ password: "pw", token: "123456" }).success).toBe(true);
+		expect(RotateTwoFactorSchema.safeParse({ password: "pw", backupCode: BACKUP_CODE }).success).toBe(true);
+		expect(RotateTwoFactorSchema.safeParse({ password: "pw" }).success).toBe(false);
+		expect(RotateTwoFactorSchema.safeParse({ password: "pw", token: "123456", backupCode: BACKUP_CODE }).success).toBe(false);
 	});
 });

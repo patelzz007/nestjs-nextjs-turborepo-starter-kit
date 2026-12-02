@@ -43,30 +43,40 @@ const orderTypes: readonly OrderType[] = [
 	},
 ];
 
+interface OrderTypeButtonProps {
+	readonly type: OrderType;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One order type with its tooltip; pressing it makes it the active one. */
+function OrderTypeButton({ type, active, onSelect }: OrderTypeButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(type.id);
+	}, [type.id, onSelect]);
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<Button variant="outline" className={cn(active ? "bg-muted" : "")} aria-pressed={active} onClick={handleClick}>
+						{type.icon}
+						{type.label}
+					</Button>
+				}
+			/>
+			<TooltipContent className="max-w-52 text-center">{type.tooltip}</TooltipContent>
+		</Tooltip>
+	);
+}
+
 export function ButtonGroup42Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("market");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup>
 			{orderTypes.map((type) => (
-				<Tooltip key={type.id}>
-					<TooltipTrigger
-						render={
-							<Button variant="outline" className={cn(active === type.id ? "bg-muted" : "")} data-id={type.id} aria-pressed={active === type.id} onClick={handleSelect}>
-								{type.icon}
-								{type.label}
-							</Button>
-						}
-					/>
-					<TooltipContent className="max-w-52 text-center">{type.tooltip}</TooltipContent>
-				</Tooltip>
+				<OrderTypeButton key={type.id} type={type} active={active === type.id} onSelect={setActive} />
 			))}
 		</ButtonGroup>
 	);

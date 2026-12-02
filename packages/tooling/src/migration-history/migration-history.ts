@@ -143,7 +143,7 @@ export function checkMigrationHistory({
 			continue;
 		}
 		if (isPreBaseline(directory, headBaseline)) {
-			violations.push({ path: directory, reason: `new migration is older than the baseline (${headBaseline?.baseline ?? ""}) and would never be checked` });
+			violations.push({ path: directory, reason: `new migration is older than the baseline (${[headBaseline?.baseline].join("")}) and would never be checked` });
 		}
 		if (latestKept !== undefined && directory <= latestKept) {
 			violations.push({
@@ -198,8 +198,9 @@ export function parseNameStatus(output: string, migrationsPrefix: string): FileC
 		.split("\n")
 		.filter((line) => line.length > 0)
 		.map((line) => {
-			const [status, ...paths] = line.split("\t");
-			return { status: status ?? "", path: paths.at(-1) ?? "" };
+			// `split` always gives the first field, so the status default never applies.
+			const [status = "", ...paths] = line.split("\t");
+			return { status, path: paths.at(-1) ?? "" };
 		})
 		.filter((change) => change.path.startsWith(migrationsPrefix))
 		.map((change) => ({ status: change.status, path: change.path.slice(migrationsPrefix.length) }));

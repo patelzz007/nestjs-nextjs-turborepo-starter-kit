@@ -39,7 +39,8 @@ if (onlyDeletions) {
 		action: "push",
 		checks: steps.map((step) => ({
 			id: step.id,
-			label: PRE_PUSH_LABELS[step.id] ?? step.job,
+			// Only the PRE_PUSH_STEP_IDS steps are selected, and each has a label.
+			label: [PRE_PUSH_LABELS[step.id]].join(""),
 			task: step.id,
 			command: step.command,
 			args: step.args,

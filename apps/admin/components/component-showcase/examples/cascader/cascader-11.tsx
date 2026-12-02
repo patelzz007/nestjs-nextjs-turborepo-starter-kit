@@ -12,7 +12,7 @@ import { IconTile } from "@workspace/ui/components/icon-tile";
 import { Button } from "@workspace/ui/components/button";
 
 /** Label plus description, stacked: the two-line row body. */
-function renderTwoLineLabel(node: CascaderNode): React.ReactNode {
+export function renderTwoLineLabel(node: CascaderNode): React.ReactNode {
 	return (
 		<>
 			<span className="w-full truncate text-start leading-tight">{node.label}</span>

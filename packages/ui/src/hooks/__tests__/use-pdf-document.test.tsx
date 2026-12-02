@@ -125,6 +125,19 @@ describe("usePdfDocument", () => {
 		expect(revokeObjectURL).toHaveBeenCalledTimes(2);
 	});
 
+	it("drops the verdict on a file that was not a PDF when it is replaced mid-check, creating no URL", async () => {
+		const { result, rerender } = renderHook<PdfDocumentState, HookProps>(({ source }: HookProps) => usePdfDocument(source), {
+			initialProps: { source: fileSource(new File(["<html></html>"], "page.pdf", { type: PDF_MEDIA_TYPE })) },
+		});
+		rerender({ source: fileSource(pdfFile("second.pdf")) });
+
+		await waitFor(() => {
+			expect(result.current).toMatchObject({ status: "ready", fileName: "second.pdf" });
+		});
+		expect(createObjectURL).toHaveBeenCalledTimes(1);
+		expect(revokeObjectURL).not.toHaveBeenCalled();
+	});
+
 	it("revokes the URL of a file replaced before it finished checking", async () => {
 		const { result, rerender } = renderHook<PdfDocumentState, HookProps>(({ source }: HookProps) => usePdfDocument(source), {
 			initialProps: { source: fileSource(pdfFile()) },

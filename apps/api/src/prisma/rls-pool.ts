@@ -1,6 +1,6 @@
 import { Pool, type PoolClient, type PoolConfig } from "pg";
 
-import { ThrownErrorSchema } from "@workspace/shared";
+import { CaughtValueSchema, ThrownErrorSchema, type CaughtValue } from "@workspace/shared";
 
 import { DATABASE_CONNECT_TIMEOUT_MS } from "./database-pool.constants";
 import { DEFAULT_DATABASE_ROLE } from "./system-operation.registry";
@@ -8,7 +8,7 @@ import { DEFAULT_DATABASE_ROLE } from "./system-operation.registry";
 /** Pool settings the caller must decide explicitly (from the validated config). */
 export type RlsPoolConfig = PoolConfig & Required<Pick<PoolConfig, "connectionString" | "max" | "idleTimeoutMillis" | "allowExitOnIdle">>;
 
-type ConnectCallback = (err: Error | undefined, client?: PoolClient, done?: (release?: boolean | Error) => void) => void;
+type ConnectCallback = CheckoutCallback<PoolClient>;
 
 /**
  * Pool that switches every checkout to `app_runtime` (`SET ROLE`). The
@@ -41,33 +41,51 @@ export class RlsPool extends Pool {
 		if (callback === undefined) {
 			return ready;
 		}
-		void ready.then(
-			(client: PoolClient): void => {
-				callback(undefined, client, (release?: boolean | Error): void => {
-					client.release(release);
-				});
-			},
-			(error: object): void => {
-				const parsed = ThrownErrorSchema.safeParse(error);
-				callback(parsed.success ? new Error(parsed.data.message) : new Error("Failed to check out a Postgres client."));
-			},
-		);
+		deliverCheckout(ready, callback);
 	}
 
 	private async checkoutWithRls(): Promise<PoolClient> {
-		const client: PoolClient = await super.connect();
-		try {
-			await applyRlsSession(client);
-			return client;
-		} catch (error) {
-			client.release(true);
-			const parsed = ThrownErrorSchema.safeParse(error);
-			if (parsed.success) {
-				throw new Error(parsed.data.message);
-			}
-			throw new Error("Failed to apply Postgres RLS session on pool checkout.");
-		}
+		return stampCheckout(await super.connect());
 	}
+}
+
+/** A checked-out connection: stamped with a statement, given back with `release` (a `pg` `PoolClient` is one). */
+export interface CheckedOutConnection extends RlsSessionConnection {
+	release(err?: Error | boolean): void;
+}
+
+/** `pg`'s callback form of a checkout: an error, or the connection and how to give it back. */
+export type CheckoutCallback<TClient> = (err: Error | undefined, client?: TClient, done?: (release?: boolean | Error) => void) => void;
+
+/** A thrown value as an `Error` carrying only its message (a non-error value gets `fallback`). */
+export function checkoutError(error: CaughtValue | object, fallback: string): Error {
+	const parsed = ThrownErrorSchema.safeParse(error);
+	return new Error(parsed.success ? parsed.data.message : fallback);
+}
+
+/** Switch a fresh checkout to the runtime role; a connection that cannot be switched is destroyed, never reused. */
+export async function stampCheckout<TClient extends CheckedOutConnection>(client: TClient): Promise<TClient> {
+	try {
+		await applyRlsSession(client);
+		return client;
+	} catch (error) {
+		client.release(true);
+		throw checkoutError(CaughtValueSchema.safeParse(error).data, "Failed to apply Postgres RLS session on pool checkout.");
+	}
+}
+
+/** Hand a checkout to a callback-form caller (`pg.Pool.query` checks out this way). */
+export function deliverCheckout<TClient extends CheckedOutConnection>(ready: Promise<TClient>, callback: CheckoutCallback<TClient>): void {
+	void ready.then(
+		(client: TClient): void => {
+			callback(undefined, client, (release?: boolean | Error): void => {
+				client.release(release);
+			});
+		},
+		(error: object): void => {
+			callback(checkoutError(error, "Failed to check out a Postgres client."));
+		},
+	);
 }
 
 /** The one thing the checkout needs from a connection: run a parameterized statement (a `pg` `PoolClient` is one). */

@@ -215,5 +215,12 @@
 		"description": "Minimal input without borders or background. Best for a chromeless field with no border, fill, padding or focus ring, only text and caret.",
 		"file": "input-31",
 		"export": "Input31Example"
+	},
+	{
+		"id": "c-input-32",
+		"label": "Floating Label",
+		"description": "Outlined input with a floating label. Best for a form field whose label rests inside the empty box and rises onto the border on focus or once it holds a value.",
+		"file": "input-32",
+		"export": "Input32Example"
 	}
 ]

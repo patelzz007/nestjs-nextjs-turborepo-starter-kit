@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { QUEUE_NAMES } from "@workspace/shared";
 import type { Job } from "bullmq";
 
@@ -16,7 +16,7 @@ import { NotificationChannelJobSchema, NotificationFanOutJobSchema } from "../..
 @Processor(QUEUE_NAMES.notificationsFanOut, MONITORED_WORKER_OPTIONS)
 @Injectable()
 export class NotificationFanOutProcessor extends WorkerHost {
-	public constructor(private readonly commands: SystemCommandDispatcher) {
+	public constructor(@Inject(SystemCommandDispatcher) private readonly commands: Pick<SystemCommandDispatcher, "dispatch">) {
 		super();
 	}
 
@@ -33,7 +33,7 @@ export class NotificationFanOutProcessor extends WorkerHost {
 @Processor(QUEUE_NAMES.notificationsPush, MONITORED_WORKER_OPTIONS)
 @Injectable()
 export class NotificationPushProcessor extends WorkerHost {
-	public constructor(private readonly commands: SystemCommandDispatcher) {
+	public constructor(@Inject(SystemCommandDispatcher) private readonly commands: Pick<SystemCommandDispatcher, "dispatch">) {
 		super();
 	}
 
@@ -53,7 +53,7 @@ export class NotificationPushProcessor extends WorkerHost {
 @Processor(QUEUE_NAMES.notificationsSms, MONITORED_WORKER_OPTIONS)
 @Injectable()
 export class NotificationSmsProcessor extends WorkerHost {
-	public constructor(private readonly commands: SystemCommandDispatcher) {
+	public constructor(@Inject(SystemCommandDispatcher) private readonly commands: Pick<SystemCommandDispatcher, "dispatch">) {
 		super();
 	}
 

@@ -1,5 +1,7 @@
+import { isNumberPrimitive } from "@workspace/shared";
 import {
 	HOURS_PER_DAY,
+	HOURS_PER_PERIOD,
 	MINUTES_PER_HOUR,
 	periodOf,
 	SECONDS_PER_HOUR,
@@ -8,6 +10,7 @@ import {
 	toSeconds,
 	formatTimeValue,
 	parseTimeValue,
+	type TimePickerColumnType,
 	type TimePickerGranularity,
 	type TimePickerPeriod,
 	type TimePickerTime,
@@ -83,6 +86,7 @@ export function gridSize(grid: TimeGrid): number {
 export function timeAt(grid: TimeGrid, index: number): TimePickerTime {
 	const secondCount = grid.seconds.length;
 	const minuteCount = grid.minutes.length;
+	// An index off the grid (before its start) reads as midnight, unit by unit.
 	return {
 		hour: grid.hours[Math.floor(index / (minuteCount * secondCount))] ?? 0,
 		minute: grid.minutes[Math.floor(index / secondCount) % minuteCount] ?? 0,
@@ -166,13 +170,9 @@ export function nearestEnabled(grid: TimeGrid, target: TimePickerTime, filter: T
 	let back = floorIndex(grid, goal);
 	let ahead = back + 1;
 	while (back >= 0 || ahead < total) {
-		const behind = back >= 0 ? timeAt(grid, back) : null;
-		const next = ahead < total ? timeAt(grid, ahead) : null;
-		const useBack = behind !== null && (next === null || goal - toSeconds(behind) <= toSeconds(next) - goal);
-		const time = useBack ? behind : next;
-		if (time === null) {
-			return null;
-		}
+		// The loop runs while one side is left, so whichever side is used is inside the grid.
+		const useBack = back >= 0 && (ahead >= total || goal - toSeconds(timeAt(grid, back)) <= toSeconds(timeAt(grid, ahead)) - goal);
+		const time = timeAt(grid, useBack ? back : ahead);
 		if (matchesFilter(time, filter) && isTimeEnabled(grid, time)) {
 			return time;
 		}
@@ -255,6 +255,40 @@ export function unitFilter(unit: TimePickerUnit, value: number): TimeFilter {
 		case "second":
 			return { second: value };
 	}
+}
+
+/** What a pick in a column aimed at, and the enabled time it landed on. */
+export interface TimeColumnPick {
+	readonly goal: TimePickerTime;
+	readonly result: TimePickerTime;
+}
+
+/** The time a pick of `value` in a `type` column aims at, and the filter that keeps the picked field. */
+function columnAim(base: TimePickerTime, type: TimePickerColumnType, value: number | TimePickerPeriod): { readonly goal: TimePickerTime; readonly filter: TimeFilter } | null {
+	if (type === "period") {
+		if (isNumberPrimitive(value)) {
+			return null;
+		}
+		return { goal: { ...base, hour: (base.hour % HOURS_PER_PERIOD) + (value === "pm" ? HOURS_PER_PERIOD : 0) }, filter: { period: value } };
+	}
+	if (!isNumberPrimitive(value)) {
+		return null;
+	}
+	return { goal: withUnit(base, type, value), filter: unitFilter(type, value) };
+}
+
+/**
+ * Picking `value` in a `type` column from `base`: the period moves the hour across noon, a unit replaces that unit,
+ * and the result is the nearest enabled time that keeps the picked field. `null` for a value the column does not
+ * hold (a number in the period column, a period in a unit column) or when no enabled time keeps it.
+ */
+export function pickColumnTime(grid: TimeGrid, base: TimePickerTime, type: TimePickerColumnType, value: number | TimePickerPeriod): TimeColumnPick | null {
+	const aim = columnAim(base, type, value);
+	if (aim === null) {
+		return null;
+	}
+	const result = nearestEnabled(grid, aim.goal, aim.filter);
+	return result === null ? null : { goal: aim.goal, result };
 }
 
 /** Builds the grid from the picker's steps, bounds and granularity. */

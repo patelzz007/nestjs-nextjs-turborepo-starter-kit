@@ -31,6 +31,12 @@ describe("buildResourceTableBulk", () => {
 		expect(buildResourceTableBulk<Product>({ canDelete: false, exportFilename: "products.csv" }).exporting).toEqual({ filename: "products.csv" });
 	});
 
+	it("offers the table's own bulk actions, and none for an empty list", () => {
+		const archive = { key: "archive", label: "Archive", onSelect: vi.fn() };
+		expect(buildResourceTableBulk<Product>({ canDelete: false, exportFilename: "p.csv", bulkActions: [archive] }).selection.bulkActions).toEqual([archive]);
+		expect(buildResourceTableBulk<Product>({ canDelete: false, exportFilename: "p.csv", bulkActions: [] }).selection).toEqual({});
+	});
+
 	it("offers bulk delete only when the session may delete", () => {
 		const onDelete = vi.fn();
 		expect(buildResourceTableBulk<Product>({ canDelete: true, exportFilename: "p.csv", onDelete }).selection.onDelete).toBe(onDelete);

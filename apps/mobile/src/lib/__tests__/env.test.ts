@@ -3,12 +3,14 @@ import {
 	DEFAULT_DEV_API_PORT,
 	isPrivateLanHost,
 	loadBundledDemoAccounts,
+	loadBundledShowcase,
 	MOBILE_ENV_EXAMPLES,
 	readDevHost,
 	readRawMobileEnv,
 	resolveMobileEnv,
 	type RawMobileEnv,
 } from "../env";
+import { setDevelopmentBuild } from "../../../test/development-build";
 import { MOBILE_DEMO_ACCOUNTS } from "../demo-account-list";
 
 jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { hostUri: "10.0.0.7:8081" } } }));
@@ -189,6 +191,19 @@ describe("the component showcase (EXPO_PUBLIC_SHOWCASE)", () => {
 			expect(resolveMobileEnv({ ...RELEASE, apiUrl: "https://api.example.com", showcase })).toMatchObject({ ok: true, env: { showcase: false } });
 		}
 		expect(resolveMobileEnv({ ...RELEASE, apiUrl: "https://api.example.com", showcase: "true" })).toMatchObject({ ok: true, env: { showcase: true } });
+	});
+
+	// EXPO_PUBLIC_* is written into the code when it is compiled; these tests are compiled without it.
+	it("is left out of a release build compiled without EXPO_PUBLIC_SHOWCASE=true, and bundled in a development build", async () => {
+		const developmentBuild: boolean = __DEV__;
+		try {
+			setDevelopmentBuild(false);
+			await expect(loadBundledShowcase()).resolves.toBeNull();
+			setDevelopmentBuild(true);
+			await expect(loadBundledShowcase()).resolves.not.toBeNull();
+		} finally {
+			setDevelopmentBuild(developmentBuild);
+		}
 	});
 
 	it("rejects any other EXPO_PUBLIC_SHOWCASE, naming the variable, what it accepts and an example", () => {

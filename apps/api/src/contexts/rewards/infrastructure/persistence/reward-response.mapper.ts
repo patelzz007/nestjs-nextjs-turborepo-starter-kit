@@ -16,14 +16,11 @@ import { freeItemOfColumns } from "./free-item-columns";
 import { storedRulesJson } from "./reward.mapper";
 import { toImageSources } from "../../../files/public-api";
 
-function epochFromDb(value: bigint | number | null | undefined): EpochMs | null {
-	if (value === null || value === undefined) {
-		return null;
-	}
-	return EpochMsSchema.parse(Number(value));
+function epochFromDb(value: bigint | null): EpochMs | null {
+	return value === null ? null : epochRequired(value);
 }
 
-function epochRequired(value: bigint | number): EpochMs {
+function epochRequired(value: bigint): EpochMs {
 	return EpochMsSchema.parse(Number(value));
 }
 

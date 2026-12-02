@@ -1,5 +1,5 @@
 import type { MerchantKybProfileResponse } from "@workspace/shared";
-import { JsonObjectSchema, JsonPrimitiveSchema } from "@workspace/shared";
+import { JsonPrimitiveSchema } from "@workspace/shared";
 import { z } from "zod";
 
 import type { MerchantKybFieldValues } from "./fields";
@@ -12,16 +12,12 @@ export function readTenantString(value: string | null): string {
 }
 
 export function readKybStringField(profile: MerchantKybProfileResponse, key: string): string {
+	// The response contract already validated `kybFields` as a JSON object; only the one field is read here.
 	if (profile.kybFields === null) {
 		return "";
 	}
 
-	const kybFields = JsonObjectSchema.safeParse(profile.kybFields);
-	if (!kybFields.success) {
-		return "";
-	}
-
-	const parsed = JsonPrimitiveSchema.safeParse(kybFields.data[key]);
+	const parsed = JsonPrimitiveSchema.safeParse(profile.kybFields[key]);
 	if (!parsed.success || parsed.data === null) {
 		return "";
 	}

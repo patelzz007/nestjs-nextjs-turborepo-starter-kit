@@ -5,6 +5,7 @@ import { firstLoggedFailure } from "../../../../../e2e/support/logged-failure";
 
 import { TransactionLogFileWriter } from "../transaction-log-file-writer";
 import { TransactionLogRetentionScheduler } from "../transaction-log-retention.scheduler";
+import { TRANSACTION_LOG_RETENTION_INTERVAL_MS } from "../transaction-log.constants";
 import { transactionLogConfig } from "./transaction-log-fixtures";
 
 describe("TransactionLogRetentionScheduler", () => {
@@ -40,6 +41,23 @@ describe("TransactionLogRetentionScheduler", () => {
 
 		await retention.beforeApplicationShutdown();
 		expect(registry.doesExist("interval", "transaction-log-retention")).toBe(false);
+		// A second shutdown finds no interval and does nothing.
+		await expect(retention.beforeApplicationShutdown()).resolves.toBeUndefined();
+	});
+
+	it("purges again on every hourly tick", async () => {
+		vi.useFakeTimers();
+		try {
+			const { scheduler: retention, purge } = scheduler();
+			retention.onModuleInit();
+
+			await vi.advanceTimersByTimeAsync(TRANSACTION_LOG_RETENTION_INTERVAL_MS);
+			await retention.beforeApplicationShutdown();
+
+			expect(purge).toHaveBeenCalledTimes(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("lets the boot-time purge finish before shutdown moves on", async () => {

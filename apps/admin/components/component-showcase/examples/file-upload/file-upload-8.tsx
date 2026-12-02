@@ -50,7 +50,7 @@ interface SortableTileProps {
 	readonly onRemove: (fileId: string) => void;
 }
 
-function SortableTile({ fileItem, onRemove }: SortableTileProps): React.JSX.Element {
+export function SortableTile({ fileItem, onRemove }: SortableTileProps): React.JSX.Element {
 	const { file, preview } = fileItem;
 	return (
 		<SortableItem value={fileItem.id}>

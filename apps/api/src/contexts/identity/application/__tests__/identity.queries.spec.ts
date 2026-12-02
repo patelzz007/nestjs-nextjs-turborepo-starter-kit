@@ -89,6 +89,10 @@ describe("GetSessionPermissionsHandler", () => {
 		expect(cache.permissions.has(USER_ID)).toBe(true);
 	});
 
+	it("answers not found for an account the read model no longer has", async () => {
+		await expect(handler().execute(new GetSessionPermissionsQuery(actor, { userId: "nobody", accessPayload: undefined }))).rejects.toBeInstanceOf(AccountNotFoundError);
+	});
+
 	it("names why a restricted session is restricted, from the access token", async () => {
 		const restricted: AccessTokenPayload = {
 			sub: USER_ID,
@@ -128,6 +132,22 @@ describe("Admin user reads", () => {
 			signupReferrer: { id: "user-9", fullName: "Referrer" },
 			signupReferralStatus: "not_redeemed",
 		});
+	});
+
+	it("answers the user's roles, null referral facts for a user who signed up without a code, and not found for an unknown user", async () => {
+		const handler = new GetUserForAdminHandler(
+			reads,
+			new FixedGrants({ roles: [{ id: "role-1", name: "Support", description: "Helps" }], permissions: [] }),
+			referrals,
+			clock,
+		);
+
+		await expect(handler.execute(new GetUserForAdminQuery(actor, { userId: USER_ID }))).resolves.toMatchObject({
+			roles: [{ id: "role-1", name: "Support", description: "Helps" }],
+			signupReferrer: null,
+			signupReferralStatus: null,
+		});
+		await expect(handler.execute(new GetUserForAdminQuery(actor, { userId: "nobody" }))).rejects.toBeInstanceOf(AccountNotFoundError);
 	});
 
 	it("lists users with dashboard access derived from their roles, in one batched read each", async () => {

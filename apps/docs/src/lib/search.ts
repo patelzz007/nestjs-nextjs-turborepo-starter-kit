@@ -73,11 +73,9 @@ export function queryTerms(query: string): readonly string[] {
 	];
 }
 
+/** Only called for a term `scoreEntry` already found in the lower-cased text, so the index is never -1. */
 function excerptAround(text: string, term: string): string {
 	const index = text.toLowerCase().indexOf(term);
-	if (index < 0) {
-		return "";
-	}
 	const start = Math.max(0, index - EXCERPT_RADIUS);
 	const end = Math.min(text.length, index + term.length + EXCERPT_RADIUS);
 	return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;

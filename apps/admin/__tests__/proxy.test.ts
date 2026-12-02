@@ -149,6 +149,13 @@ describe("admin proxy route protection", () => {
 		expect(redirectLocation(response)).toBeUndefined();
 	});
 
+	it("sends a restricted session whose email is not verified yet to the same account pages", async () => {
+		const unverified = makeJwt({ sub: "u_1", exp: Math.floor(Date.now() / 1000) + 3600, hasAdminAccess: true, sessionScope: "restricted", isEmailVerified: false });
+		const response = await runProxy({ pathname: "/merchants", accessToken: unverified, refreshToken: "rt" });
+
+		expect(redirectLocation(response)).toBe("http://localhost:3001/account");
+	});
+
 	it("sends restricted (enrollment) sessions to the personal account pages", async () => {
 		const response = await runProxy({ pathname: "/merchants", accessToken: restrictedAdminToken(), refreshToken: "rt" });
 
@@ -340,6 +347,24 @@ describe("admin proxy server-side refresh", () => {
 		expect(response.status).toBe(200);
 		expect(redirectLocation(response)).toBeUndefined();
 		expect(clearedCookieNames(response)).toEqual(["adminAccessToken", "adminRefreshToken"]);
+	});
+
+	it("serves login when only a dead refresh cookie remains", async () => {
+		stubRefreshResponse(401, []);
+
+		const response = await runProxy({ pathname: "/auth/login", refreshToken: "rt-dead", ...DOC_NAV });
+
+		expect(response.status).toBe(200);
+		expect(redirectLocation(response)).toBeUndefined();
+		expect(clearedCookieNames(response)).toEqual(["adminAccessToken", "adminRefreshToken"]);
+	});
+
+	it("serves login to a visitor with no session cookies, clearing none", async () => {
+		const response = await runProxy({ pathname: "/auth/login" });
+
+		expect(response.status).toBe(200);
+		expect(redirectLocation(response)).toBeUndefined();
+		expect(clearedCookieNames(response)).toEqual([]);
 	});
 
 	it("serves login without bounce when only an orphaned access cookie remains", async () => {

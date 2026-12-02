@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as React from "react";
 import { AccessibilityInfo, Text, type ViewInstance } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import { moveSortableItem, Sortable, SortableItem, SortableItemHandle, sortableTargetAt } from "../sortable";
 
 interface Track {
@@ -128,6 +129,25 @@ describe("Sortable", () => {
 			await fireEvent(handle, "responderRelease", touchAt(ROW_HEIGHT * 2, 3));
 		});
 		expect(order()).toStrictEqual(["Verse", "Chorus", "Intro"]);
+	});
+
+	it("keeps its touch while dragging, aims once per target, and changes nothing when let go over no other item", async () => {
+		await render(<Playlist />);
+		for (const [index, track] of TRACKS.entries()) {
+			await fireEvent(screen.getByTestId(`item-${track.id}`), "layout", { nativeEvent: { layout: { x: 0, y: index * ROW_HEIGHT, width: 300, height: ROW_HEIGHT } } });
+		}
+		const handle = screen.getByTestId("handle-a");
+		expect(answerToTerminationRequest(handle)).toBe(false);
+		await act(async (): Promise<void> => {
+			await fireEvent(handle, "responderGrant", touchAt(0, 1));
+			// Still over its own place, twice: the target stays the item itself.
+			await fireEvent(handle, "responderMove", touchAt(1, 2));
+			await fireEvent(handle, "responderMove", touchAt(2, 3));
+			await fireEvent(handle, "responderRelease", touchAt(2, 4));
+			// A stray release after the drag ended has no target at all.
+			await fireEvent(handle, "responderRelease", touchAt(2, 5));
+		});
+		expect(order()).toStrictEqual(["Intro", "Verse", "Chorus"]);
 	});
 
 	it("forwards its ref and merges className last", async () => {

@@ -7,7 +7,9 @@ import { fail, ok, stubApi } from "../../../../test/api-stub";
 import { createTestRuntime, renderInRootApp } from "../../../../test/app-harness";
 import { twoFactorSetupJson, userJson } from "../../../../test/fixtures";
 import { testAccessToken } from "../../../../test/jwt";
+import { memorySecureStore } from "../../../../test/secure-store-memory";
 import { NO_AUTHENTICATOR_MESSAGE } from "../../../contexts/identity";
+import { GENERIC_ERROR_MESSAGE } from "../../../lib/error-messages";
 import AuthLayout from "../../../app/auth/(forms)/_layout";
 import EnrollTwoFactorScreen from "../../../app/auth/(forms)/enroll-two-factor";
 import SignInScreen from "../../../app/auth/(forms)/sign-in";
@@ -125,11 +127,78 @@ describe("Forced 2FA enrollment (§10.5)", () => {
 		expect(await screen.findByText(NO_AUTHENTICATOR_MESSAGE)).toBeOnTheScreen();
 	});
 
+	it("offers the setup key to copy again when the clipboard refuses it", async () => {
+		stubApi({ "POST /auth/2fa/setup": ok(twoFactorSetupJson(), 201) });
+		jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("Clipboard locked"));
+		await renderRestricted(RESTRICTED_MFA, "/auth/enroll-two-factor");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator app" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Copy setup key" }));
+
+		await waitFor(() => {
+			expect(Clipboard.setStringAsync).toHaveBeenCalledWith("JBSWY3DPEHPK3PXP");
+		});
+		expect(screen.getByRole("button", { name: "Copy setup key" })).toBeOnTheScreen();
+		expect(screen.queryByRole("button", { name: "Setup key copied" })).toBeNull();
+	});
+
 	it("shows a refused code and a failed setup", async () => {
 		stubApi({ "POST /auth/2fa/setup": fail(500, "INTERNAL_ERROR", "Setup failed") });
 		await renderRestricted(RESTRICTED_MFA, "/auth/enroll-two-factor");
 		await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator app" }));
 		expect(await screen.findByText("Setup failed")).toBeOnTheScreen();
+	});
+
+	it("keeps the backup codes on screen when the clipboard or the share sheet fails", async () => {
+		stubApi({ "POST /auth/2fa/setup": ok(twoFactorSetupJson(), 201), "POST /auth/2fa/enable": ok({ message: "ok" }, 201) });
+		const share = jest.spyOn(Share, "share").mockRejectedValue(new Error("No share sheet"));
+		await renderRestricted(RESTRICTED_MFA, "/auth/enroll-two-factor");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator app" }));
+		await fireEvent.changeText(await screen.findByLabelText("Authentication code"), "123456");
+		await fireEvent.press(screen.getByRole("button", { name: "Turn on two-factor authentication" }));
+		await screen.findByText("Two-factor authentication is on.");
+		jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("Clipboard unavailable"));
+
+		await fireEvent.press(screen.getByRole("button", { name: "Copy all" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Share" }));
+
+		await waitFor(() => {
+			expect(share).toHaveBeenCalledTimes(1);
+		});
+		expect(screen.getByRole("button", { name: "Copy all" })).toBeOnTheScreen();
+		expect(screen.getByText(/ABCDEFGHJKMNPQRS/)).toBeOnTheScreen();
+	});
+
+	it("shows why the code was refused and stays on the code step", async () => {
+		stubApi({ "POST /auth/2fa/setup": ok(twoFactorSetupJson(), 201), "POST /auth/2fa/enable": fail(400, "BAD_REQUEST", "The code is not valid") });
+		await renderRestricted(RESTRICTED_MFA, "/auth/enroll-two-factor");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator app" }));
+		await fireEvent.changeText(await screen.findByLabelText("Authentication code"), "123456");
+		await fireEvent.press(screen.getByRole("button", { name: "Turn on two-factor authentication" }));
+
+		expect(await screen.findByText("The code is not valid")).toBeOnTheScreen();
+		expect(screen.getByLabelText("Authentication code")).toBeOnTheScreen();
+	});
+
+	it("says something went wrong when finishing fails outright, and lets the user try again", async () => {
+		stubApi({
+			"POST /auth/2fa/setup": ok(twoFactorSetupJson(), 201),
+			"POST /auth/2fa/enable": ok({ message: "ok" }, 201),
+			"POST /auth/refresh": fail(401, "REFRESH_TOKEN_INVALID", "Refresh token is invalid"),
+		});
+		await renderRestricted(RESTRICTED_MFA, "/auth/enroll-two-factor");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Set up authenticator app" }));
+		await fireEvent.changeText(await screen.findByLabelText("Authentication code"), "123456");
+		await fireEvent.press(screen.getByRole("button", { name: "Turn on two-factor authentication" }));
+		await fireEvent.press(await screen.findByRole("checkbox", { name: "I saved my backup codes" }));
+		memorySecureStore.deleteItemAsync.mockRejectedValue(new Error("Keychain unavailable"));
+		await fireEvent.press(screen.getByRole("button", { name: "Continue to the app" }));
+
+		expect(await screen.findByText(GENERIC_ERROR_MESSAGE)).toBeOnTheScreen();
+		expect(screen.getByRole("button", { name: "Continue to the app" })).toBeEnabled();
 	});
 
 	it("reports a refresh that could not reach the API, and lets the user retry", async () => {
@@ -176,6 +245,27 @@ describe("Verify your email (restricted session)", () => {
 		});
 	});
 
+	it("ends the session when the refresh token was refused", async () => {
+		stubApi({ "GET /auth/me": ok(userJson({ isEmailVerified: false })), "POST /auth/refresh": fail(401, "REFRESH_TOKEN_INVALID", "Refresh token is invalid") });
+		const runtime = await renderRestricted(RESTRICTED_EMAIL, "/auth/verify-email");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "I've verified my email" }));
+
+		await waitFor(() => {
+			expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "sessionExpired" });
+		});
+	});
+
+	it("says the email is not verified yet when the session could not even be put away", async () => {
+		stubApi({ "GET /auth/me": ok(userJson({ isEmailVerified: false })), "POST /auth/refresh": fail(401, "REFRESH_TOKEN_INVALID", "Refresh token is invalid") });
+		await renderRestricted(RESTRICTED_EMAIL, "/auth/verify-email");
+		memorySecureStore.deleteItemAsync.mockRejectedValue(new Error("Keychain unavailable"));
+
+		await fireEvent.press(await screen.findByRole("button", { name: "I've verified my email" }));
+
+		expect(await screen.findByText("Your email isn't verified yet. Open the link we emailed you, then try again.")).toBeOnTheScreen();
+	});
+
 	it("says so when the email is still unverified, and resends the link", async () => {
 		const api = stubApi({
 			"GET /auth/me": ok(userJson({ isEmailVerified: false })),
@@ -190,5 +280,25 @@ describe("Verify your email (restricted session)", () => {
 		await fireEvent.press(screen.getByRole("button", { name: "Send the link again" }));
 		expect(await screen.findByText("We sent a new verification link to member@example.com.")).toBeOnTheScreen();
 		expect(api.callsTo("POST /auth/resend-verification").at(0)?.body).toBe(JSON.stringify({ email: "member@example.com" }));
+	});
+
+	it("says why a link could not be sent again, and can sign out instead", async () => {
+		stubApi({
+			"GET /auth/me": ok(userJson({ isEmailVerified: false })),
+			"POST /auth/resend-verification": fail(429, "RATE_LIMITED", "Too many links sent. Try again in a minute."),
+			"POST /auth/logout": ok({ message: "Logged out successfully" }, 201),
+		});
+		const runtime = await renderRestricted(RESTRICTED_EMAIL, "/auth/verify-email");
+		await screen.findByText("Open the verification link we sent to member@example.com on any device, then come back here.");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Send the link again" }));
+		expect(await screen.findByText("Too many links sent. Try again in a minute.")).toBeOnTheScreen();
+
+		await act(async (): Promise<void> => {
+			await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+		});
+		await waitFor(() => {
+			expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "signedOut" });
+		});
 	});
 });

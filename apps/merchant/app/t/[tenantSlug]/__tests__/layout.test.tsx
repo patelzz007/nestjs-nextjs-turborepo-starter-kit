@@ -109,6 +109,13 @@ describe("TenantLayout tenant resolution", () => {
 
 		await expect(renderLayout(OWNER.tenantId)).rejects.toThrow(`NEXT_REDIRECT ${ROUTES.onboarding}`);
 	});
+
+	it("sends an id segment that names no tenant of the member's to the confirmed preference instead", async () => {
+		memberOf([]);
+		preferredSlug.mockResolvedValue(OTHER_ORG.tenantSlug);
+
+		await expect(renderLayout(OWNER.tenantId)).rejects.toThrow(`NEXT_REDIRECT ${tenantRoutes(OTHER_ORG.tenantSlug).dashboard}`);
+	});
 });
 
 describe("TenantLayout sidebar", () => {

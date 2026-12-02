@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@workspace/ui/components/button";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, type AccordionItemStatus, type AccordionRef } from "@workspace/ui/components/accordion";
@@ -59,7 +58,8 @@ export function AccordionShowcase({ faqItems, statusItems, reorderItems, variant
 	}, []);
 
 	const orderedItems = useMemo(() => [...reorderItems].sort((a, b) => order.indexOf(a.value) - order.indexOf(b.value)), [reorderItems, order]);
-	const firstOrderedValue = order[LIST_SLOT_INDEX.first];
+	// The first row starts open (the accordion reads its default once, on mount).
+	const firstOrderedValues = useMemo((): string[] => order.slice(0, 1), [order]);
 
 	return (
 		<div className="grid gap-4 px-4 py-4 lg:grid-cols-2 lg:px-6">
@@ -147,7 +147,7 @@ export function AccordionShowcase({ faqItems, statusItems, reorderItems, variant
 					<CardDescription>Bordered variant · reorderable — drag a row to reorder (native HTML5 DnD)</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<Accordion multiple variant="bordered" reorderable onReorder={setOrder} defaultValue={firstOrderedValue !== undefined ? [firstOrderedValue] : []}>
+					<Accordion multiple variant="bordered" reorderable onReorder={setOrder} defaultValue={firstOrderedValues}>
 						{orderedItems.map((item, index) => (
 							<AccordionItem key={item.value} value={item.value}>
 								<AccordionTrigger count={index + 1}>{item.title}</AccordionTrigger>

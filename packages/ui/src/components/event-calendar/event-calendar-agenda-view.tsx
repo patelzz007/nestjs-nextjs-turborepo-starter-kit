@@ -105,28 +105,22 @@ export const EventCalendarAgendaView = React.forwardRef<HTMLDivElement, EventCal
 		[visibleRange, timeZone, index],
 	);
 
-	// Row navigation lives on a native listener: the agenda root is a labelled group, not a widget.
-	const rootRef = React.useRef<HTMLDivElement | null>(null);
+	// Row navigation lives on a native listener: the agenda root is a labelled group, not a widget. Attached in the
+	// ref callback, whose React 19 cleanup detaches it, so the listener always has its (mounted) root.
 	const setRefs = React.useCallback(
-		(node: HTMLDivElement | null): void => {
-			rootRef.current = node;
+		(node: HTMLDivElement): (() => void) => {
 			assignRef(forwardedRef, node);
+			const listener = (event: KeyboardEvent): void => {
+				moveAgendaFocus(node, event);
+			};
+			node.addEventListener("keydown", listener);
+			return (): void => {
+				node.removeEventListener("keydown", listener);
+				assignRef(forwardedRef, null);
+			};
 		},
 		[forwardedRef],
 	);
-	React.useEffect((): (() => void) | undefined => {
-		const root = rootRef.current;
-		if (root === null) {
-			return undefined;
-		}
-		const listener = (event: KeyboardEvent): void => {
-			moveAgendaFocus(root, event);
-		};
-		root.addEventListener("keydown", listener);
-		return (): void => {
-			root.removeEventListener("keydown", listener);
-		};
-	}, []);
 
 	const body =
 		groups.length === 0 ? (

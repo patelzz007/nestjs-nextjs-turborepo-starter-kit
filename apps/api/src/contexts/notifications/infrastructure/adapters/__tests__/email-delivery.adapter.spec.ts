@@ -7,7 +7,7 @@ import { LogService } from "../../../../../platform/infrastructure/logging/logs.
 import { EmailDeliveryFailure } from "../../../application/ports/email-delivery.port";
 import { AdminAlertEmailTemplate } from "../../../domain/templates/admin-alert-email.template";
 import { NotificationEmailTemplate } from "../../../domain/templates/notification-email.template";
-import { EmailDeliveryAdapter } from "../email-delivery.adapter";
+import { EmailDeliveryAdapter, listUnsubscribeHeaders } from "../email-delivery.adapter";
 import { EmailTransport, EmailTransportError, type EmailDeliveryReceipt, type OutboundEmail } from "../transports/email-transport";
 
 const EMAIL_LOG_ID = "6b1f3e2a-9c4d-4e5f-8a7b-1c2d3e4f5a6b";
@@ -36,6 +36,16 @@ function adapter(transport: ScriptedTransport, env: TestEnv = {}): EmailDelivery
 	return new EmailDeliveryAdapter(createTestTypedConfig({ EMAIL_TIMEOUT_MS: "100", ...env }), new LogService(new RequestContextService()), transport, RENDER);
 }
 
+describe("listUnsubscribeHeaders", () => {
+	it("names the one-click endpoint, and nothing without links", () => {
+		expect(listUnsubscribeHeaders(null)).toEqual({});
+		expect(listUnsubscribeHeaders({ oneClickUrl: "https://api.example.com/u/1", pageUrl: "https://example.com/u/1" })).toEqual({
+			"List-Unsubscribe": "<https://api.example.com/u/1>",
+			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+		});
+	});
+});
+
 const template = (): AdminAlertEmailTemplate => new AdminAlertEmailTemplate({ to: "ops@example.com", title: "Alert", message: "Body" });
 
 const withFile = (): NotificationEmailTemplate =>
@@ -63,6 +73,15 @@ describe("EmailDeliveryAdapter attachments", () => {
 		expect(transport.sent.at(0)?.attachments).toEqual([
 			{ filename: "statement.pdf", contentType: "application/pdf", contentBase64: Buffer.from("%PDF-demo").toString("base64") },
 		]);
+	});
+
+	it("sends a file whose server names no type as plain bytes", async () => {
+		vi.stubGlobal("fetch", (): Promise<Response> => Promise.resolve(new Response(new Uint8Array([1, 2, 3]))));
+		const transport = new ScriptedTransport([]);
+
+		await adapter(transport).deliver(EMAIL_LOG_ID, withFile());
+
+		expect(transport.sent.at(0)?.attachments).toMatchObject([{ filename: "statement.pdf", contentType: "application/octet-stream" }]);
 	});
 
 	it("still sends the email, with its link, when the file cannot be fetched", async () => {

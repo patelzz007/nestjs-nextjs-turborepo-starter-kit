@@ -52,6 +52,21 @@ function renderMemberItem(member: Member): React.JSX.Element {
 
 const TRIGGER_BUTTON = <Button variant="outline" className="w-full justify-between font-normal" />;
 
+/** The trigger's face: the picked member with their initials, or the prompt while the value is empty. */
+export function MemberTriggerLabel({ member }: { readonly member: Member | null }): React.JSX.Element {
+	if (member === null) {
+		return <span className="text-muted-foreground">Select a member</span>;
+	}
+	return (
+		<span className="flex items-center gap-2">
+			<Avatar className="size-5">
+				<AvatarFallback className="text-[9px]">{member.initials}</AvatarFallback>
+			</Avatar>
+			<span>{member.name}</span>
+		</span>
+	);
+}
+
 export function Combobox16Example(): React.JSX.Element {
 	const [member, setMember] = useState<Member | null>(ALEX);
 
@@ -59,16 +74,7 @@ export function Combobox16Example(): React.JSX.Element {
 		<Field className="max-w-xs">
 			<Combobox items={MEMBERS} value={member} onValueChange={setMember} itemToStringValue={memberName}>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
-					{member === null ? (
-						<span className="text-muted-foreground">Select a member</span>
-					) : (
-						<span className="flex items-center gap-2">
-							<Avatar className="size-5">
-								<AvatarFallback className="text-[9px]">{member.initials}</AvatarFallback>
-							</Avatar>
-							<span>{member.name}</span>
-						</span>
-					)}
+					<MemberTriggerLabel member={member} />
 				</ComboboxTrigger>
 				<ComboboxContent className="max-w-(--anchor-width) min-w-(--anchor-width)">
 					<ComboboxInput showTrigger={false} placeholder="Search members..." />

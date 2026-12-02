@@ -35,6 +35,48 @@ class TestTemplate extends BaseEmailTemplate<{ readonly to: string; readonly ful
 	}
 }
 
+/** A template drawing the building blocks whose optional parts the shipped templates always fill. */
+class OptionalPartsTemplate extends BaseEmailTemplate<{ readonly to: string; readonly fullName: string }> {
+	public readonly key: string = "optional-parts";
+	public readonly propsSchema = BaseEmailPropsSchema.extend({ fullName: z.string() });
+	public readonly subject: string = "Optional parts";
+	protected readonly accent: EmailAccent = "sky";
+	protected readonly eyebrow: string = "Test";
+	protected readonly heading: string = "Hello";
+	public getPreviewText(): string {
+		return "Preview line";
+	}
+	public renderBodyHtml(blockContext: EmailRenderContext): string {
+		return [
+			this.link(this.buildUrl(blockContext, "rewards/claim"), "Claim"),
+			this.link(this.buildUrl(blockContext, "/plain"), "Plain"),
+			this.highlight("Nothing below this"),
+		].join("");
+	}
+	public renderBodyText(): string {
+		return "Optional parts";
+	}
+}
+
+describe("BaseEmailTemplate building blocks", () => {
+	it("roots a relative path at the app, adds no query unless asked, and draws a highlight without a subtitle", () => {
+		const html = new OptionalPartsTemplate({ to: "a@b.com", fullName: "Ada" }).renderHtml({ ...context, appUrl: "https://app.example.com/" });
+
+		expect(html).toContain('href="https://app.example.com/rewards/claim"');
+		expect(html).toContain('href="https://app.example.com/plain"');
+		expect(html).toContain("Nothing below this");
+		expect(html).not.toContain("margin: 6px 0 0 0;");
+	});
+
+	it("leaves the support line out when the deployment has no support address", () => {
+		const template = new TestTemplate({ to: "a@b.com", fullName: "Ada" });
+		const bare: EmailRenderContext = { appName: "Acme Inc", appUrl: "https://app.example.com" };
+
+		expect(template.renderHtml(bare)).not.toContain("Questions? Reach us at");
+		expect(template.renderText(bare)).not.toContain("Questions?");
+	});
+});
+
 describe("BaseEmailTemplate", () => {
 	it("HTML-escapes every interpolated user value (rule 11)", () => {
 		const template = new TestTemplate({ to: "a@b.com", fullName: '<img src=x onerror="alert(1)"> & friends' });

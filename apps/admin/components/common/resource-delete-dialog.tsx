@@ -18,77 +18,84 @@ export interface UseResourceDeleteDialogResult {
 	readonly resourceDeleteDialog: React.JSX.Element;
 }
 
+interface ResourceDeleteDialogContentProps {
+	readonly request: ResourceDeleteRequest;
+	readonly labels: UiKitLabelsOverride<"alertDialog">;
+	readonly confirmLoading: boolean;
+	readonly onConfirm: (request: ResourceDeleteRequest) => Promise<void>;
+}
+
+/** The confirmation for one pending request: what goes, how many, and the confirm that runs its delete. */
+function ResourceDeleteDialogContent({ request, labels, confirmLoading, onConfirm }: ResourceDeleteDialogContentProps): React.JSX.Element {
+	const handleConfirmClick = useCallback((): void => {
+		void onConfirm(request);
+	}, [onConfirm, request]);
+
+	return (
+		<AlertDialogContent
+			severity="critical"
+			align="start"
+			actionOrder="cancel-first"
+			labels={labels}
+			confirmLoading={confirmLoading}
+			{...(request.count !== undefined ? { count: request.count } : {})}
+			onConfirm={handleConfirmClick}>
+			<AlertDialogMedia severity="critical">
+				<Trash2 aria-hidden="true" />
+			</AlertDialogMedia>
+			<AlertDialogTitle>{request.title}</AlertDialogTitle>
+			<AlertDialogDescription>{request.description}</AlertDialogDescription>
+		</AlertDialogContent>
+	);
+}
+
+/**
+ * A delete confirmation driven by `requestDelete`: the dialog is open exactly while a request is pending (it has no
+ * trigger of its own), and the returned promise settles once the request is cancelled or its delete succeeds. A
+ * delete that fails keeps it open to try again; it cannot be dismissed while a delete is running.
+ */
 export function useResourceDeleteDialog(labels: UiKitLabelsOverride<"alertDialog"> = ADMIN_RESOURCE_DELETE_DIALOG_LABELS): UseResourceDeleteDialogResult {
-	const [open, setOpen] = useState<boolean>(false);
 	const [confirmLoading, setConfirmLoading] = useState<boolean>(false);
-	const [dialogState, setDialogState] = useState<ResourceDeleteRequest | null>(null);
+	const [pending, setPending] = useState<ResourceDeleteRequest | null>(null);
 	const resolveRef = useRef<(() => void) | null>(null);
 
 	const finish = useCallback((): void => {
 		resolveRef.current?.();
 		resolveRef.current = null;
-		setDialogState(null);
+		setPending(null);
 		setConfirmLoading(false);
-		setOpen(false);
 	}, []);
 
 	const requestDelete = useCallback((request: ResourceDeleteRequest): Promise<void> => {
 		return new Promise((resolve) => {
 			resolveRef.current = resolve;
-			setDialogState(request);
-			setOpen(true);
+			setPending(request);
 		});
 	}, []);
 
-	const handleOpenChange = useCallback(
-		(nextOpen: boolean): void => {
-			if (nextOpen) {
-				setOpen(true);
-				return;
-			}
-			if (!confirmLoading) {
-				finish();
-			}
-		},
-		[confirmLoading, finish],
-	);
-
-	const handleConfirm = useCallback(async (): Promise<void> => {
-		if (dialogState === null) {
-			return;
-		}
-		setConfirmLoading(true);
-		try {
-			await dialogState.onConfirm();
+	// The dialog has no trigger, so its only open-change is a close (Cancel, Escape, the backdrop).
+	const handleClose = useCallback((): void => {
+		if (!confirmLoading) {
 			finish();
-		} catch {
-			setConfirmLoading(false);
 		}
-	}, [dialogState, finish]);
+	}, [confirmLoading, finish]);
 
-	const handleConfirmClick = useCallback(
-		function handleConfirmClick(): void {
-			void handleConfirm();
+	const handleConfirm = useCallback(
+		async (request: ResourceDeleteRequest): Promise<void> => {
+			setConfirmLoading(true);
+			try {
+				await request.onConfirm();
+				finish();
+			} catch {
+				setConfirmLoading(false);
+			}
 		},
-		[handleConfirm],
+		[finish],
 	);
 
 	const resourceDeleteDialog = (
-		<AlertDialog open={open} onOpenChange={handleOpenChange}>
-			<AlertDialogContent
-				severity="critical"
-				align="start"
-				actionOrder="cancel-first"
-				labels={labels}
-				confirmLoading={confirmLoading}
-				{...(dialogState?.count !== undefined ? { count: dialogState.count } : {})}
-				onConfirm={handleConfirmClick}>
-				<AlertDialogMedia severity="critical">
-					<Trash2 aria-hidden="true" />
-				</AlertDialogMedia>
-				<AlertDialogTitle>{dialogState?.title ?? ""}</AlertDialogTitle>
-				<AlertDialogDescription>{dialogState?.description ?? ""}</AlertDialogDescription>
-			</AlertDialogContent>
+		<AlertDialog open={pending !== null} onOpenChange={handleClose}>
+			{pending === null ? null : <ResourceDeleteDialogContent request={pending} labels={labels} confirmLoading={confirmLoading} onConfirm={handleConfirm} />}
 		</AlertDialog>
 	);
 

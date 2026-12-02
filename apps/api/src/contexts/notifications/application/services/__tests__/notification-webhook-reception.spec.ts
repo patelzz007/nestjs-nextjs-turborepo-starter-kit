@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, ServiceUnavailableException } from "@nestjs/common";
-import { maskPhone } from "@workspace/shared";
+import { maskPhone, RECEIVED_WEBHOOK_DELIVERY_ID_MAX_LENGTH } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { inMemoryWebhookReceiver, type InMemoryReceivedWebhookStore } from "../../../../../../e2e/support/in-memory-received-webhooks";
@@ -270,6 +270,75 @@ describe("NotificationWebhookReception: Resend", () => {
 
 		expect(bus.events).toEqual([expect.objectContaining({ taggedEmailLogId: undefined, resendId: EMAIL_ID })]);
 	});
+
+	it("maps complaints and failures to their statuses, with the complaint's reason as the detail", async () => {
+		const { reception, bus } = harness();
+		const complained = resendEvent("email.complained", { complaint: { complaint_type: "abuse", reason: "marked as spam" } });
+		const failed = resendEvent("email.failed");
+
+		await postResend(reception, complained, signResendWebhook(complained, { webhookId: "msg_20" }));
+		await postResend(reception, failed, signResendWebhook(failed, { webhookId: "msg_21" }));
+
+		expect(bus.events.map((event: DeliveryWebhookEvent) => [event.status, event.detail])).toEqual([
+			["complained", "abuse — marked as spam"],
+			["failed", undefined],
+		]);
+	});
+
+	it("builds a detail from whichever reason fields the provider sent, and none from an empty one or a bounce without one", async () => {
+		const { reception, bus } = harness();
+		const bodies = [
+			resendEvent("email.bounced", { bounce: { type: "transient" } }),
+			resendEvent("email.bounced", { bounce: { message: "mailbox full" } }),
+			resendEvent("email.bounced", { bounce: {} }),
+			resendEvent("email.bounced"),
+		];
+
+		for (const [index, body] of bodies.entries()) {
+			await postResend(reception, body, signResendWebhook(body, { webhookId: `msg_3${String(index)}` }));
+		}
+
+		expect(bus.events.map((event: DeliveryWebhookEvent) => event.detail)).toEqual(["transient", "mailbox full", undefined, undefined]);
+	});
+
+	it("refuses (400) a correctly signed body that is not JSON", async () => {
+		const { reception, bus } = harness();
+		const body = "this is not json";
+
+		await expect(postResend(reception, body, signResendWebhook(body, { webhookId: "msg_38" }))).rejects.toBeInstanceOf(BadRequestException);
+		expect(bus.events).toEqual([]);
+	});
+
+	it("refuses (400) a bounce whose detail is not an object", async () => {
+		const { reception, bus } = harness();
+		const body = resendEvent("email.bounced", { bounce: "not an object" });
+
+		await expect(postResend(reception, body, signResendWebhook(body, { webhookId: "msg_39" }))).rejects.toBeInstanceOf(BadRequestException);
+		expect(bus.events).toEqual([]);
+	});
+
+	it("records an event for an email this system never sent, and one older than the row's outcome", async () => {
+		const { reception, bus, log } = harness();
+		const unmatched = resendEvent("email.delivered");
+		const stale = resendEvent("email.sent");
+
+		bus.result = { kind: "recorded", outcome: "unmatched", emailLogId: null };
+		await postResend(reception, unmatched, signResendWebhook(unmatched, { webhookId: "msg_40" }));
+		bus.result = { kind: "recorded", outcome: "stale", emailLogId: EMAIL_LOG_ID };
+		await postResend(reception, stale, signResendWebhook(stale, { webhookId: "msg_41" }));
+
+		expect(log.rows.map((row) => row.outcome)).toEqual(["RECORDED", "RECORDED"]);
+	});
+
+	it("refuses (400) a signed event whose webhook id is too long to record", async () => {
+		const { reception, bus } = harness();
+		const body = resendEvent("email.delivered");
+
+		await expect(postResend(reception, body, signResendWebhook(body, { webhookId: "x".repeat(RECEIVED_WEBHOOK_DELIVERY_ID_MAX_LENGTH + 1) }))).rejects.toBeInstanceOf(
+			BadRequestException,
+		);
+		expect(bus.events).toEqual([]);
+	});
 });
 
 describe("NotificationWebhookReception: Twilio", () => {
@@ -334,6 +403,21 @@ describe("NotificationWebhookReception: Twilio", () => {
 
 		expect(admin.stops).toEqual([]);
 		expect(log.rows).toEqual([expect.objectContaining({ outcome: "IGNORED" })]);
+	});
+
+	it("applies a status that carries no error code", async () => {
+		const { reception, admin } = harness();
+
+		await reception.receiveTwilioStatus(ACTOR, twilioRequest("status", { MessageSid: "SM9", MessageStatus: "delivered" }));
+
+		expect(admin.statuses).toEqual([{ messageSid: "SM9", status: "delivered", errorCode: null }]);
+	});
+
+	it("refuses (400) a signed inbound callback without its fields", async () => {
+		const { reception, admin } = harness();
+
+		await expect(reception.receiveTwilioInbound(ACTOR, twilioRequest("inbound", { MessageSid: "SM10" }))).rejects.toBeInstanceOf(BadRequestException);
+		expect(admin.stops).toEqual([]);
 	});
 
 	it("refuses (403) an inbound message signed for the status URL", async () => {

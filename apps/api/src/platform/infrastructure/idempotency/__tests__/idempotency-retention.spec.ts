@@ -258,6 +258,8 @@ describe("IdempotencyRetentionIntervalScheduler (no Redis)", () => {
 
 		await scheduler.beforeApplicationShutdown();
 		expect(registry.doesExist("interval", IDEMPOTENCY_PURGE_SCHEDULER_ID)).toBe(false);
+		// A second shutdown (or one before init) finds no interval and does nothing.
+		await expect(scheduler.beforeApplicationShutdown()).resolves.toBeUndefined();
 	});
 
 	it("lets a purge the timer started finish before shutdown moves on", async () => {

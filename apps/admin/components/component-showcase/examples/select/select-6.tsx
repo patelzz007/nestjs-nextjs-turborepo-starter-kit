@@ -32,7 +32,8 @@ function SelectPlanItem({ plan }: SelectPlanItemProps): React.JSX.Element {
 	);
 }
 
-function formatPlan(value: string): React.ReactNode {
+/** The trigger's label for a value: its plan, or the raw value when it names no plan. */
+export function formatPlan(value: string): React.ReactNode {
 	const plan = plans.find((item) => item.value === value);
 	return plan === undefined ? value : <SelectPlanItem plan={plan} />;
 }

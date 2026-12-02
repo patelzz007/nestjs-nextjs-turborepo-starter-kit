@@ -40,11 +40,8 @@ export type CapabilityCatalogQuery = z.output<typeof CapabilityCatalogQuerySchem
 
 /** Stable platform slug derived from action × resource (`platform:user.read`). */
 export function toPlatformCapabilitySlug(action: z.output<typeof PermissionActionSchema>, resource: z.output<typeof PermissionResourceSchema>): CapabilitySlug {
-	const parsed = CapabilitySlugSchema.safeParse(`platform:${resource.toLowerCase()}.${action.toLowerCase()}`);
-	if (!parsed.success) {
-		return "platform:unknown.read";
-	}
-	return parsed.data;
+	// Every action × resource pair lower-cases to a valid slug; the catch only guards a future enum member that wouldn't.
+	return CapabilitySlugSchema.catch("platform:unknown.read").parse(`platform:${resource.toLowerCase()}.${action.toLowerCase()}`);
 }
 
 /** Parses and filters unknown capability strings (e.g. from the database). */

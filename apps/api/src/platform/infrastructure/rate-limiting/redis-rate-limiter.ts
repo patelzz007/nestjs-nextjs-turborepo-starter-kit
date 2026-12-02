@@ -4,6 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 
+import { CaughtValueSchema, caughtValueMessage, type CaughtValue } from "@workspace/shared";
 import type Redis from "ioredis";
 import { z } from "zod";
 
@@ -36,8 +37,8 @@ export interface RateLimitScriptClient {
 const ScriptReplySchema = z.array(z.number());
 
 /** Redis answers `NOSCRIPT` when the script cache does not hold the sha (a restart, a failover). */
-function isNoScriptError(error: Error): boolean {
-	return error.message.startsWith("NOSCRIPT");
+function isNoScriptError(error: CaughtValue): boolean {
+	return caughtValueMessage(error).startsWith("NOSCRIPT");
 }
 
 /** The shared ioredis client as a {@link RateLimitScriptClient}. Replies are checked, never trusted. */
@@ -124,7 +125,7 @@ export class RedisRateLimiter implements RateLimiter {
 		try {
 			return await this.client.evalsha(script.sha, keys, args);
 		} catch (error) {
-			if (error instanceof Error && isNoScriptError(error)) {
+			if (isNoScriptError(CaughtValueSchema.safeParse(error).data)) {
 				return this.client.eval(script.source, keys, args);
 			}
 			throw error;

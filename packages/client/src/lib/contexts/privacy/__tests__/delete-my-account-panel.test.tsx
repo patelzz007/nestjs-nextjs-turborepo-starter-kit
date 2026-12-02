@@ -6,6 +6,7 @@ import { toastMessage } from "@workspace/ui/components/toast";
 import { accessibilityViolations } from "@workspace/ui/testing/axe";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { ApiError } from "../../../api/use-api";
 import { ClientTestProviders } from "../../../../testing/client-test-providers";
@@ -109,6 +110,55 @@ describe("DeleteMyAccountPanel", () => {
 		expect(document.querySelector("[data-slot=erasure-pending]")?.textContent).toMatch(/Your account will be deleted on .*2026/u);
 		fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
 		expect(mocks.cancel).toHaveBeenCalled();
+	});
+
+	it("shows the generic refusal when the request fails with something that isn't an Error", async () => {
+		mocks.requestAsync.mockRejectedValue(z.custom<Error>(() => true).parse("offline"));
+		renderPanel();
+		fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+		fireEvent.change(await screen.findByLabelText("Your password"), { target: { value: "pw" } });
+		const [confirm] = screen.getAllByRole("button", { name: "Delete my account" }).reverse();
+		if (confirm === undefined) {
+			throw new Error("no confirm button");
+		}
+		fireEvent.click(confirm);
+
+		expect((await screen.findByRole("alert")).textContent).toBe("The request failed. Try again.");
+	});
+
+	it("shows a plain refusal's message, and forgets the password once the dialog closes", async () => {
+		mocks.requestAsync.mockRejectedValue(new Error("Wrong password."));
+		renderPanel();
+		fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+		fireEvent.change(await screen.findByLabelText("Your password"), { target: { value: "pw" } });
+		const confirm = screen.getAllByRole("button", { name: "Delete my account" }).at(-1);
+		if (confirm === undefined) {
+			throw new Error("no confirm button");
+		}
+		fireEvent.click(confirm);
+		expect((await screen.findByRole("alert")).textContent).toBe("Wrong password.");
+
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor((): void => {
+			expect(screen.queryByLabelText("Your password")).toBeNull();
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+		expect(screen.getByLabelText<HTMLInputElement>("Your password").value).toBe("");
+	});
+
+	it("says support arranged an erasure, and reports whether keeping the account worked", () => {
+		mocks.erasure.mockReturnValue({ data: { data: { erasure: { ...PENDING, requestedBy: "support" } } } });
+		mocks.cancel.mockImplementation((_input: object, options: { readonly onSuccess: () => void; readonly onError: (error: Error) => void }): void => {
+			options.onSuccess();
+			options.onError(new Error("Too late"));
+		});
+		renderPanel();
+
+		expect(document.querySelector("[data-slot=erasure-pending]")?.textContent).toContain("as our support team arranged at your request");
+		fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
+
+		expect(toastMessage.success).toHaveBeenCalledWith(expect.objectContaining({ title: "Your account won't be deleted" }));
+		expect(toastMessage.error).toHaveBeenCalledWith({ title: "Couldn't cancel", description: "Too late" });
 	});
 
 	it("has no serious accessibility problems (enhancement 3.2)", async () => {

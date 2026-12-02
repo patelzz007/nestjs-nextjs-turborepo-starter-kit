@@ -141,8 +141,9 @@ export function accessLines(endpoint: Endpoint, access: EndpointAccess | undefin
 	if (access.adminAccessOnly) lines.push("**Admin-panel access** (SuperAdmin or the `ADMIN_DASHBOARD` permission).");
 	for (const permission of access.permissions) lines.push(`**Permission** ${code(permission)}.`);
 	for (const policy of access.policies) {
-		const [policyName = policy, ...explanation] = policy.split(POLICY_DESCRIPTION_SEPARATOR);
-		lines.push(`**Policy** ${code(policyName)}${explanation.length > 0 ? `${POLICY_DESCRIPTION_SEPARATOR}${explanation.join(POLICY_DESCRIPTION_SEPARATOR)}` : ""}.`);
+		// The name in code, then whatever explanation follows it (nothing when there is none).
+		const policyName = policy.split(POLICY_DESCRIPTION_SEPARATOR, 1).join("");
+		lines.push(`**Policy** ${code(policyName)}${policy.slice(policyName.length)}.`);
 	}
 	if (endpoint.path.includes("/tenants/{tenantSlug}") && !access.isPublic) {
 		lines.push(
@@ -176,7 +177,8 @@ function errorRows(endpoint: Endpoint, access: EndpointAccess | undefined): read
 		rows.push(`| ${status} | — | ${cell(response.description)} |`);
 	}
 	for (const match of `${endpoint.operation.summary ?? ""} ${endpoint.operation.description ?? ""}`.matchAll(STATUS_CODE_IN_TEXT)) {
-		rows.push(`| ${match.groups?.status ?? ""} | ${code(match.groups?.code ?? "")} | Stated in the endpoint description. |`);
+		// Both groups always match with the pattern; `join` reads them as strings.
+		rows.push(`| ${[match.groups?.status].join("")} | ${code([match.groups?.code].join(""))} | Stated in the endpoint description. |`);
 	}
 	const hasInput = endpoint.operation.parameters.length > 0 || endpoint.operation.requestBody !== undefined;
 	if (hasInput) rows.push("| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |");
@@ -308,7 +310,8 @@ function renderEndpoint(endpoint: Endpoint, inputs: ApiReferenceInputs): string 
 	const requestSchema = requestMediaType === undefined ? undefined : operation.requestBody?.content[requestMediaType]?.schema;
 	if (requestSchema !== undefined) {
 		parts.push(
-			`**Request body** (${code(requestMediaType ?? JSON_MEDIA_TYPE)}${operation.requestBody?.required === true ? ", required" : ""})`,
+			// A schema was found under requestMediaType, so it is defined here.
+			`**Request body** (${code([requestMediaType].join(""))}${operation.requestBody?.required === true ? ", required" : ""})`,
 			"",
 			fieldTable(schemaRows(requestSchema, registry)),
 		);

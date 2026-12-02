@@ -147,6 +147,37 @@ describe("DataTable: date-range filter", () => {
 		expect(filterTrigger().textContent).toContain("Nov 10, 2026 – Nov 12, 2026");
 	});
 
+	it("filters a UTC-day column by its own calendar, and reopens on a range open at its start", async (): Promise<void> => {
+		renderTable({ filters: [{ ...SHIPPED_FILTER, zone: "utc" }] });
+		await openCalendar();
+		clickDay("2026-11-10");
+		clickDay("2026-11-12");
+		expect(shownDestinations()).toEqual(["Johor", "Kuching"]);
+		cleanup();
+
+		const onQueryChange = vi.fn<(query: DataTableQuery, change: DataTableQueryChange) => void>();
+		renderTable({
+			source: {
+				mode: "server",
+				totalCount: SHIPMENTS.length,
+				query: { ...createDataTableQuery(10), filters: { shippedAt: { from: null, to: "2026-11-12" } } },
+				onQueryChange,
+			},
+		});
+		expect(filterTrigger().textContent).toContain("… – Nov 12, 2026");
+		await openCalendar();
+		expect(document.querySelector('button[data-day="2026-11-12"]')).not.toBeNull();
+	});
+
+	it("keeps a row whose cell holds no date out of a range", async (): Promise<void> => {
+		const withGap: readonly Shipment[] = [...SHIPMENTS, { id: "s-5", destination: "Nowhere", shippedAt: Number.NaN }];
+		renderTable({ data: withGap });
+		await openCalendar();
+		clickDay("2026-11-08");
+		clickDay("2026-11-20");
+		expect(shownDestinations()).not.toContain("Nowhere");
+	});
+
 	it("clears the range from the popover", async (): Promise<void> => {
 		renderTable();
 		await openCalendar();

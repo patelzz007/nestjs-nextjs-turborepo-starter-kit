@@ -35,7 +35,7 @@ export type TenantLogoAssetRows = readonly { readonly fileId: string; readonly f
  * must cost the merchant their logo, not fail the whole response.
  */
 export function mapTenantLogo(assets: TenantLogoAssetRows, resolve: PublicUrlResolve): TenantLogoResponse | null {
-	const asset = assets.at(0);
+	const [asset] = assets;
 	const url = resolve(asset?.file.publicPath ?? null);
 	if (asset === undefined || url === null) {
 		return null;

@@ -1,20 +1,13 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { nowEpochMs, type PermissionAction, type PermissionResource } from "@workspace/shared";
 
-import type { ActorContext } from "../../../../platform/application/actor-context";
+import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { PERMISSION_HOLDERS_READ_OPERATION } from "../../application/ports/authorization.tokens";
 import type { PermissionHoldersReadPort } from "../../application/ports/permission-holders-read.port";
 import { resolvePermissionHolders } from "../../domain/policies/permission-holders.policy";
-
-/** The audited actor of the read, or `null` for a non-user actor. */
-function actorUserIdOf(actor: ActorContext): string | null {
-	if (actor.kind === "user") {
-		return actor.userId;
-	}
-	return actor.kind === "system" ? actor.actorUserId : null;
-}
 
 /**
  * {@link PermissionHoldersReadPort} over Prisma, under `authorization.permission_holders.read`
@@ -22,11 +15,11 @@ function actorUserIdOf(actor: ActorContext): string | null {
  */
 @Injectable()
 export class PrismaPermissionHoldersReader implements PermissionHoldersReadPort {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: SystemOperationRunner) {}
 
 	public holdersOf(actor: ActorContext, action: PermissionAction, resource: PermissionResource): Promise<readonly string[]> {
 		return this.tenantTx.withSystemOperation(
-			{ operation: PERMISSION_HOLDERS_READ_OPERATION, reason: `holders of ${action} ${resource}`, actorUserId: actorUserIdOf(actor) },
+			{ operation: PERMISSION_HOLDERS_READ_OPERATION, reason: `holders of ${action} ${resource}`, actorUserId: actingUserId(actor) },
 			async (db: Prisma.TransactionClient): Promise<readonly string[]> => {
 				const nowMs = nowEpochMs();
 				const permissionWhere = { resource, action, isDeleted: false } satisfies Prisma.PermissionWhereInput;

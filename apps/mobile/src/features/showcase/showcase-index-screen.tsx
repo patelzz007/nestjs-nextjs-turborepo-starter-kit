@@ -2,11 +2,13 @@ import ArrowRightIcon from "lucide-react-native/icons/arrow-right";
 import { Badge } from "@workspace/ui-native/components/badge";
 import { Icon } from "@workspace/ui-native/components/icon";
 import { IconTile } from "@workspace/ui-native/components/icon-tile";
+import { mapValue } from "@workspace/ui-native/lib/map";
 import { useRouter } from "expo-router";
 import * as React from "react";
 import { Pressable, Text, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { Screen } from "../../components/screen";
+import { scrollToSection } from "../../lib/scroll-to-section";
 import { SHOWCASE_FEATURE_INDEX } from "./generated/feature-index";
 import {
 	NOT_SHOWN_MODULES,
@@ -43,7 +45,7 @@ interface ComponentCardProps {
 const ComponentCard = React.memo(function ComponentCard({ componentKey }: ComponentCardProps): React.JSX.Element {
 	const router = useRouter();
 	const entry = SHOWCASE_ENTRIES[componentKey];
-	const features = SHOWCASE_FEATURE_INDEX.get(entry.slug) ?? [];
+	const features = mapValue(SHOWCASE_FEATURE_INDEX, entry.slug, []);
 	const previewed = features
 		.slice(0, PREVIEWED_FEATURES)
 		.map((feature: ShowcaseFeatureSummary): string => feature.label)
@@ -142,17 +144,7 @@ export function ShowcaseIndexScreen(): React.JSX.Element {
 		[],
 	);
 	const scrollToFamily = React.useCallback((id: ShowcaseFamilyId): void => {
-		const section = familyRefs.current.get(id);
-		const scroller = scrollRef.current;
-		if (section === null || section === undefined || scroller === null) {
-			return;
-		}
-		const content = scroller.getInnerViewRef();
-		if (content !== null) {
-			section.measureLayout(content, (_x: number, y: number): void => {
-				scroller.scrollTo({ y, animated: true });
-			});
-		}
+		scrollToSection(scrollRef.current, familyRefs.current.get(id), { offset: 0, animated: true });
 	}, []);
 	return (
 		<Screen stickyHeader={<ShowcaseSearch />} scrollRef={scrollRef} testID="showcase-index">

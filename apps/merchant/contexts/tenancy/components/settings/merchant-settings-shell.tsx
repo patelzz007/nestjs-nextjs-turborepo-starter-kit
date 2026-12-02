@@ -55,7 +55,9 @@ export function activeSettingsSection(tenantRelativePath: string | undefined): s
 	}
 	const sections = MERCHANT_SETTINGS_SECTIONS.flatMap((group) => group.sections);
 	const matches = sections.filter((section) => tenantRelativePath === section.path || tenantRelativePath.startsWith(`${section.path}/`));
-	return matches.reduce<SettingsSection | undefined>((best, section) => (best === undefined || section.path.length > best.path.length ? section : best), undefined)?.id;
+	// The most specific (longest) matching path wins, whatever order the sections are listed in.
+	const [mostSpecific] = [...matches].sort((left, right) => right.path.length - left.path.length);
+	return mostSpecific?.id;
 }
 
 function renderLink(href: string): React.ReactElement<SettingsLinkProps> {

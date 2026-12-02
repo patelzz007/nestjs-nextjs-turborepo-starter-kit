@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { z } from "zod";
 
 import { DataTable, type DataTableColumns, type DataTableLayout } from "@workspace/ui/components/data-table";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -39,6 +40,9 @@ export function retentionShare(cohort: Cohort, period: number): number | null {
 
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 0 });
 
+/** A month's cell value as its column reads it: the share, or `null` for a month not reached yet. */
+const shareSchema = z.number().nullable();
+
 function RetentionCell({ share }: { readonly share: number | null }): React.JSX.Element {
 	if (share === null) {
 		return <span className="text-muted-foreground">–</span>;
@@ -59,8 +63,8 @@ const COLUMNS: DataTableColumns<Cohort> = [
 		header: `M${String(period + 1)}`,
 		size: 72,
 		enableSorting: false,
-		accessorFn: (cohort: Cohort): number => retentionShare(cohort, period) ?? 0,
-		cell: ({ row }): React.JSX.Element => <RetentionCell share={retentionShare(row.original, period)} />,
+		accessorFn: (cohort: Cohort): number | null => retentionShare(cohort, period),
+		cell: ({ getValue }): React.JSX.Element => <RetentionCell share={shareSchema.parse(getValue())} />,
 		meta: { cellClassName: "text-center", headerClassName: "text-center" },
 	})),
 ];

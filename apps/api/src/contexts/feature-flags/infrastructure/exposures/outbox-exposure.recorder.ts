@@ -12,7 +12,7 @@ import type { ExposureBatchRecord, ExposureRecorder } from "../../application/po
 export class OutboxExposureRecorder implements ExposureRecorder {
 	private readonly logger: Logger = new Logger(OutboxExposureRecorder.name);
 
-	public constructor(private readonly outbox: PlatformOutboxService) {}
+	public constructor(private readonly outbox: Pick<PlatformOutboxService, "recordTelemetry">) {}
 
 	public async record(batch: ExposureBatchRecord): Promise<void> {
 		const result = await this.outbox.recordTelemetry({

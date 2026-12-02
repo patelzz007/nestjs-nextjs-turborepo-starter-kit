@@ -25,6 +25,10 @@ describe("resolveRequestClientType", () => {
 		expect(resolveRequestClientType(testRequest({ headers: { "x-client-type": value } }))).toBe("web");
 	});
 
+	it("ignores a query object that is not plain query strings, resolving to web", () => {
+		expect(resolveRequestClientType({ headers: {}, query: { client_type: "mobile", page: 2 } })).toBe(DEFAULT_CLIENT_TYPE);
+	});
+
 	it("does not fall back to the query when the header is present but unrecognized", () => {
 		expect(resolveRequestClientType(testRequest({ headers: { "x-client-type": "phone" }, query: { client_type: "mobile" } }))).toBe("web");
 	});

@@ -1,7 +1,7 @@
 // The search a pull-request list sends to GitHub, built from a closed set of
 // filters (ADR 052): no client-supplied text is ever part of it.
 
-import { assertNever, type GithubPullRequestFilter, type GithubPullRequestStateFilter } from "@workspace/shared";
+import type { GithubPullRequestFilter, GithubPullRequestStateFilter } from "@workspace/shared";
 
 /** What every search asks for, whatever the filter: pull requests, in repositories that are not archived, most recently updated first. */
 const SEARCH_BASE = ["is:pr", "archived:false", "sort:updated-desc"];
@@ -24,8 +24,6 @@ export function filterQualifier(filter: GithubPullRequestFilter, login: string):
 			return "assignee:@me";
 		case "mentioned":
 			return "mentions:@me";
-		default:
-			return assertNever(filter, "pull request filter");
 	}
 }
 

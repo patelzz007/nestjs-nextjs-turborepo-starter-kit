@@ -123,6 +123,32 @@ describe("TeamRolesList", () => {
 		expect(screen.getByText("1 permission · 2 members")).toBeTruthy();
 		expect(screen.getByRole("link", { name: "New role" })).toBeTruthy();
 	});
+
+	it("marks a role the team created apart from the standard ones", () => {
+		mocks.roles.mockReturnValue(ok([CASHIER_ROLE, { ...CASHIER_ROLE, id: "0199a1b2-0000-7000-8000-0000000000a9", name: "Shift lead", templateKey: null }]));
+		renderAs(<TeamRolesList tenantSlug={TEST_ORG_SLUG} />);
+
+		expect(screen.getByRole("link", { name: /Shift lead/u }).textContent).toContain("Created by your team");
+		expect(screen.getByRole("link", { name: /Cashier/u }).textContent).toContain("Standard role");
+	});
+
+	it("holds a busy placeholder while the roles load", () => {
+		mocks.roles.mockReturnValue({ data: undefined, isLoading: true, isError: false, error: null, refetch: vi.fn() });
+		renderAs(<TeamRolesList tenantSlug={TEST_ORG_SLUG} />);
+
+		expect(screen.getByLabelText("Loading roles").getAttribute("aria-busy")).toBe("true");
+		expect(screen.queryByRole("list")).toBeNull();
+	});
+
+	it("says why the roles failed to load and asks again on request", () => {
+		const refetch = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+		mocks.roles.mockReturnValue({ data: undefined, isLoading: false, isError: true, error: new Error("Network down"), refetch });
+		renderAs(<TeamRolesList tenantSlug={TEST_ORG_SLUG} />);
+
+		expect(screen.getByRole("alert").textContent).not.toBe("");
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+		expect(refetch).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("TeamRoleEditorPageView", () => {

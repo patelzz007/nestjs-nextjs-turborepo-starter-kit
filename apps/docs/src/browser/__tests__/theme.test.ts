@@ -56,6 +56,9 @@ describe("theme", () => {
 		const stop = followSystemTheme();
 		media.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
 		expect(currentTheme()).toBe("dark");
+		media.dispatchEvent(Object.assign(new Event("change"), { matches: false }));
+		expect(currentTheme()).toBe("light");
+		media.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
 
 		window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
 		media.dispatchEvent(Object.assign(new Event("change"), { matches: false }));

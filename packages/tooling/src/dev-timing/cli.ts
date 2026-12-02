@@ -23,6 +23,7 @@ import { z } from "zod";
 import { formatSummaryTable } from "./report.ts";
 import { runDevTiming } from "./run-dev-timing.ts";
 import { summarizeRuns } from "./timing.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 import { settings } from "../shared/settings.ts";
 
 /** The repository root, four levels above this file (packages/tooling/src/dev-timing). */
@@ -86,6 +87,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-	process.stderr.write(`dev:timing failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`dev:timing failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 });

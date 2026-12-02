@@ -174,29 +174,28 @@ export function buildFilterIndex(fields: readonly FilterField[], previous?: Filt
 	return { byPath, childrenOf, parentOf, all, roots, signature };
 }
 
-/** How many distinct schemas `getCachedFilterIndex` remembers. */
-const INDEX_CACHE_SIZE = 32;
-const indexCache = new Map<string, FilterIndex>();
-
 /**
- * The index for a schema, shared by content: equal schemas (same signature)
- * get the SAME index object, so a root re-rendered with an inline `fields`
- * literal republishes nothing. A small bounded cache, oldest evicted first.
+ * The field at `path` in a schema as it is NOW, walked by id. The index is
+ * keyed by the schema's shape, so its field objects can predate the consumer's
+ * latest closures; a callback that fetches (`loadOptions`, `resolveValues`)
+ * reads the live field through this, never the indexed one.
  */
-export function getCachedFilterIndex(fields: readonly FilterField[], signature: string = computeFilterSchemaSignature(fields)): FilterIndex {
-	const cached = indexCache.get(signature);
-	if (cached !== undefined) {
-		return cached;
-	}
-	const built = buildFilterIndex(fields, null, signature);
-	indexCache.set(signature, built);
-	if (indexCache.size > INDEX_CACHE_SIZE) {
-		const [oldest] = indexCache.keys();
-		if (oldest !== undefined) {
-			indexCache.delete(oldest);
+export function findFilterFieldByPath(fields: readonly FilterField[], path: readonly string[]): FilterField | undefined {
+	let level: readonly FilterField[] = fields;
+	let found: FilterField | undefined;
+	for (const id of path) {
+		found = level.find((candidate: FilterField): boolean => candidate.id === id);
+		if (found === undefined) {
+			return undefined;
 		}
+		level = found.fields ?? [];
 	}
-	return built;
+	return found;
+}
+
+/** The field at `path` in the live schema, or `fallback` (the caller's own copy) when the schema no longer holds it. */
+export function findLiveFilterField(fields: readonly FilterField[], path: readonly string[], fallback: FilterField): FilterField {
+	return findFilterFieldByPath(fields, path) ?? fallback;
 }
 
 export function getFilterField(index: FilterIndex, path: readonly string[]): FilterField | undefined {
@@ -300,10 +299,8 @@ export function collapseFilterPath(chain: readonly FilterField[], options: Filte
 		return [{ type: "ellipsis", hidden: chain.slice(0, cut) }, ...asFieldSegments(chain.slice(cut))];
 	}
 	const tailCount = maxSegments - 1;
+	// Never empty: the chain is longer than `maxSegments`, so it hides `chain.length - maxSegments` (at least one) names.
 	const hidden = chain.slice(1, chain.length - tailCount);
-	if (hidden.length === 0) {
-		return asFieldSegments(chain);
-	}
 	return [...asFieldSegments(chain.slice(0, 1)), { type: "ellipsis", hidden }, ...asFieldSegments(chain.slice(chain.length - tailCount))];
 }
 

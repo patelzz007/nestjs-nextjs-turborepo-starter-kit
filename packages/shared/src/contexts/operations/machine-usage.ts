@@ -30,7 +30,7 @@ export function formatBytes(bytes: number | null): string {
 		value /= KILO;
 		unit += 1;
 	}
-	return `${value >= HUNDRED || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${BYTE_UNITS.at(unit) ?? "B"}`;
+	return `${value >= HUNDRED || unit === 0 ? value.toFixed(0) : value.toFixed(1)} ${BYTE_UNITS.slice(unit, unit + 1).join("")}`;
 }
 
 /** `42.37` → `42%`; `null` → `—` (not measured on this platform). */

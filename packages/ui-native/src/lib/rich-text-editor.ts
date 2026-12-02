@@ -186,8 +186,8 @@ export function applyTextEdit(spans: readonly EditorSpan[], next: string, typing
 		breakAt = blockTextOf(rest).indexOf("\n");
 	}
 	pieces.push(rest);
-	const [first = [], ...lines] = pieces;
-	return { spans: normalizeSpans(first), lines: lines.map(normalizeSpans) };
+	// The text before the first line break stays in this block; each later piece starts a new one.
+	return { spans: normalizeSpans(pieces.slice(0, 1).flat()), lines: pieces.slice(1).map(normalizeSpans) };
 }
 
 function blockTextOf(spans: readonly EditorSpan[]): string {

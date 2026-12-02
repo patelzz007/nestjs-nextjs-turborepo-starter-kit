@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import {
 	permissionListQuery,
@@ -15,7 +15,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
+import { fetchOffsetListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
 import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import {
 	fieldWhere,
@@ -84,15 +84,14 @@ export function buildRoleListOrder(query: RoleListQuery): ListOrder<Prisma.RoleO
 /** Catalog reads as `authorization.rbac.catalog.read` (Role and Permission only). One statement per list (no per-row reads). */
 @Injectable()
 export class PrismaRbacCatalogReader implements RbacCatalogReadPort {
-	public constructor(private readonly reads: PrismaReadExecutor<Prisma.TransactionClient>) {}
+	public constructor(@Inject(PrismaReadExecutor) private readonly reads: Pick<PrismaReadExecutor<Prisma.TransactionClient>, "readAsSystemOperation">) {}
 
 	public async listPermissions(actor: ActorContext, query: PermissionListQuery): Promise<PaginatedServiceResult<PermissionListItem>> {
 		// Offset pages only: the default order (group, resource, action) is not a keyset a cursor can continue.
 		const page = await this.reads.readAsSystemOperation(RBAC_CATALOG_READ_OPERATION, actor, (db) =>
-			fetchListPage(query, {
+			fetchOffsetListPage(query, {
 				where: buildPermissionListWhere(query),
 				order: buildPermissionListOrder(query),
-				and: (left, right) => ({ AND: [left, right] }),
 				count: (where) => db.permission.count({ where }),
 				findMany: (args) => db.permission.findMany(args),
 			}),
@@ -125,10 +124,9 @@ export class PrismaRbacCatalogReader implements RbacCatalogReadPort {
 	public async listRoles(actor: ActorContext, query: RoleListQuery): Promise<PaginatedServiceResult<RoleListItem>> {
 		// Offset pages only: the default order (by name) is not a keyset a cursor can continue.
 		const page = await this.reads.readAsSystemOperation(RBAC_CATALOG_READ_OPERATION, actor, (db) =>
-			fetchListPage(query, {
+			fetchOffsetListPage(query, {
 				where: buildRoleListWhere(query),
 				order: buildRoleListOrder(query),
-				and: (left, right) => ({ AND: [left, right] }),
 				count: (where) => db.role.count({ where }),
 				findMany: (args) => db.role.findMany(args),
 			}),

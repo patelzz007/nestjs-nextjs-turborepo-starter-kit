@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { z } from "zod";
 
 import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
 import { Reward, type RewardInventoryDelta } from "../../domain/aggregates/reward.aggregate";
@@ -6,6 +7,7 @@ import type { ReferrerRewardSnapshot, RewardSnapshot } from "../../domain/aggreg
 import type { ReferrerReward } from "../../domain/entities/referrer-reward.entity";
 import { RewardNotFoundError } from "../../domain/errors/reward.errors";
 import type { RewardRepository } from "../../domain/repositories/reward.repository";
+import type { RewardConcurrencyToken } from "../../domain/value-objects/reward-concurrency-token.value-object";
 import { freeItemColumns } from "./free-item-columns";
 import { REWARD_AGGREGATE_INCLUDE, rulesColumn, toRewardState, type RewardAggregateRow } from "./reward.mapper";
 
@@ -16,6 +18,12 @@ class RewardSaveConflict extends Error {
 		this.name = "RewardSaveConflict";
 	}
 }
+
+/**
+ * The token a referrer child was loaded with. A child is written here only after its parent's own
+ * compare-and-set matched, so it was loaded with that parent (a new child is written by `add`).
+ */
+const LoadedChildTokenSchema = z.custom<RewardConcurrencyToken>((token) => token !== null, "a referrer child loaded with its parent");
 
 /** Increment (or decrement) of one counter; `{ increment: 0 }` leaves it untouched. */
 function counterChange(delta: number): { increment: number } {
@@ -254,10 +262,7 @@ export class PrismaRewardRepository implements RewardRepository {
 	}
 
 	private async writeReferrer(child: ReferrerReward): Promise<void> {
-		const token = child.concurrencyToken;
-		if (token === null) {
-			throw new RewardSaveConflict(child.id);
-		}
+		const token = LoadedChildTokenSchema.parse(child.concurrencyToken);
 		const snapshot = child.snapshot();
 		const delta = child.inventoryDelta();
 		const updated = await this.db.reward.updateMany({

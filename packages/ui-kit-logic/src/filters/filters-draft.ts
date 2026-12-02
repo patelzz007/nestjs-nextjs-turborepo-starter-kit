@@ -111,6 +111,9 @@ export function filterDraftReducer(state: FilterDraft | null, action: FilterDraf
 			};
 		case "close":
 			return null;
+		// Every other action edits an open draft. Named, so a new action has to be placed here on purpose; the default
+		// still sends one the types don't know to the exhaustiveness guard there rather than out of this switch as
+		// `undefined`.
 		case "setCascaderPath":
 		case "setQuery":
 		case "selectField":
@@ -119,6 +122,7 @@ export function filterDraftReducer(state: FilterDraft | null, action: FilterDraf
 		case "commit":
 		case "back":
 		case "goto":
+		default:
 			return state === null ? null : reduceOpenDraft(state, action);
 	}
 }

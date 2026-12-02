@@ -12,6 +12,21 @@ const DEFAULT_REGION = "Global";
 
 const REGIONS: readonly string[] = [DEFAULT_REGION, "United States", "Europe", "APAC"];
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup38Example(): React.JSX.Element {
 	const [searchQuery, setSearchQuery] = useState("");
 	const [region, setRegion] = useState(DEFAULT_REGION);
@@ -22,14 +37,6 @@ export function InputGroup38Example(): React.JSX.Element {
 
 	const handleClearSearch = useCallback((): void => {
 		setSearchQuery("");
-	}, []);
-
-	// Each menu item carries its region in `data-value`, so one handler serves them all.
-	const handleRegionSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setRegion(value);
-		}
 	}, []);
 
 	return (
@@ -57,9 +64,9 @@ export function InputGroup38Example(): React.JSX.Element {
 						<DropdownMenuContent align="end" className="w-32">
 							<DropdownMenuGroup>
 								{REGIONS.map((item) => (
-									<DropdownMenuItem key={item} data-value={item} onClick={handleRegionSelect}>
+									<ChoiceMenuItem key={item} choice={item} onChoose={setRegion}>
 										{item}
-									</DropdownMenuItem>
+									</ChoiceMenuItem>
 								))}
 							</DropdownMenuGroup>
 						</DropdownMenuContent>

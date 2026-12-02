@@ -84,21 +84,19 @@ export class KanbanBoardArrangement {
 
 	private constructor(
 		private readonly columns: MutableColumn[],
-		private readonly taskVersions: ReadonlyMap<string, number>,
-		private readonly taskTypes: ReadonlyMap<string, KanbanItemType>,
+		/** Each loaded task's version and level (a task placed in this unit of work is not here). */
+		private readonly loadedTasks: ReadonlyMap<string, { readonly version: number; readonly type: KanbanItemType }>,
 	) {}
 
 	public static rehydrate(snapshot: KanbanBoardSnapshot): KanbanBoardArrangement {
-		const taskVersions = new Map<string, number>();
-		const taskTypes = new Map<string, KanbanItemType>();
+		const loadedTasks = new Map<string, { readonly version: number; readonly type: KanbanItemType }>();
 		const columns: MutableColumn[] = snapshot.columns.map((column): MutableColumn => {
 			for (const task of column.tasks) {
-				taskVersions.set(task.id, task.version);
-				taskTypes.set(task.id, task.type);
+				loadedTasks.set(task.id, { version: task.version, type: task.type });
 			}
 			return { id: column.id, board: column.board, version: column.version, taskIds: column.tasks.map((task) => task.id) };
 		});
-		return new KanbanBoardArrangement(columns, taskVersions, taskTypes);
+		return new KanbanBoardArrangement(columns, loadedTasks);
 	}
 
 	/** The board a live column belongs to. */
@@ -131,11 +129,13 @@ export class KanbanBoardArrangement {
 	 */
 	public moveTask(taskId: string, expectedVersion: number, toColumnId: string, afterTaskId: string | null): void {
 		const from = this.requireTaskColumn(taskId);
-		if (this.taskVersions.get(taskId) !== expectedVersion) {
+		// A task placed in this unit of work has no version yet: no move can be based on it.
+		const task = this.loadedTasks.get(taskId);
+		if (task === undefined || task.version !== expectedVersion) {
 			throw new KanbanTaskStaleError(taskId);
 		}
 		const to = this.requireColumn(toColumnId);
-		assertColumnForLevel(this.typeOf(taskId), to);
+		assertColumnForLevel(task.type, to);
 		if (afterTaskId !== null && (afterTaskId === taskId || !to.taskIds.includes(afterTaskId))) {
 			throw new KanbanMoveAnchorInvalidError(afterTaskId);
 		}
@@ -145,7 +145,7 @@ export class KanbanBoardArrangement {
 
 		const before: readonly string[] = [...to.taskIds];
 		const fromBefore: readonly string[] = [...from.taskIds];
-		removeFrom(from.taskIds, taskId);
+		removeTaskId(from, taskId);
 		const insertAt = afterTaskId === null ? 0 : to.taskIds.indexOf(afterTaskId) + 1;
 		to.taskIds.splice(insertAt, 0, taskId);
 
@@ -161,7 +161,7 @@ export class KanbanBoardArrangement {
 	public removeTask(taskId: string): void {
 		const column = this.requireTaskColumn(taskId);
 		const before: readonly string[] = [...column.taskIds];
-		removeFrom(column.taskIds, taskId);
+		removeTaskId(column, taskId);
 		this.markReordered(column, before);
 		this.changedTaskIds.delete(taskId);
 	}
@@ -227,15 +227,6 @@ export class KanbanBoardArrangement {
 		return this.columns.filter((column) => column.board === board);
 	}
 
-	/** A live item's level (a new item's comes with its placement). */
-	private typeOf(taskId: string): KanbanItemType {
-		const type = this.taskTypes.get(taskId);
-		if (type === undefined) {
-			throw new KanbanTaskNotFoundError(taskId);
-		}
-		return type;
-	}
-
 	private findColumn(columnId: string): MutableColumn | undefined {
 		return this.columns.find((column) => column.id === columnId);
 	}
@@ -272,9 +263,7 @@ export class KanbanBoardArrangement {
 	}
 }
 
-function removeFrom(list: string[], id: string): void {
-	const index = list.indexOf(id);
-	if (index !== NOT_FOUND) {
-		list.splice(index, 1);
-	}
+/** Takes `taskId` out of `column`, which {@link KanbanBoardArrangement.requireTaskColumn} found it in. */
+function removeTaskId(column: MutableColumn, taskId: string): void {
+	column.taskIds.splice(column.taskIds.indexOf(taskId), 1);
 }

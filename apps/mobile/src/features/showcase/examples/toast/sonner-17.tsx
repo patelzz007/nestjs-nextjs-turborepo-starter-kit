@@ -21,17 +21,12 @@ const REVIEW = (
 
 export function Sonner17Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const merge = React.useCallback((): void => {
 		toast.success("Merged successfully");
 	}, [toast]);
 	const show = React.useCallback((): void => {
-		shownId.current = toast.show("default", "All reviewers approved. Ready to merge into main.", {
+		toast.show("default", "All reviewers approved. Ready to merge into main.", {
 			title: "Pull Request #284",
 			look: "invert",
 			content: REVIEW,

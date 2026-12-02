@@ -1,6 +1,7 @@
 import { Badge } from "@workspace/ui-native/components/badge";
 import { Icon } from "@workspace/ui-native/components/icon";
 import { Sortable, SortableItem, SortableItemHandle, type SortableMove } from "@workspace/ui-native/components/sortable";
+import { itemAt } from "@workspace/ui-native/lib/array";
 import GripVerticalIcon from "lucide-react-native/icons/grip-vertical";
 import * as React from "react";
 import { Text, View } from "react-native";
@@ -48,12 +49,17 @@ export function Sortable8Example(): React.JSX.Element {
 	const commit = React.useCallback(
 		(next: readonly Task[], move: SortableMove): void => {
 			const previous = items;
-			const moved = next.at(move.overIndex);
+			// The moved task, where it landed: the list always has a task there.
+			const moved = itemAt(
+				next.map((task: Task): string => task.title),
+				move.overIndex,
+				"",
+			);
 			const position = String(move.overIndex + 1);
 			toast
 				.promise(saveOrder(), {
 					loading: "Saving the new order…",
-					success: (): string => (moved === undefined ? `Saved position ${position}` : `Saved "${moved.title}" at position ${position}`),
+					success: (): string => `Saved "${moved}" at position ${position}`,
 					error: "Could not save the new order. Restored.",
 				})
 				.catch((): void => {

@@ -29,8 +29,8 @@ export function useElementWidth<TElement extends Element>(): ElementWidth<TEleme
 			return;
 		}
 		const observer = new ResizeObserver((entries: ResizeObserverEntry[]): void => {
-			const entry = entries.at(-1);
-			if (entry !== undefined) {
+			// One element is observed; should a batch hold several of its sizes, the last is the current one.
+			for (const entry of entries) {
 				setWidth(entry.contentRect.width);
 			}
 		});

@@ -45,7 +45,7 @@ export class SuspensionAppeal extends AggregateRoot<TenantsDomainEvent> {
 	public static submit(id: string, tenantId: string, submittedByUserId: string, message: string): SuspensionAppeal {
 		const trimmed = message.trim();
 		if (trimmed.length === 0) {
-			throw new CorruptAggregateStateError("tenant", id);
+			throw new CorruptAggregateStateError("suspension_appeal", id);
 		}
 		return new SuspensionAppeal(id, tenantId, submittedByUserId, trimmed, "PENDING", true);
 	}
@@ -53,7 +53,7 @@ export class SuspensionAppeal extends AggregateRoot<TenantsDomainEvent> {
 	public static rehydrate(state: SuspensionAppealState): SuspensionAppeal {
 		const status = TenantAppealStatusSchema.safeParse(state.status);
 		if (!status.success) {
-			throw new CorruptAggregateStateError("tenant", state.id);
+			throw new CorruptAggregateStateError("suspension_appeal", state.id);
 		}
 		return new SuspensionAppeal(state.id, state.tenantId, state.submittedByUserId, state.message, status.data, false);
 	}

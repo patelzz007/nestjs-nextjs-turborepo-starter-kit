@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { TenantJobContext } from "@workspace/shared";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -21,7 +21,7 @@ export class TenantJobSigningNotConfiguredError extends Error {
 export class TenantJobContextService {
 	private readonly secret: string | null;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "encryption">) {
 		this.secret = config.encryption.tenantJobHmacSecret;
 	}
 

@@ -11,24 +11,10 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		description: "",
 		props: [
 			{
-				name: "type",
-				type: '"multiple" | "single"',
-				defaultValue: null,
-				description: "",
-				required: true,
-			},
-			{
-				name: "value",
-				type: "readonly NoInfer<TValue>[] | NoInfer<TValue> | null",
-				defaultValue: null,
-				description: "The pressed chip, or `null` while none is. (`TValue` is inferred from `options` only: see `ToggleGroupProps`.)",
-				required: true,
-			},
-			{
 				name: "onChange",
-				type: "ValueHandler<readonly TValue[]> | ValueHandler<TValue | null>",
+				type: "ValueHandler<TValue> | ValueHandler<readonly TValue[]> | ValueHandler<TValue | null>",
 				defaultValue: null,
-				description: "The new set of pressed chips, in the options' order. `null` only when `deselectable` and the pressed chip is pressed again.",
+				description: "The newly pressed chip, or `null` when the pressed chip is pressed again. The new set of pressed chips, in the options' order. The newly pressed chip.",
 				required: true,
 			},
 			{
@@ -128,6 +114,20 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				defaultValue: null,
 				description: "",
 				required: false,
+			},
+			{
+				name: "type",
+				type: '"multiple" | "single"',
+				defaultValue: null,
+				description: "",
+				required: true,
+			},
+			{
+				name: "value",
+				type: "readonly NoInfer<TValue>[] | NoInfer<TValue> | null",
+				defaultValue: null,
+				description: "The pressed chip, or `null` while none is. (`TValue` is inferred from `options` only: see `ToggleGroupProps`.)",
+				required: true,
 			},
 		],
 		inherits: ["React props"],

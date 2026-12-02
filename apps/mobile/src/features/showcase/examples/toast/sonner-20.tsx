@@ -25,14 +25,9 @@ const STATUS = (
 
 export function Sonner20Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const show = React.useCallback((): void => {
-		shownId.current = toast.success("chat.example.com", {
+		toast.success("chat.example.com", {
 			title: "Integration Connected",
 			leading: TILE,
 			content: STATUS,

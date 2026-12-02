@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -113,7 +114,7 @@ export class ReferrerCreditEmailApplicationService {
 				try {
 					outcomes.push(await this.request(actor, credit));
 				} catch (error) {
-					failures.push(error instanceof Error ? error : new Error(String(error)));
+					failures.push(caughtValueError(CaughtValueSchema.safeParse(error).data));
 				}
 			}
 			const last: UnnotifiedReferrerCredit | undefined = owed.at(-1);

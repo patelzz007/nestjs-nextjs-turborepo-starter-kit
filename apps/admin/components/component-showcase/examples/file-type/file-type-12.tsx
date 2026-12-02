@@ -56,10 +56,8 @@ export function FileType12Example(): React.JSX.Element {
 	const [exported, setExported] = useState<ExportFormat | null>(null);
 
 	const handleFormatChange = useCallback<RadioValueChange>((value): void => {
-		const parsed = ExportFormatSchema.safeParse(value);
-		if (parsed.success) {
-			setFormat(parsed.data);
-		}
+		// The radios only carry the export formats, so the picked one always parses.
+		setFormat(ExportFormatSchema.parse(value));
 	}, []);
 	const handleExport = useCallback((): void => {
 		setExported(format);

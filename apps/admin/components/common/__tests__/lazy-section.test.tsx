@@ -48,6 +48,12 @@ describe("LazySection", () => {
 		expect(container.querySelector(".animate-pulse")).toBeNull();
 
 		act(() => {
+			callbacks[LIST_SLOT_INDEX.first]?.([{ isIntersecting: false }]);
+		});
+		expect(screen.queryByText("Section body")).toBeNull();
+		expect(disconnect).not.toHaveBeenCalled();
+
+		act(() => {
 			callbacks[LIST_SLOT_INDEX.first]?.([{ isIntersecting: true }]);
 		});
 		expect(screen.getByText("Section body")).toBeTruthy();

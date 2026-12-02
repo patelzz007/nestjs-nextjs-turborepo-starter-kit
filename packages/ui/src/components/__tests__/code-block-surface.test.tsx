@@ -64,5 +64,33 @@ describe("code block surface", () => {
 			expect(panel.scrollTop).toBe(CONTENT_PX);
 			panel.remove();
 		});
+
+		it("stops following once the reader scrolls the panel up mid-stream", () => {
+			const panel = scrollingPanel(CONTENT_PX - VISIBLE_PX);
+			const block = (code: string): React.JSX.Element => <CodeBlock code={code} language="ts" highlight={false} streaming />;
+			const { rerender } = render(block("a"), { container: panel.appendChild(document.createElement("div")), wrapper: UiKitTestProviders });
+			panel.scrollTop = 0;
+			panel.dispatchEvent(new Event("scroll"));
+			rerender(block("a\nb"));
+			expect(panel.scrollTop).toBe(0);
+			panel.remove();
+		});
+
+		it("follows the page itself when nothing nearer scrolls, listening on the window", () => {
+			// jsdom has no scrolling element; the page's root plays it, as in a browser.
+			const page = document.documentElement;
+			Object.defineProperty(document, "scrollingElement", { configurable: true, value: page });
+			Object.defineProperty(page, "scrollHeight", { configurable: true, get: (): number => CONTENT_PX });
+			Object.defineProperty(page, "clientHeight", { configurable: true, get: (): number => VISIBLE_PX });
+			page.scrollTop = CONTENT_PX - VISIBLE_PX;
+			const block = (code: string): React.JSX.Element => <CodeBlock code={code} language="ts" highlight={false} streaming />;
+			const { rerender } = render(block("a"), { wrapper: UiKitTestProviders });
+			window.dispatchEvent(new Event("scroll"));
+			rerender(block("a\nb"));
+			expect(page.scrollTop).toBe(CONTENT_PX);
+			Reflect.deleteProperty(page, "scrollHeight");
+			Reflect.deleteProperty(page, "clientHeight");
+			Reflect.deleteProperty(document, "scrollingElement");
+		});
 	});
 });

@@ -8,16 +8,27 @@ import ServerIcon from "lucide-react-native/icons/server";
 import * as React from "react";
 import { Text, View } from "react-native";
 
-interface Span {
+interface SpanBase {
 	readonly id: string;
 	readonly name: string;
 	/** Picks the row's glyph only; the OpenTelemetry span kind is not shown. */
 	readonly icon: LucideIcon;
 	readonly ms: number;
 	readonly error?: boolean | undefined;
-	readonly attributes?: Readonly<Record<string, string>> | undefined;
-	readonly children?: readonly Span[] | undefined;
 }
+
+/** A span that did the work itself: its attributes show when it is opened. */
+interface LeafSpan extends SpanBase {
+	readonly attributes: Readonly<Record<string, string>>;
+	readonly children?: undefined;
+}
+
+/** A span that waited on others: they show when it is opened. */
+interface ParentSpan extends SpanBase {
+	readonly children: readonly Span[];
+}
+
+type Span = LeafSpan | ParentSpan;
 
 interface SelfTime {
 	readonly span: Span;
@@ -98,7 +109,7 @@ function SpanRow({ span }: { readonly span: Span }): React.JSX.Element {
 			status={failed ? "error" : undefined}
 			defaultOpen={span.children === undefined ? false : contains(span, HOT.id)}>
 			{span.children === undefined ? (
-				<Attributes attributes={span.attributes ?? {}} />
+				<Attributes attributes={span.attributes} />
 			) : (
 				<Trace>
 					{span.children.map((child: Span): React.JSX.Element => (

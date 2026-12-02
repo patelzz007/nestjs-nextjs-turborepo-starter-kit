@@ -67,7 +67,7 @@ type Resolutions = Readonly<Partial<Record<string, Resolution>>>;
 
 /** `lib/billing/invoice.ts` and line 42 read `invoice.ts:42`. */
 function shortLocation(file: string, line: number): string {
-	const basename = file.split("/").pop() ?? file;
+	const basename = file.slice(file.lastIndexOf("/") + 1);
 	return `${basename}:${String(line)}`;
 }
 

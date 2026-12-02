@@ -6,10 +6,13 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table";
 
+/** What an API key may do. */
+type Permission = "read" | "write" | "admin";
+
 interface ApiKey {
 	readonly name: string;
 	readonly token: string;
-	readonly permissions: readonly string[];
+	readonly permissions: readonly Permission[];
 	readonly lastUsed: string;
 	readonly status: string;
 	readonly statusVariant: BadgeVariant;
@@ -50,7 +53,7 @@ const apiKeys: readonly ApiKey[] = [
 	},
 ];
 
-const permissionVariant: Record<string, "outline" | "info-light" | "warning-light"> = {
+const permissionVariant: Readonly<Record<Permission, "outline" | "info-light" | "warning-light">> = {
 	read: "outline",
 	write: "info-light",
 	admin: "warning-light",
@@ -85,7 +88,7 @@ export function Table12Example(): React.JSX.Element {
 								<TableCell>
 									<div className="flex gap-1">
 										{key.permissions.map((perm) => (
-											<Badge key={perm} variant={permissionVariant[perm] ?? "outline"} size="xs">
+											<Badge key={perm} variant={permissionVariant[perm]} size="xs">
 												{perm}
 											</Badge>
 										))}

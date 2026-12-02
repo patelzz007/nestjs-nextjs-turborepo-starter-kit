@@ -55,12 +55,13 @@ export class PrismaImpersonationSessionRepository implements ImpersonationSessio
 
 	public async saveEnded(session: ImpersonationSession): Promise<void> {
 		const state = session.snapshot;
-		if (!session.wasEnded || state.endedAt === null) {
+		const endedAt: EpochMs | null = session.endedInThisUnit;
+		if (endedAt === null) {
 			return;
 		}
 		const ended = await this.db.impersonationSession.updateMany({
 			where: { id: state.id, impersonatorId: state.impersonatorId, targetUserId: state.targetUserId, endedAt: null },
-			data: { endedAt: state.endedAt, endedBy: state.endedBy, endReason: "STOPPED", updatedAt: state.endedAt },
+			data: { endedAt, endedBy: state.endedBy, endReason: "STOPPED", updatedAt: endedAt },
 		});
 		if (ended.count !== 1) {
 			throw new ImpersonationSessionInvalidError();

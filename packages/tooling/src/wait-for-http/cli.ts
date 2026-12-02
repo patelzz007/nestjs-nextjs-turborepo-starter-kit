@@ -8,6 +8,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { REQUEST_TIMEOUT_MS, waitForHttp } from "./wait-for-http.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
 
@@ -17,7 +18,9 @@ function parseArgs(argv: readonly string[]): { timeoutMs: number; urls: string[]
 	if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
 		throw new Error("--timeout-ms must be a positive integer");
 	}
-	const urls = argv.filter((arg, index) => !arg.startsWith("--") && index !== timeoutIndex + 1);
+	// The value after `--timeout-ms` is not a URL; without the flag every other argument is one.
+	const timeoutValueIndex = timeoutIndex === -1 ? -1 : timeoutIndex + 1;
+	const urls = argv.filter((arg, index) => !arg.startsWith("--") && index !== timeoutValueIndex);
 	if (urls.length === 0) {
 		throw new Error("pass at least one URL");
 	}
@@ -34,7 +37,7 @@ async function main(): Promise<void> {
 		timeoutMs,
 		fetchStatus: async (url) => (await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })).status,
 		now: () => Date.now(),
-		sleep: (ms) => delay(ms),
+		sleep: delay,
 	});
 	if (result.ready) {
 		process.stdout.write(`Ready: ${urls.join(", ")}\n`);
@@ -48,6 +51,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-	process.stderr.write(`wait-for-http failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`wait-for-http failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 });

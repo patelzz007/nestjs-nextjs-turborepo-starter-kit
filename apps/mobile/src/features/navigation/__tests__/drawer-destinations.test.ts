@@ -170,6 +170,21 @@ describe("nesting", () => {
 		]);
 	});
 
+	it("drops a branch the session may open whose screens a switched-off feature hides, and the branch above it", () => {
+		// The filter keeps an authorized branch whose children all went (on the web it opens its own page); a drawer
+		// branch has no page of its own.
+		const showcase: SidebarMenuItem = { title: "Showcase", labelKey: "showcase", url: ROUTES.showcase, icon: "Server", featureFlag: "showcase" };
+		const tools: SidebarMenuItem = { title: "Tools", labelKey: "tools", url: "", icon: "Server", authorization: { permissions: [SERVERS] }, children: [showcase] };
+		const developer: SidebarMenuItem = { title: "Developer", labelKey: "developer", url: "", icon: "Server", children: [tools] };
+		const menu = compileDrawerMenu(menuOf([tools, developer]));
+
+		expect(drawerGroupsFor(accessWith([SERVERS]), menu)).toStrictEqual([]);
+		expect(destinationsOf(drawerGroupsFor(accessWith([SERVERS], ["showcase"]), menu).at(0)?.nodes ?? []).map((screen: DrawerScreen): string => screen.route)).toStrictEqual([
+			ROUTES.showcase,
+			ROUTES.showcase,
+		]);
+	});
+
 	it("knows which branches hold the screen on show", () => {
 		const [group] = drawerGroupsFor(accessWith([]), compileDrawerMenu(menuOf([chainOf(3)])));
 		const top = group?.nodes.at(0);

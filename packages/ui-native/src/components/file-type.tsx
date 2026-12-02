@@ -226,8 +226,9 @@ export function fileTypeNameOf(type: string | undefined, label: string | null | 
 	// The name spells out a key its label shortens (DOCKERFILE, not DOCK).
 	const spelled = resolved.label === undefined ? undefined : resolved.type.toUpperCase();
 	const typeName = spelled === undefined ? labels.categories[resolved.category] : labels.typeFile(spelled);
-	const custom = (label ?? "").toUpperCase();
-	return custom !== "" && custom !== resolved.label && custom !== spelled ? labels.labelledType(label ?? "", typeName) : typeName;
+	const given = label ?? "";
+	const custom = given.toUpperCase();
+	return custom !== "" && custom !== resolved.label && custom !== spelled ? labels.labelledType(given, typeName) : typeName;
 }
 
 function GlyphShapes({ shapes }: { readonly shapes: readonly GlyphShape[] }): React.JSX.Element {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	actorSearchSql,
+	auditTrailMatchingSql,
 	backgroundEntriesAreWholeGroups,
 	backgroundEntryConditions,
 	buildAuditTrailOrder,
@@ -15,6 +16,9 @@ import {
 import { dataChangeGroupKey } from "../data-change-group-key";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
+const TENANT_ID = "33333333-3333-4333-8333-333333333333";
+/** A sample count cap (the matching positions a capped total reads at most). */
+const COUNT_CAP = 1001;
 
 /** The query string as Fastify parses it. */
 type RawQuery = Readonly<Record<string, string | Readonly<Record<string, Readonly<Record<string, string>>>>>>;
@@ -38,6 +42,25 @@ describe("requestEntryConditions", () => {
 
 		expect(sqlText(conditions)).toBe('a."actorUserId" = $1 AND a.outcome = $2::"AuditOutcome" AND a.method = $3');
 		expect(conditions.values).toEqual([ACTOR_ID, "FAILED", "DELETE"]);
+	});
+
+	it("binds the tenant, correlation, time window and request-detail filters too", () => {
+		const conditions = requestEntryConditions(
+			query({
+				filter: {
+					tenantId: { eq: TENANT_ID },
+					correlationId: { eq: "corr-1" },
+					occurredAt: { gte: "1", lte: "2" },
+					authMethod: { eq: "API_KEY" },
+					deviceType: { eq: "MOBILE" },
+					ipScope: { eq: "PUBLIC" },
+				},
+			}),
+		);
+
+		expect(sqlText(conditions)).toBe(
+			'a."tenantId" = $1 AND a."correlationId" = $2 AND a."occurredAt" >= $3 AND a."occurredAt" <= $4 AND a."authMethod" = $5::"AuditAuthMethod" AND a."deviceType" = $6::"DeviceType" AND a."ipScope" = $7::"IpAddressScope"',
+		);
 	});
 
 	it("keeps the requests that changed a given row", () => {
@@ -75,6 +98,19 @@ describe("backgroundEntryConditions", () => {
 
 		expect(sqlText(conditions?.rows ?? { text: "" })).toContain('d."actorKind" = $1::"DataChangeActorKind"');
 		expect(sqlText(conditions?.groups ?? { text: "" })).toBe('bool_or(d."tableName" = $1)');
+	});
+
+	it("binds the actor, tenant, correlation and time window of the changes, and the row a job changed", () => {
+		const conditions = backgroundEntryConditions(
+			query({
+				filter: { actorUserId: { eq: ACTOR_ID }, tenantId: { eq: TENANT_ID }, correlationId: { eq: "corr-1" }, occurredAt: { gte: "1", lte: "2" }, rowId: { eq: ACTOR_ID } },
+			}),
+		);
+
+		expect(sqlText(conditions?.rows ?? { text: "" })).toContain(
+			'd."actorUserId" = $1 AND d."tenantId" = $2 AND d."correlationId" = $3 AND d."occurredAt" >= $4 AND d."occurredAt" <= $5',
+		);
+		expect(sqlText(conditions?.groups ?? { text: "" })).toBe('bool_or(d."rowId" = $1)');
 	});
 
 	it("is absent when the query asks for requests, or filters by something only requests have", () => {
@@ -144,6 +180,15 @@ describe("backgroundEntriesAreWholeGroups", () => {
 		for (const input of narrowed) {
 			expect(backgroundEntriesAreWholeGroups(query(input)), JSON.stringify(input)).toBe(false);
 		}
+	});
+});
+
+describe("auditTrailMatchingSql", () => {
+	it("takes every matching position, or stops at the cap", () => {
+		const timeline = Prisma.sql`SELECT 1`;
+
+		expect(sqlText(auditTrailMatchingSql(timeline, Prisma.sql`TRUE`, undefined))).toBe("SELECT 1 FROM (SELECT 1) t WHERE TRUE");
+		expect(sqlText(auditTrailMatchingSql(timeline, Prisma.sql`TRUE`, COUNT_CAP))).toBe("SELECT 1 FROM (SELECT 1) t WHERE TRUE LIMIT $1");
 	});
 });
 

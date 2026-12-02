@@ -11,8 +11,7 @@ import type { NotificationChannel } from "@workspace/shared";
 import { systemActor } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { findNotificationType } from "../../domain/catalog/notification-catalog";
-import type { NotificationRenderContext } from "../../domain/catalog/notification-type";
+import type { NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
 import type { NotificationsScope } from "../notifications-scope";
 import type { ChannelSendResult, PushMessage, PushSender, SmsMessage, SmsSender } from "../ports/channel-senders.port";
 import type { PushTokenCipher } from "../ports/push-token-cipher.port";
@@ -44,6 +43,8 @@ export interface ChannelDeliveryDependencies {
 	readonly sms: SmsSender;
 	readonly cipher: PushTokenCipher;
 	readonly renderContext: Omit<NotificationRenderContext, "groupCount">;
+	/** The notification type of a stored key (the catalog's `findNotificationType`); `null` once a type is gone. */
+	readonly findType: (typeKey: string) => NotificationType | null;
 }
 
 export class ChannelDelivery {
@@ -111,7 +112,7 @@ export class ChannelDelivery {
 			return { kind: "skip" };
 		}
 		const notification = await store.findNotification(delivery.notificationId);
-		const type = notification === null ? null : findNotificationType(notification.typeKey);
+		const type = notification === null ? null : this.deps.findType(notification.typeKey);
 		if (notification === null || type === null) {
 			return { kind: "failed", reason: "The notification or its type no longer exists" };
 		}

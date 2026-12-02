@@ -20,7 +20,7 @@ const RANGE_END_FORMAT = "LLL dd, y";
 const TRIGGER_BUTTON = <Button className="group/pick-date w-60 justify-between" variant="outline" />;
 
 /** The trigger's text: both ends, the start alone while picking, or a prompt. */
-function rangeLabel(range: DateRange | undefined): string {
+export function rangeLabel(range: DateRange | undefined): string {
 	if (range?.from === undefined) {
 		return "Pick a date range";
 	}

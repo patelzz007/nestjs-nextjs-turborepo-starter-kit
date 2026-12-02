@@ -65,7 +65,7 @@ export class TenantsScopeFactory implements ScopeFactory<TenantsScope, Prisma.Tr
 			redemptionCustomers: deps.redemptionCustomers.forTransaction(db),
 			customerBans: new PrismaCustomerBanRepository(db),
 			audit: new TransactionTenantAuditWriter(db, deps.audit),
-			emails: new TransactionTenantEmails(db, events, deps.notifications, deps.config, deps.logs),
+			emails: new TransactionTenantEmails(deps.notifications.create(db, events).emailRequests, deps.config, deps.logs),
 			events,
 		};
 	}

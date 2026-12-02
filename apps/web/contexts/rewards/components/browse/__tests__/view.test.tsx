@@ -223,6 +223,31 @@ describe("DashboardBrowseView filters and states", () => {
 		expect(window.location.search).toBe("?filter[category]=cafe");
 	});
 
+	it("picks a category and clears it with All, and shows the locked rewards again", async () => {
+		renderAt("?hideLocked=true", undefined, { enabled: true, viewerTier: "SILVER" });
+
+		fireEvent.click(screen.getByRole("button", { name: "cafe" }));
+		await flushUrlUpdates();
+		expect(window.location.search).toBe("?hideLocked=true&filter[category]=cafe");
+		fireEvent.click(screen.getByRole("button", { name: "All" }));
+		await flushUrlUpdates();
+		expect(window.location.search).toBe("?hideLocked=true");
+		fireEvent.click(screen.getByRole("button", { name: "Hide locked" }));
+		await flushUrlUpdates();
+		expect(window.location.search).toBe("");
+	});
+
+	it("titles the landing page's catalogue for visitors", () => {
+		window.history.replaceState(null, "", PATH);
+		render(
+			<UiPreferencesStoreProvider storageKey={WEB_UI_PREFERENCES_STORAGE_KEY} devtoolsName={WEB_UI_PREFERENCES_DEVTOOLS_NAME}>
+				<DashboardBrowseView variant="landing" />
+			</UiPreferencesStoreProvider>,
+			{ wrapper: ClientTestProviders },
+		);
+		expect(screen.getByRole("heading", { name: "Live offers near you" })).toBeTruthy();
+	});
+
 	it('presses "All cities" exactly when the URL has no city filter', () => {
 		renderAt("?filter[category]=cafe");
 

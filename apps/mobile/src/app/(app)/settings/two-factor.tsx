@@ -29,12 +29,9 @@ export default function TwoFactorSetupScreen(): React.JSX.Element {
 			queryClient.invalidateQueries({ queryKey: apiRouter.auth.me.scopeKey(undefined) }),
 			queryClient.invalidateQueries({ queryKey: apiRouter.auth.twoFactorBackupCodesRemaining.scopeKey(undefined) }),
 		]);
-		// Back to Security; opened directly (no history), go there instead.
-		if (router.canGoBack()) {
-			router.back();
-		} else {
-			router.replace(ROUTES.security);
-		}
+		// Back to Security. Opened straight from a link, the settings stack holds its index under this screen (not
+		// Security), so `back()` would land on Settings: `dismissTo` goes back to Security if it is there, else opens it.
+		router.dismissTo(ROUTES.security);
 		return null;
 	}, [queryClient, router]);
 

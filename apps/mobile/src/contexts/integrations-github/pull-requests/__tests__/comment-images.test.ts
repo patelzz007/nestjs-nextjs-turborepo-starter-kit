@@ -40,6 +40,11 @@ describe("comment picture markdown", () => {
 		expect(imageMarkdown("a.png", "https://storage.example.com/o/users%2F1%2Fa.png?alt=media")).toBe("![a](https://storage.example.com/o/users%2F1%2Fa.png?alt=media)");
 	});
 
+	it("describes a picture whose name is nothing but brackets as an image", () => {
+		expect(imageMarkdown("[].png", "https://cdn.example.com/a.png")).toBe("![image](https://cdn.example.com/a.png)");
+		expect(uploadingPlaceholder(".png")).toBe("![Uploading image…]()");
+	});
+
 	it("adds a line at the end of the comment", () => {
 		expect(withLineAppended("", "![x]()")).toBe("![x]()");
 		expect(withLineAppended("Looks good", "![x]()")).toBe("Looks good\n![x]()");

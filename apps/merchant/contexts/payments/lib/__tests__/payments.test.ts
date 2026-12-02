@@ -35,6 +35,10 @@ describe("checkPaymentForm", () => {
 		});
 	});
 
+	it("refuses a request whose return address is not a URL, without blaming any field the merchant filled", () => {
+		expect(checkPaymentForm(VALID, "not a url")).toStrictEqual({ ok: false, errors: {} });
+	});
+
 	it("names every field that is wrong, in the merchant's words", () => {
 		const check = checkPaymentForm(EMPTY_PAYMENT_FORM, RETURN);
 		expect(check.ok).toBe(false);

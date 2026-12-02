@@ -1,7 +1,7 @@
 // `pnpm --filter @workspace/analytics-consumer db:provision-login`
 // Creates / updates the consumer's least-privilege Postgres login from
 // ANALYTICS_CONSUMER_DATABASE_URL, using ANALYTICS_CONSUMER_DB_ADMIN_URL.
-import { EnvValidationError } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, EnvValidationError } from "@workspace/shared";
 import pg from "pg";
 
 import { parseConsumerLogin, provisionConsumerLogin } from "../infrastructure/db-login";
@@ -28,7 +28,7 @@ async function run(): Promise<void> {
 		if (error instanceof EnvValidationError) {
 			process.stderr.write(`${error.message}\n`);
 		} else {
-			logger.error({ event: "analytics.db_login_provisioning_failed", error: error instanceof Error ? error.message : String(error) });
+			logger.error({ event: "analytics.db_login_provisioning_failed", error: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 		}
 		process.exitCode = FAILURE_EXIT_CODE;
 	}

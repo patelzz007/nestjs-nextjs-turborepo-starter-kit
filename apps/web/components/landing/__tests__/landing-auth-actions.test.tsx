@@ -2,24 +2,30 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { AuthUser } from "@workspace/client/lib/contexts/identity";
 import type { OwnAvatarImage } from "@workspace/client/lib/contexts/identity/profile/use-own-avatar";
+import type { AppShellProfileDropdownProps } from "@workspace/ui/components/app-shell-profile-dropdown";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WebSessionTestProvider, type WebSessionState } from "@/contexts/identity/components/web-authorization-provider";
 import { LandingAuthActions } from "@/components/landing/landing-auth-actions";
 import { GUEST_SESSION_STATE, signedInSession } from "@/testing/session";
+import { landingSectionPath, LANDING_SECTION_IDS, ROUTES } from "@/lib/routes";
 
 /** The profile the auth facade returns in each test (`null` until a session is verified). */
 let currentUser: AuthUser | null;
 
-vi.mock("@workspace/client/lib/contexts/identity", () => ({
-	useAuthUser: (): AuthUser | null => currentUser,
-	useAuthCommands: (): { readonly logout: () => Promise<void> } => ({ logout: (): Promise<void> => Promise.resolve() }),
+const { logout, push, dropdown } = vi.hoisted(() => ({
+	logout: vi.fn<() => Promise<void>>(),
+	push: vi.fn<(href: string) => void>(),
+	dropdown: vi.fn<(props: AppShellProfileDropdownProps) => void>(),
 }));
 
-vi.mock("next/navigation", () => ({
-	useRouter: (): { readonly push: () => void } => ({ push: (): void => undefined }),
+vi.mock("@workspace/client/lib/contexts/identity", () => ({
+	useAuthUser: (): AuthUser | null => currentUser,
+	useAuthCommands: (): { readonly logout: () => Promise<void> } => ({ logout }),
 }));
+
+vi.mock("@workspace/client/lib/navigation/use-progress-router", () => ({ useProgressRouter: (): object => ({ push }) }));
 
 vi.mock("@workspace/ui/components/shell-theme-toggle", () => ({
 	ShellThemeToggle: (): null => null,
@@ -33,11 +39,14 @@ vi.mock("@workspace/client/lib/contexts/identity/profile/use-own-avatar", () => 
 }));
 
 vi.mock("@workspace/ui/components/app-shell-profile-dropdown", () => ({
-	AppShellProfileDropdown: ({ name, avatar }: { readonly name: string; readonly avatar: OwnAvatarImage | null }): React.JSX.Element => (
-		<button type="button" data-avatar={avatar?.url ?? "initials"}>
-			{name}
-		</button>
-	),
+	AppShellProfileDropdown: (props: AppShellProfileDropdownProps): React.JSX.Element => {
+		dropdown(props);
+		return (
+			<button type="button" data-avatar={props.avatar?.url ?? "initials"}>
+				{props.name}
+			</button>
+		);
+	},
 }));
 
 const MEMBER: AuthUser = {
@@ -66,10 +75,45 @@ function renderActions(session: WebSessionState): void {
 beforeEach((): void => {
 	currentUser = null;
 	currentAvatar = null;
+	logout.mockResolvedValue(undefined);
 });
 
 afterEach((): void => {
 	cleanup();
+	vi.clearAllMocks();
+});
+
+/** The props of the profile menu's latest render. */
+function dropdownProps(): AppShellProfileDropdownProps {
+	const [props] = dropdown.mock.lastCall ?? [];
+	if (props === undefined) {
+		throw new Error("the profile menu was not rendered");
+	}
+	return props;
+}
+
+describe("LandingAuthActions: the member's menu", () => {
+	it("goes to the dashboard, the wallet and the landing's offers through the progress router", () => {
+		currentUser = MEMBER;
+		renderActions(signedInSession());
+
+		const items = dropdownProps().menuItems ?? [];
+		expect(items.map((item) => item.label)).toEqual(["Dashboard", "My rewards", "Browse offers"]);
+		for (const item of items) {
+			item.onClick();
+		}
+
+		expect(push.mock.calls).toEqual([[ROUTES.dashboard.browse], [ROUTES.dashboard.wallet], [landingSectionPath(LANDING_SECTION_IDS.rewards)]]);
+	});
+
+	it("signs the member out", () => {
+		currentUser = MEMBER;
+		renderActions(signedInSession());
+
+		dropdownProps().onLogout();
+
+		expect(logout).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("LandingAuthActions", () => {

@@ -105,6 +105,24 @@ describe("ImageCropper", () => {
 		expect(onValueChange).toHaveBeenLastCalledWith({ ...AREA, x: 900, y: 1050 });
 	});
 
+	it("drags pixel for pixel before the frame has a size, and stops at the pointer's release, not another's", (): void => {
+		const onValueChange = renderCropper();
+		HTMLElement.prototype.setPointerCapture = vi.fn();
+
+		fireEvent.pointerDown(frame(), { pointerId: 1, clientX: 100, clientY: 100 });
+		fireEvent.pointerMove(frame(), { pointerId: 1, clientX: 110, clientY: 95 });
+		expect(onValueChange).toHaveBeenLastCalledWith({ ...AREA, x: 990, y: 1005 });
+
+		// A second finger lifting leaves the first one's drag going.
+		fireEvent.pointerUp(frame(), { pointerId: 2 });
+		fireEvent.pointerMove(frame(), { pointerId: 1, clientX: 120, clientY: 95 });
+		expect(onValueChange).toHaveBeenCalledTimes(2);
+
+		fireEvent.pointerCancel(frame(), { pointerId: 1 });
+		fireEvent.pointerMove(frame(), { pointerId: 1, clientX: 200, clientY: 95 });
+		expect(onValueChange).toHaveBeenCalledTimes(2);
+	});
+
 	it("ignores input while disabled", (): void => {
 		const onValueChange = renderCropper({ disabled: true });
 		HTMLElement.prototype.setPointerCapture = vi.fn();

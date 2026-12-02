@@ -135,6 +135,11 @@ jobs:
         uses: ./.github/actions/setup-workspace
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # The ui kit's accessibility check for the browser suites is unit-tested in a real headless Chromium
+      # (packages/ui/src/testing/__tests__/axe-page.browser.test.ts).
+      - name: Install Chromium for Playwright
+        if: needs.changes.outputs.code == 'true' && matrix.shard == 'ui'
+        run: pnpm exec playwright install --with-deps chromium
       - name: Unit tests
         if: needs.changes.outputs.code == 'true' || matrix.shard == 'docs'
         run: pnpm turbo run test --concurrency=1 ${{ matrix.filters }}

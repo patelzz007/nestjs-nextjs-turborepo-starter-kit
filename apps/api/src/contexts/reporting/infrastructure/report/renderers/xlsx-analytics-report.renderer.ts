@@ -1,12 +1,13 @@
-import { PassThrough, type Readable, type Stream } from "node:stream";
+import type { Readable, Stream } from "node:stream";
 
 import { Injectable } from "@nestjs/common";
-import { assertNever, wallClockDateInTimeZone, type AnalyticsExportFormat, type SaleCurrency } from "@workspace/shared";
+import { wallClockDateInTimeZone, type AnalyticsExportFormat, type SaleCurrency } from "@workspace/shared";
 import writeXlsxFile, { type Cell, type Row, type Sheet } from "write-excel-file/node";
 
 import type { AnalyticsReport, AnalyticsReportCell, AnalyticsReportColumn, AnalyticsReportTable, AnalyticsReportUnit } from "../../../application/reports/analytics-report";
 import { ANALYTICS_INTERVAL_LABELS, formatRange, formatTimestampUtc, minorToMajor } from "../../../application/reports/report-format";
 import type { AnalyticsReportRenderer } from "../../../application/ports/report-renderer.port";
+import { writtenStream } from "./report-stream";
 
 /** Excel number formats of each typed cell. */
 export const XLSX_MONEY_FORMAT = "#,##0.00";
@@ -63,13 +64,9 @@ export class XlsxAnalyticsReportRenderer implements AnalyticsReportRenderer {
 
 	public render(report: AnalyticsReport): Readable {
 		const sheets: Sheet<Stream>[] = [this.summarySheet(report), ...report.tables.map((table) => this.tableSheet(table, report))];
-		const output = new PassThrough();
-		writeXlsxFile(sheets)
-			.toStream(output)
-			.catch((error: unknown) => {
-				output.destroy(error instanceof Error ? error : new Error(String(error)));
-			});
-		return output;
+		return writtenStream(async (output): Promise<void> => {
+			await writeXlsxFile(sheets).toStream(output);
+		});
 	}
 
 	private summarySheet(report: AnalyticsReport): Sheet<Stream> {
@@ -126,8 +123,6 @@ export class XlsxAnalyticsReportRenderer implements AnalyticsReportRenderer {
 				return { type: Date, value: wallClockDateInTimeZone(cell.epochMs, report.range.timeZone), format: XLSX_DATE_FORMAT };
 			case "boolean":
 				return { type: Boolean, value: cell.value };
-			default:
-				return assertNever(cell, "report cell");
 		}
 	}
 }

@@ -93,5 +93,5 @@ export function readSessionDeviceContext(request: Pick<FastifyRequest, "headers"
 		deviceNameHeader: readFirstHeader(request.headers[DEVICE_NAME_HEADER.toLowerCase()]),
 		appVersionHeader: readFirstHeader(request.headers[APP_VERSION_HEADER.toLowerCase()]),
 	});
-	return { device, ipAddress: ipAddress ?? null, userAgent: deviceInfo ?? null };
+	return { device, ipAddress, userAgent: deviceInfo ?? null };
 }

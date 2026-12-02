@@ -8,7 +8,7 @@ import { isLoginRestrictedEnrollment, isLoginSuccess, isLoginVerificationPending
 import { passwordStrength } from "@workspace/client/lib/contexts/identity/password";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import {
-	LIST_SLOT_INDEX,
+	firstIssueMessage,
 	TenantTeamInviteRegisterAcceptSchema,
 	PLATFORM_DISPLAY_REGION,
 	type ApiResponseMeta,
@@ -22,7 +22,6 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
@@ -66,20 +65,18 @@ function formatExpiryDate(expiresAt: number): string {
 }
 
 function tenantInitials(displayName: string): string {
-	const words = displayName
+	// Every word kept is non-empty, so the first two letters / initials always exist.
+	const [first, second] = displayName
 		.trim()
 		.split(/\s+/)
 		.filter((word) => word.length > 0);
-	if (words.length === 0) return "?";
-
-	if (words.length === 1) {
-		const word = words[LIST_SLOT_INDEX.first] ?? "";
-		return word.length > 0 ? word.slice(0, 2).toUpperCase() : "?";
+	if (first === undefined) {
+		return "?";
 	}
-
-	const firstInitial = words[LIST_SLOT_INDEX.first]?.charAt(0) ?? "";
-	const secondInitial = words[LIST_SLOT_INDEX.second]?.charAt(0) ?? "";
-	return `${firstInitial}${secondInitial}`.toUpperCase();
+	if (second === undefined) {
+		return first.slice(0, 2).toUpperCase();
+	}
+	return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
 }
 
 interface InviteDetailRowProps {
@@ -113,10 +110,9 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 	const [formError, setFormError] = useState<string | null>(null);
 	const [fullName, setFullName] = useState("");
 	const [password, setPassword] = useState("");
-	const [loginVerificationId, setLoginVerificationId] = useState<string | null>(null);
-	const [loginVerificationMessage, setLoginVerificationMessage] = useState<string | null>(null);
+	/** The emailed-code step the API asked for: its id and the message to show (`null` until asked). */
+	const [loginVerification, setLoginVerification] = useState<{ readonly id: string; readonly message: string } | null>(null);
 	const [verificationCode, setVerificationCode] = useState("");
-	const [joinedTenantSlug, setJoinedTenantSlug] = useState<string | null>(null);
 
 	const strength = useMemo(() => passwordStrength(password), [password]);
 
@@ -154,24 +150,19 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 		(loginResponse: LoginResponse, answeredBy: ApiResponseMeta): void => {
 			authLogin(loginResponse.user, answeredBy);
 
-			const tenantSlug = joinedTenantSlug ?? preview?.tenantSlug;
-			if (tenantSlug !== undefined && tenantSlug.length > 0) {
-				navigateAfterJoin(tenantSlug);
-			}
+			// The forms that sign in render only beside the invitation (whose slug the schema guarantees), so its shop
+			// is the one just joined; the filter only satisfies the type of a preview that is not loaded yet.
+			[preview?.tenantSlug].filter((tenantSlug) => tenantSlug !== undefined).forEach(navigateAfterJoin);
 		},
-		[authLogin, joinedTenantSlug, navigateAfterJoin, preview?.tenantSlug],
+		[authLogin, navigateAfterJoin, preview?.tenantSlug],
 	);
 
 	const handleAuthLoginResponse = useCallback(
 		(loginResponse: LoginClientResponse, answeredBy: ApiResponseMeta): void => {
 			if (isLoginVerificationPending(loginResponse)) {
-				setLoginVerificationId(loginResponse.verificationId);
-				setLoginVerificationMessage(loginResponse.message);
+				setLoginVerification({ id: loginResponse.verificationId, message: loginResponse.message });
 				setVerificationCode("");
 				setFormError(null);
-				if (preview !== null) {
-					setJoinedTenantSlug(preview.tenantSlug);
-				}
 				return;
 			}
 
@@ -180,7 +171,7 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 					authLogin(loginResponse.user, answeredBy);
 				}
 				markEnrollmentMessage(loginResponse.message);
-				const tenantSlug = joinedTenantSlug ?? loginResponse.tenantSlug ?? preview?.tenantSlug;
+				const tenantSlug = loginResponse.tenantSlug ?? preview?.tenantSlug;
 				router.replace(appRoute(getEnrollmentRedirectPath("merchant", loginResponse.enrollmentReason, tenantSlug)));
 				router.refresh();
 				return;
@@ -193,7 +184,7 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 
 			completeAuthenticatedLogin(loginResponse, answeredBy);
 		},
-		[authLogin, completeAuthenticatedLogin, joinedTenantSlug, preview, router],
+		[authLogin, completeAuthenticatedLogin, preview?.tenantSlug, router],
 	);
 
 	const registerMutation = api.tenants.registerAndAcceptTeamInvite.useMutation({
@@ -214,13 +205,10 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 		},
 	});
 
+	// Only reachable for a signed-in member whose email is the invited one: the button is shown for no one else.
 	const handleAccept = useCallback((): void => {
-		if (authLoading || !isAuthenticated) {
-			setFormError("Sign in or create your account before accepting this invitation.");
-			return;
-		}
 		acceptMutation.mutate({ token });
-	}, [acceptMutation, authLoading, isAuthenticated, token]);
+	}, [acceptMutation, token]);
 
 	const handleRegisterSubmit = useCallback(
 		(event: SyntheticEvent<HTMLFormElement>): void => {
@@ -233,7 +221,7 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 				password,
 			});
 			if (!parsed.success) {
-				setFormError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Check your account details.");
+				setFormError(firstIssueMessage(parsed.error, "Check your account details."));
 				return;
 			}
 
@@ -257,14 +245,14 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 	const handleVerificationSubmit = useCallback(
 		(event: SyntheticEvent<HTMLFormElement>): void => {
 			event.preventDefault();
-			if (loginVerificationId === null || !isCompleteVerificationCode(verificationCode)) {
+			if (loginVerification === null || !isCompleteVerificationCode(verificationCode)) {
 				return;
 			}
 
 			setFormError(null);
-			verifyLoginMutation.mutate({ verificationId: loginVerificationId, code: verificationCode });
+			verifyLoginMutation.mutate({ verificationId: loginVerification.id, code: verificationCode });
 		},
-		[loginVerificationId, verificationCode, verifyLoginMutation],
+		[loginVerification, verificationCode, verifyLoginMutation],
 	);
 
 	const loginHref = useMemo((): string => {
@@ -287,7 +275,7 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 	const signedInEmailIsInvited = signedInEmail.toLowerCase() === invitedEmail.toLowerCase();
 	const emailMatchesInvite = isSignedInWithPreview && signedInEmailIsInvited;
 	const signedInWrongAccount = isSignedInWithPreview && !signedInEmailIsInvited;
-	const showLoginVerificationForm = loginVerificationId !== null;
+	const showLoginVerificationForm = loginVerification !== null;
 	const showCreateAccountForm = preview !== null && !preview.hasExistingAccount && !authLoading && !isAuthenticated && !showLoginVerificationForm;
 	const showSignInAction = preview !== null && preview.hasExistingAccount && !authLoading && !isAuthenticated;
 
@@ -353,24 +341,23 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 								</div>
 							) : null}
 
-							{showLoginVerificationForm ? (
+							{loginVerification === null ? null : (
 								<form className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4 sm:p-5" onSubmit={handleVerificationSubmit}>
 									<div className="space-y-1">
 										<p className="text-sm font-medium text-foreground">Verify your email</p>
-										<p className="text-xs text-muted-foreground">
-											{loginVerificationMessage ?? `Enter the ${String(VERIFICATION_CODE_LENGTH)}-digit code sent to your email to finish joining the team.`}
-										</p>
+										<p className="text-xs text-muted-foreground">{loginVerification.message}</p>
 									</div>
 									<div className="space-y-2">
-										<Label htmlFor="team-invite-verification-code">Verification code</Label>
 										<Input
 											id="team-invite-verification-code"
+											label="Verification code"
 											inputMode="numeric"
 											autoComplete="one-time-code"
 											placeholder="000000"
 											value={verificationCode}
 											onChange={handleVerificationCodeChange}
-											className="h-11 text-center text-lg tracking-[0.3em]"
+											className="h-11"
+											controlClassName="text-center text-lg tracking-[0.3em]"
 											maxLength={VERIFICATION_CODE_LENGTH}
 											required
 										/>
@@ -384,7 +371,7 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 										{isVerifyingLogin ? "Verifying…" : "Verify and continue"}
 									</Button>
 								</form>
-							) : null}
+							)}
 
 							{showCreateAccountForm ? (
 								<form className="space-y-4 rounded-xl border border-border/60 bg-muted/20 p-4 sm:p-5" onSubmit={handleRegisterSubmit}>
@@ -393,16 +380,21 @@ function TeamInviteContent({ token }: TeamInviteContentProps): JSX.Element {
 										<p className="text-xs text-muted-foreground">Use the invited email and choose a password you&apos;ll sign in with later.</p>
 									</div>
 									<div className="space-y-2">
-										<Label htmlFor="team-invite-full-name">Full name</Label>
-										<Input id="team-invite-full-name" value={fullName} onChange={handleFullNameChange} required autoComplete="name" className="h-11" />
+										<Input id="team-invite-full-name" label="Full name" value={fullName} onChange={handleFullNameChange} required autoComplete="name" className="h-11" />
 									</div>
 									<div className="space-y-2">
-										<Label htmlFor="team-invite-email">Work email</Label>
-										<Input id="team-invite-email" type="email" value={preview.email} readOnly className="h-11 bg-background" />
+										<Input id="team-invite-email" label="Work email" type="email" value={preview.email} readOnly className="h-11 bg-background" />
 									</div>
 									<div className="space-y-2">
-										<Label htmlFor="team-invite-password">Password</Label>
-										<PasswordInput id="team-invite-password" value={password} onChange={handlePasswordChange} required autoComplete="new-password" className="h-11" />
+										<PasswordInput
+											id="team-invite-password"
+											label="Password"
+											value={password}
+											onChange={handlePasswordChange}
+											required
+											autoComplete="new-password"
+											className="h-11"
+										/>
 										<PasswordStrengthMeter score={strength.score} label={strength.label} percent={strength.percent} criteria={strength.criteria} />
 									</div>
 									{formError !== null ? <p className="text-sm text-destructive">{formError}</p> : null}

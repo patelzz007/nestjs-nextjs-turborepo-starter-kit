@@ -53,6 +53,19 @@ describe("AggregatingKafkaLogSink", () => {
 		expect(lines).toEqual([{ level: "warn", message: BROKER_DOWN, context: BROKER_FAILED }]);
 	});
 
+	it("keeps every level at its own level, info and debug included", () => {
+		sink.info("Consumer has joined the group", BROKER_FAILED);
+		sink.debug("fetch", BROKER_FAILED);
+		sink.debug("fetch", BROKER_FAILED);
+		vi.advanceTimersByTime(WINDOW_MS);
+
+		expect(lines.map((line: CapturedLine) => [line.level, line.context.repeats?.count ?? null])).toEqual([
+			["info", null],
+			["debug", null],
+			["debug", 1],
+		]);
+	});
+
 	it("collapses a retry storm into the first line plus ONE summary line with the repeat count at the end of the window", () => {
 		sink.warn(BROKER_DOWN, BROKER_FAILED);
 		for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {

@@ -37,7 +37,8 @@ export function bodyFromDocument(sourcePath: string, root: ParentNode = document
 /** The body as the page shows it right now: remembered on the server, read from the document in the browser. */
 export const readArticleBody = createIsomorphicFn()
 	.server((sourcePath: string): string | null => bodies.get(sourcePath) ?? null)
-	.client((sourcePath: string): string | null => bodyFromDocument(sourcePath));
+	// The browser reads the document the server rendered (bodyFromDocument's own tests cover it).
+	.client(bodyFromDocument);
 
 /** A body that could not be loaded on client navigation (the page's HTML did not come back, or had no body). */
 export class ArticleBodyUnavailableError extends Error {

@@ -427,11 +427,9 @@ function ColumnChips(): React.JSX.Element {
 	// resolve, so the two arrays are not guaranteed to line up index for index.
 	return (
 		<div className="flex flex-wrap items-center gap-1.5">
-			{paths.map((path) => {
-				const node = path.at(-1);
-				if (node === undefined) return null;
-				return <ColumnChip key={node.value} path={path} value={node.value} onRemove={remove} />;
-			})}
+			{/* A path ends in its own node; slicing it off (rather than `.at(-1)`) keeps that a list, so there is no
+			    "no node" case to invent. */}
+			{paths.flatMap((path) => path.slice(-1).map((node) => <ColumnChip key={node.value} path={path} value={node.value} onRemove={remove} />))}
 		</div>
 	);
 }

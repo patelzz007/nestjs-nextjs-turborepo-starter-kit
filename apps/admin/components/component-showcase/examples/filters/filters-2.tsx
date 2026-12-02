@@ -249,13 +249,11 @@ const OBJECTS: Readonly<Record<string, readonly Attribute[]>> = {
  */
 /** One object's level: its own attributes first, then the generic ones cycled with a copy number. */
 function buildObjectAttributes(own: readonly Attribute[]): readonly FilterField[] {
-	const fields: FilterField[] = [];
-	for (let index = 0; index < ATTRIBUTES_PER_OBJECT; index += 1) {
-		const ownAttribute = own.at(index);
-		const position = index - own.length;
-		const attribute = ownAttribute ?? GENERIC.at(position % GENERIC.length);
-		if (attribute !== undefined) {
-			fields.push(ownAttribute === undefined ? toField(attribute, Math.floor(position / GENERIC.length) + 1) : toField(attribute));
+	const fields: FilterField[] = own.slice(0, ATTRIBUTES_PER_OBJECT).map((attribute: Attribute): FilterField => toField(attribute));
+	// Then the generic attributes in turn, each pass numbering its copies, until the level is full.
+	for (let copy = 1; fields.length < ATTRIBUTES_PER_OBJECT; copy += 1) {
+		for (const attribute of GENERIC.slice(0, ATTRIBUTES_PER_OBJECT - fields.length)) {
+			fields.push(toField(attribute, copy));
 		}
 	}
 	return fields;

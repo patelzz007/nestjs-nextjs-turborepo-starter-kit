@@ -1,11 +1,11 @@
-import { Injectable, type NestInterceptor, type ExecutionContext, type CallHandler } from "@nestjs/common";
+import { Inject, Injectable, type NestInterceptor, type ExecutionContext, type CallHandler } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { type Observable } from "rxjs";
 import { tap } from "rxjs/operators";
 
 import { AUTH_COOKIE_NAMES, isBrowserClientType, RevokeSessionResponseSchema, type AuthClientType, type AuthCookieNamePair, type JsonValue } from "@workspace/shared";
 
-import { CookieConfigService } from "../cookies/cookie.config";
+import { CookieConfigService, type AuthCookieOptions } from "../cookies/cookie.config";
 import { CookieService } from "../cookies/cookie.service";
 import { resolveRequestClientType } from "../client-type";
 
@@ -16,7 +16,7 @@ function authCookieNamesOf(request: FastifyRequest): AuthCookieNamePair | undefi
 }
 
 /** Expire the access and refresh cookie of one pair. */
-function clearAuthCookies(response: FastifyReply, cookieNames: AuthCookieNamePair, cookieConfig: CookieConfigService): void {
+function clearAuthCookies(response: FastifyReply, cookieNames: AuthCookieNamePair, cookieConfig: AuthCookieOptions): void {
 	CookieService.setCookie(response, cookieNames.accessToken, null, cookieConfig.accessTokenOptions);
 	CookieService.setCookie(response, cookieNames.refreshToken, null, cookieConfig.refreshTokenOptions);
 }
@@ -42,7 +42,7 @@ function clearAuthCookies(response: FastifyReply, cookieNames: AuthCookieNamePai
  */
 @Injectable()
 export class ClearAuthCookiesInterceptor implements NestInterceptor {
-	public constructor(private readonly cookieConfig: CookieConfigService) {}
+	public constructor(@Inject(CookieConfigService) private readonly cookieConfig: AuthCookieOptions) {}
 
 	public intercept(context: ExecutionContext, next: CallHandler): Observable<JsonValue> {
 		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();
@@ -69,7 +69,7 @@ export class ClearAuthCookiesInterceptor implements NestInterceptor {
  */
 @Injectable()
 export class ClearAuthCookiesOnSessionEndInterceptor implements NestInterceptor {
-	public constructor(private readonly cookieConfig: CookieConfigService) {}
+	public constructor(@Inject(CookieConfigService) private readonly cookieConfig: AuthCookieOptions) {}
 
 	public intercept(context: ExecutionContext, next: CallHandler): Observable<JsonValue> {
 		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();

@@ -261,7 +261,7 @@ export const BreadcrumbTrail = React.memo(
 		// "Settings" pages — still re-animate), falling back to the label, then to
 		// the status so loading/error animate too (improvement 3).
 		const animationKey = useMemo((): string => {
-			if (status === "ready" && items.length > 0) {
+			if (status === "ready") {
 				const lastItem = lastOf(items);
 				if (lastItem !== undefined) {
 					if (lastItem.href !== undefined) {

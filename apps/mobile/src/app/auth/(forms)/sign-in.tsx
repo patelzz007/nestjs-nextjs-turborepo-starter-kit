@@ -3,7 +3,7 @@
 // ============================================
 
 import { useForm } from "@tanstack/react-form";
-import { LoginSchema, type LoginInput } from "@workspace/shared";
+import { CaughtValueSchema, LoginSchema, type LoginInput } from "@workspace/shared";
 import { useRouter } from "expo-router";
 import * as React from "react";
 import { withRootGate } from "../../../runtime/root-navigator";
@@ -19,7 +19,7 @@ import { type DemoAccount, PASSKEYS_COPY, passkeyErrorMessage, passkeysSupported
 import { useSignedOutReason } from "../../../features/session/facade";
 import type { SignedOutReason } from "../../../features/session/state";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { ROUTES } from "../../../runtime/routes";
 
@@ -52,7 +52,7 @@ function SignInScreen(): React.JSX.Element {
 			try {
 				setRequestError(await handleStep(await passkeySignIn.signInWithPasskey()));
 			} catch (error) {
-				setRequestError(passkeyErrorMessage(error instanceof Error ? error : null));
+				setRequestError(passkeyErrorMessage(caughtError(CaughtValueSchema.safeParse(error).data)));
 			} finally {
 				setPasskeyPending(false);
 			}
@@ -68,7 +68,7 @@ function SignInScreen(): React.JSX.Element {
 				const response = await login.mutateAsync(LoginSchema.parse(value));
 				setRequestError(await handleStep(response.data));
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});
@@ -78,14 +78,15 @@ function SignInScreen(): React.JSX.Element {
 	}, [form]);
 	/** A demo login (development builds only): fill the fields so the user sees what is sent, then sign in — as the web does. */
 	const signInAsDemo = React.useCallback(
+		// The choices are these accounts, keyed by email, so exactly one matches.
 		(email: string): void => {
-			const account = demoAccounts.find((candidate: DemoAccount): boolean => candidate.email === email);
-			if (account === undefined) {
-				return;
-			}
-			form.setFieldValue("email", account.email);
-			form.setFieldValue("password", account.password);
-			void form.handleSubmit();
+			demoAccounts
+				.filter((candidate: DemoAccount): boolean => candidate.email === email)
+				.forEach((account: DemoAccount): void => {
+					form.setFieldValue("email", account.email);
+					form.setFieldValue("password", account.password);
+					void form.handleSubmit();
+				});
 		},
 		[demoAccounts, form],
 	);

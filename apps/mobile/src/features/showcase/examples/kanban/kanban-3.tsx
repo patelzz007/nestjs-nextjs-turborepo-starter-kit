@@ -9,6 +9,7 @@ import CircleDotIcon from "lucide-react-native/icons/circle-dot";
 import * as React from "react";
 import { Text, View } from "react-native";
 
+import { lookupOr } from "../example-support";
 import { GRIP } from "./kanban-sample";
 
 interface LabelledTask {
@@ -50,7 +51,7 @@ export function Kanban3Example(): React.JSX.Element {
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={idOf}>
 			<KanbanBoard>
 				{Object.entries(columns).map(([column, tasks]: [string, LabelledTask[]]): React.JSX.Element => {
-					const meta = COLUMNS[column] ?? { title: column, icon: CircleIcon };
+					const meta = lookupOr(COLUMNS, column, { title: column, icon: CircleIcon });
 					return (
 						<KanbanColumn key={column} value={column} label={meta.title} className="w-60">
 							<View className="flex-row items-center gap-2 px-1 pb-2">

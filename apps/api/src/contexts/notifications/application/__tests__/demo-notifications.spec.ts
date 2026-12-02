@@ -5,7 +5,7 @@ import { FixedClock } from "../../../../platform/application/__tests__/fixed-clo
 import { NOTIFICATION_CATALOG } from "../../domain/catalog/notification-catalog";
 import type { NotificationQueues } from "../ports/notification-queues.port";
 import type { NotifyRequest, NotifyResult, NotifyTransactionalPort } from "../ports/notify.port";
-import { DemoNotificationsSender, type DemoNotificationsStore, type DemoRecipientLookup, type DemoRecipientQuery } from "../services/demo-notifications";
+import { DemoNotificationsSender, SHOWCASE_MESSAGES, type DemoNotificationsStore, type DemoRecipientLookup, type DemoRecipientQuery } from "../services/demo-notifications";
 
 const NOW = epochMs(1_800_000_000_000);
 const USER_ID = "0b6a3c55-2f1d-4e8a-a7b9-5c4d3e2f1a10";
@@ -157,6 +157,27 @@ describe("DemoNotificationsSender", () => {
 
 		expect(outcome).toMatchObject({ kind: "sent", handedOff: 2 });
 		expect(store.written).toHaveLength(3);
+	});
+
+	it("reports nothing new for a run repeated at the same instant (every request is a duplicate)", async () => {
+		const store = new FakeStore(FOUND);
+		await new DemoNotificationsSender(store, null, new FixedClock(NOW)).send({ kind: "sole-superadmin" });
+
+		const repeat = await new DemoNotificationsSender(store, new RecordingQueues(), new FixedClock(NOW)).send({ kind: "sole-superadmin" });
+
+		expect(repeat).toEqual({ kind: "sent", email: EMAIL, notificationIds: [], handedOff: 0 });
+		expect(store.written).toHaveLength(3);
+	});
+
+	it("attaches one seeded file per showcase message and leaves any extra file out", async () => {
+		const store = new FakeStore(
+			FOUND,
+			Array.from({ length: SHOWCASE_MESSAGES.length + 1 }, (): NotificationAttachment => PHOTO),
+		);
+
+		await new DemoNotificationsSender(store, null, new FixedClock(NOW)).send({ kind: "sole-superadmin" });
+
+		expect(store.written.filter((row) => row.typeKey === "notifications.showcase")).toHaveLength(SHOWCASE_MESSAGES.length);
 	});
 
 	it("hands nothing off without a queue (no Redis): the maintenance run delivers them", async () => {

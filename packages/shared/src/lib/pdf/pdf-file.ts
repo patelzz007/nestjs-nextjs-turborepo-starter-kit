@@ -95,7 +95,7 @@ const PDF_SUFFIX = /\.pdf$/i;
 /** `value` without control characters. */
 function withoutControlCharacters(value: string): string {
 	return Array.from(value)
-		.filter((character: string): boolean => (character.codePointAt(0) ?? 0) >= FIRST_PRINTABLE_CODE_POINT)
+		.filter((character: string): boolean => Number(character.codePointAt(0)) >= FIRST_PRINTABLE_CODE_POINT)
 		.join("");
 }
 
@@ -105,7 +105,8 @@ function withoutControlCharacters(value: string): string {
  * left (`"reports/Q3: summary"` → `"Q3 summary.pdf"`).
  */
 export function pdfFileName(name: string): string {
-	const lastSegment = name.split(PATH_SEPARATOR).at(-1) ?? "";
+	// `split` always gives at least one segment, so the default never applies.
+	const [lastSegment = ""] = name.split(PATH_SEPARATOR).reverse();
 	const cleaned = withoutControlCharacters(lastSegment).replace(UNSAFE_FILE_NAME_CHARACTERS, "").replace(WHITESPACE_RUN, " ").trim();
 	const stem = cleaned.replace(PDF_SUFFIX, "").trim();
 	return stem.length === 0 ? DEFAULT_PDF_FILE_NAME : `${stem}${PDF_FILE_EXTENSION}`;

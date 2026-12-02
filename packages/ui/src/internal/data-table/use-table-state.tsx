@@ -4,7 +4,7 @@
 // pin, ⋯ menu), saved preferences, and the mapping between the table's state and where it lives: inside the
 // component for a client or infinite table, in the parent's `query` object for a server one.
 
-import { isStringPrimitive } from "@workspace/shared";
+import { applyStateUpdate, isStringPrimitive } from "@workspace/shared";
 import { useMediaQuery } from "@workspace/ui/hooks/use-media-query";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { createLocalStorageDataTableStorage } from "@workspace/ui/lib/table/storage";
@@ -80,7 +80,7 @@ import type {
 	DataTableSource,
 } from "./props";
 import { RowActionsMenu, rowActionsColumnWidth } from "./row-actions-menu";
-import { applyTableUpdater, type DataTableInstance } from "./shared";
+import type { DataTableInstance } from "./shared";
 import type { ToolbarSearch } from "./toolbar";
 
 /** Rows per page when `paging` names none. */
@@ -518,7 +518,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 	// ── State change handlers ──────────────────────────────────────────────
 	const handleSortingChange = React.useCallback(
 		(updater: Updater<SortingState>): void => {
-			const next = applyTableUpdater(updater, sorting);
+			const next = applyStateUpdate(updater, sorting);
 			if (serverQuery !== undefined && onQueryChange !== undefined) {
 				onQueryChange(withDataTableSorting(serverQuery, next), { kind: "sorting" });
 				return;
@@ -531,7 +531,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 
 	const handlePaginationChange = React.useCallback(
 		(updater: Updater<PaginationState>): void => {
-			const next = applyTableUpdater(updater, pagination);
+			const next = applyStateUpdate(updater, pagination);
 			if (serverQuery !== undefined && onQueryChange !== undefined) {
 				if (next.pageSize !== pagination.pageSize) {
 					onQueryChange(withDataTablePageSize(serverQuery, next.pageSize), { kind: "page-size" });
@@ -549,7 +549,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 
 	const handleColumnVisibilityChange = React.useCallback(
 		(updater: Updater<ColumnVisibilityState>): void => {
-			const next = applyTableUpdater(updater, chosenColumnVisibility);
+			const next = applyStateUpdate(updater, chosenColumnVisibility);
 			setColumnVisibility(next);
 			persist({ columnVisibility: next });
 		},
@@ -557,7 +557,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 	);
 	const handleColumnPinningChange = React.useCallback(
 		(updater: Updater<ColumnPinningState>): void => {
-			const next = applyTableUpdater(updater, columnPinning);
+			const next = applyStateUpdate(updater, columnPinning);
 			setColumnPinning(next);
 			persist({ columnPinning: next });
 		},
@@ -565,7 +565,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 	);
 	const handleColumnOrderChange = React.useCallback(
 		(updater: Updater<ColumnOrderState>): void => {
-			const next = applyTableUpdater(updater, columnOrder);
+			const next = applyStateUpdate(updater, columnOrder);
 			setColumnOrder(next);
 			persist({ columnOrder: next });
 		},
@@ -573,7 +573,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 	);
 	const handleColumnSizingChange = React.useCallback(
 		(updater: Updater<ColumnSizingState>): void => {
-			const next = applyTableUpdater(updater, columnSizing);
+			const next = applyStateUpdate(updater, columnSizing);
 			setColumnSizing(next);
 			persist({ columnSizing: next });
 		},
@@ -604,7 +604,7 @@ export function useDataTableState<TData extends RowData>(props: DataTableProps<T
 	const shownExpanded: ExpandedState = narrowingKey === null ? expanded : narrowedExpanded?.key === narrowingKey ? narrowedExpanded.expanded : true;
 	const handleExpandedChange = React.useCallback(
 		(updater: Updater<ExpandedState>): void => {
-			const next = applyTableUpdater(updater, shownExpanded);
+			const next = applyStateUpdate(updater, shownExpanded);
 			if (narrowingKey === null) {
 				setExpanded(next);
 			} else {

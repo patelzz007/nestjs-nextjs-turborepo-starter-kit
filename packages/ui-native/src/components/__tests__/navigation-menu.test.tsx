@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import BookIcon from "lucide-react-native/icons/book";
 import * as React from "react";
 
 import { SHEET_MOTION } from "../../lib/motion";
@@ -33,5 +34,16 @@ describe("NavigationMenu", () => {
 			jest.advanceTimersByTime(SHEET_MOTION.exit.duration);
 		});
 		expect(screen.queryByRole("link", { name: "Introduction, What it is" })).toBeNull();
+	});
+
+	it("names a panel link with a glyph and no description by its title alone", async () => {
+		await render(
+			<NavigationMenu items={[{ key: "start", label: "Getting started", links: [{ key: "faq", title: "FAQ", icon: BookIcon, onPress: jest.fn() }] }]} testID="nav" />,
+		);
+
+		await fireEvent.press(screen.getByRole("button", { name: "Getting started" }));
+
+		expect(screen.getByTestId("nav-panel")).toBeOnTheScreen();
+		expect(screen.getByRole("link", { name: "FAQ" })).toBeOnTheScreen();
 	});
 });

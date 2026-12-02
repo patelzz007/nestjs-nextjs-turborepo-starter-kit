@@ -142,6 +142,19 @@ describe("SupportAccessGrantAggregate", () => {
 		}).toThrow(SupportAccessGrantNotPendingError);
 	});
 
+	it("expires once its time is up, and leaves a running grant alone", () => {
+		const grant = requested();
+
+		expect(grant.expire(epochMs(NOW + 30 * MINUTE_MS - 1))).toBe(false);
+		expect(grant.expire(epochMs(NOW + 30 * MINUTE_MS))).toBe(true);
+		expect(grant.snapshot().status).toBe("EXPIRED");
+		expect(grant.expire(epochMs(NOW + 60 * MINUTE_MS))).toBe(false);
+	});
+
+	it("refuses a corrupt stored grant, naming it", () => {
+		expect(() => SupportAccessGrantAggregate.rehydrate({ ...requested().snapshot(), reason: "" })).toThrow(new CorruptAggregateStateError("SupportAccessGrant", "grant-1"));
+	});
+
 	it("revokes a pending or active grant once", () => {
 		const grant = requested();
 

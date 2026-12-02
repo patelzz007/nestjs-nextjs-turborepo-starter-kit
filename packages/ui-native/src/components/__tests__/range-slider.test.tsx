@@ -47,6 +47,11 @@ describe("RangeSlider", () => {
 		expect(ref.current).not.toBeNull();
 	});
 
+	it("reads each thumb's value the caller's way", async () => {
+		await render(<RangeSlider value={[25, 75]} onChange={jest.fn()} thumbLabels={LABELS} formatValue={asPercent} />);
+		expect(screen.getByLabelText("Maximum")).toHaveProp("accessibilityValue", { min: 0, max: 100, now: 75, text: "75%" });
+	});
+
 	it("takes no steps while disabled", async () => {
 		const onChange = jest.fn();
 		await render(<RangeSlider value={[25, 75]} onChange={onChange} thumbLabels={LABELS} disabled />);

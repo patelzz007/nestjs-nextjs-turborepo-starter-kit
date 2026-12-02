@@ -18,8 +18,10 @@ import ChevronLeftIcon from "lucide-react-native/icons/chevron-left";
 import ChevronRightIcon from "lucide-react-native/icons/chevron-right";
 import * as React from "react";
 import { Pressable, Text, View, type ViewInstance } from "react-native";
+import { z } from "zod";
 
-import { type DateRangeDraft, type WeekStart } from "../lib/calendar";
+import { type DateRangeDraft, type PickedRange, type WeekStart } from "../lib/calendar";
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import {
 	clearedDateSelectorValue,
@@ -163,6 +165,7 @@ interface PeriodGrid {
 	readonly columns: CellColumns;
 }
 
+// Each switch below returns from every case of its union, so TypeScript rejects a new period until it is handled.
 function periodGridOf(period: Exclude<DateSelectorPeriodType, "day" | "year">, labels: DateSelectorLabels): PeriodGrid {
 	switch (period) {
 		case "month":
@@ -171,13 +174,7 @@ function periodGridOf(period: Exclude<DateSelectorPeriodType, "day" | "year">, l
 			return { names: labels.quarters, longNames: labels.quarters, columns: 2 };
 		case "half-year":
 			return { names: labels.halfYears, longNames: labels.halfYears, columns: 2 };
-		default:
-			return assertNeverGrid(period);
 	}
-}
-
-function assertNeverGrid(value: never): never {
-	throw new Error(`Unhandled period grid: ${String(value)}`);
 }
 
 /** Where a cell stands in the value: picked, inside a range, or neither. */
@@ -254,8 +251,6 @@ function todayPoint(today: LocalDate, period: DateSelectorPeriodType): DateSelec
 		case "day":
 		case "year":
 			return { year, value: 0 };
-		default:
-			return assertNeverGrid(period);
 	}
 }
 
@@ -307,19 +302,16 @@ export const DateSelector = React.memo(
 			},
 			[onChange],
 		);
+		// Neither group is deselectable, so each always hands over a pick.
 		const setFilter = React.useCallback(
-			(operator: DateSelectorFilterType | null): void => {
-				if (operator !== null) {
-					change({ ...clearedDateSelectorValue(value), operator });
-				}
+			(operator: DateSelectorFilterType): void => {
+				change({ ...clearedDateSelectorValue(value), operator });
 			},
 			[change, value],
 		);
 		const setPeriod = React.useCallback(
-			(period: DateSelectorPeriodType | null): void => {
-				if (period !== null) {
-					change({ period, operator: value.operator });
-				}
+			(period: DateSelectorPeriodType): void => {
+				change({ period, operator: value.operator });
 			},
 			[change, value.operator],
 		);
@@ -336,8 +328,8 @@ export const DateSelector = React.memo(
 			[change, value],
 		);
 		const pickDayRange = React.useCallback(
-			(range: DateRangeDraft): void => {
-				change({ ...value, startDate: range.from ?? undefined, endDate: range.to ?? undefined });
+			(range: PickedRange): void => {
+				change({ ...value, startDate: range.from, endDate: range.to ?? undefined });
 			},
 			[change, value],
 		);
@@ -366,7 +358,7 @@ export const DateSelector = React.memo(
 				return;
 			}
 			setTyped("");
-			setShownYear(parsed.year ?? shownYearOfDay(parsed.startDate) ?? shownYear);
+			setShownYear(shownYearOfTyped(parsed, shownYear));
 			change(parsed);
 		}, [change, dayFormat, shownYear, today, typed, value.operator]);
 
@@ -448,9 +440,16 @@ export const DateSelector = React.memo(
 	}),
 );
 
-/** The year a typed day lands the year stepper on. */
-function shownYearOfDay(day: LocalDate | undefined): number | undefined {
-	return day === undefined ? undefined : Number(day.slice(0, TODAY_YEAR_DIGITS));
+/**
+ * The year typed text lands the year stepper on: a typed period carries its year, a typed day its date. Text that
+ * names neither leaves the stepper on `shown` (the day's absent year reads as NaN, which is no whole year).
+ */
+function shownYearOfTyped(typed: DateSelectorValue, shown: number): number {
+	return z
+		.number()
+		.int()
+		.catch(shown)
+		.parse(typed.year ?? Number(typed.startDate?.slice(0, TODAY_YEAR_DIGITS)));
 }
 
 interface DateSelectorBodyProps {
@@ -467,7 +466,7 @@ interface DateSelectorBodyProps {
 	readonly shownYear: number;
 	readonly dayRange: DateRangeDraft;
 	readonly onPickDay: (day: LocalDate) => void;
-	readonly onPickDayRange: (range: DateRangeDraft) => void;
+	readonly onPickDayRange: (range: PickedRange) => void;
 	readonly onPickPoint: (point: DateSelectorPeriodPoint) => void;
 	readonly onPreviousYear: () => void;
 	readonly onNextYear: () => void;
@@ -528,7 +527,7 @@ function DateSelectorBody({
 							key={name}
 							point={point}
 							text={name}
-							label={`${grid.longNames.at(index) ?? name} ${String(shownYear)}`}
+							label={`${itemAt(grid.longNames, index, name)} ${String(shownYear)}`}
 							mark={markOf(value, point, isRange)}
 							columns={grid.columns}
 							onPick={onPickPoint}

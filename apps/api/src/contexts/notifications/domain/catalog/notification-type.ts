@@ -138,7 +138,9 @@ export function defineNotificationType<TPayload>(declaration: NotificationTypeDe
 		}
 		return parsed.data;
 	};
-	const channelSet = new Set<NotificationChannel>(declaration.channels);
+	// The channels it may be delivered on: its own, and the ones it falls back to (a fallback channel is by
+	// definition not among its own, yet the fan-out renders the notification for it).
+	const channelSet = new Set<NotificationChannel>([...declaration.channels, ...Object.values(declaration.fallback ?? {})]);
 	return {
 		declaration,
 		key: declaration.key,

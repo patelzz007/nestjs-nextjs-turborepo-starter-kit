@@ -1,6 +1,6 @@
 "use client";
 
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { Slider } from "@workspace/ui/components/slider";
@@ -20,7 +20,7 @@ export function Slider7Example(): React.JSX.Element {
 	}, []);
 
 	const handleSliderChange = React.useCallback((next: number | readonly number[]): void => {
-		const [first = OPACITY_INITIAL] = isArrayValue(next) ? next : [next];
+		const [first = OPACITY_INITIAL] = toValueList(next);
 		setValue(first);
 	}, []);
 

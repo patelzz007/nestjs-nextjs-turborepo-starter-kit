@@ -4,6 +4,7 @@ import { epochMs } from "@workspace/shared";
 import { PasswordResetToken } from "../../domain/entities/password-reset-token.entity";
 import {
 	PasswordBreachedError,
+	CredentialAccountMissingError,
 	CurrentPasswordIncorrectError,
 	InvalidCredentialsError,
 	PasswordResetTokenInvalidError,
@@ -25,6 +26,7 @@ import {
 	FakeBreachCheck,
 	FakeCredentialCrypto,
 	FixedClock,
+	FixedGrants,
 	InMemoryIdentityStore,
 	NOW,
 	RecordingFlowSubject,
@@ -125,6 +127,39 @@ describe("LogInHandler", () => {
 		await expect(logIn(PASSWORD)).resolves.toMatchObject({ requiresTwoFactor: true, passkeyAvailable: true });
 	});
 
+	it("signs in, or asks for the second factor, when the request named no app", async () => {
+		function logInWithoutApp(): ReturnType<LogInHandler["execute"]> {
+			return new LogInHandler(store.uow, harness.crypto, harness.tokens, harness.grants, new SequentialIds("challenge"), flow, clock, harness.gate).execute(
+				new LogInCommand(anonymousActor(), {
+					body: { email: EMAIL, password: PASSWORD },
+					clientType: undefined,
+					device: { device: TEST_DEVICE, ipAddress: null, userAgent: "Firefox" },
+				}),
+			);
+		}
+
+		await expect(logInWithoutApp()).resolves.toMatchObject({ accessToken: `access:${USER_ID}:session-1:full` });
+
+		store.accounts.seed(accountState({ id: USER_ID, email: EmailAddress.of(EMAIL), passwordHash: `hash:${PASSWORD}`, twoFactorEnabled: true }));
+		await expect(logInWithoutApp()).resolves.toMatchObject({ requiresTwoFactor: true });
+		expect(store.challenges.rows.get("challenge-1")?.clientType).toBeNull();
+	});
+
+	it("lets a staff member with dashboard access into the admin panel", async () => {
+		const staff = new FixedGrants({ roles: [], permissions: [{ id: "p-1", action: "READ", resource: "ADMIN_DASHBOARD", description: null, group: null }] });
+		const handler = new LogInHandler(store.uow, harness.crypto, harness.tokens, staff, new SequentialIds("challenge"), flow, clock, harness.gate);
+
+		await expect(
+			handler.execute(
+				new LogInCommand(anonymousActor(), {
+					body: { email: EMAIL, password: PASSWORD },
+					clientType: "admin",
+					device: { device: TEST_DEVICE, ipAddress: null, userAgent: "Firefox" },
+				}),
+			),
+		).resolves.toMatchObject({ accessToken: `access:${USER_ID}:session-1:full` });
+	});
+
 	it("answers the uniform INVALID_CREDENTIALS to the admin panel for an account without dashboard access", async () => {
 		await expect(logIn(PASSWORD, EMAIL, "admin")).rejects.toBeInstanceOf(InvalidCredentialsError);
 	});
@@ -169,6 +204,15 @@ describe("ChangePasswordHandler", () => {
 		expect(store.accounts.rows.get(USER_ID)?.passwordHash).toBe(`hash:${PASSWORD}`);
 		expect(store.sessions.revokerOf("session-old")).toBeNull();
 		expect(store.emails.sent).toEqual([]);
+	});
+
+	it("accepts a new password that differs from every remembered one, and refuses for an account that is gone", async () => {
+		store.accounts.passwordHistory.set(USER_ID, ["hash:Old-Password-0", "hash:Old-Password-1"]);
+
+		await expect(change(PASSWORD, "Battery-Staple-2")).resolves.toEqual({ message: "Password changed successfully" });
+
+		store.accounts.rows.delete(USER_ID);
+		await expect(change("Battery-Staple-2", "Another-Pass-3")).rejects.toBeInstanceOf(CredentialAccountMissingError);
 	});
 });
 
@@ -244,5 +288,13 @@ describe("Password reset", () => {
 
 	it("refuses an unknown link", async () => {
 		await expect(reset("forged", "Battery-Staple-2")).rejects.toBeInstanceOf(PasswordResetTokenInvalidError);
+	});
+
+	it("refuses a valid link whose account is gone", async () => {
+		await requestReset(EMAIL);
+		const [mail] = store.emails.sent;
+		store.accounts.rows.delete(USER_ID);
+
+		await expect(reset(mail?.detail ?? "", "Battery-Staple-2")).rejects.toBeInstanceOf(PasswordResetTokenInvalidError);
 	});
 });

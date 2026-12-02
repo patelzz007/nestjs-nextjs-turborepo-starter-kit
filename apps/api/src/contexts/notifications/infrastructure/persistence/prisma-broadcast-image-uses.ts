@@ -18,7 +18,9 @@ export class PrismaBroadcastImageUses implements BroadcastImageUses {
 			SELECT count(*)::int AS uses FROM public."Broadcast" b
 			 WHERE b."isDeleted" = false
 			   AND jsonb_path_exists(b.body, '$.** ? (@.type == "image" && @.attrs.fileId == $id)', jsonb_build_object('id', ${fileId}::text))`;
-		return z.array(CountRowSchema).parse(rows).at(0)?.uses ?? 0;
+		// An aggregate without GROUP BY always answers exactly one row.
+		const [count] = z.tuple([CountRowSchema]).parse(rows);
+		return count.uses;
 	}
 }
 

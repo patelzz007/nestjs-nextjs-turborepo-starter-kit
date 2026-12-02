@@ -24,6 +24,10 @@ describe("findLanAddress", () => {
 		expect(findLanAddress({ lo: [ipv4("127.0.0.1", true)], docker0: [ipv4("172.17.0.1")] })).toBe("172.17.0.1");
 		expect(findLanAddress({ lo: [ipv4("127.0.0.1", true)], utun0: [ipv4("100.96.0.7")] })).toBeNull();
 	});
+
+	it("skips an interface the operating system lists without addresses", () => {
+		expect(findLanAddress({ en1: undefined, en0: [ipv4("192.168.1.23")] })).toBe("192.168.1.23");
+	});
 });
 
 describe("resolveApiPublicUrl", () => {

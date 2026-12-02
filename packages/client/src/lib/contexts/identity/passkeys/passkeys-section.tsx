@@ -202,12 +202,10 @@ function AddPasskeyForm(): JSX.Element {
 			)}
 			<div className="grid gap-3 sm:grid-cols-2">
 				<div className="space-y-2">
-					<Label htmlFor="new-passkey-name">{PASSKEYS_LABELS.nameLabel}</Label>
-					<Input id="new-passkey-name" value={name} onChange={changeName} maxLength={PASSKEY_NAME_MAX_LENGTH} />
+					<Input id="new-passkey-name" label={PASSKEYS_LABELS.nameLabel} value={name} onChange={changeName} maxLength={PASSKEY_NAME_MAX_LENGTH} />
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="new-passkey-password">{PASSKEYS_LABELS.passwordLabel}</Label>
-					<PasswordInput id="new-passkey-password" value={password} onChange={changePassword} autoComplete="current-password" />
+					<PasswordInput id="new-passkey-password" label={PASSKEYS_LABELS.passwordLabel} value={password} onChange={changePassword} autoComplete="current-password" />
 				</div>
 			</div>
 			<Button type="submit" loading={pending} disabled={password.length === 0 || name.trim().length === 0}>
@@ -245,26 +243,29 @@ export function PasskeysSection(): JSX.Element {
 		},
 		[removeMutation],
 	);
-	const changeRemoveDialog = useCallback((open: boolean): void => {
-		if (!open) {
-			setToRemove(null);
-		}
+	// The dialog opens only through `setToRemove` (it has no trigger of its own), so it reports nothing but closing.
+	const changeRemoveDialog = useCallback((): void => {
+		setToRemove(null);
 	}, []);
-	const confirmRemove = useCallback((): void => {
-		if (toRemove === null) {
-			return;
-		}
-		void catchCaught(
-			removeMutation.mutateAsync({ passkeyId: toRemove.id }).then(async (): Promise<void> => {
-				setToRemove(null);
-				await reload();
-				toastMessage.success({ title: PASSKEYS_LABELS.removedTitle });
-			}),
-			(): void => {
-				// Shown in the dialog (removeMutation.error), which stays open.
-			},
-		);
-	}, [reload, removeMutation, toRemove]);
+	// Only while a passkey is chosen is there anything to confirm (the dialog is closed otherwise).
+	const confirmRemove = useMemo(
+		(): (() => void) | undefined =>
+			toRemove === null
+				? undefined
+				: (): void => {
+						void catchCaught(
+							removeMutation.mutateAsync({ passkeyId: toRemove.id }).then(async (): Promise<void> => {
+								setToRemove(null);
+								await reload();
+								toastMessage.success({ title: PASSKEYS_LABELS.removedTitle });
+							}),
+							(): void => {
+								// Shown in the dialog (removeMutation.error), which stays open.
+							},
+						);
+					},
+		[reload, removeMutation, toRemove],
+	);
 	const removeDialogLabels = useMemo((): UiKitLabelsOverride<"alertDialog"> => ({ confirm: PASSKEYS_LABELS.removeConfirm, loading: PASSKEYS_LABELS.removing }), []);
 	const loadingLabels = useMemo((): UiKitLabelsOverride<"skeletonRegion"> => ({ loading: PASSKEYS_LABELS.loading }), []);
 
@@ -296,7 +297,7 @@ export function PasskeysSection(): JSX.Element {
 					actionOrder="cancel-first"
 					labels={removeDialogLabels}
 					confirmLoading={removeMutation.isPending}
-					onConfirm={confirmRemove}>
+					{...(confirmRemove === undefined ? {} : { onConfirm: confirmRemove })}>
 					<AlertDialogMedia severity="critical">
 						<Trash2 aria-hidden="true" />
 					</AlertDialogMedia>

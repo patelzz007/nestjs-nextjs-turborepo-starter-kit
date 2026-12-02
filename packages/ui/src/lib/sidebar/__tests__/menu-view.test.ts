@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildSidebarView, computeRouteState, isRouteActive, type SidebarMenuItemLike } from "../menu-view";
+import { buildSidebarView, computeRouteState, filterItemsBySearch, isRouteActive, type SidebarMenuDataLike, type SidebarMenuItemLike } from "../menu-view";
 
 /** Merchant-style branch: the parent shares its URL with its first child. */
 const REWARDS_MENU: readonly SidebarMenuItemLike[] = [
@@ -109,6 +109,27 @@ describe("computeRouteState", () => {
 		expect(autoExpandedItems["my-wallet"]).toBe(true);
 	});
 
+	it("keeps the first of two equally close entries in one branch, and a closer match over a later, looser one", () => {
+		const twins: readonly SidebarMenuItemLike[] = [
+			{
+				id: "reports",
+				title: "Reports",
+				url: "/reports",
+				children: [
+					{ id: "monthly", title: "Monthly", url: "/reports/all" },
+					{ id: "all", title: "All", url: "/reports/all" },
+				],
+			},
+		];
+		expect(computeRouteState(twins, "/reports/all").activeItems).toStrictEqual({ monthly: true });
+
+		const deepFirst: readonly SidebarMenuItemLike[] = [
+			{ id: "claims", title: "Claims", url: "/dashboard/claims" },
+			{ id: "dashboard", title: "Dashboard", url: "/dashboard" },
+		];
+		expect(computeRouteState(deepFirst, "/dashboard/claims/42").activeItems).toStrictEqual({ claims: true });
+	});
+
 	it("never highlights disabled items", () => {
 		const menu: readonly SidebarMenuItemLike[] = [
 			{ id: "docs", title: "Docs", url: "/docs", children: [{ id: "docs-alpha", title: "Alpha", url: "/docs/alpha", disabled: true }] },
@@ -162,5 +183,57 @@ describe("buildSidebarView section keys (enhancement 5.12)", () => {
 	it("keys a section by its title when it has no key of its own", () => {
 		const view = buildSidebarView({ menu: { sections: [{ title: "Main", items: [ITEM] }], bottomItems: [] }, pathname: "/", sectionOrder: null, searchQuery: "" });
 		expect(view.sectionKeys).toStrictEqual(["Main"]);
+	});
+});
+
+describe("filterItemsBySearch", () => {
+	const ITEMS: readonly SidebarMenuItemLike[] = [
+		{ id: "users", title: "Users", url: "/users", icon: "users", children: [{ id: "invites", title: "Invites", url: "/users/invites" }] },
+		{ id: "billing", title: "Billing", url: "/billing", children: [{ id: "plans", title: "Plans", url: "/billing/plans" }] },
+		{ id: "soon", title: "Reports", url: "/reports", disabled: true, children: [{ id: "exports", title: "Exports", url: "/reports/exports" }] },
+	];
+
+	it("keeps everything for a blank search", () => {
+		expect(filterItemsBySearch(ITEMS, "   ")).toBe(ITEMS);
+	});
+
+	it("keeps a parent through a matching child, showing only the children that match", () => {
+		expect(filterItemsBySearch(ITEMS, "plans")).toEqual([{ ...ITEMS.at(1), children: [{ id: "plans", title: "Plans", url: "/billing/plans" }] }]);
+	});
+
+	it("keeps a matching parent with all its children, matching every word against title, address and icon", () => {
+		expect(filterItemsBySearch(ITEMS, "USERS /users")).toEqual([ITEMS.at(0)]);
+	});
+
+	it("matches a disabled item by its own title only, never through its children", () => {
+		expect(filterItemsBySearch(ITEMS, "reports")).toStrictEqual([ITEMS.at(2)]);
+		expect(filterItemsBySearch(ITEMS, "exports")).toStrictEqual([]);
+	});
+});
+
+describe("buildSidebarView ordering and search", () => {
+	const MENU: SidebarMenuDataLike = {
+		sections: [
+			{ title: "Main", items: [{ id: "home", title: "Home", url: "/" }] },
+			{ title: "People", items: [{ id: "users", title: "Users", url: "/users" }] },
+			{ title: "Money", items: [{ id: "billing", title: "Billing", url: "/billing" }] },
+		],
+		bottomItems: [{ id: "help", title: "Help", url: "/help" }],
+	};
+
+	it("orders the saved sections first, then any it does not know in their own order", () => {
+		const view = buildSidebarView({ menu: MENU, pathname: "/", sectionOrder: ["Money"], searchQuery: "" });
+
+		expect(view.sections.map((section) => section.key)).toStrictEqual(["Money", "Main", "People"]);
+		expect(buildSidebarView({ menu: MENU, pathname: "/", sectionOrder: ["People", "Main"], searchQuery: "" }).sections.map((section) => section.key)).toStrictEqual([
+			"People",
+			"Main",
+			"Money",
+		]);
+	});
+
+	it("says there are no results only when no section and no bottom item matches", () => {
+		expect(buildSidebarView({ menu: MENU, pathname: "/", sectionOrder: null, searchQuery: "nothing" }).noResults).toBe(true);
+		expect(buildSidebarView({ menu: MENU, pathname: "/", sectionOrder: null, searchQuery: "help" }).noResults).toBe(false);
 	});
 });

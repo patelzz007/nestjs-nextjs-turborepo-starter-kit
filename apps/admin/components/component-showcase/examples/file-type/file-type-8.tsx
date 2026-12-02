@@ -63,7 +63,7 @@ const QUEUE: QueuedFile[] = [
 const BYTES_PER_KB = 1_000;
 const BYTES_PER_MB = 1_000_000;
 
-function formatSize(bytes: number): string {
+export function formatSize(bytes: number): string {
 	return bytes < BYTES_PER_MB ? `${String(Math.round(bytes / BYTES_PER_KB))} KB` : `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
 }
 

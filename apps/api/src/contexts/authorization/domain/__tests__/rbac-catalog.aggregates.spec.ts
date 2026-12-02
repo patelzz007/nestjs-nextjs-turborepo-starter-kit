@@ -3,7 +3,13 @@ import { epochMs, type EpochMs } from "@workspace/shared";
 
 import { PermissionAggregate, type PermissionState } from "../aggregates/permission.aggregate";
 import { RoleAggregate, ROLE_NAME_MAX_LENGTH, type RoleState } from "../aggregates/role.aggregate";
-import { DeletedPermissionNotFoundError, DeletedRoleNotFoundError, SystemPermissionImmutableError, SystemRoleImmutableError } from "../errors/authorization.errors";
+import {
+	DeletedPermissionNotFoundError,
+	DeletedRoleNotFoundError,
+	RoleNameTakenError,
+	SystemPermissionImmutableError,
+	SystemRoleImmutableError,
+} from "../errors/authorization.errors";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 
 const NOW: EpochMs = epochMs(1_800_000_000_000);
@@ -41,6 +47,29 @@ function permission(overrides: Partial<PermissionState> = {}): PermissionAggrega
 	});
 }
 
+describe("RBAC revisions of every field", () => {
+	it("renames and deactivates a role in one revision", () => {
+		const subject = role();
+
+		subject.revise({ name: "Shift Lead", isActive: false }, LATER);
+
+		expect(subject.snapshot()).toMatchObject({ name: "Shift Lead", isActive: false, description: null });
+	});
+
+	it("re-describes a permission without touching its group", () => {
+		const subject = permission({ group: "Accounts" });
+
+		subject.revise({ description: "Create users" }, LATER);
+
+		expect(subject.snapshot()).toMatchObject({ description: "Create users", group: "Accounts", updatedAt: LATER });
+	});
+
+	it("says a taken role name can be restored only when it belongs to a deleted role", () => {
+		expect(new RoleNameTakenError("Auditor", true).message).toBe('Role "Auditor" already exists (restore it if it was deleted)');
+		expect(new RoleNameTakenError("Auditor", false).message).toBe('Role "Auditor" already exists');
+	});
+});
+
 describe("RoleAggregate", () => {
 	it("creates an active custom role and records the creation", () => {
 		const created = RoleAggregate.create({ id: "role-2", name: "Auditor", description: "reads" }, NOW);
@@ -53,8 +82,9 @@ describe("RoleAggregate", () => {
 	it("revises only the given fields and knows a rename", () => {
 		const subject = role();
 
-		expect(subject.isRenamedBy({ name: "Location Manager" })).toBe(false);
-		expect(subject.isRenamedBy({ name: "Shift Lead" })).toBe(true);
+		expect(subject.newNameIn({ name: "Location Manager" })).toBeNull();
+		expect(subject.newNameIn({})).toBeNull();
+		expect(subject.newNameIn({ name: "Shift Lead" })).toBe("Shift Lead");
 		subject.revise({ description: "runs the store" }, LATER);
 
 		expect(subject.snapshot()).toMatchObject({ name: "Location Manager", description: "runs the store", updatedAt: LATER });

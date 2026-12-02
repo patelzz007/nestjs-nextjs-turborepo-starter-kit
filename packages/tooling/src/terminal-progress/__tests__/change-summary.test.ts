@@ -48,6 +48,8 @@ describe("describePush", () => {
 		expect(summary.headline).toBe("main → origin/main · 2 commits · 1 file · +3 −1");
 		expect(summary.commits).toHaveLength(2);
 		expect(summary.files).toHaveLength(1);
+		// A binary file has no line counts: it adds a file, not lines.
+		expect(describePush([REF], "origin", fakeGit("abc\tOne\n", "3\t1\tsrc/a.ts\n-\t-\tlogo.png\n")).headline).toBe("main → origin/main · 1 commit · 2 files · +3 −1");
 	});
 
 	it("walks what the remote lacks, or for a new branch what no remote has", () => {

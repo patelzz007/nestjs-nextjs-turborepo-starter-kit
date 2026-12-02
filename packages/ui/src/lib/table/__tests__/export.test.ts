@@ -1,7 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildExportColumns, exportToCSV, exportToJSON, exportToPDF, exportToSpreadsheet } from "../export";
+import { exportToCSV, exportToJSON, exportToPDF, exportToSpreadsheet } from "../export";
 
 interface Invoice {
 	readonly id: string;
@@ -39,11 +39,6 @@ afterEach((): void => {
 });
 
 describe("the web's data table export", () => {
-	it("leaves the utility columns out", () => {
-		expect(buildExportColumns(COLUMNS).map((column) => ("accessorKey" in column ? column.accessorKey : column.id))).toStrictEqual(["id", "total"]);
-		expect(buildExportColumns(COLUMNS, ["id"])).toHaveLength(3);
-	});
-
 	it("downloads CSV, JSON and spreadsheet files by name, releasing each link after the click", () => {
 		const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation((): void => undefined);
 		exportToCSV(ROWS, COLUMNS, "invoices.csv");

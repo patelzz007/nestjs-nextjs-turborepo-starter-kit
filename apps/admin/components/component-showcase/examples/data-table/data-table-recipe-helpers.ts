@@ -1,6 +1,8 @@
 // Small pure helpers the DataTable recipes share. They belong to the recipes (the smart layer), not to the table: the
 // table only draws what the recipes hand it.
 
+import { itemAt } from "@workspace/shared";
+
 /** Where a value sits between `min` and `max`, from 0 to 1; the middle (0.5) when every value is the same. */
 export function normalizeToScale(value: number, min: number, max: number): number {
 	if (max === min) {
@@ -32,7 +34,7 @@ export const HEAT_SCALE_CLASSES: readonly string[] = [
 /** The heat-scale class for a value placed on a 0..1 scale. */
 export function heatClassFor(scaled: number): string {
 	const index = Math.min(HEAT_SCALE_CLASSES.length - 1, Math.floor(scaled * HEAT_SCALE_CLASSES.length));
-	return HEAT_SCALE_CLASSES.at(index) ?? "";
+	return itemAt(HEAT_SCALE_CLASSES, index, "");
 }
 
 /** How a number moved from one period to the next. */

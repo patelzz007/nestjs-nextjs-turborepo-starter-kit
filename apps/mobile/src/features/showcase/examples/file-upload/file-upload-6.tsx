@@ -19,7 +19,7 @@ const COLUMNS: readonly TableColumn<Column>[] = [
 ];
 
 /** One file as a row: its name, type, size and where its upload is. */
-function rowOf(file: UploadFile): TableRow<Column> {
+export function rowOf(file: UploadFile): TableRow<Column> {
 	return {
 		key: file.id,
 		cells: {

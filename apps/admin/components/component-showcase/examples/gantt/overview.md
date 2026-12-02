@@ -30,7 +30,7 @@ Plans are about time and order. Seeing bars against dates, with the dependencies
 ### Gantt features
 
 - **Five scales.** Day, week, month, quarter and year.
-- **Tree of resources.** Groups roll up into summary bars; rows reorder by drag.
+- **Tree of resources.** Groups roll up into summary bars; rows reorder by drag, or by the arrow keys on a row's grip.
 - **Interactions.** Drag, resize, slot selection, each switchable; `onEventUpdate` to accept or adjust.
 - **Dependencies and milestones.** Finish-to-start arrows; zero-length diamonds.
 - **Baselines and progress.** Planned dates ghosted behind actual bars.

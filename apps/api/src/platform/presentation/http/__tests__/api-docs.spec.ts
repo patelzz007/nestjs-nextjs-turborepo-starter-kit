@@ -30,6 +30,11 @@ class DocsProbeController {
 	public status(): string {
 		return "ok";
 	}
+
+	/** A helper method, not a route: the public-operation scan must skip it. */
+	public describeProbe(): string {
+		return "docs probe";
+	}
 }
 
 const pingDescriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(DocsProbeController.prototype, "ping");

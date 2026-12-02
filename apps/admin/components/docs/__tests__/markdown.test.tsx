@@ -36,6 +36,41 @@ describe("Markdown", () => {
 		expect(anchor?.getAttribute("aria-label")).toBe("Link to this section");
 	});
 
+	it("draws tables, lists, emphasis, rules, callouts and inline code in the kit's typography", () => {
+		const source = [
+			"| Name | Kind |",
+			"| --- | --- |",
+			"| `id` | string |",
+			"",
+			"- one",
+			"- **two**",
+			"",
+			"1. first",
+			"",
+			"---",
+			"",
+			"> A tip worth keeping.",
+			"",
+			"Use `pnpm test` here, a [page](/docs/setup) and an [anchor-less link]().",
+			"",
+			"```",
+			"line one",
+			"line two",
+			"```",
+		].join("\n");
+		const { container, getByRole } = render(<Markdown source={source} />, { wrapper: UiKitTestProviders });
+
+		expect(getByRole("table")).toBeTruthy();
+		expect(container.querySelectorAll("th")).toHaveLength(2);
+		expect(container.querySelector("ul")?.textContent).toContain("two");
+		expect(container.querySelector("ol")?.textContent).toContain("first");
+		expect(container.querySelector('[data-slot="separator"]')).not.toBeNull();
+		expect(container.querySelector("aside")?.textContent).toContain("A tip worth keeping.");
+		expect(getByRole("link", { name: "page" }).getAttribute("href")).toBe("/docs/setup");
+		expect(container.querySelectorAll('[data-slot="code-block"]')).toHaveLength(1);
+		expect(container.querySelectorAll("code.font-mono").length).toBeGreaterThan(0);
+	});
+
 	it("keeps in-page links in the same tab, and opens external ones in a new one", () => {
 		const { getByRole } = render(<Markdown source={"[up](#going-live) and [Base UI](https://base-ui.com)"} />, { wrapper: UiKitTestProviders });
 

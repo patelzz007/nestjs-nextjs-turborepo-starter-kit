@@ -7,6 +7,8 @@ import { Gantt, type GanttApi, type GanttColumnContext, type GanttTreePanelConfi
 import { GanttNav, GanttToolbar } from "@workspace/ui/components/gantt/gantt-nav";
 import type { GanttClock, GanttEvent, GanttResource } from "@workspace/ui/components/gantt/gantt-types";
 import { GanttView } from "@workspace/ui/components/gantt/gantt-view";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
+import { requireMapValue } from "@workspace/shared";
 import { addDays, parseISO, startOfDay, startOfWeek } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import type * as React from "react";
@@ -112,12 +114,13 @@ function renderResourceLabel({ resource, isGroup }: GanttColumnContext): React.R
 	if (isGroup) {
 		return undefined;
 	}
-	const person = RESOURCE_META.get(resource.id);
+	// Every person row has its meta: only group rows (handled above) have none.
+	const person = requireMapValue(RESOURCE_META, resource.id, "person");
 	return (
 		<span className="flex min-w-0 items-center gap-2">
 			<Avatar className="size-5">
-				<AvatarImage src={person?.avatar} alt={resource.title} />
-				<AvatarFallback className="text-xs">{person?.initials ?? resource.title.charAt(0)}</AvatarFallback>
+				<AvatarImage src={person.avatar} alt={resource.title} />
+				<AvatarFallback className="text-xs">{person.initials}</AvatarFallback>
 			</Avatar>
 			<span className="truncate">{resource.title}</span>
 		</span>
@@ -133,28 +136,27 @@ export function Gantt4Example(): React.JSX.Element {
 	// Add a 2-day assignment to the next teammate in rotation. Successive adds
 	// to the same person overlap and stack into extra lanes on that row.
 	const addAssignment = useCallback((): void => {
-		const api = apiRef.current;
-		if (api === null) {
-			return;
-		}
+		const api = requireCurrent(apiRef, "schedule");
 		const n = addedRef.current;
 		addedRef.current = n + 1;
-		const person = PEOPLE[n % PEOPLE.length];
-		const task = TASK_POOL[n % TASK_POOL.length];
-		if (person === undefined || task === undefined) {
-			return;
-		}
+		const personAt = n % PEOPLE.length;
+		const taskAt = n % TASK_POOL.length;
 		const week = startOfWeek(startOfDay(SAMPLE_NOW), { weekStartsOn: 0 });
 		const start = addDays(week, (n % ASSIGNMENT_START_DAYS) + 1);
-		api.addEvent({
-			id: `bar-extra-${String(n)}`,
-			title: task.title,
-			start,
-			end: addDays(start, ASSIGNMENT_DAYS),
-			allDay: true,
-			color: task.color,
-			resourceId: person,
-		});
+		// The rotation keeps both picks in range, so each slice holds exactly the one person and the one task.
+		for (const person of PEOPLE.slice(personAt, personAt + 1)) {
+			for (const task of TASK_POOL.slice(taskAt, taskAt + 1)) {
+				api.addEvent({
+					id: `bar-extra-${String(n)}`,
+					title: task.title,
+					start,
+					end: addDays(start, ASSIGNMENT_DAYS),
+					allDay: true,
+					color: task.color,
+					resourceId: person,
+				});
+			}
+		}
 	}, []);
 
 	return (

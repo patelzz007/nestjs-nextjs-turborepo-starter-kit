@@ -50,7 +50,8 @@ function wallClockAsUtcMs(epochMs: number, timeZone: string): number {
 			.formatToParts(new Date(epochMs))
 			.map((part) => [part.type, Number(part.value)]),
 	);
-	const read = (type: Intl.DateTimeFormatPartTypes): number => parts.get(type) ?? 0;
+	// The formatter always writes every one of these parts.
+	const read = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.get(type));
 	return Date.UTC(read("year"), read("month") - 1, read("day"), read("hour"), read("minute"), read("second"));
 }
 

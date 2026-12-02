@@ -63,7 +63,7 @@ const TAB_SPACES = "  ";
 const STOP_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 const PLAIN_TINT: Tint = { title: String, active: String, pass: String, fail: String, warn: String, quiet: String };
-const COLOUR_TINT: Tint = {
+export const COLOUR_TINT: Tint = {
 	title: (text) => styleText("bold", text, { validateStream: false }),
 	active: (text) => styleText("cyan", text, { validateStream: false }),
 	pass: (text) => styleText("green", text, { validateStream: false }),
@@ -168,7 +168,8 @@ export async function runChecks(options: RunChecksOptions): Promise<boolean> {
 		}
 		if (dashboard === undefined) {
 			const finished = progress.find((current) => current.id === check.id);
-			stream.write(`${exitCode === 0 ? "✓" : "✗"} ${check.label} (${formatDuration(finished?.elapsedMs ?? 0)})\n`);
+			// The check was just finished above, so it is there with its time.
+			stream.write(`${exitCode === 0 ? "✓" : "✗"} ${check.label} (${formatDuration(Number(finished?.elapsedMs))})\n`);
 		}
 	}
 

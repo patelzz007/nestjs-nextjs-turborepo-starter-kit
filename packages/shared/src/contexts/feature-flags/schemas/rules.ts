@@ -28,6 +28,18 @@ export const PercentageSchema = z.number().int().min(PERCENTAGE_MIN).max(PERCENT
 export const RolloutStepSchema = z.object({ at: EpochMsSchema, percentage: PercentageSchema });
 export type RolloutStep = z.output<typeof RolloutStepSchema>;
 
+/** Whether each step comes strictly after the one before it. */
+function stepsAscend(steps: readonly RolloutStep[]): boolean {
+	let previousAt = Number.NEGATIVE_INFINITY;
+	for (const step of steps) {
+		if (step.at <= previousAt) {
+			return false;
+		}
+		previousAt = step.at;
+	}
+	return true;
+}
+
 /**
  * A rule's share of matching subjects. FIXED: one percentage. SCHEDULED: steps at set times; before the
  * first step the share is 0, then each step's share holds until the next (worked out from the clock).
@@ -36,7 +48,7 @@ export const RolloutSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("FIXED"), percentage: PercentageSchema }),
 	z
 		.object({ kind: z.literal("SCHEDULED"), steps: z.array(RolloutStepSchema).min(SCHEDULE_MIN_STEPS).max(SCHEDULE_MAX_STEPS) })
-		.refine((rollout) => rollout.steps.every((step, index, steps) => index === 0 || (steps.at(index - 1)?.at ?? step.at) < step.at), {
+		.refine((rollout) => stepsAscend(rollout.steps), {
 			message: "Each step must come after the one before it",
 			path: ["steps"],
 		}),

@@ -16,7 +16,8 @@ const fonts: readonly Font[] = [
 
 const DEFAULT_FONT = "sans";
 
-function formatFont(value: string): React.ReactNode {
+/** The trigger's label for a value: its font, or the raw value when it names no font. */
+export function formatFont(value: string): React.ReactNode {
 	const font = fonts.find((item) => item.value === value);
 	return font === undefined ? value : <span className={font.className}>{font.label}</span>;
 }

@@ -2,10 +2,9 @@
 
 import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-messages";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
-import { LocationCreateSchema, type LocationResponse } from "@workspace/shared";
+import { firstIssueMessage, LocationCreateSchema, type LocationResponse } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import * as React from "react";
 
@@ -71,7 +70,8 @@ export function LocationRequestForm({ tenantSlug, mode, location, onSuccess, onC
 
 			const parsed = LocationCreateSchema.safeParse(payload);
 			if (!parsed.success) {
-				setError(parsed.error.message || "Check the store details and try again.");
+				// The first problem in words: a Zod error's own `message` is its issue list as JSON, not something to show.
+				setError(firstIssueMessage(parsed.error, "Check the store details and try again."));
 				return;
 			}
 
@@ -93,16 +93,13 @@ export function LocationRequestForm({ tenantSlug, mode, location, onSuccess, onC
 	return (
 		<form className="space-y-4" onSubmit={handleSubmit}>
 			<div className="space-y-2">
-				<Label htmlFor="location-name">Store name</Label>
-				<Input id="location-name" value={name} onChange={handleNameChange} disabled={isPending} required />
+				<Input id="location-name" label="Store name" value={name} onChange={handleNameChange} disabled={isPending} required />
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor="location-address">Address</Label>
-				<Textarea id="location-address" value={addressText} onChange={handleAddressChange} disabled={isPending} required rows={3} />
+				<Textarea id="location-address" label="Address" value={addressText} onChange={handleAddressChange} disabled={isPending} required rows={3} />
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor="location-phone">Contact phone (optional)</Label>
-				<Input id="location-phone" value={contactPhone} onChange={handlePhoneChange} disabled={isPending} />
+				<Input id="location-phone" label="Contact phone (optional)" value={contactPhone} onChange={handlePhoneChange} disabled={isPending} />
 			</div>
 			{error !== null ? <p className="text-sm text-destructive">{error}</p> : null}
 			<div className="flex flex-wrap gap-2">

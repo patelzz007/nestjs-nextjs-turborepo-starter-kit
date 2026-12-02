@@ -105,7 +105,6 @@ const ACCEPT_ANY = "*";
 const ACCEPT_SEPARATOR = ",";
 const EXTENSION_PREFIX = ".";
 const MIME_WILDCARD_SUFFIX = "/*";
-const MIME_SEPARATOR = "/";
 
 /** `"Report.final.PDF"` → `".pdf"`; no dot → `""`. */
 function fileExtension(name: string): string {
@@ -132,8 +131,8 @@ export function isFileAccepted(file: Pick<FileMetadata, "name" | "type">, accept
 				return extension === entry;
 			}
 			if (entry.endsWith(MIME_WILDCARD_SUFFIX)) {
-				const [baseType] = entry.split(MIME_SEPARATOR);
-				return mimeType.startsWith(`${baseType ?? ""}${MIME_SEPARATOR}`);
+				// `image/*` matches every type that starts `image/`: the entry without its `*`.
+				return mimeType.startsWith(entry.slice(0, -ACCEPT_ANY.length));
 			}
 			return mimeType === entry;
 		});

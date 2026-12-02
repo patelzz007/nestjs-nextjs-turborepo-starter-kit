@@ -23,23 +23,23 @@ export class RewardCodeHashKeyRingEmptyError extends Error {
  */
 export class RewardCodeHasher {
 	private readonly keys: readonly (readonly [version: number, key: Buffer])[];
+	/** The highest version: new codes are hashed with it. */
+	private readonly current: readonly [version: number, key: Buffer];
 
 	public constructor(keyRing: Readonly<Record<number, string>>) {
 		this.keys = Object.entries(keyRing)
 			.map(([version, key]): [number, Buffer] => [Number(version), Buffer.from(key, "base64")])
 			.sort(([leftVersion], [rightVersion]) => rightVersion - leftVersion);
-		if (this.keys.length === 0) {
-			throw new RewardCodeHashKeyRingEmptyError();
-		}
-	}
-
-	/** The stored hash of a newly issued code (current key version). */
-	public hash(code: string): string {
 		const [current] = this.keys;
 		if (current === undefined) {
 			throw new RewardCodeHashKeyRingEmptyError();
 		}
-		const [version, key] = current;
+		this.current = current;
+	}
+
+	/** The stored hash of a newly issued code (current key version). */
+	public hash(code: string): string {
+		const [version, key] = this.current;
 		return this.digest(version, key, code);
 	}
 

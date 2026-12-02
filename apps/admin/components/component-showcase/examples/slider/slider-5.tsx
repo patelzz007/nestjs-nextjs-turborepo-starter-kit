@@ -1,6 +1,6 @@
 "use client";
 
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { Label } from "@workspace/ui/components/label";
 import { Slider } from "@workspace/ui/components/slider";
 import * as React from "react";
@@ -18,7 +18,7 @@ export function Slider5Example(): React.JSX.Element {
 	const [start = RANGE_MIN, end = RANGE_MAX] = value;
 
 	const handleValueChange = React.useCallback((next: number | readonly number[]): void => {
-		setValue(isArrayValue(next) ? next : [next]);
+		setValue(toValueList(next));
 	}, []);
 
 	return (

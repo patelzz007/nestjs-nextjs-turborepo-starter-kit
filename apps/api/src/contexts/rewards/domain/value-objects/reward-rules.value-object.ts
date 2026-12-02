@@ -6,6 +6,17 @@ import { MinorUnits } from "./minor-units.value-object";
 /** Every rule except the minimum spend, as stored in the reward's `rules` JSON column. */
 export type StoredRewardRuleValues = Readonly<Record<string, number>>;
 
+/** The rules that are set: an API body may name a rule with no value, which sets nothing. */
+function setRules(rules: Readonly<Record<string, number | undefined>>): StoredRewardRuleValues {
+	const set: Record<string, number> = {};
+	for (const [name, value] of Object.entries(rules)) {
+		if (value !== undefined) {
+			set[name] = value;
+		}
+	}
+	return set;
+}
+
 /**
  * A reward's redemption rules. The minimum spend lives in its own integer column (sen), the single
  * source of truth; the other rules stay JSON. Writing the minimum twice would leave two sources
@@ -24,13 +35,7 @@ export class RewardRulesValue {
 	/** Validated API rules (`minSpendMyr` in ringgit). */
 	public static fromApi(rules: RewardRules): RewardRulesValue {
 		const { minSpendMyr, ...rest } = RewardRulesSchema.parse(rules);
-		const others: Record<string, number> = {};
-		for (const [name, value] of Object.entries(rest)) {
-			if (value !== undefined) {
-				others[name] = value;
-			}
-		}
-		return new RewardRulesValue(others, minSpendMyr === undefined ? null : MinorUnits.fromMajor(minSpendMyr));
+		return new RewardRulesValue(setRules(rest), minSpendMyr === undefined ? null : MinorUnits.fromMajor(minSpendMyr));
 	}
 
 	/** Stored columns. JSON that does not match the rules schema is an integrity fault, never "no rules". */
@@ -40,15 +45,9 @@ export class RewardRulesValue {
 			throw new RewardRulesInvalidError(parsed.error.message);
 		}
 		const { minSpendMyr: legacyMinSpendMyr, ...rest } = parsed?.data ?? {};
-		const others: Record<string, number> = {};
-		for (const [name, value] of Object.entries(rest)) {
-			if (value !== undefined) {
-				others[name] = value;
-			}
-		}
 		// The column wins; a minimum left in the JSON by an older write is read as before.
 		const minSpend = minSpendMinor !== null ? MinorUnits.of(minSpendMinor) : legacyMinSpendMyr === undefined ? null : MinorUnits.fromMajor(legacyMinSpendMyr);
-		return new RewardRulesValue(others, minSpend);
+		return new RewardRulesValue(setRules(rest), minSpend);
 	}
 
 	/** The `rules` JSON column; `null` when no rule other than the minimum spend is set. */

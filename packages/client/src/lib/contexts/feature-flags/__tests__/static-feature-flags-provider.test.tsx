@@ -62,6 +62,17 @@ describe("StaticFeatureFlagsProvider", () => {
 		expect(screen.queryByText("on")).toBeNull();
 	});
 
+	it("renders the gated children while the flag is on", () => {
+		render(
+			<StaticFeatureFlagsProvider bundle={null}>
+				<FeatureFlagGate flag="web-activity">
+					<p>on</p>
+				</FeatureFlagGate>
+			</StaticFeatureFlagsProvider>,
+		);
+		expect(screen.getByText("on")).toBeTruthy();
+	});
+
 	it("refuses to be read outside a provider", () => {
 		vi.spyOn(console, "error").mockImplementation((): void => {
 			// React reports the thrown render error

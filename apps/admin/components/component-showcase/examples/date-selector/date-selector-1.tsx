@@ -11,7 +11,7 @@ const JSON_INDENT = 2;
 const DEBUG_DATE_FORMAT = "MM/dd/yyyy";
 
 /** The value as plain JSON, with its dates printed in the debug format rather than as ISO timestamps. */
-function debugView(value: DateSelectorValue): Readonly<Record<string, string | number | DateSelectorValue["rangeStart"]>> {
+export function debugView(value: DateSelectorValue): Readonly<Record<string, string | number | DateSelectorValue["rangeStart"]>> {
 	const { startDate, endDate, ...rest } = value;
 	return {
 		...rest,

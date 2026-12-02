@@ -76,6 +76,7 @@ describe("treeProgress", () => {
 		expect(treeProgress(task({ id: "s", rollup: { children: { done: 1, total: 2 }, points: { done: 0, total: 0 } } }))).toBe(50);
 		expect(treeProgress(step)).toBe(33);
 		expect(treeProgress(subtask)).toBe(50);
+		expect(treeProgress({ ...subtask, steps: { done: 0, total: 0 } })).toBeNull();
 		expect(treeProgress(loose)).toBeNull();
 	});
 });

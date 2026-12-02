@@ -86,4 +86,5 @@ c-gantt-8
 ## Accessibility
 
 - The resource pane is a tree navigable with the arrow keys; bars are focusable and can be moved and resized from the keyboard.
+- With `onResourceReorder`, each row's grip is a focusable button: ArrowUp and ArrowDown move the row one place among its siblings, through the same `canReorderResource` check and announcement as a drag.
 - Bars carry accessible names with their dates in words; navigation buttons are labelled from the `gantt` messages.

@@ -1,8 +1,22 @@
 import { Logger } from "@nestjs/common";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DATABASE_CONNECT_TIMEOUT_MS } from "../database-pool.constants";
-import { closePrismaConnections, databasePoolBudget, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "../prisma-client-setup";
+import { closePrismaConnections, databasePoolBudget, logPrismaError, logPrismaQuery, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "../prisma-client-setup";
+
+describe("Prisma log event forwarding", () => {
+	it("logs an error event with its target, and a query event with its duration", () => {
+		const logger = new Logger("test");
+		const error = vi.spyOn(logger, "error").mockReturnValue(undefined);
+		const debug = vi.spyOn(logger, "debug").mockReturnValue(undefined);
+
+		logPrismaError(logger)({ message: "connection reset", target: "pg.query" });
+		logPrismaQuery(logger)({ query: "SELECT 1", duration: 3 });
+
+		expect(error).toHaveBeenCalledWith("Prisma error: connection reset (target: pg.query)");
+		expect(debug).toHaveBeenCalledWith("Query: SELECT 1 (3ms)");
+	});
+});
 
 /** Prisma's own `maxWait` when a client sets none. */
 const PRISMA_DEFAULT_MAX_WAIT_MS = 2_000;

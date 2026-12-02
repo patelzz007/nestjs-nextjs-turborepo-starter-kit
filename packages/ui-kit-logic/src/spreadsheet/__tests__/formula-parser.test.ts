@@ -95,6 +95,18 @@ describe("formula syntax errors and edge cases", () => {
 		expect(roundTrip("=+A1")).toBe("=+A1");
 	});
 
+	it("writes back FALSE, a bare name and an error value, and nothing for a formula it could not read", () => {
+		expect(roundTrip("=false")).toBe("=FALSE");
+		expect(roundTrip("=TaxRate*2")).toBe("=TaxRate*2");
+		expect(roundTrip("=#DIV/0!")).toBe("=#DIV/0!");
+		expect(roundTrip("=1+")).toBe("=");
+	});
+
+	it("reads trailing spaces as nothing, and a character no token takes as an unreadable formula", () => {
+		expect(roundTrip("=A1   ")).toBe("=A1");
+		expect(parseSpreadsheetFormula("=A1 @ 2").kind).toBe("invalid");
+	});
+
 	it("turns a range moved off the sheet into #REF!, and moves one that stays on it", () => {
 		expect(shiftSpreadsheetFormula("=SUM(A1:B2)", -1, 0)).toBe("=SUM(#REF!)");
 		expect(shiftSpreadsheetFormula("=SUM(A1:B2)", 1, 1)).toBe("=SUM(B2:C3)");

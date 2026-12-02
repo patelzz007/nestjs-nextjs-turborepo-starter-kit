@@ -56,7 +56,7 @@
 		"/components/[slug]/docs": 654336,
 		"/components/kanban-board": 735232,
 		"/components/kanban-board/tasks/[id]": 699392,
-		"/components/kanban-board/tasks/[id]/edit": 708608,
+		"/components/kanban-board/tasks/[id]/edit": 781312,
 		"/emails": 581632,
 		"/emails/log": 776192,
 		"/emails/templates": 587776,
@@ -168,7 +168,7 @@
 		"/t/[tenantSlug]/webhooks/[endpointId]/edit": 651264
 	},
 	"mobile": {
-		"ios": 9413632,
-		"android": 9400320
+		"ios": 9523200,
+		"android": 10342400
 	}
 }

@@ -6,6 +6,7 @@ import {
 	MerchantBorderedRowsSkeleton,
 	type MerchantBorderedRowsSkeletonProps,
 	MerchantGridRowsSkeleton,
+	MerchantHeadingSkeleton,
 	MerchantPageHeaderSkeleton,
 	MerchantSectionCardSkeleton,
 	MerchantStatCardsSkeleton,
@@ -93,6 +94,12 @@ describe("MerchantBorderedRowsSkeleton", () => {
 });
 
 describe("MerchantSectionCardSkeleton", () => {
+	it("draws a heading without its description line on request", () => {
+		const { container } = render(<MerchantHeadingSkeleton withDescription={false} />);
+
+		expect(bonesIn(container)).toBe(1);
+	});
+
 	it("draws the ruled header above the section's own bones", () => {
 		const { container } = render(
 			<MerchantSectionCardSkeleton withHeaderAction>

@@ -7,6 +7,8 @@ import type { GanttClock, GanttEvent, GanttResource } from "@workspace/ui/compon
 import { GanttView } from "@workspace/ui/components/gantt/gantt-view";
 import { addDays, parseISO, startOfDay, startOfWeek } from "date-fns";
 import type * as React from "react";
+import { requireMapValue } from "@workspace/shared";
+import { leafResourceTitles } from "@/components/component-showcase/examples/gantt/gantt-resource-titles";
 
 /** The sample clock: Wednesday 17 June 2026, 09:30 local — fixed so the timeline always opens on the same bars. */
 const SAMPLE_NOW = parseISO("2026-06-17T09:30:00");
@@ -52,13 +54,6 @@ function buildResources(anchor: Date): readonly GanttResource[] {
 	];
 }
 
-/** Leaf titles for bar labels, resolved from the tree by id. */
-function leafTitles(resources: readonly GanttResource[]): ReadonlyMap<string, string> {
-	return new Map(
-		resources.flatMap((group: GanttResource): readonly GanttResource[] => group.children ?? []).map((leaf: GanttResource): readonly [string, string] => [leaf.id, leaf.title]),
-	);
-}
-
 /** As-built fixture around the sample week: frozen plan vs actual dates. */
 function buildBars(anchor: Date, titles: ReadonlyMap<string, string>): readonly GanttEvent[] {
 	const week = startOfWeek(startOfDay(anchor), { weekStartsOn: 0 });
@@ -68,7 +63,8 @@ function buildBars(anchor: Date, titles: ReadonlyMap<string, string>): readonly 
 	// milestone, drawn as a diamond instead of a ghost bar.
 	const bar = (resourceId: string, startOffset: number, days: number, plannedOffset: number, plannedDays: number, color: string, progress?: number): GanttEvent => ({
 		id: `bar-${resourceId}`,
-		title: titles.get(resourceId) ?? resourceId,
+		// Every bar sits on a leaf row of the tree, so its title is always there.
+		title: requireMapValue(titles, resourceId, "row"),
 		start: day(startOffset),
 		end: day(startOffset + days),
 		baselineStart: day(plannedOffset),
@@ -96,7 +92,7 @@ function buildBars(anchor: Date, titles: ReadonlyMap<string, string>): readonly 
 }
 
 const RESOURCES: readonly GanttResource[] = buildResources(SAMPLE_NOW);
-const BARS: readonly GanttEvent[] = buildBars(SAMPLE_NOW, leafTitles(RESOURCES));
+const BARS: readonly GanttEvent[] = buildBars(SAMPLE_NOW, leafResourceTitles(RESOURCES));
 
 export function Gantt6Example(): React.JSX.Element {
 	return (

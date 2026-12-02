@@ -2,8 +2,10 @@
 // notifications/infrastructure/channels/sms-senders.ts — the SMS sender `SMS_PROVIDER` selects (ADR 070)
 // ============================================
 
+import { CaughtValueSchema } from "@workspace/shared";
 import { z } from "zod";
 
+import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import type { ChannelSendResult, SmsMessage, SmsSender } from "../../application/ports/channel-senders.port";
 import type { EmailTransport } from "../adapters/transports/email-transport";
 
@@ -52,7 +54,7 @@ export class MailpitSmsSender implements SmsSender {
 			});
 			return { kind: "sent", providerMessageId: receipt.providerMessageId };
 		} catch (error) {
-			return { kind: "failed", retryable: true, error: error instanceof Error ? error.message : "Mailpit refused the SMS" };
+			return { kind: "failed", retryable: true, error: readCaughtErrorMessage(CaughtValueSchema.parse(error)) };
 		}
 	}
 }
@@ -102,7 +104,7 @@ export class TwilioSmsSender implements SmsSender {
 				body,
 			});
 		} catch (error) {
-			return { kind: "failed", retryable: true, error: error instanceof Error ? error.message : "Twilio unreachable" };
+			return { kind: "failed", retryable: true, error: readCaughtErrorMessage(CaughtValueSchema.parse(error)) };
 		}
 		const json: string = await response.text();
 		if (response.ok) {

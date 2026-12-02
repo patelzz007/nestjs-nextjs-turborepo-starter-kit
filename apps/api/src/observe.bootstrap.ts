@@ -15,15 +15,7 @@ export function bootstrapObserve(config: ObserveConfig): ObserveBootstrapResult 
 	if (instrument === undefined) throw new Error("@nestjs/observe did not provide ObserveInstrument");
 
 	return {
-		imports: [
-			setup.ObserveModule.forRootAsync({
-				useFactory: (): { readonly appKey: string; readonly appSecret: string; readonly serviceId: string } => ({
-					appKey: config.appKey,
-					appSecret: config.appSecret,
-					serviceId: config.serviceId,
-				}),
-			}),
-		],
+		imports: [setup.ObserveModule.forRoot({ appKey: config.appKey, appSecret: config.appSecret, serviceId: config.serviceId })],
 		instrument,
 	};
 }

@@ -34,7 +34,7 @@ function asPdfBlob(file: File): Blob {
 }
 
 /** Checks a picked file and, when it is a PDF, holds a `blob:` URL for it until the file changes or the viewer unmounts. */
-function usePickedPdf(file: File | null): PdfDocumentState | null {
+function usePickedPdf(file: File | null): PdfDocumentState {
 	const [settled, setSettled] = React.useState<SettledFile | null>(null);
 
 	React.useEffect((): (() => void) | undefined => {
@@ -66,7 +66,7 @@ function usePickedPdf(file: File | null): PdfDocumentState | null {
 	}, [file]);
 
 	if (file === null) {
-		return null;
+		return { status: "idle" };
 	}
 	return settled?.file === file ? settled.state : { status: "checking", fileName: file.name };
 }
@@ -97,5 +97,6 @@ export function usePdfDocument(source: PdfViewerSource | null): PdfDocumentState
 	if (source.kind === "url") {
 		return { status: "ready", fileName: source.fileName, viewUrl: source.url, downloadUrl: source.downloadUrl ?? source.url };
 	}
-	return picked ?? { status: "checking", fileName: source.file.name };
+	// A file source: the picked file's own state (checking, then ready or failed).
+	return picked;
 }

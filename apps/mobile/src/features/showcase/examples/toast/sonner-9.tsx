@@ -12,14 +12,9 @@ const SENT = <Text className="text-caption font-sans text-muted-foreground">2m a
 
 export function Sonner9Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const show = React.useCallback((): void => {
-		shownId.current = toast.show("default", MESSAGE, {
+		toast.show("default", MESSAGE, {
 			title: "Alex Johnson",
 			leading: SENDER,
 			content: SENT,

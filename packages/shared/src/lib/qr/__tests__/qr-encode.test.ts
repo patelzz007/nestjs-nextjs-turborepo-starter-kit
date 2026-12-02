@@ -83,6 +83,13 @@ describe("encodeQr", () => {
 		expect(() => encodeQr("a".repeat(2954), { errorCorrectionLevel: "L" })).toThrow(QrDataTooLongError);
 	});
 
+	it("reports an unbounded need when the text's length overflows the largest version's count field", () => {
+		// Version 1 counts numeric text in 10 bits: 1024 digits cannot even be counted there.
+		const tooManyDigits = "1".repeat(1024);
+		expect(() => encodeQr(tooManyDigits, { maxVersion: 1 })).toThrow(QrDataTooLongError);
+		expect(() => encodeQr(tooManyDigits, { maxVersion: 1 })).toThrow(/^QR data too long: needs Infinity bits, version 1-M holds /u);
+	});
+
 	it("throws QrDataTooLongError with the sizes when the text exceeds maxVersion", () => {
 		let caught: QrDataTooLongError | undefined;
 		try {

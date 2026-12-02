@@ -18,7 +18,8 @@ export const TWILIO_SIGNATURE_HEADER = "x-twilio-signature";
 export function twilioSignature(authToken: string, url: string, params: Readonly<Record<string, string>>): string {
 	const data = Object.keys(params)
 		.sort()
-		.reduce((joined: string, key: string): string => `${joined}${key}${params[key] ?? ""}`, url);
+		// Each key comes from `params` itself, so it always has a value (`String` only narrows the type).
+		.reduce((joined: string, key: string): string => `${joined}${key}${String(params[key])}`, url);
 	return createHmac("sha1", authToken).update(data).digest("base64");
 }
 

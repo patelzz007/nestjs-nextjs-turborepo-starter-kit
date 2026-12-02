@@ -156,11 +156,17 @@ const dataTableRowFieldSchema = z.union([DataTableCellScalarSchema, DataTableStr
  */
 export function readDataTableRowField(row: object, key: string): DataTableCellScalar | object {
 	const field = z.object({ [key]: dataTableRowFieldSchema }).safeParse(row);
+	// A successful parse has the field (neither schema accepts it missing), so the defaults never apply.
 	if (field.success) {
-		return field.data[key] ?? "";
+		const { [key]: value = "" } = field.data;
+		return value;
 	}
 	const json = z.object({ [key]: z.json() }).safeParse(row);
-	return json.success ? (json.data[key] ?? "") : "";
+	if (!json.success) {
+		return "";
+	}
+	const { [key]: value = "" } = json.data;
+	return value;
 }
 
 export interface ReconcileDataTablePrefsInput {

@@ -106,7 +106,7 @@ export function LearningCenterView({ center }: LearningCenterViewProps): ReactEl
 						{heroTiles.map((item, index) => {
 							const cover = center.covers[item.id];
 							return (
-								<li key={item.id} className={`min-h-0 ${HERO_TILE_PLACEMENT[index] ?? ""}`}>
+								<li key={item.id} className={`min-h-0 ${HERO_TILE_PLACEMENT.slice(index, index + 1).join("")}`}>
 									<Link
 										to="/docs/$"
 										params={{ _splat: item.id }}

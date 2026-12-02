@@ -50,7 +50,7 @@ export type WebAuthnChallengeExpectation =
  * {@link PasskeyChallengeInvalidError}.
  */
 export class WebAuthnChallenge extends AggregateRoot<IdentityEvent> {
-	private consumedNow = false;
+	private consumedNowAt: EpochMs | null = null;
 
 	private constructor(private state: WebAuthnChallengeState) {
 		super();
@@ -94,7 +94,12 @@ export class WebAuthnChallenge extends AggregateRoot<IdentityEvent> {
 
 	/** Whether {@link WebAuthnChallenge.consumeFor} ran in this unit of work (the repository writes it conditionally). */
 	public get wasConsumed(): boolean {
-		return this.consumedNow;
+		return this.consumedNowAt !== null;
+	}
+
+	/** When {@link WebAuthnChallenge.consumeFor} spent it in this unit of work, or `null`. */
+	public get consumedInThisUnit(): EpochMs | null {
+		return this.consumedNowAt;
 	}
 
 	/** Whether `challengeDigest` (SHA-256 hex of what the browser signed) is this challenge. */
@@ -108,7 +113,7 @@ export class WebAuthnChallenge extends AggregateRoot<IdentityEvent> {
 			throw new PasskeyChallengeInvalidError();
 		}
 		this.state = { ...this.state, consumedAt: now };
-		this.consumedNow = true;
+		this.consumedNowAt = now;
 	}
 
 	private isFor(expected: WebAuthnChallengeExpectation): boolean {

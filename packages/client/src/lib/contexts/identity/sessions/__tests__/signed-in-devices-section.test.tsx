@@ -294,6 +294,21 @@ describe("SignedInDevicesSection — revoking a device", () => {
 		expect(mocks.revoke).not.toHaveBeenCalled();
 	});
 
+	it("keeps the dialog open, and marks the device busy, while its revoke runs", async () => {
+		mocks.revoke.mockReturnValue(new Promise<Envelope<RevokeSessionResponse>>((): void => undefined));
+		renderSection();
+
+		fireEvent.click(screen.getByRole("button", { name: "Revoke Alex’s iPhone" }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: SIGNED_IN_DEVICES_LABELS.revokeConfirm }));
+		await waitFor((): void => {
+			expect(mocks.revoke).toHaveBeenCalledTimes(1);
+		});
+		fireEvent.keyDown(dialog, { key: "Escape" });
+
+		expect(screen.getByRole("alertdialog")).toBeDefined();
+	});
+
 	it("keeps the dialog open with the API's error when the revoke fails", async () => {
 		mocks.revoke.mockRejectedValue(new ApiError({ message: "Session not found.", statusCode: 404 }));
 		renderSection();
@@ -323,6 +338,24 @@ describe("SignedInDevicesSection — sign out everywhere", () => {
 			expect(mocks.logoutEverywhere).toHaveBeenCalledTimes(1);
 		});
 		expect(toastMessage.error).not.toHaveBeenCalled();
+	});
+
+	it("can be cancelled, and stays open while the sign-out runs", async () => {
+		mocks.logoutEverywhere.mockReturnValue(new Promise<boolean>((): void => undefined));
+		renderSection();
+
+		fireEvent.click(screen.getByRole("button", { name: SIGNED_IN_DEVICES_LABELS.signOutEverywhere }));
+		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+		await waitFor((): void => {
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: SIGNED_IN_DEVICES_LABELS.signOutEverywhere }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: SIGNED_IN_DEVICES_LABELS.signOutEverywhereConfirm }));
+		fireEvent.keyDown(dialog, { key: "Escape" });
+
+		expect(screen.getByRole("alertdialog")).toBeDefined();
 	});
 
 	it("says so when the API did not confirm the sign-out", async () => {

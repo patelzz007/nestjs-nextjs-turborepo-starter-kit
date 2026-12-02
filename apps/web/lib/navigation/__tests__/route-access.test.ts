@@ -4,8 +4,9 @@ import type { CompiledSidebarMenuData, CompiledSidebarMenuItem, SidebarMenuData 
 import { createGrantedCapabilities, isCapabilityGranted, LIST_SLOT_INDEX, PERMISSION, type CapabilitySlug, type FeatureFlagKey } from "@workspace/shared";
 import { samplePathForPattern } from "@workspace/ui/lib/sidebar/navigation/route-patterns";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
-import { isWebAuthPath, isWebProtectedPath, isWebTokenAuthPath } from "@/contexts/identity/lib/routes";
+import { isWebAuthPath, isWebGuestBrowsablePath, isWebProtectedPath, isWebTokenAuthPath } from "@/contexts/identity/lib/routes";
 import { WEB_ACTIVITY_FEATURE, WEB_FEATURE_FLAGS } from "@/lib/feature-flags";
 import {
 	applyWebRouteAuthorization,
@@ -19,7 +20,7 @@ import {
 	type WebRouteSession,
 } from "@/lib/navigation/route-access";
 import { USER_SIDEBAR_MENU } from "@/lib/navigation/sidebar-menu";
-import { accessiblePaletteItems, WEB_PALETTE_ITEMS } from "@/lib/palette/nav-items";
+import { accessiblePaletteItems, renderWebPaletteIcon, WEB_PALETTE_ITEMS } from "@/lib/palette/nav-items";
 import { isPathWithin, publicRewardDetailPath, rewardDetailPath, ROUTE_PREFIXES, ROUTES, walletClaimPath } from "@/lib/routes";
 import { listAppPageRoutes } from "@/testing/app-routes";
 
@@ -138,6 +139,24 @@ describe("isWebRouteAllowed", () => {
 		const rule: WebRouteAccessRule = { pattern: ROUTES.dashboard.wallet, audience: "signed-in" };
 		expect(isWebRouteAllowed(rule, MEMBER)).toBe(true);
 		expect(isWebRouteAllowed(rule, GUEST)).toBe(false);
+	});
+
+	it("lets guests browse public pages but not signed-in or sign-in pages", () => {
+		expect(isWebGuestBrowsablePath(ROUTES.home)).toBe(true);
+		expect(isWebGuestBrowsablePath(ROUTES.dashboard.wallet)).toBe(false);
+		expect(isWebGuestBrowsablePath(ROUTES.auth.login)).toBe(false);
+	});
+
+	it("draws a palette entry's icon by its id, and none for an unknown or missing id", () => {
+		const [first] = WEB_PALETTE_ITEMS;
+		expect(renderWebPaletteIcon(first?.icon, "size-4")).not.toBeNull();
+		expect(renderWebPaletteIcon("no-such-item", "size-4")).toBeNull();
+		expect(renderWebPaletteIcon(undefined, "size-4")).toBeNull();
+	});
+
+	it("refuses an audience the types rule out", () => {
+		const odd: WebRouteAccessRule = { pattern: "/odd", audience: z.custom<WebRouteAudience>(() => true).parse("staff") };
+		expect(() => isWebRouteAllowed(odd, MEMBER)).toThrow();
 	});
 
 	it("allows a capability-gated page only with that exact capability", () => {

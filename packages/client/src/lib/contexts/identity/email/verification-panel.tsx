@@ -2,7 +2,7 @@
 
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
-import { useCallback, useState, type JSX } from "react";
+import { useMemo, useState, type JSX } from "react";
 
 import { resolveAuthErrorMessage } from "../../../api/error-messages";
 import { useAuth } from "../index";
@@ -15,24 +15,29 @@ export function EmailVerificationPanel(): JSX.Element | null {
 	const [isSending, setIsSending] = useState(false);
 	const resendMutation = api.auth.resendVerification.useMutation();
 
-	const handleResend = useCallback((): void => {
-		if (user === null) return;
+	// The panel renders only for a signed-in member, so there is only a resend to offer when there is one.
+	const handleResend = useMemo(
+		(): (() => void) | undefined =>
+			user === null
+				? undefined
+				: (): void => {
+						setError(null);
+						setMessage(null);
+						setIsSending(true);
 
-		setError(null);
-		setMessage(null);
-		setIsSending(true);
-
-		void catchCaught(
-			resendMutation.mutateAsync({ email: user.email }).then((response): void => {
-				setMessage(response.data.message);
-			}),
-			(err): void => {
-				setError(resolveAuthErrorMessage(err));
-			},
-		).finally((): void => {
-			setIsSending(false);
-		});
-	}, [resendMutation, user]);
+						void catchCaught(
+							resendMutation.mutateAsync({ email: user.email }).then((response): void => {
+								setMessage(response.data.message);
+							}),
+							(err): void => {
+								setError(resolveAuthErrorMessage(err));
+							},
+						).finally((): void => {
+							setIsSending(false);
+						});
+					},
+		[resendMutation, user],
+	);
 
 	if (user === null) return null;
 

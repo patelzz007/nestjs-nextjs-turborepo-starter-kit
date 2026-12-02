@@ -55,16 +55,30 @@ function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): Re
 	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
 }
 
+interface ModeButtonProps {
+	readonly mode: Mode;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One mode; pressing it makes it the active one. */
+function ModeButton({ mode, active, onSelect }: ModeButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(mode.id);
+	}, [mode.id, onSelect]);
+
+	return (
+		<Button variant="outline" size="sm" className={cn(active && "bg-muted")} aria-pressed={active} onClick={handleClick}>
+			{mode.icon}
+			{mode.label}
+		</Button>
+	);
+}
+
 export function ButtonGroup57Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>(DEFAULT_MODE);
 	const [limit, setLimit] = useState<string>(DEFAULT_LIMIT);
 
-	const handleMode = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 	const handleLimit = useCallback((choice: string): void => {
 		setLimit(choice);
 	}, []);
@@ -72,17 +86,7 @@ export function ButtonGroup57Example(): React.JSX.Element {
 	return (
 		<ButtonGroup>
 			{modes.map((mode) => (
-				<Button
-					key={mode.id}
-					variant="outline"
-					size="sm"
-					className={cn(active === mode.id && "bg-muted")}
-					data-id={mode.id}
-					aria-pressed={active === mode.id}
-					onClick={handleMode}>
-					{mode.icon}
-					{mode.label}
-				</Button>
+				<ModeButton key={mode.id} mode={mode} active={active === mode.id} onSelect={setActive} />
 			))}
 			<ButtonGroupSeparator />
 			<DropdownMenu>

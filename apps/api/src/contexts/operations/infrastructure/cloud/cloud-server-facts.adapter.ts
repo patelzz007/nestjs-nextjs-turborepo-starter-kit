@@ -8,7 +8,7 @@
 //     its mapping (Open/Closed: adding a provider adds a subclass, nothing here changes).
 //   - Liskov: every subclass is usable wherever a `CloudServerFactsAdapter` is.
 
-import { epochMs, type EpochMs, type OpsCloudProvider, type OpsCloudServerFacts } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, epochMs, type EpochMs, type OpsCloudProvider, type OpsCloudServerFacts } from "@workspace/shared";
 import type { z } from "zod";
 
 import type { CloudServerFactsResult } from "../../application/ports/cloud-server-facts.port";
@@ -58,7 +58,7 @@ export abstract class CloudServerFactsAdapter<Wire extends z.ZodType> {
 			}
 			return { kind: "facts", facts: this.toFacts(parsed.data) };
 		} catch (error) {
-			return { kind: "unavailable", reason: `${this.provider} could not be reached: ${error instanceof Error ? error.message : String(error)}` };
+			return { kind: "unavailable", reason: `${this.provider} could not be reached: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}` };
 		}
 	}
 }

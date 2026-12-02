@@ -137,8 +137,7 @@ export class PromotionService {
 		const existing = new Map((await this.groups.list(actor)).map((group): [string, FlagGroup] => [group.key, group]));
 		for (const group of incoming) {
 			const here = existing.get(group.key) ?? null;
-			const change = this.groupChange(group, here);
-			if (change === "NEW") {
+			if (here === null) {
 				const created = await this.groups.create(actor, {
 					key: group.key,
 					name: group.name,
@@ -150,7 +149,7 @@ export class PromotionService {
 					throw new FlagRulesInvalidError(group.key, "A group with this key appeared meanwhile; try the import again.");
 				}
 				await this.announce(created.version);
-			} else if (change === "CHANGED" && here !== null) {
+			} else if (this.groupChange(group, here) === "CHANGED") {
 				const updated = await this.groups.update(actor, here.id, { name: group.name, description: group.description, conditions: group.conditions, reason });
 				await this.announce(updated?.version ?? null);
 			}

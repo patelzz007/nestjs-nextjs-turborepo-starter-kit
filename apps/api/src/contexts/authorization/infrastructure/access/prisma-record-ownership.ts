@@ -12,14 +12,10 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type { PermissionResource } from "@workspace/shared";
 
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { ACCESS_FACTS_OPERATION } from "../../../../platform/application/shared-system-operations";
 import type { RecordOwnership } from "../../domain/access/allow-paths";
-
-interface OwnershipTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
 
 /** Reads the owning user of one record (`null`: no such live record). */
 type OwnerLookup = (tx: Prisma.TransactionClient, resourceId: string) => Promise<string | null>;
@@ -45,7 +41,7 @@ async function claimHolder(tx: Prisma.TransactionClient, resourceId: string): Pr
 
 @Injectable()
 export class PrismaRecordOwnership implements RecordOwnership {
-	public constructor(@Inject(TenantTransactionService) private readonly transactions: OwnershipTransactions) {}
+	public constructor(@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner) {}
 
 	public async ownerOf(resource: PermissionResource, resourceId: string): Promise<string | null> {
 		const lookup = OWNER_LOOKUPS[resource];

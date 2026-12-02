@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 
 import { systemActor } from "../../../../platform/application/actor-context";
@@ -11,7 +11,7 @@ import { AUDIT_RECORD_RETENTION_OPERATION } from "../../application/ports/audit-
 export class AuditRecordRetentionCron {
 	private readonly logger: Logger = new Logger(AuditRecordRetentionCron.name);
 
-	public constructor(private readonly dispatcher: SystemCommandDispatcher) {}
+	public constructor(@Inject(SystemCommandDispatcher) private readonly dispatcher: Pick<SystemCommandDispatcher, "dispatch">) {}
 
 	@Cron(CronExpression.EVERY_WEEK, { waitForCompletion: true })
 	public async purge(): Promise<void> {

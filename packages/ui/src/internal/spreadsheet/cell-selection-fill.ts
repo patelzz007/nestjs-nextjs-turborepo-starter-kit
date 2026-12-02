@@ -1,6 +1,6 @@
 // The cell selection's fill handle (enhancement 8.1: split from cell-selection.tsx): the outline, the fill details and the drag session.
 
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { itemAt } from "@workspace/shared";
 import {
 	type TableEngineCellChange,
 	type TableEngineCellRejection,
@@ -17,6 +17,7 @@ import {
 	findTableEngineCellElement,
 	getTableEngineActiveBound,
 	getTableEngineDomRowIds,
+	readTableEngineAttribute,
 	selectTableEngineRegion,
 } from "./cell-selection-model";
 
@@ -32,6 +33,9 @@ export interface TableEngineFillExtension {
 	readonly axis: "row" | "column";
 	readonly count: number;
 }
+
+/** The source rows of a fill: never empty, since a fill starts from a selected region the view shows. */
+export type TableEngineFillSourceRows<TData extends RowData> = readonly [TableEngineIndexedRow<TData>, ...TableEngineIndexedRow<TData>[]];
 
 export interface TableEngineFillTargets<TData extends RowData> {
 	readonly rowEntries: readonly TableEngineIndexedRow<TData>[];
@@ -65,7 +69,7 @@ export function positionTableEngineOutline(outline: HTMLElement, viewport: HTMLE
 export function buildTableEngineFillDetails<TData extends RowData>(
 	columns: readonly TableEngineColumn<TData>[],
 	bound: CellSelectionBounds,
-	sourceRows: readonly TableEngineIndexedRow<TData>[],
+	sourceRows: TableEngineFillSourceRows<TData>,
 	extension: TableEngineFillExtension,
 	targets: TableEngineFillTargets<TData>,
 ): TableEngineCellsChangeDetails<TData> {
@@ -73,11 +77,10 @@ export function buildTableEngineFillDetails<TData extends RowData>(
 	const rejected: TableEngineCellRejection[] = [];
 
 	if (extension.axis === "row") {
+		const [firstSource] = sourceRows;
 		targets.rowEntries.forEach(({ row: targetRow, displayIndex: targetIndex }, offset): void => {
-			const source = sourceRows.at(offset % Math.max(sourceRows.length, 1));
-			if (source === undefined) {
-				return;
-			}
+			// The target rows repeat the source rows in order.
+			const source = itemAt(sourceRows, offset % sourceRows.length, firstSource);
 			const targetCells = targetRow.getAllCellsByColumnId();
 			const sourceCells = source.row.getAllCellsByColumnId();
 			for (const { column } of targets.columnEntries) {
@@ -104,9 +107,11 @@ export function buildTableEngineFillDetails<TData extends RowData>(
 		for (const { column: targetColumn, displayIndex } of targets.columnEntries) {
 			const offset = displayIndex - (bound.maxColumnIndex + 1);
 			const sourceIndex = bound.minColumnIndex + (offset % regionColumns);
-			const sourceColumn = columns.at(sourceIndex);
+			// The source index stays inside the region, so the target column only stands in were the columns to change.
+			const sourceColumn = itemAt(columns, sourceIndex, targetColumn);
+			// A column writable in general can still refuse this row.
 			const targetEdit = getTableEngineWritableCellEdit(targetColumn, row.original);
-			if (sourceColumn === undefined || targetEdit === null) {
+			if (targetEdit === null) {
 				continue;
 			}
 			const sourceValue = cells[sourceColumn.id]?.getValue();
@@ -157,17 +162,20 @@ export function startTableEngineFillSession<TData extends RowData>({ table, view
 		}
 	});
 	const visibleIndexById = new Map(visibleRows.map((entry, index) => [entry.row.id, index]));
-	const sourceRows = visibleRows.filter(({ displayIndex }) => displayIndex >= bound.minRowIndex && displayIndex <= bound.maxRowIndex);
-	const lastSourceRow = sourceRows.at(-1);
-	const firstSourceRow = sourceRows.at(LIST_SLOT_INDEX.first);
-	const sourceEndVisibleIndex = lastSourceRow === undefined ? undefined : visibleIndexById.get(lastSourceRow.row.id);
-	if (sourceEndVisibleIndex === undefined || firstSourceRow === undefined || lastSourceRow === undefined) {
-		return;
-	}
-	const columnIndexById = new Map(columns.map((column, index) => [column.id, index]));
-	const isFillableColumn = (column: TableEngineColumn<TData>): boolean => isSelectableColumn(column) && getTableEngineWritableCellEdit(column) !== null;
+	const isSourceRow = ({ displayIndex }: TableEngineIndexedRow<TData>): boolean => displayIndex >= bound.minRowIndex && displayIndex <= bound.maxRowIndex;
+	const [firstSourceRow, ...laterSourceRows] = visibleRows.filter(isSourceRow);
+	// The visible rows run in display order, so the source rows are one unbroken stretch of them.
+	const sourceEndVisibleIndex = visibleRows.findIndex(isSourceRow) + laterSourceRows.length;
 	const firstSourceColumnId = columns.at(bound.minColumnIndex)?.id;
 	const lastSourceColumnId = columns.at(bound.maxColumnIndex)?.id;
+	// A region the view does not show (its rows on another page) has nothing to fill from.
+	if (firstSourceRow === undefined || firstSourceColumnId === undefined || lastSourceColumnId === undefined) {
+		return;
+	}
+	const sourceRows: TableEngineFillSourceRows<TData> = [firstSourceRow, ...laterSourceRows];
+	const lastSourceRow = itemAt(sourceRows, -1, firstSourceRow);
+	const columnIndexById = new Map(columns.map((column, index) => [column.id, index]));
+	const isFillableColumn = (column: TableEngineColumn<TData>): boolean => isSelectableColumn(column) && getTableEngineWritableCellEdit(column) !== null;
 
 	let extension: TableEngineFillExtension | null = null;
 	let previewCells: Element[] = [];
@@ -182,8 +190,8 @@ export function startTableEngineFillSession<TData extends RowData>({ table, view
 	viewport.setAttribute("data-cell-filling", "");
 
 	const positionPreviewOutline = (): void => {
-		const first = firstSourceColumnId === undefined ? null : findTableEngineCellElement(viewport, firstSourceRow.row.id, firstSourceColumnId);
-		const lastSource = lastSourceColumnId === undefined ? null : findTableEngineCellElement(viewport, lastSourceRow.row.id, lastSourceColumnId);
+		const first = findTableEngineCellElement(viewport, firstSourceRow.row.id, firstSourceColumnId);
+		const lastSource = findTableEngineCellElement(viewport, lastSourceRow.row.id, lastSourceColumnId);
 		positionTableEngineOutline(previewOutline, viewport, first, previewCells.at(-1) ?? lastSource);
 	};
 
@@ -220,18 +228,16 @@ export function startTableEngineFillSession<TData extends RowData>({ table, view
 		if (targets === null) {
 			return;
 		}
-		for (const { row } of targets.rowEntries) {
-			for (const { column } of targets.columnEntries) {
-				if (getTableEngineWritableCellEdit(column, row.original) === null) {
-					continue;
-				}
-				const cellElement = findTableEngineCellElement(viewport, row.id, column.id);
-				if (cellElement === null) {
-					continue;
-				}
-				cellElement.setAttribute("data-cell-fill-target", "true");
-				previewCells.push(cellElement);
-			}
+		// The cells the commit would write that the view draws (a virtualized column may not be).
+		previewCells = targets.rowEntries
+			.flatMap(({ row }) =>
+				targets.columnEntries
+					.filter(({ column }) => getTableEngineWritableCellEdit(column, row.original) !== null)
+					.map(({ column }) => findTableEngineCellElement(viewport, row.id, column.id)),
+			)
+			.filter((cellElement) => cellElement !== null);
+		for (const cellElement of previewCells) {
+			cellElement.setAttribute("data-cell-fill-target", "true");
 		}
 		positionPreviewOutline();
 	};
@@ -243,8 +249,8 @@ export function startTableEngineFillSession<TData extends RowData>({ table, view
 		if (cellElement === null || rowElement === null || !viewport.contains(cellElement)) {
 			return;
 		}
-		const rowVisibleIndex = visibleIndexById.get(rowElement.getAttribute("data-row-id") ?? "");
-		const columnIndex = columnIndexById.get(cellElement.getAttribute("data-col-id") ?? "");
+		const rowVisibleIndex = visibleIndexById.get(readTableEngineAttribute(rowElement, "data-row-id"));
+		const columnIndex = columnIndexById.get(readTableEngineAttribute(cellElement, "data-col-id"));
 		if (rowVisibleIndex === undefined || columnIndex === undefined) {
 			return;
 		}
@@ -268,11 +274,8 @@ export function startTableEngineFillSession<TData extends RowData>({ table, view
 		viewport.removeAttribute("data-cell-filling");
 		const finalExtension = extension;
 		const targets = getExtensionTargets();
-		if (!commit || finalExtension === null || onCellsChange === undefined || targets === null) {
-			return;
-		}
-		const lastTargetRow = targets.rowEntries.at(-1);
-		if (lastTargetRow === undefined) {
+		const lastTargetRow = targets?.rowEntries.at(-1);
+		if (!commit || finalExtension === null || onCellsChange === undefined || targets === null || lastTargetRow === undefined) {
 			return;
 		}
 		const details = buildTableEngineFillDetails(columns, bound, sourceRows, finalExtension, targets);

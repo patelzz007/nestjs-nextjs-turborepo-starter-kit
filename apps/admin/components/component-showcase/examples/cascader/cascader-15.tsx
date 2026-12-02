@@ -178,7 +178,7 @@ function repositoryRow(repository: Repository): CascaderNode<RowMeta> {
  * row never reaches this - it renders its own body - so the absent `data`
  * there needs no special case.
  */
-function renderAssetLabel(node: CascaderNode<RowMeta>): React.ReactNode {
+export function renderAssetLabel(node: CascaderNode<RowMeta>): React.ReactNode {
 	return (
 		<span className="flex w-full min-w-0 items-center gap-2">
 			<span className="min-w-0 flex-1 truncate text-start">{node.label}</span>

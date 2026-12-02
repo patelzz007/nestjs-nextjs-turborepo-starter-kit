@@ -1,15 +1,42 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as React from "react";
 import type { ViewInstance } from "react-native";
 
+import { SHEET_MOTION } from "../../lib/motion";
 import { FilterChip, type FilterChipOption } from "../filter-chip";
 
 type State = "open" | "closed";
+
+/** The Modal holding an element: the system back is fired on it, as it does not bubble. */
+function modalAround<TElement extends { readonly parent: TElement | null; readonly type: string }>(element: TElement): TElement {
+	if (element.type === "Modal") {
+		return element;
+	}
+	if (element.parent === null) {
+		throw new Error("The element is not inside a Modal.");
+	}
+	return modalAround(element.parent);
+}
 
 const OPTIONS: readonly FilterChipOption<State>[] = [
 	{ value: "open", label: "Open" },
 	{ value: "closed", label: "Closed" },
 ];
+
+/** Runs the sheet's exit animation to its end: the sheet unmounts only once it has fully left. */
+async function settle(): Promise<void> {
+	await act((): void => {
+		jest.advanceTimersByTime(SHEET_MOTION.exit.duration);
+	});
+}
+
+beforeEach((): void => {
+	jest.useFakeTimers();
+});
+
+afterEach((): void => {
+	jest.useRealTimers();
+});
 
 describe("FilterChip", () => {
 	it("shows the current choice, named with what it filters", async () => {
@@ -31,8 +58,21 @@ describe("FilterChip", () => {
 		expect(screen.getByRole("radio", { name: "Open" })).toBeChecked();
 
 		await fireEvent.press(screen.getByRole("radio", { name: "Closed" }));
+		await settle();
 
 		expect(onChange).toHaveBeenCalledWith("closed");
+		expect(screen.queryByRole("radio")).toBeNull();
+	});
+
+	it("names no choice when its value is not one of its options, and closes on the back button without reporting", async () => {
+		const onChange = jest.fn();
+		await render(<FilterChip<string> title="State" options={OPTIONS} value="archived" onChange={onChange} />);
+
+		await fireEvent.press(screen.getByRole("button", { name: "State: " }));
+		await fireEvent(modalAround(screen.getByRole("header", { name: "State" })), "requestClose");
+		await settle();
+
+		expect(onChange).not.toHaveBeenCalled();
 		expect(screen.queryByRole("radio")).toBeNull();
 	});
 
@@ -42,6 +82,7 @@ describe("FilterChip", () => {
 
 		await fireEvent.press(screen.getByRole("button", { name: "State: Open" }));
 		await fireEvent.press(screen.getByRole("radio", { name: "Open" }));
+		await settle();
 
 		expect(onChange).not.toHaveBeenCalled();
 		expect(screen.queryByRole("radio")).toBeNull();

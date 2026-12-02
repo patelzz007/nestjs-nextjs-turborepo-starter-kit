@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import * as React from "react";
-import type { ViewInstance } from "react-native";
+import { Text, type ViewInstance } from "react-native";
 import { z } from "zod";
 
 import { AlertDialog, type AlertDialogProps } from "../alert-dialog";
@@ -111,6 +111,14 @@ describe("AlertDialog", () => {
 		const ref = React.createRef<ViewInstance>();
 		await render(<AlertDialog ref={ref} visible title="T" description="D" confirmLabel="OK" cancelLabel="Cancel" onConfirm={jest.fn()} onCancel={jest.fn()} />);
 		expect(ref.current).not.toBeNull();
+	});
+
+	it("puts top media on the leading edge of a start-aligned header, and splits only a confirm without a cancel label", async () => {
+		await render(dialog({ media: <Text>Key</Text>, align: "start", actionsLayout: "split", cancelLabel: undefined }));
+
+		expect(screen.getByText("Key")).toBeOnTheScreen();
+		expect(screen.queryByText("Keep")).toBeNull();
+		expect(screen.getByText("Revoke")).toBeOnTheScreen();
 	});
 
 	it("merges the caller's className last", async () => {

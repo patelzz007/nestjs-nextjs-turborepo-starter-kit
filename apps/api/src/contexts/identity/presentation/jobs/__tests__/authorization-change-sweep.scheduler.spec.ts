@@ -54,6 +54,13 @@ describe("AuthorizationChangeSweepScheduler", () => {
 		expect(registry.doesExist("interval", AUTHORIZATION_CHANGE_SWEEP_SCHEDULER_ID)).toBe(false);
 	});
 
+	it("shuts down cleanly when its interval was never registered", async () => {
+		const { scheduler, registry } = setup();
+
+		await expect(scheduler.beforeApplicationShutdown()).resolves.toBeUndefined();
+		expect(registry.doesExist("interval", AUTHORIZATION_CHANGE_SWEEP_SCHEDULER_ID)).toBe(false);
+	});
+
 	it("lets a sweep the timer started finish before shutdown moves on", async () => {
 		vi.useFakeTimers();
 		try {

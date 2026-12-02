@@ -41,6 +41,12 @@ describe("certificationLayers", () => {
 		expect(done("badge", { contract: "badgeColor: z.string()" }).find((layer) => layer.layer === "Contract")?.done).toBe(false);
 	});
 
+	it("reads a schema without the model as missing the field, and an unclosed model to its end", () => {
+		const database = (schema: string): boolean | undefined => done("badgeColor", { schema }).find((layer) => layer.layer === "Database")?.done;
+		expect(database("model Other {\n  badgeColor String?\n}\n")).toBe(false);
+		expect(database("model SampleCategory {\n  badgeColor String?")).toBe(true);
+	});
+
 	it("checks the field a reviewer asks for", () => {
 		expect(done("iconName").filter((layer) => layer.done)).toStrictEqual([]);
 	});

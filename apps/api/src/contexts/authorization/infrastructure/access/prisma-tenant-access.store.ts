@@ -28,15 +28,11 @@ import { z } from "zod";
 import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
 import { NotFoundError } from "../../../../platform/application/errors/app-error";
 import { TENANT_ACCESS_WRITE_OPERATION } from "../../../../platform/application/shared-system-operations";
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { TenantAccessAuditEntry, TenantAccessStore, TenantAccessUnit, TenantMemberRow } from "../../application/ports/tenant-access-store.port";
 import { mapMembershipLocationScope } from "../../../tenancy/public-api";
 import { TenantRoleCopies } from "./tenant-role-copies";
-
-interface AccessTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
 
 const LIVE = { isDeleted: false };
 
@@ -100,7 +96,7 @@ function roleOf(row: RoleRow): TenantRoleResponse {
 @Injectable()
 export class PrismaTenantAccessStore implements TenantAccessStore {
 	public constructor(
-		@Inject(TenantTransactionService) private readonly transactions: AccessTransactions,
+		@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner,
 		@Inject(CLOCK) private readonly clock: Clock,
 	) {}
 
@@ -306,7 +302,11 @@ export class PrismaTenantAccessUnit implements TenantAccessUnit {
 
 	public async share(shareId: string): Promise<TenantShareResponse | null> {
 		const row = await this.tx.resourceAcl.findFirst({ where: { id: shareId, tenantId: this.tenantId, subjectType: SHARE_SUBJECT, ...LIVE } });
-		return row === null ? null : (this.shareOf(row).at(0) ?? null);
+		if (row === null) {
+			return null;
+		}
+		const [share = null] = this.shareOf(row);
+		return share;
 	}
 
 	public recordStores(resource: ShareableResource, resourceId: string): Promise<{ readonly locationIds: readonly string[] } | null> {
@@ -336,7 +336,8 @@ export class PrismaTenantAccessUnit implements TenantAccessUnit {
 				createdBy: this.actorUserId,
 			},
 		});
-		return readBack(this.shareOf(row).at(0));
+		const [created] = this.shareOf(row);
+		return readBack(created);
 	}
 
 	public async deleteShare(shareId: string): Promise<void> {

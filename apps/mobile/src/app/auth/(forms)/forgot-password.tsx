@@ -5,7 +5,7 @@
 // enumeration), and so is this screen's confirmation.
 
 import { useForm } from "@tanstack/react-form";
-import { ForgotPasswordSchema, type ForgotPasswordInput } from "@workspace/shared";
+import { CaughtValueSchema, ForgotPasswordSchema, type ForgotPasswordInput } from "@workspace/shared";
 import { useRouter } from "expo-router";
 import * as React from "react";
 import { withRootGate } from "../../../runtime/root-navigator";
@@ -16,7 +16,7 @@ import { Button } from "@workspace/ui-native/components/button";
 import { TextField } from "@workspace/ui-native/components/text-field";
 import { TextLink } from "@workspace/ui-native/components/text-link";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { ROUTES } from "../../../runtime/routes";
 
@@ -39,7 +39,7 @@ function ForgotPasswordScreen(): React.JSX.Element {
 				await forgotPassword.mutateAsync(input);
 				setRequestedEmail(input.email);
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});

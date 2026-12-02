@@ -92,4 +92,28 @@ describe("TierPageView", () => {
 		expect(screen.getByText("−2 redemptions")).toBeDefined();
 		expect(screen.getByText("Moved up to Silver")).toBeDefined();
 	});
+
+	it("words single counts in the singular and a move down as one", () => {
+		renderPage(
+			buildPage({
+				countedRedemptions: 1,
+				demotionWarning: { toTier: "BRONZE", dueAt: epochMs(NOW + 2 * DAY_MS), redemptionsToKeep: 3 },
+				upcomingDropOffs: [{ on: epochMs(NOW + 3 * DAY_MS), count: 1 }],
+				history: [{ id: "0193f2c4-0000-7000-8000-0000000000d2", fromTier: "GOLD", toTier: "SILVER", reason: "DEMOTION", countedRedemptions: 1, occurredAt: epochMs(NOW) }],
+			}),
+		);
+
+		expect(screen.getByText("1 counted redemption in your window.")).toBeDefined();
+		expect(screen.getByText(/Redeem 3 more rewards before then to keep it/)).toBeDefined();
+		expect(screen.getByText("−1 redemption")).toBeDefined();
+		expect(screen.getByText("Moved down to Silver")).toBeDefined();
+		expect(screen.getByText("Down")).toBeDefined();
+	});
+
+	it("labels the progress with the tier alone at the top", () => {
+		renderPage(buildPage({ tier: "DIAMOND", nextTier: null, redemptionsToNextTier: null, countedRedemptions: 60 }));
+
+		expect(screen.getByText("Diamond", { selector: "[data-slot=progress-label]" })).toBeDefined();
+		expect(screen.getByText("You're at the top tier. Keep redeeming to stay there.")).toBeDefined();
+	});
 });

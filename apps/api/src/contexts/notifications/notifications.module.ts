@@ -45,7 +45,6 @@ import { EmailRequestRelayAdapter } from "./infrastructure/adapters/email-reques
 import { NotificationsHealthIndicator } from "./infrastructure/adapters/notifications-health.adapter";
 import { NotificationsTransactionalPortsFactory } from "./infrastructure/adapters/transactional-email-requests.adapter";
 import { emailTransportProvider } from "./infrastructure/adapters/transports/email-transport.provider";
-import { NotificationsQueueDisabledModule } from "./infrastructure/queue/notifications-queue-disabled.module";
 import { NotificationsIntegrationEventsMapper } from "./infrastructure/outbox/notifications-integration-events.mapper";
 import { PrismaEmailLogReadRepository } from "./infrastructure/persistence/prisma-email-log.read-repository";
 import { NotificationsScopeFactory } from "./infrastructure/persistence/notifications-scope.factory";
@@ -71,28 +70,25 @@ import { BroadcastReportsAdminController } from "./presentation/http/broadcast-r
 import { BroadcastsAdminController } from "./presentation/http/broadcasts-admin.controller";
 import { TenantBroadcastsController } from "./presentation/http/tenant-broadcasts.controller";
 import { BroadcastSchedulerCron } from "./presentation/jobs/broadcast.jobs";
-import { BullMqBroadcastQueue } from "./infrastructure/queue/broadcast-queues";
 import { FanOutOnNotificationRequested } from "./application/event-handlers/after-commit/fan-out-on-notification-requested.event-handler";
-import { notificationProviders } from "./infrastructure/notifications.providers";
 import { describeSlidingWindow, RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
 import { SMS_CAP_WINDOW_MS, SMS_RECIPIENT_DAILY_POLICY, SMS_TENANT_DAILY_POLICY } from "./application/services/notification-fan-out";
 import { TenantAccessModule } from "../tenancy/public-api";
-import { BULLMQ_NOTIFICATION_QUEUES, NotificationsQueueModule } from "./infrastructure/queue/notifications-queue.module";
+import { notificationsQueueWiring, type NotificationsQueueWiring } from "./infrastructure/queue/notifications-queue.wiring";
 import { PublicUrlResolver } from "../../config/public-url.resolver";
 import { NotificationsFileRegistrations } from "./infrastructure/persistence/notifications-file-registrations";
 import { FilesModule } from "../files/public-api";
 import { WebhooksInboundModule } from "../webhooks/inbound/public-api";
 
 // Queue wiring is decided at load time from the validated config (parsed by main.ts first).
-const usesRedis = getApiConfig().messaging.redisUrl !== undefined;
-const notificationsQueueImports = usesRedis ? [NotificationsQueueModule] : [NotificationsQueueDisabledModule];
+const queueWiring: NotificationsQueueWiring = notificationsQueueWiring(getApiConfig().messaging.redisUrl);
 
 /**
  * The notifications context: the EmailLog lifecycle, durable email requests
  * (ADR 060), the provider webhook and the admin email log / preview surfaces.
  */
 @Module({
-	imports: [PrismaModule, OutboxModule, UnitOfWorkModule, SystemCommandModule, TenantAccessModule, FilesModule, WebhooksInboundModule, ...notificationsQueueImports],
+	imports: [PrismaModule, OutboxModule, UnitOfWorkModule, SystemCommandModule, TenantAccessModule, FilesModule, WebhooksInboundModule, ...queueWiring.imports],
 	controllers: [
 		EmailPreviewController,
 		EmailWebhookController,
@@ -155,7 +151,7 @@ const notificationsQueueImports = usesRedis ? [NotificationsQueueModule] : [Noti
 		NotificationWebhookReception,
 		{ provide: NOTIFICATION_WEBHOOK_RECEPTION, useExisting: NotificationWebhookReception },
 		// ── Notifications (ADR 070) ──
-		...notificationProviders(usesRedis, usesRedis ? BULLMQ_NOTIFICATION_QUEUES : null, usesRedis ? BullMqBroadcastQueue : null),
+		...queueWiring.providers,
 		SendBroadcastHandler,
 		StartDueBroadcastsHandler,
 		BroadcastSchedulerCron,

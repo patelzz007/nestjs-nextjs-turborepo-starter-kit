@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -27,20 +27,26 @@ import { WORKSPACE_PLUGIN } from "./js-plugins.js";
 const OXLINT_BIN = path.join(path.dirname(createRequire(import.meta.url).resolve("oxlint/package.json")), "bin", "oxlint");
 
 const LintReportSchema = z.object({
-	diagnostics: z.array(z.object({ code: z.string(), filename: z.string(), message: z.string() }).loose()),
+	// A syntax error comes from the parser, not a rule, so its diagnostic has no `code`.
+	diagnostics: z.array(z.object({ code: z.string().optional(), filename: z.string(), message: z.string() }).loose()),
 });
+
+/** An oxlint run that produced a report: exit 0 (clean) or 1 (it reported errors), with JSON on stdout. */
+const CompletedRunSchema = z.object({ status: z.union([z.literal(0), z.literal(1)]), stdout: z.string().min(1) }).loose();
+
+/** What a canary reports for a snippet oxlint could not parse. */
+export const PARSE_ERROR_RULE_ID = "parse-error";
 
 /** `workspace(restricted-imports)` → `workspace/restricted-imports`; `eslint(no-console)` → `no-console`. */
 const DIAGNOSTIC_CODE = /^(?<plugin>[\w-]+)\((?<rule>[\w-]+)\)$/u;
 
-/** @param {string} code */
+/** @param {string | undefined} code */
 function ruleId(code) {
-	const match = DIAGNOSTIC_CODE.exec(code);
-	if (match?.groups === undefined) {
-		return code;
+	if (code === undefined) {
+		return PARSE_ERROR_RULE_ID;
 	}
-	const { plugin, rule } = match.groups;
-	return plugin === "eslint" ? rule : `${plugin}/${rule}`;
+	// A code in any other shape stays as it is: `replace` leaves a string the pattern does not match untouched.
+	return code.replace(DIAGNOSTIC_CODE, (_whole, plugin, rule) => (plugin === "eslint" ? rule : `${plugin}/${rule}`));
 }
 
 /**
@@ -87,7 +93,10 @@ export function lintAsIf(config, files) {
  * @returns {string[]}
  */
 export function ruleIdsFor(config, code, relativePath) {
-	return (lintAsIf(config, { [relativePath]: code })[relativePath] ?? []).map((report) => report.ruleId);
+	// One file linted, so the report's only entry is this snippet's.
+	return Object.values(lintAsIf(config, { [relativePath]: code }))
+		.flat()
+		.map((report) => report.ruleId);
 }
 
 /**
@@ -118,19 +127,15 @@ export function isolatedConfig(extra) {
  * @returns {string[]}
  */
 export function ruleMessagesFor(config, code, relativePath, rule) {
-	return (lintAsIf(config, { [relativePath]: code })[relativePath] ?? []).filter((report) => report.ruleId === rule).map((report) => report.message);
+	return Object.values(lintAsIf(config, { [relativePath]: code }))
+		.flat()
+		.filter((report) => report.ruleId === rule)
+		.map((report) => report.message);
 }
 
 /** oxlint exits 1 when it reports errors; the JSON report on stdout is the result either way. */
 function runOxlint(directory, configPath, relativePaths) {
-	try {
-		return execFileSync(process.execPath, [OXLINT_BIN, "-c", configPath, "-f", "json", ...relativePaths], { cwd: directory, encoding: "utf8" });
-	} catch (error) {
-		const FailedRunSchema = z.object({ status: z.literal(1), stdout: z.string().min(1) }).loose();
-		const failed = FailedRunSchema.safeParse(error);
-		if (failed.success) {
-			return failed.data.stdout;
-		}
-		throw error;
-	}
+	const run = spawnSync(process.execPath, [OXLINT_BIN, "-c", configPath, "-f", "json", ...relativePaths], { cwd: directory, encoding: "utf8" });
+	// 0 (clean) or 1 (errors reported) with a report is a lint result; anything else (a crash, a bad config) throws here.
+	return CompletedRunSchema.parse(run).stdout;
 }

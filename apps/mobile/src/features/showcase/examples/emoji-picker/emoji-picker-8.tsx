@@ -33,7 +33,7 @@ const GERMAN_LABELS: Partial<EmojiPickerLabels> = {
 const NO_LABELS: Partial<EmojiPickerLabels> = {};
 
 export function EmojiPicker8Example(): React.JSX.Element {
-	const [language, setLanguage] = React.useState<Language | null>("de");
+	const [language, setLanguage] = React.useState<Language>("de");
 	const [value, setValue] = React.useState<string | null>(null);
 	const pick = React.useCallback((selection: EmojiPickerSelection): void => {
 		setValue(selection.value);
@@ -43,14 +43,7 @@ export function EmojiPicker8Example(): React.JSX.Element {
 		<View className="gap-3">
 			<ToggleGroup type="single" label="Language" options={LANGUAGES} value={language} onChange={setLanguage} size="sm" spacing="attached" variant="outline" />
 			{/* Keyed on the language, so switching clears the search. */}
-			<EmojiPickerPanel
-				key={language ?? "en"}
-				data={german ? GERMAN_EMOJI : ENGLISH_EMOJI}
-				labels={german ? GERMAN_LABELS : NO_LABELS}
-				value={value}
-				onSelect={pick}
-				variant="card"
-			/>
+			<EmojiPickerPanel key={language} data={german ? GERMAN_EMOJI : ENGLISH_EMOJI} labels={german ? GERMAN_LABELS : NO_LABELS} value={value} onSelect={pick} variant="card" />
 		</View>
 	);
 }

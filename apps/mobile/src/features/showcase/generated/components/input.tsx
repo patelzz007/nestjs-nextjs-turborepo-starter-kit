@@ -35,6 +35,7 @@ import { Input28Example } from "../../examples/input/input-28";
 import { Input29Example } from "../../examples/input/input-29";
 import { Input30Example } from "../../examples/input/input-30";
 import { Input31Example } from "../../examples/input/input-31";
+import { Input32Example } from "../../examples/input/input-32";
 import { InputDo1Example } from "../../examples/input/input-do-1";
 import { InputDont1Example } from "../../examples/input/input-dont-1";
 import { InputDo2Example } from "../../examples/input/input-do-2";
@@ -269,7 +270,7 @@ export const SHOWCASE_COMPONENT: ShowcaseComponentModule = {
 			description: "Advanced password strength indicator with progress. Best for a 5 rule checklist with ticks, a 5 segment color bar, a met count and an eye toggle.",
 			file: "input-23",
 			source:
-				'import { Field } from "@workspace/ui-native/components/field";\nimport { PasswordInput } from "@workspace/ui-native/components/password-input";\nimport { PasswordStrengthMeter, type PasswordStrengthCriterion } from "@workspace/ui-native/components/password-strength-meter";\nimport * as React from "react";\nimport { View } from "react-native";\n\ninterface Rule {\n\treadonly label: string;\n\treadonly test: RegExp;\n}\n\nconst RULES: readonly Rule[] = [\n\t{ label: "At least 8 characters", test: /.{8,}/u },\n\t{ label: "A lower-case letter", test: /[a-z]/u },\n\t{ label: "An upper-case letter", test: /[A-Z]/u },\n\t{ label: "A number", test: /\\d/u },\n\t{ label: "A symbol", test: /[^\\w\\s]/u },\n];\n\n/** What each count of met rules is called. */\nconst LEVELS: readonly string[] = ["Empty", "Very weak", "Weak", "Fair", "Strong", "Very strong"];\n\nexport function Input23Example(): React.JSX.Element {\n\tconst [value, setValue] = React.useState<string>("");\n\tconst criteria = RULES.map(({ label, test }: Rule): PasswordStrengthCriterion => ({ label, met: test.test(value) }));\n\tconst met = criteria.filter((criterion: PasswordStrengthCriterion): boolean => criterion.met).length;\n\treturn (\n\t\t<View className="gap-3">\n\t\t\t<Field label="Password">\n\t\t\t\t<PasswordInput value={value} onChange={setValue} />\n\t\t\t</Field>\n\t\t\t<PasswordStrengthMeter score={met} label={LEVELS.at(met) ?? ""} percent={(met / RULES.length) * 100} criteria={criteria} />\n\t\t</View>\n\t);\n}\n',
+				'import { Field } from "@workspace/ui-native/components/field";\nimport { PasswordInput } from "@workspace/ui-native/components/password-input";\nimport { PasswordStrengthMeter, type PasswordStrengthCriterion } from "@workspace/ui-native/components/password-strength-meter";\nimport * as React from "react";\nimport { View } from "react-native";\n\nimport { itemAt, type NonEmpty } from "../example-support";\n\ninterface Rule {\n\treadonly label: string;\n\treadonly test: RegExp;\n}\n\nconst RULES: readonly Rule[] = [\n\t{ label: "At least 8 characters", test: /.{8,}/u },\n\t{ label: "A lower-case letter", test: /[a-z]/u },\n\t{ label: "An upper-case letter", test: /[A-Z]/u },\n\t{ label: "A number", test: /\\d/u },\n\t{ label: "A symbol", test: /[^\\w\\s]/u },\n];\n\n/** What each count of met rules is called. */\nconst LEVELS: NonEmpty<string> = ["Empty", "Very weak", "Weak", "Fair", "Strong", "Very strong"];\n\nexport function Input23Example(): React.JSX.Element {\n\tconst [value, setValue] = React.useState<string>("");\n\tconst criteria = RULES.map(({ label, test }: Rule): PasswordStrengthCriterion => ({ label, met: test.test(value) }));\n\tconst met = criteria.filter((criterion: PasswordStrengthCriterion): boolean => criterion.met).length;\n\treturn (\n\t\t<View className="gap-3">\n\t\t\t<Field label="Password">\n\t\t\t\t<PasswordInput value={value} onChange={setValue} />\n\t\t\t</Field>\n\t\t\t<PasswordStrengthMeter score={met} label={itemAt(LEVELS, met)} percent={(met / RULES.length) * 100} criteria={criteria} />\n\t\t</View>\n\t);\n}\n',
 			render: (): React.JSX.Element => <Input23Example />,
 		},
 		{
@@ -351,6 +352,17 @@ export const SHOWCASE_COMPONENT: ShowcaseComponentModule = {
 			source:
 				'import { Input } from "@workspace/ui-native/components/input";\nimport * as React from "react";\n\nexport function Input31Example(): React.JSX.Element {\n\tconst [value, setValue] = React.useState<string>("");\n\treturn <Input value={value} onChange={setValue} variant="ghost" placeholder="Untitled" accessibilityLabel="Title" className="px-0" />;\n}\n',
 			render: (): React.JSX.Element => <Input31Example />,
+		},
+		{
+			id: "c-input-32",
+			label: "Floating Label",
+			anchor: "floating-label",
+			description:
+				"Outlined input with a floating label. Best for a form field whose label rests inside the empty box and rises onto the border on focus or once it holds a value.",
+			file: "input-32",
+			source:
+				'import { Field } from "@workspace/ui-native/components/field";\nimport { Input } from "@workspace/ui-native/components/input";\nimport * as React from "react";\nimport { View } from "react-native";\n\nexport function Input32Example(): React.JSX.Element {\n\tconst [name, setName] = React.useState<string>("");\n\tconst [company, setCompany] = React.useState<string>("Analytical Engines Ltd");\n\tconst [email, setEmail] = React.useState<string>("ada@");\n\treturn (\n\t\t<View className="gap-5">\n\t\t\t<Field label="Full name" labelPlacement="floating" hint="The label rests in the box, and rises onto the border when you type.">\n\t\t\t\t<Input value={name} onChange={setName} placeholder="Ada Lovelace" autoComplete="name" />\n\t\t\t</Field>\n\t\t\t<Field label="Company" labelPlacement="floating">\n\t\t\t\t<Input value={company} onChange={setCompany} />\n\t\t\t</Field>\n\t\t\t<Field label="Email" labelPlacement="floating" error="Enter a valid email address.">\n\t\t\t\t<Input value={email} onChange={setEmail} keyboardType="email-address" autoCapitalize="none" />\n\t\t\t</Field>\n\t\t</View>\n\t);\n}\n',
+			render: (): React.JSX.Element => <Input32Example />,
 		},
 	],
 	guidelines: [

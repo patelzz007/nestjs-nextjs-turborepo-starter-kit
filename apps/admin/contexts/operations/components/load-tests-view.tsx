@@ -15,7 +15,6 @@ import {
 	LoadTestShapeSchema,
 	LoadTestTargetSchema,
 	type LoadTestCaps,
-	type LoadTestMixWeights,
 	type LoadTestRun,
 	type LoadTestScenario,
 	type LoadTestShape,
@@ -25,7 +24,6 @@ import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/al
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { NativeSelect, NativeSelectOption } from "@workspace/ui/components/native-select";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
 import { DataTable, type DataTableEmptyState, type DataTableFeatures, type DataTablePreferences, type DataTableSearch } from "@workspace/ui/components/data-table";
@@ -37,6 +35,7 @@ import { Rocket } from "lucide-react";
 import Link from "next/link";
 import { useProgressRouter } from "@workspace/client/lib/navigation/use-progress-router";
 import * as React from "react";
+import { z } from "zod";
 
 import { toastMutationError } from "@/lib/api/mutation-error";
 import { ROUTES } from "@/lib/routes";
@@ -53,6 +52,15 @@ const SHAPE_LABELS: Readonly<Record<LoadTestShape, string>> = {
 	SPIKE: "Spike — a burst in the middle",
 	SOAK: "Soak — long and steady",
 };
+/** Every scenario's share of a traffic mix: the form always has a weight for each (a `LoadTestMixWeights` with no gaps). */
+const MixWeightsByScenarioSchema = z.record(LoadTestScenarioSchema, z.number());
+type MixWeightsByScenario = z.output<typeof MixWeightsByScenarioSchema>;
+
+/** The mix a new run starts from: each scenario at its default weight. */
+const DEFAULT_MIX_WEIGHTS: MixWeightsByScenario = MixWeightsByScenarioSchema.parse(
+	Object.fromEntries(LoadTestScenarioSchema.options.map((key) => [key, LOAD_TEST_SCENARIOS[key].defaultWeight])),
+);
+
 const SECONDS_PER_MINUTE = 60;
 /** The list refreshes quickly while a run is active. */
 const ACTIVE_REFRESH_MS = 2_000;
@@ -111,12 +119,7 @@ function NumberInput({
 	readonly step?: string | undefined;
 	readonly onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }): React.JSX.Element {
-	return (
-		<div className="space-y-1">
-			<Label htmlFor={id}>{label}</Label>
-			<Input id={id} type="number" min={min} max={max} step={step} value={value} onChange={onChange} />
-		</div>
-	);
+	return <Input id={id} label={label} type="number" min={min} max={max} step={step} value={value} onChange={onChange} />;
 }
 
 function StartForm({
@@ -133,9 +136,7 @@ function StartForm({
 	const [target, setTarget] = React.useState<LoadTestTarget>("SCENARIO");
 	const [scenario, setScenario] = React.useState<LoadTestScenario>("browse-marketplace");
 	const [endpoint, setEndpoint] = React.useState<string>(endpoints.at(0) ?? "");
-	const [weights, setWeights] = React.useState<LoadTestMixWeights>(() =>
-		Object.fromEntries(LoadTestScenarioSchema.options.map((key) => [key, LOAD_TEST_SCENARIOS[key].defaultWeight])),
-	);
+	const [weights, setWeights] = React.useState<MixWeightsByScenario>(DEFAULT_MIX_WEIGHTS);
 	const [shape, setShape] = React.useState<LoadTestShape>("RAMP");
 	const [numbers, setNumbers] = React.useState<RunNumbers>(DEFAULT_RUN_NUMBERS);
 	const start = api.operations.startLoadTest.useMutation({
@@ -199,12 +200,10 @@ function StartForm({
 				<form className="space-y-4" onSubmit={handleSubmit}>
 					<div className="grid gap-4 md:grid-cols-2">
 						<div className="space-y-1">
-							<Label htmlFor="lt-name">Name</Label>
-							<Input id="lt-name" value={name} onChange={handleName} placeholder="Marketplace before the release" maxLength={100} />
+							<Input id="lt-name" label="Name" value={name} onChange={handleName} placeholder="Marketplace before the release" maxLength={100} />
 						</div>
 						<div className="space-y-1">
-							<Label htmlFor="lt-target">What to test</Label>
-							<NativeSelect id="lt-target" value={target} onChange={handleTarget}>
+							<NativeSelect id="lt-target" label="What to test" value={target} onChange={handleTarget}>
 								{LoadTestTargetSchema.options.map((option) => (
 									<NativeSelectOption key={option} value={option}>
 										{TARGET_LABELS[option]}
@@ -214,8 +213,7 @@ function StartForm({
 						</div>
 						{target === "SCENARIO" ? (
 							<div className="space-y-1 md:col-span-2">
-								<Label htmlFor="lt-scenario">Scenario</Label>
-								<NativeSelect id="lt-scenario" value={scenario} onChange={handleScenario}>
+								<NativeSelect id="lt-scenario" label="Scenario" value={scenario} onChange={handleScenario}>
 									{LoadTestScenarioSchema.options.map((option) => (
 										<NativeSelectOption key={option} value={option}>
 											{`${LOAD_TEST_SCENARIOS[option].title} — ${LOAD_TEST_SCENARIOS[option].description}`}
@@ -226,8 +224,7 @@ function StartForm({
 						) : null}
 						{target === "ENDPOINT" ? (
 							<div className="space-y-1 md:col-span-2">
-								<Label htmlFor="lt-endpoint">Endpoint (read only)</Label>
-								<NativeSelect id="lt-endpoint" value={endpoint} onChange={handleEndpoint}>
+								<NativeSelect id="lt-endpoint" label="Endpoint (read only)" value={endpoint} onChange={handleEndpoint}>
 									{endpoints.map((option) => (
 										<NativeSelectOption key={option} value={option}>
 											{`GET ${option}`}
@@ -241,14 +238,13 @@ function StartForm({
 								<legend className="text-sm font-medium">Weights (share of the traffic)</legend>
 								<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 									{LoadTestScenarioSchema.options.map((option) => (
-										<WeightInput key={option} scenario={option} value={weights[option] ?? 0} onChange={handleWeight} />
+										<WeightInput key={option} scenario={option} value={weights[option]} onChange={handleWeight} />
 									))}
 								</div>
 							</fieldset>
 						) : null}
 						<div className="space-y-1">
-							<Label htmlFor="lt-shape">Shape</Label>
-							<NativeSelect id="lt-shape" value={shape} onChange={handleShape}>
+							<NativeSelect id="lt-shape" label="Shape" value={shape} onChange={handleShape}>
 								{LoadTestShapeSchema.options.map((option) => (
 									<NativeSelectOption key={option} value={option}>
 										{SHAPE_LABELS[option]}
@@ -407,6 +403,19 @@ function runColumns(selected: readonly string[], onToggle: (runId: string) => vo
 	];
 }
 
+/** Opens the two ticked runs side by side. */
+function CompareRunsButton({ left, right }: { readonly left: string; readonly right: string }): React.JSX.Element {
+	const router = useProgressRouter();
+	const handleCompare = React.useCallback((): void => {
+		router.push(ROUTES.operations.compare(left, right));
+	}, [router, left, right]);
+	return (
+		<Button type="button" variant="outline" onClick={handleCompare}>
+			Compare
+		</Button>
+	);
+}
+
 export function LoadTestsView(): React.JSX.Element {
 	const { api } = useAuth();
 	const router = useProgressRouter();
@@ -428,11 +437,6 @@ export function LoadTestsView(): React.JSX.Element {
 	);
 	const columns = React.useMemo(() => runColumns(selected, handleToggle), [selected, handleToggle]);
 	const [left, right] = selected;
-	const handleCompare = React.useCallback((): void => {
-		if (left !== undefined && right !== undefined) {
-			router.push(ROUTES.operations.compare(left, right));
-		}
-	}, [router, left, right]);
 	return (
 		<div className="space-y-6">
 			<header>
@@ -454,11 +458,7 @@ export function LoadTestsView(): React.JSX.Element {
 						<CardTitle>Runs</CardTitle>
 						<CardDescription>Tick two runs to compare them side by side.</CardDescription>
 					</div>
-					{left !== undefined && right !== undefined ? (
-						<Button type="button" variant="outline" onClick={handleCompare}>
-							Compare
-						</Button>
-					) : null}
+					{left !== undefined && right !== undefined ? <CompareRunsButton left={left} right={right} /> : null}
 				</CardHeader>
 				<CardContent>
 					<DataTable

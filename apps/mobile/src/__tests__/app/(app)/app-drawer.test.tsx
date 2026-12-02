@@ -3,6 +3,8 @@ import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-lib
 import { fail, ok, stubApi } from "../../../../test/api-stub";
 import { createTestRuntime, markerScreen, renderInApp, TEST_BUILD_IDENTITY, type TestRuntimeOverrides } from "../../../../test/app-harness";
 import { formatBuildMoment } from "../../../lib/build-identity";
+import type { DrawerStyle } from "../../../lib/secure-store";
+import { preferencesActions } from "../../../features/preferences/actions";
 import { PERMISSION } from "@workspace/shared";
 
 import { githubAccountLinkedJson, profileJson, sessionPermissionsJson, userJson } from "../../../../test/fixtures";
@@ -31,6 +33,7 @@ const SCREENS = {
 	"(app)/settings/devices": markerScreen("devices screen"),
 	"(app)/settings/appearance": markerScreen("appearance screen"),
 	"(app)/settings/app-lock": markerScreen("app-lock screen"),
+	"(app)/settings/language": markerScreen("language screen"),
 	"(app)/showcase/_layout": ShowcaseLayoutModule,
 	"(app)/showcase/index": markerScreen("showcase screen"),
 };
@@ -110,6 +113,7 @@ describe("app drawer (ADR 038)", () => {
 		["Signed-in devices", "devices screen", ["Sign-in & security"]],
 		["Appearance, System", "appearance screen", ["Display"]],
 		["App lock, Off", "app-lock screen", []],
+		["Language, English", "language screen", ["Display", "Region"]],
 	])("opens %s from anywhere", async (item, target, branches) => {
 		await renderSignedIn("/search");
 		const drawer = await openDrawer();
@@ -118,6 +122,35 @@ describe("app drawer (ADR 038)", () => {
 		await fireEvent.press(drawer.getByRole("button", { name: item }));
 
 		expect(await screen.findByText(target)).toBeOnTheScreen();
+	});
+
+	it.each(["centred-ink", "ink-cards", "wash-sheet", "centred-wash", "wash-cards"] satisfies DrawerStyle[])(
+		"draws the %s look with who is signed in and the menu",
+		async (style) => {
+			const runtime = await renderSignedIn("/");
+			await screen.findByText("This is the starter shell");
+			await act((): void => {
+				runtime.preferencesStore.dispatch(preferencesActions.drawerStyleChanged(style));
+			});
+
+			const drawer = await openDrawer();
+
+			expect(await drawer.findByText("member@example.com")).toBeOnTheScreen();
+			expect(drawer.getByTestId("app-drawer-menu")).toBeOnTheScreen();
+			expect(drawer.getByTestId("app-drawer-sign-out")).toBeOnTheScreen();
+		},
+	);
+
+	it("shows App lock as on once it is turned on", async () => {
+		const runtime = await renderSignedIn("/");
+		await screen.findByText("This is the starter shell");
+		await act((): void => {
+			runtime.preferencesStore.dispatch(preferencesActions.appLockTurnedOn());
+		});
+
+		const drawer = await openDrawer();
+
+		expect(await drawer.findByRole("button", { name: "App lock, On" })).toBeOnTheScreen();
 	});
 
 	it("opens the showcase from the Developer section", async () => {

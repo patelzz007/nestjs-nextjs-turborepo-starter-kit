@@ -90,4 +90,13 @@ describe("a tab's own stack", () => {
 		errors.mockRestore();
 		expect(logged).not.toContain("POP_TO_TOP");
 	});
+
+	it("tells the navigator of a long press on a tab without switching to it", async () => {
+		await renderOnAppearance();
+
+		await fireEvent(screen.getByTestId("tab-search"), "longPress");
+		await settle();
+
+		expect(screen.queryByText("search screen")).toBeNull();
+	});
 });

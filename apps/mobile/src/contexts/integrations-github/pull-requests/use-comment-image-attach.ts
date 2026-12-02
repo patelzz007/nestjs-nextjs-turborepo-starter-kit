@@ -10,12 +10,12 @@
 // again and says why. One picture at a time.
 
 import { FileProcessingError } from "@workspace/api-client";
-import type { GithubPullRequestParams } from "@workspace/shared";
+import { CaughtValueSchema, type GithubPullRequestParams } from "@workspace/shared";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import * as React from "react";
 
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { FileUploadRejectedError, uploadLocalFile } from "../../../lib/file-upload";
 import { useIdempotencyKeys } from "../../../lib/idempotency-keys";
 import {
@@ -90,7 +90,7 @@ export function useCommentImageAttach(pullRequest: GithubPullRequestParams, setB
 			setBody((body: string): string => withPlaceholderReplaced(body, placeholder, markdown));
 		} catch (caught: unknown) {
 			setBody((body: string): string => withPlaceholderReplaced(body, placeholder, ""));
-			setError(attachErrorMessage(caught instanceof Error ? caught : null));
+			setError(attachErrorMessage(caughtError(CaughtValueSchema.safeParse(caught).data)));
 		} finally {
 			setUploading(false);
 		}
@@ -100,7 +100,7 @@ export function useCommentImageAttach(pullRequest: GithubPullRequestParams, setB
 		setError(null);
 		upload().catch((caught: unknown): void => {
 			setUploading(false);
-			setError(attachErrorMessage(caught instanceof Error ? caught : null));
+			setError(attachErrorMessage(caughtError(CaughtValueSchema.safeParse(caught).data)));
 		});
 	}, [upload]);
 

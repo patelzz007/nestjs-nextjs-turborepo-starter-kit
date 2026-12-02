@@ -6,7 +6,7 @@ import { useToast } from "../../../toast/facade";
 /** How long the simulated deployment takes. */
 const DEPLOY_DURATION_MS = 2_000;
 
-interface Deployment {
+export interface Deployment {
 	readonly environment: string;
 }
 
@@ -19,11 +19,16 @@ function simulateDeploy(): Promise<Deployment> {
 	});
 }
 
-export function Sonner7Example(): React.JSX.Element {
+export interface Sonner7ExampleProps {
+	/** The work the toast follows: a simulated deploy that succeeds, unless another is given. */
+	readonly runDeploy?: () => Promise<Deployment>;
+}
+
+export function Sonner7Example({ runDeploy = simulateDeploy }: Sonner7ExampleProps): React.JSX.Element {
 	const toast = useToast();
 	const deploy = React.useCallback((): void => {
 		toast
-			.promise(simulateDeploy(), {
+			.promise(runDeploy(), {
 				loading: "Deploying to production…",
 				success: (deployment: Deployment): string => `Deployed to ${deployment.environment} successfully`,
 				error: "Deployment failed. Please try again.",
@@ -31,6 +36,6 @@ export function Sonner7Example(): React.JSX.Element {
 			.catch((): void => {
 				// The toast already says the deploy failed.
 			});
-	}, [toast]);
+	}, [runDeploy, toast]);
 	return <Button label="Deploy" variant="outline" onPress={deploy} className="self-center" />;
 }

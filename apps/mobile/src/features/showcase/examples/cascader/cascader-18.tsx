@@ -45,7 +45,7 @@ const ZONES: readonly CascaderNode[] = [
 const INITIAL: readonly string[] = ["se", "no", "us"];
 
 /** The top picks' regions, then how many countries in all. */
-function ZoneSummary(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
+export function ZoneSummary(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
 	const regions = [...new Set(paths.map((path: readonly CascaderNode[]): string => path.at(1)?.label ?? ""))];
 	return <Text numberOfLines={1} className="text-body-lg font-sans text-foreground">{`${regions.join(", ")} · ${String(paths.length)} countries`}</Text>;
 }

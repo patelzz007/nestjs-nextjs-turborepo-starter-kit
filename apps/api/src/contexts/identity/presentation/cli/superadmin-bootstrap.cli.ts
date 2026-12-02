@@ -7,6 +7,7 @@
  * See docs/technical/operations/superadmin-bootstrap.md.
  */
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { runSuperAdminBootstrap } from "../../superadmin-bootstrap.composition";
 
@@ -18,6 +19,6 @@ try {
 		logger.log(line);
 	});
 } catch (error) {
-	logger.error(`The bootstrap failed and changed nothing: ${error instanceof Error ? error.message : "unknown failure"}`);
+	logger.error(`The bootstrap failed and changed nothing: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 	process.exitCode = EXIT_UNEXPECTED_FAILURE;
 }

@@ -7,7 +7,13 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 72, statements: 72, functions: 68, branches: 56 },
+			// Every source file counts, loaded by a test or not; tests and test-only support (src/testing) are not source.
+			// The login provisioning's decisions are unit-tested against a fake connection; its SQL is proven by the e2e
+			// suite against a real database.
+			include: ["src/**/*.ts"],
+			exclude: ["**/__tests__/**", "src/testing/**"],
+			// 2026-11-23: 99.6% lines, 99.6% statements, 100% functions, 97.4% branches.
+			thresholds: { lines: 99, statements: 99, functions: 99, branches: 97 },
 		},
 		environment: "node",
 		// Unit tests: the inbox store is an in-memory port — no Kafka, no Postgres.

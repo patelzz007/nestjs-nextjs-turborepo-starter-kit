@@ -1,8 +1,8 @@
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Pool, type QueryResult } from "pg";
 
 import { countStatements } from "../sql-statement-counter";
-import { createScratchDatabase } from "../scratch-database";
+import { createScratchDatabase, SCRATCH_SETUP_TIMEOUT_MS, type ScratchDatabase } from "../scratch-database";
 
 const SMALL_PAGE = 1;
 const LARGE_PAGE = 25;
@@ -14,72 +14,73 @@ function postgresAdminUrl(databaseUrl: string): string {
 	return parsed.toString();
 }
 
+/** The server's admin URL when one answers; null when DATABASE_URL is unset or the server is down (the tests skip). */
+async function reachableServer(configuredUrl: string | undefined): Promise<string | null> {
+	if (configuredUrl === undefined || configuredUrl.length === 0) {
+		return null;
+	}
+	const adminUrl = postgresAdminUrl(configuredUrl);
+	const probe = new Pool({ connectionString: adminUrl });
+	try {
+		await probe.query("SELECT 1 AS ok");
+		return adminUrl;
+	} catch {
+		return null;
+	} finally {
+		await probe.end();
+	}
+}
+
 describe("sql-statement-counter", () => {
-	const configuredUrl = process.env.DATABASE_URL;
-	let serverUrl: string | null = null;
+	// One scratch database for the file: the tests only read (SELECTs and an empty transaction), so none changes
+	// what another sees. Each used to migrate its own, three migrations for 17 s of a 25 s suite (2026-11-22).
+	let database: ScratchDatabase | null = null;
 
 	beforeAll(async (): Promise<void> => {
-		if (configuredUrl === undefined || configuredUrl.length === 0) {
-			return;
-		}
-		const adminUrl = postgresAdminUrl(configuredUrl);
-		const probe = new Pool({ connectionString: adminUrl });
-		try {
-			await probe.query("SELECT 1 AS ok");
-			serverUrl = adminUrl;
-		} catch {
-			serverUrl = null;
-		} finally {
-			await probe.end();
-		}
-	});
+		const serverUrl = await reachableServer(process.env.DATABASE_URL);
+		database = serverUrl === null ? null : await createScratchDatabase(serverUrl, "sql_counter");
+	}, SCRATCH_SETUP_TIMEOUT_MS);
 
-	let scratch: Awaited<ReturnType<typeof createScratchDatabase>> | undefined;
-
-	afterEach(async (): Promise<void> => {
-		if (scratch !== undefined) {
-			await scratch.drop();
-			scratch = undefined;
-		}
+	afterAll(async (): Promise<void> => {
+		await database?.drop();
+		database = null;
 	});
 
 	it("counts user SQL and ignores transaction/RLS housekeeping", async (context): Promise<void> => {
-		if (serverUrl === null) {
+		if (database === null) {
 			context.skip();
 			return;
 		}
-		const database = await createScratchDatabase(serverUrl, "sql_counter");
-		scratch = database;
-		const userStatements = await countStatements(database.pool, async (): Promise<void> => {
-			await database.pool.query("SELECT 1 AS one");
-			await database.pool.query("SELECT 2 AS two");
+		const { pool } = database;
+		const userStatements = await countStatements(pool, async (): Promise<void> => {
+			await pool.query("SELECT 1 AS one");
+			await pool.query("SELECT 2 AS two");
 		});
 		expect(userStatements).toBe(2);
 
-		const housekeepingStatements = await countStatements(database.pool, async (): Promise<void> => {
-			await database.pool.query("BEGIN");
-			await database.pool.query("COMMIT");
+		const housekeepingStatements = await countStatements(pool, async (): Promise<void> => {
+			await pool.query("BEGIN");
+			await pool.query("COMMIT");
 		});
 		expect(housekeepingStatements).toBe(0);
-	}, 60_000);
+	});
 
 	it("never counts the app's background work on the same pool — only the measured work's own statements", async (context): Promise<void> => {
-		if (serverUrl === null) {
+		if (database === null) {
 			context.skip();
 			return;
 		}
-		const database = await createScratchDatabase(serverUrl, "sql_counter_background");
-		scratch = database;
+		const { pool } = database;
 		// Every background query is kept, so the test waits for the ones still queued on the pool before
-		// afterEach ends it; one left running would reject with "Cannot use a pool after calling end".
+		// afterAll ends it; one left running would reject with "Cannot use a pool after calling end".
 		const backgroundQueries: Promise<QueryResult>[] = [];
 		const background: NodeJS.Timeout = setInterval((): void => {
-			backgroundQueries.push(database.pool.query("SELECT 'background' AS sweep"));
+			backgroundQueries.push(pool.query("SELECT 'background' AS sweep"));
 		}, 1);
 		try {
-			const measured = await countStatements(database.pool, async (): Promise<void> => {
+			const measured = await countStatements(pool, async (): Promise<void> => {
 				for (let index = 0; index < SMALL_PAGE + 2; index += 1) {
-					await database.pool.query("SELECT pg_sleep(0.01)");
+					await pool.query("SELECT pg_sleep(0.01)");
 				}
 			});
 			expect(measured).toBe(SMALL_PAGE + 2);
@@ -88,22 +89,21 @@ describe("sql-statement-counter", () => {
 			clearInterval(background);
 			await Promise.all(backgroundQueries);
 		}
-	}, 60_000);
+	});
 
 	it("counts the same for repeated identical selects (sanity for N+1 helper)", async (context): Promise<void> => {
-		if (serverUrl === null) {
+		if (database === null) {
 			context.skip();
 			return;
 		}
-		const database = await createScratchDatabase(serverUrl, "sql_counter_n1");
-		scratch = database;
+		const { pool } = database;
 		const run = async (pageSize: number): Promise<void> => {
 			for (let index = 0; index < pageSize; index += 1) {
-				await database.pool.query("SELECT $1::int AS n", [index + 1]);
+				await pool.query("SELECT $1::int AS n", [index + 1]);
 			}
 		};
-		const oneRow = await countStatements(database.pool, () => run(SMALL_PAGE));
-		const manyRows = await countStatements(database.pool, () => run(LARGE_PAGE));
+		const oneRow = await countStatements(pool, () => run(SMALL_PAGE));
+		const manyRows = await countStatements(pool, () => run(LARGE_PAGE));
 		expect(manyRows).toBeGreaterThan(oneRow);
-	}, 60_000);
+	});
 });

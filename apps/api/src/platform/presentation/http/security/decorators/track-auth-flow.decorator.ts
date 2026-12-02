@@ -26,7 +26,7 @@ type AuthFlowMethodDecorator = <TArgs extends AuthFlowMethodArg[], TResult exten
 	descriptor: TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>>,
 ) => TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>>;
 
-interface TrackAuthFlowOptions {
+export interface TrackAuthFlowOptions {
 	/** The auth flow name — one of the `AuthFlowEvent` flows. */
 	readonly flow: AuthFlowEvent["flow"];
 	/**
@@ -41,9 +41,6 @@ interface TrackAuthFlowOptions {
  * text is never exposed — the event carries the stable code only.
  */
 const ERROR_CODE_MAPPING_OPTIONS = { exposeInternalErrors: false } satisfies Parameters<typeof mapException>[1];
-
-/** Recorded when the thrown value is not even a recognizable runtime value. */
-const UNRECOGNIZED_ERROR_CODE: ApiErrorCode = "INTERNAL_ERROR";
 
 /**
  * Per-invocation subject of one tracked flow. The decorated method names the
@@ -163,8 +160,8 @@ export function TrackAuthFlow(options: TrackAuthFlowOptions): AuthFlowMethodDeco
 				await recordEvent("succeeded", null);
 				return result;
 			} catch (caught) {
-				const caughtValue = CaughtValueSchema.safeParse(caught);
-				await recordEvent("failed", caughtValue.success ? authFlowErrorCode(caughtValue.data) : UNRECOGNIZED_ERROR_CODE);
+				// A value no runtime schema recognises arrives as `undefined`, which maps to INTERNAL_ERROR.
+				await recordEvent("failed", authFlowErrorCode(CaughtValueSchema.safeParse(caught).data));
 				throw caught;
 			}
 		};

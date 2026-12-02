@@ -4,7 +4,6 @@ import { Button } from "@workspace/ui/components/button";
 import { Calendar } from "@workspace/ui/components/calendar";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
-import { cn } from "@workspace/ui/lib/core/utils";
 import { endOfMonth, endOfYear, format, startOfMonth, startOfToday, startOfYear, subDays, subMonths, subYears } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import type * as React from "react";
@@ -48,7 +47,7 @@ function rangePresets(today: Date): readonly RangePreset[] {
 }
 
 /** The trigger's text: both ends, the start alone while picking, or a prompt. */
-function rangeLabel(range: DateRange | undefined): string {
+export function rangeLabel(range: DateRange | undefined): string {
 	if (range?.from === undefined) {
 		return "Pick a date range";
 	}
@@ -81,7 +80,8 @@ function initialRange(): DateRange {
 export function Calendar29Example(): React.JSX.Element {
 	const [today] = useState<Date>(startOfToday);
 	const [month, setMonth] = useState<Date>(today);
-	const [date, setDate] = useState<DateRange | undefined>(initialRange);
+	// Always a range: it starts on one, and a press that would clear it is ignored, so the trigger never needs a prompt.
+	const [date, setDate] = useState<DateRange>(initialRange);
 	const presets = useMemo((): readonly RangePreset[] => rangePresets(today), [today]);
 	const disabled = useMemo((): DisabledMatchers => [{ after: today }], [today]);
 
@@ -99,7 +99,7 @@ export function Calendar29Example(): React.JSX.Element {
 	return (
 		<Popover>
 			<PopoverTrigger render={TRIGGER_BUTTON}>
-				<span className={cn("truncate", date === undefined && "text-muted-foreground")}>{rangeLabel(date)}</span>
+				<span className="truncate">{rangeLabel(date)}</span>
 				<CalendarIcon aria-hidden="true" className="shrink-0 text-muted-foreground/80 transition-colors group-hover:text-foreground" />
 			</PopoverTrigger>
 			<PopoverContent align="start" className="w-auto p-0">

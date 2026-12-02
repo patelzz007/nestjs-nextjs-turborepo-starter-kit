@@ -1,7 +1,7 @@
 import type { LocalDate } from "@workspace/shared";
 import { Button } from "@workspace/ui-native/components/button";
 import { CalendarField } from "@workspace/ui-native/components/calendar-field";
-import { calendarDayMsOf, calendarMonthOf, type CalendarMonth, type DateRangeDraft } from "@workspace/ui-native/lib/calendar";
+import { calendarDayMsOf, calendarMonthOf, type CalendarMonth, type PickedRange } from "@workspace/ui-native/lib/calendar";
 import { Calendar } from "@workspace/ui-native/components/calendar";
 import * as React from "react";
 import { ScrollView, View } from "react-native";
@@ -42,17 +42,18 @@ function RangePresetButton({ preset, onPick }: RangePresetButtonProps): React.JS
 /** The earliest day: the start of Last year. */
 const EARLIEST = "2025-01-01";
 /** The field starts on the last 7 days. */
-const INITIAL: DateRangeDraft = { from: "2026-11-09", to: "2026-11-15" };
+const INITIAL: PickedRange = { from: "2026-11-09", to: "2026-11-15" };
 const SHORT_DATE = new Intl.DateTimeFormat(SAMPLE_LOCALE, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 interface RangeSheetProps {
-	readonly value: DateRangeDraft;
-	readonly onChange: (range: DateRangeDraft) => void;
+	/** A tap always sets the start, so the range always has one. */
+	readonly value: PickedRange;
+	readonly onChange: (range: PickedRange) => void;
 	readonly close: () => void;
 }
 
 function RangeSheet({ value, onChange, close }: RangeSheetProps): React.JSX.Element {
-	const [month, setMonth] = React.useState<CalendarMonth>(calendarMonthOf(value.from ?? SAMPLE_TODAY));
+	const [month, setMonth] = React.useState<CalendarMonth>(calendarMonthOf(value.from));
 	const pickPreset = React.useCallback(
 		(preset: RangePreset): void => {
 			onChange({ from: preset.from, to: preset.to });
@@ -84,8 +85,8 @@ function RangeSheet({ value, onChange, close }: RangeSheetProps): React.JSX.Elem
 }
 
 export function Calendar29Example(): React.JSX.Element {
-	const [range, setRange] = React.useState<DateRangeDraft>(INITIAL);
-	const summary = range.from === null || range.to === null ? null : `${SHORT_DATE.format(calendarDayMsOf(range.from))} – ${SHORT_DATE.format(calendarDayMsOf(range.to))}`;
+	const [range, setRange] = React.useState<PickedRange>(INITIAL);
+	const summary = range.to === null ? null : `${SHORT_DATE.format(calendarDayMsOf(range.from))} – ${SHORT_DATE.format(calendarDayMsOf(range.to))}`;
 	const renderSheet = React.useCallback((close: () => void): React.JSX.Element => <RangeSheet value={range} onChange={setRange} close={close} />, [range]);
 	return <CalendarField label="Date range" summary={summary} placeholder="Pick a date range" renderSheet={renderSheet} />;
 }

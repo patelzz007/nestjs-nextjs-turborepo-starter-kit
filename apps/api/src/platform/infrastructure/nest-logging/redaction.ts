@@ -111,6 +111,8 @@ export function isSensitiveFieldName(key: string): boolean {
 	return SENSITIVE_SUFFIXES.some((suffix: string): boolean => normalized.endsWith(suffix));
 }
 
+function redactNode(value: DataValue, ancestors: Set<DataValue>): DataValue;
+function redactNode(value: DataValue | undefined, ancestors: Set<DataValue>): DataValue | undefined;
 function redactNode(value: DataValue | undefined, ancestors: Set<DataValue>): DataValue | undefined {
 	if (value === null || value === undefined || isJsonPrimitive(value)) {
 		return value;
@@ -121,7 +123,7 @@ function redactNode(value: DataValue | undefined, ancestors: Set<DataValue>): Da
 	ancestors.add(value);
 	try {
 		if (isArrayValue(value)) {
-			return value.map((item: DataValue): DataValue => redactNode(item, ancestors) ?? null);
+			return value.map((item: DataValue): DataValue => redactNode(item, ancestors));
 		}
 		const result: Record<string, DataValue | undefined> = {};
 		for (const [key, child] of Object.entries(value)) {

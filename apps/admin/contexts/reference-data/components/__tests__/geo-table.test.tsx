@@ -427,4 +427,123 @@ describe("GeoView rows", () => {
 		expect(within(row).getByText("3.1478")).toBeDefined();
 		expect(within(row).getByText("101.6953")).toBeDefined();
 	});
+
+	it("shows a country's emoji, and an inactive country as such", () => {
+		countriesQuery.mockReturnValue(listResult(pageEnvelope([{ ...MALAYSIA, emoji: "🇲🇾", flag: false, iso2: null }])));
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		const row = screen.getByRole("row", { name: /Malaysia/ });
+		expect(within(row).getByText("🇲🇾")).toBeDefined();
+		expect(within(row).getByText("Inactive")).toBeDefined();
+	});
+
+	it("says when the tab's rows could not load", () => {
+		countriesQuery.mockReturnValue({ data: undefined, isLoading: false, isError: true, isFetching: false });
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("Could not load geographic data. Clear search or sort and try again.")).toBeDefined();
+	});
+
+	it("writes the search to the URL as the reader types it", async () => {
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		fireEvent.change(screen.getByPlaceholderText("Search countries..."), { target: { value: "mal" } });
+
+		await waitFor((): void => {
+			expect(new URLSearchParams(window.location.search).get("search")).toBe("mal");
+		});
+	});
+
+	it("clears the search and the country filter together", async () => {
+		window.history.replaceState(null, "", `${PATH}?tab=states&search=sel&filter[countryCode]=MY`);
+		statesQuery.mockReturnValue(EMPTY_RESULT);
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: /clear filters/iu }));
+
+		await waitFor((): void => {
+			expect(window.location.search).toBe("?tab=states");
+		});
+	});
+
+	it("fetches the countries tab ahead from another tab", () => {
+		window.history.replaceState(null, "", `${PATH}?tab=cities`);
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		fireEvent.pointerEnter(screen.getByRole("button", { name: /Countries/ }));
+
+		expect(prefetchTab.mock.calls).toEqual([["countries", { page: 1, limit: 20 }]]);
+	});
+
+	it("seeds the cities tab with the server's cities page", () => {
+		window.history.replaceState(null, "", `${PATH}?tab=cities`);
+		const citiesEnvelope: Envelope<CityListItem[]> = pageEnvelope([KUALA_LUMPUR]);
+		const initialPage: PrefetchedQuery<GeoTabPage> = { stateKey: serverStateKey("tab=cities"), data: { tab: "cities", envelope: citiesEnvelope } };
+		render(<GeoView initialPage={initialPage} />, { wrapper: ClientTestProviders });
+
+		expect(citiesQuery).toHaveBeenLastCalledWith({ page: 1, limit: 20 }, expect.objectContaining({ enabled: true, initialData: citiesEnvelope }));
+	});
+
+	it("filters by country code as the reader types it", async () => {
+		window.history.replaceState(null, "", `${PATH}?tab=states`);
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		fireEvent.change(screen.getByRole("textbox", { name: /country/iu }), { target: { value: "MY" } });
+
+		await waitFor((): void => {
+			expect(new URLSearchParams(window.location.search).toString()).toContain("MY");
+		});
+	});
+});
+
+describe("GeoView cards at phone width", () => {
+	function listResult(envelope: GeoListEnvelope): { readonly data: GeoListEnvelope; readonly isLoading: boolean; readonly isError: boolean; readonly isFetching: boolean } {
+		return { data: envelope, isLoading: false, isError: false, isFetching: false };
+	}
+
+	beforeEach((): void => {
+		vi.stubGlobal("matchMedia", (query: string): object => ({ matches: query.includes("max-width"), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+	});
+
+	afterEach((): void => {
+		vi.unstubAllGlobals();
+	});
+
+	it("draws a country with its emoji and code, and one without an emoji", () => {
+		countriesQuery.mockReturnValue(
+			listResult(
+				pageEnvelope([
+					{ ...MALAYSIA, emoji: "🇲🇾" },
+					{ ...MALAYSIA, id: 133, name: "Maldives", iso2: "MV" },
+				]),
+			),
+		);
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("🇲🇾")).toBeDefined();
+		expect(screen.getByText("Maldives")).toBeDefined();
+	});
+
+	it("draws a state with its code and coordinates, or dashes without them", () => {
+		window.history.replaceState(null, "", `${PATH}?tab=states`);
+		statesQuery.mockReturnValue(listResult(pageEnvelope([SELANGOR, { ...SELANGOR, id: 1950, name: "Penang", iso2: null, latitude: 5.4, longitude: 100.3 }])));
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("Selangor")).toBeDefined();
+		expect(screen.getByText("Penang")).toBeDefined();
+	});
+
+	it("draws a city under its country and state, with dashes for either missing", () => {
+		window.history.replaceState(null, "", `${PATH}?tab=cities`);
+		citiesQuery.mockReturnValue(
+			listResult(
+				pageEnvelope([KUALA_LUMPUR, { ...KUALA_LUMPUR, id: 76_498, name: "Nowhere", stateCode: null }, { ...KUALA_LUMPUR, id: 76_499, name: "Stateless", countryCode: null }]),
+			),
+		);
+		render(<GeoView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("MY · 14")).toBeDefined();
+		expect(screen.getByText("MY · —")).toBeDefined();
+		expect(screen.getByText("— · 14")).toBeDefined();
+	});
 });

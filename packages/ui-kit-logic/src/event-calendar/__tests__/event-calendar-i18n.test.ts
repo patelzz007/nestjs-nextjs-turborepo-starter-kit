@@ -56,6 +56,24 @@ describe("event calendar copy", () => {
 		expect(mergeEventCalendarI18n(LABELS).labels).toBe(LABELS.labels);
 	});
 
+	it("words every English label that takes values", (): void => {
+		const { labels } = LABELS;
+		expect([labels.more(3), labels.moreCompact(3), labels.week(12), labels.events(1), labels.events(4)]).toEqual(["+3 more", "+3", "W12", "1 event", "4 events"]);
+		expect([labels.timeFrom("9:00"), labels.timeUntil("17:00"), labels.eventDetails("Standup")]).toEqual(["From 9:00", "Until 17:00", "Standup details"]);
+		expect(labels.eventLabel("Standup", "9:00")).toBe("Standup, 9:00");
+		expect(labels.eventAriaLabel("Standup", "9:00", null)).toBe("Standup, 9:00");
+		expect(labels.eventAriaLabel("Standup", "9:00", "continues")).toBe("Standup, 9:00, continues");
+		expect(labels.eventMoved("Standup", "10:00")).toBe("Standup moved to 10:00");
+	});
+
+	it("formats a zero-length event as a time on its own day, in the calendar's locale when it has one", (): void => {
+		const { formatEventTime } = makeDefaultFunctions(LABELS);
+		const instant = zoned("2026-03-16T09:00:00Z");
+
+		expect(formatEventTime(instant, instant, false)).toBe("9:00 AM – 9:00 AM");
+		expect(formatEventTime(instant, zoned("2026-03-16T10:00:00Z"), false, {})).toBe("9:00 AM – 10:00 AM");
+	});
+
 	it("names views, the N-days view by its count", (): void => {
 		expect(getViewName(LABELS.viewNames, "days", 4)).toBe("4 days");
 		expect(getViewName(LABELS.viewNames, "days", 1)).toBe("1 day");

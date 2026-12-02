@@ -8,6 +8,8 @@ describe("decodedRequestPath", () => {
 		expect(decodedRequestPath("/v1/admin/users#/merchant/me")).toBe("/v1/admin/users");
 		expect(decodedRequestPath("/v1/docs%2Djson")).toBe("/v1/docs-json");
 		expect(decodedRequestPath("")).toBe("");
+		expect(decodedRequestPath("/v1/a?x=1\n#y")).toBe("/v1/a");
+		expect(decodedRequestPath("?only=query")).toBe("");
 	});
 
 	it("returns null for a malformed escape, so callers can fail closed", () => {

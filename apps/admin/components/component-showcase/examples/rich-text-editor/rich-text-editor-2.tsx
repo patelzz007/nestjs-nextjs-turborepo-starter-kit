@@ -5,12 +5,17 @@ import { RichTextView } from "@workspace/ui/components/rich-text-view";
 import { RichTextDocumentSchema, type RichTextDocument } from "@workspace/shared";
 import * as React from "react";
 
+/** The editor's JSON as a document the preview may draw, or null when it is not one the schema accepts. */
+export function previewDocument(content: RichTextEditorContent): RichTextDocument | null {
+	const parsed = RichTextDocumentSchema.safeParse(content);
+	return parsed.success ? parsed.data : null;
+}
+
 /** A short toolbar with a live preview: what customers see, drawn from the validated JSON. */
 export function RichTextEditor2Example(): React.JSX.Element {
 	const [document, setDocument] = React.useState<RichTextDocument | null>(null);
 	const handleChange = React.useCallback((content: RichTextEditorContent): void => {
-		const parsed = RichTextDocumentSchema.safeParse(content);
-		setDocument(parsed.success ? parsed.data : null);
+		setDocument(previewDocument(content));
 	}, []);
 	const editor = useRichTextEditor({ initialContent: null, onChange: handleChange, placeholder: "Type something, then format it", label: "Short message" });
 	return (

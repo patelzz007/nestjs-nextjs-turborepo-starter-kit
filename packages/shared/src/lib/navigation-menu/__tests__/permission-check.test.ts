@@ -25,5 +25,7 @@ describe("isKnownPermissionSlug", () => {
 	it("accepts a platform slug only when it names a known action and resource", () => {
 		expect(isKnownPermissionSlug(READ)).toBe(true);
 		expect(isKnownPermissionSlug("platform:product.lsit")).toBe(false);
+		// Other namespaces are checked by shape only: their catalogue lives in the database.
+		expect(isKnownPermissionSlug("tenant:reward.publish")).toBe(true);
 	});
 });

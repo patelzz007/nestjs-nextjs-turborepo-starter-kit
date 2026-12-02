@@ -7,8 +7,9 @@ import { epochMs, type OpsServerLive, type OpsServerPoint } from "@workspace/sha
 
 const HUNDRED = 100;
 
+/** The mean of a NON-EMPTY list: `minutePoint` only averages a minute that has samples, `averageOrNull` guards its own. */
 function average(values: readonly number[]): number {
-	return values.length === 0 ? 0 : values.reduce((sum, value) => sum + value, 0) / values.length;
+	return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
 function averageOrNull(values: readonly (number | null)[]): number | null {

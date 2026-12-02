@@ -37,6 +37,10 @@ describe("SessionLocationLookupService", () => {
 		await expect(lookupWith(() => Promise.resolve(KUALA_LUMPUR)).lookup("203.0.113.24")).resolves.toEqual(KUALA_LUMPUR);
 	});
 
+	it("answers no location when the resolver knows none for the address", async () => {
+		await expect(lookupWith(() => Promise.resolve(null)).lookup("203.0.113.24")).resolves.toBeNull();
+	});
+
 	it("does not look up an unknown IP", async () => {
 		const resolve = vi.fn<SessionLocationResolver["resolve"]>();
 

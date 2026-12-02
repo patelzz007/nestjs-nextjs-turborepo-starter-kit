@@ -18,7 +18,9 @@ import {
 	type TableEngineEditorSession,
 	FOCUSED_CELL_SELECTOR,
 	HALF,
+	isSameTableEngineCellPlace,
 	LINE_HEIGHT_FONT_RATIO,
+	readTableEngineCellPlace,
 } from "./cell-selection-model";
 
 /** The body viewport of the grid that contains `anchor`: in split header/body grids, the one holding the body. */
@@ -128,14 +130,18 @@ export function TableEngineCellEditorOverlay({ viewport, session, enterAdvance, 
 	}, [style, onCancel]);
 
 	// External row changes mid-edit move or remove the cell under the overlay;
-	// cancel instead of committing somewhere the user cannot see.
+	// cancel instead of committing somewhere the user cannot see. Only the
+	// edited cell's own place counts: any other change in the body (a checkbox
+	// mark animating out, a badge redrawn) leaves the edit alone.
+	const { rowId, columnId } = session;
 	React.useEffect((): (() => void) | undefined => {
 		const body = viewport.querySelector("tbody");
 		if (body === null || !hasGlobalConstructor("MutationObserver")) {
 			return undefined;
 		}
+		const opened = readTableEngineCellPlace(viewport, rowId, columnId);
 		const observer = new MutationObserver((): void => {
-			if (!finishedRef.current) {
+			if (!finishedRef.current && !isSameTableEngineCellPlace(opened, readTableEngineCellPlace(viewport, rowId, columnId))) {
 				onCancel();
 			}
 		});
@@ -143,7 +149,7 @@ export function TableEngineCellEditorOverlay({ viewport, session, enterAdvance, 
 		return (): void => {
 			observer.disconnect();
 		};
-	}, [viewport, onCancel]);
+	}, [viewport, onCancel, rowId, columnId]);
 
 	const finish = React.useCallback(
 		(element: TableEngineEditorElement, commit: boolean, advance: TableEngineEditorAdvance, refocus: boolean): void => {

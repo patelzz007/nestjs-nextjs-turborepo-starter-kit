@@ -11,9 +11,14 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 
-import { Client } from "pg";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
+import { z } from "zod";
 
 import type { DatabaseDumpPort, RunningDump } from "../../application/ports/backup.ports";
+import { pgConnection, type PgConnect } from "./pg-connection";
+
+/** The server's version settings (an unreadable answer reads as unknown: the image is used). */
+const ServerVersionSchema = z.object({ serverVersion: z.string(), serverVersionNum: z.string() }).catch({ serverVersion: "", serverVersionNum: "" });
 
 /** `pg_dump (PostgreSQL) 18.1` → 18. */
 export function majorOfPgDumpVersion(output: string): number | null {
@@ -79,6 +84,7 @@ export class PgDumpAdapter implements DatabaseDumpPort {
 		private readonly dockerImage: string,
 		/** Where `pg_dump` and `docker` are looked up (the API's own `PATH`, from the config). */
 		private readonly searchPath: string,
+		private readonly connect: PgConnect = pgConnection,
 	) {}
 
 	public availability(): { readonly ready: true } | { readonly ready: false; readonly reason: string } {
@@ -129,31 +135,35 @@ export class PgDumpAdapter implements DatabaseDumpPort {
 
 	/** Which `pg_dump` to run: the installed one if it is new enough, else the image. */
 	private async plan(url: string): Promise<{ readonly kind: "local" | "docker"; readonly pgDumpVersion: string; readonly serverVersion: string }> {
-		const client = new Client({ connectionString: url });
+		const client = this.connect(url);
 		await client.connect();
-		let serverVersion = "";
-		let serverMajor: number | null = null;
+		let server: z.infer<typeof ServerVersionSchema>;
 		try {
-			const result = await client.query<{ serverVersion: string; serverVersionNum: string }>(
-				`SELECT current_setting('server_version') AS "serverVersion", current_setting('server_version_num') AS "serverVersionNum"`,
-			);
-			const [row] = result.rows;
-			serverVersion = row?.serverVersion ?? "";
-			serverMajor = majorOfServerVersionNum(row?.serverVersionNum ?? "");
+			const [row] = (await client.query(`SELECT current_setting('server_version') AS "serverVersion", current_setting('server_version_num') AS "serverVersionNum"`)).rows;
+			server = ServerVersionSchema.parse(row);
 		} finally {
 			await client.end();
 		}
-		const local: string | null = await capture("pg_dump", ["--version"], {}, this.searchPath).catch(() => null);
+		const { serverVersion } = server;
+		const serverMajor: number | null = majorOfServerVersionNum(server.serverVersionNum);
+		const local: string | null = await capture("pg_dump", ["--version"], {}, this.searchPath).catch((): null => null);
 		const localMajor: number | null = local === null ? null : majorOfPgDumpVersion(local);
 		if (local !== null && localMajor !== null && serverMajor !== null && localMajor >= serverMajor) {
 			return { kind: "local", pgDumpVersion: local, serverVersion };
 		}
-		const docker: string = await capture("docker", [...this.dockerArgs(url), "pg_dump", "--version"], this.dockerEnv(url), this.searchPath).catch((error: unknown) => {
-			throw new Error(
-				`The installed pg_dump (${local ?? "none"}) is older than the server (${serverVersion}), and Docker could not run ${this.dockerImage}: ${error instanceof Error ? error.message : String(error)}`,
-			);
-		});
+		const docker: string = await this.dockerVersion(url, local, serverVersion);
 		return { kind: "docker", pgDumpVersion: `${docker} (${this.dockerImage})`, serverVersion };
+	}
+
+	/** The image's `pg_dump --version`; a failure says which pg_dump was found and why Docker could not help. */
+	private async dockerVersion(url: string, local: string | null, serverVersion: string): Promise<string> {
+		try {
+			return await capture("docker", [...this.dockerArgs(url), "pg_dump", "--version"], this.dockerEnv(url), this.searchPath);
+		} catch (error) {
+			throw new Error(
+				`The installed pg_dump (${local ?? "none"}) is older than the server (${serverVersion}), and Docker could not run ${this.dockerImage}: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`,
+			);
+		}
 	}
 
 	private dockerEnv(url: string): Readonly<Record<string, string>> {

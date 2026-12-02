@@ -11,14 +11,15 @@ import { contextQueryState, TWO_STORE_CONTEXT } from "@/testing/tenant-context";
 import { rewardFixture } from "@/testing/rewards";
 import { tenantRoutes } from "@/lib/routes";
 import { ApiError } from "@workspace/client/lib/api/use-api";
-import { epochMs, type RewardResponse } from "@workspace/shared";
+import { epochMs, MERCHANT_CAPABILITY, type RewardResponse } from "@workspace/shared";
+import { toastMessage } from "@workspace/ui/components/toast";
 
 const REWARD_ID = "0b6e2c1a-3d4f-4a5b-8c9d-1e2f3a4b5c6d";
 
 const { rewardQuery, audienceQuery, publishMutation, publish, tiersAvailability, setMinimumTier } = vi.hoisted(() => ({
 	rewardQuery: vi.fn(),
 	audienceQuery: vi.fn(),
-	publishMutation: vi.fn(),
+	publishMutation: vi.fn<(options: { readonly onSuccess: (response: { readonly data: RewardResponse }) => void; readonly onError: () => void }) => object>(),
 	publish: vi.fn(),
 	tiersAvailability: vi.fn((): object => ({ data: { data: { enabled: false } } })),
 	setMinimumTier: vi.fn(),
@@ -207,6 +208,64 @@ describe("MerchantRewardDetailPageView", () => {
 		});
 
 		expect(publish).toHaveBeenCalledWith({ tenantSlug: TEST_ORG_SLUG, rewardId: REWARD_ID });
+	});
+
+	it("says a draft went for review, or why it did not", () => {
+		const toastSuccess = vi.spyOn(toastMessage, "success");
+		const toastError = vi.spyOn(toastMessage, "error");
+		renderPage();
+		const [options] = publishMutation.mock.lastCall ?? [];
+
+		act((): void => {
+			options?.onSuccess({ data: { ...DRAFT, status: "PENDING_REVIEW" } });
+		});
+		expect(toastSuccess).toHaveBeenCalledWith({ title: "Submitted for review", description: "It's reviewed before it goes live." });
+
+		act((): void => {
+			options?.onError();
+		});
+		expect(toastError).toHaveBeenCalledWith({ title: "Not submitted", description: "Check your connection and try again." });
+	});
+
+	it("shows its progress while a draft is submitted", () => {
+		publishMutation.mockReturnValue({ mutate: publish, isPending: true });
+		renderPage();
+
+		expect(screen.getByRole("button", { name: "Submitting…" }).hasAttribute("disabled")).toBe(true);
+	});
+
+	it("names the audience as 'chosen customers' while their names load", () => {
+		rewardReturns({ data: { data: rewardFixture({ ...DRAFT, audienceType: "SELECTED_CUSTOMERS" }) }, isSuccess: true });
+		renderPage();
+
+		expect(within(screen.getByRole("region", { name: "Details" })).getByText("Chosen customers")).toBeTruthy();
+	});
+
+	it("follows the API's decision on what this member may do with this reward", () => {
+		rewardReturns({ data: { data: rewardFixture({ ...DRAFT, viewerCapabilities: { update: false, publish: false } }) }, isSuccess: true });
+		renderPage();
+
+		expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+	});
+
+	it("greys out an ended reward and offers neither editing nor review", () => {
+		rewardReturns({ data: { data: { ...DRAFT, status: "EXPIRED" } }, isSuccess: true });
+		renderPage();
+
+		expect(screen.getByText("20% off").className).toContain("text-muted-foreground");
+		expect(screen.queryByRole("link", { name: "Edit reward" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Submit for review" })).toBeNull();
+	});
+
+	it("lets a member who may publish but not edit submit the draft, without an edit link", () => {
+		rewardReturns({ data: { data: rewardFixture({ ...DRAFT, viewerCapabilities: { update: false, publish: true } }) }, isSuccess: true });
+		renderWithAuthorization(<MerchantRewardDetailPageView tenantSlug={TEST_ORG_SLUG} rewardId={REWARD_ID} />, {
+			role: "MANAGER",
+			capabilities: [MERCHANT_CAPABILITY.viewRewards, MERCHANT_CAPABILITY.publishRewards],
+		});
+
+		expect(screen.getByRole("button", { name: "Submit for review" })).toBeTruthy();
+		expect(screen.queryByRole("link", { name: "Edit reward" })).toBeNull();
 	});
 
 	it("leads back to the catalog", () => {

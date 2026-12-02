@@ -1,6 +1,7 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 
 import { getApiConfig } from "../../../config/api-config";
+import type { ApiConfig } from "../../../config/api-config.schema";
 import { DirectTransactionLog } from "./direct-transaction-log";
 import { QueuedTransactionLog } from "./queued-transaction-log";
 import { TransactionLogFileWriter } from "./transaction-log-file-writer";
@@ -22,11 +23,16 @@ import { DisabledTransactionLog, TransactionLog } from "./transaction-log.port";
 })
 export class TransactionLogQueueModule {}
 
+/** The direct (no Redis) log over the one file writer. */
+export function directTransactionLog(writer: TransactionLogFileWriter): TransactionLog {
+	return new DirectTransactionLog(writer);
+}
+
 /** On, without Redis: entries are appended directly, asynchronously. */
 @Module({
 	providers: [
 		TRANSACTION_LOG_FILE_WRITER_PROVIDER,
-		{ provide: TransactionLog, useFactory: (writer: TransactionLogFileWriter): TransactionLog => new DirectTransactionLog(writer), inject: [TransactionLogFileWriter] },
+		{ provide: TransactionLog, useFactory: directTransactionLog, inject: [TransactionLogFileWriter] },
 		TransactionLogRetentionScheduler,
 	],
 	exports: [TransactionLog],
@@ -43,8 +49,7 @@ export class TransactionLogDisabledModule {}
 type TransactionLogStrategyModule = typeof TransactionLogQueueModule | typeof TransactionLogDirectModule | typeof TransactionLogDisabledModule;
 
 /** The strategy for the validated config (parsed by main.ts first), like every other queue module. */
-function strategyModule(): TransactionLogStrategyModule {
-	const { observability, messaging } = getApiConfig();
+export function transactionLogStrategyModule({ observability, messaging }: Pick<ApiConfig, "observability" | "messaging">): TransactionLogStrategyModule {
 	if (observability.transactionLog === null) {
 		return TransactionLogDisabledModule;
 	}
@@ -60,7 +65,7 @@ function strategyModule(): TransactionLogStrategyModule {
 @Module({})
 export class TransactionLogModule {
 	public static register(): DynamicModule {
-		const strategy: TransactionLogStrategyModule = strategyModule();
+		const strategy: TransactionLogStrategyModule = transactionLogStrategyModule(getApiConfig());
 		return { module: TransactionLogModule, imports: [strategy], exports: [strategy] };
 	}
 }

@@ -7,7 +7,13 @@
 // Presentational: the smart side (notifications-inbox.tsx) owns the notices and what each action
 // does; this screen owns only what is open, and the minute clock the times are read against.
 
-import { BroadcastReportReasonSchema, PLATFORM_DISPLAY_REGION, type BroadcastReportReason, type InAppNotificationResponse } from "@workspace/shared";
+import {
+	BroadcastReportReasonSchema,
+	PLATFORM_DISPLAY_REGION,
+	type BroadcastReportReason,
+	type InAppNotificationResponse,
+	type NotificationAttachmentResponse,
+} from "@workspace/shared";
 import { Alert } from "@workspace/ui-native/components/alert";
 import { BottomSheet } from "@workspace/ui-native/components/bottom-sheet";
 import { Button } from "@workspace/ui-native/components/button";
@@ -97,14 +103,6 @@ export function NotificationsFeed({
 	const busy = changing || offline;
 	const opened = notifications.find((notification: InAppNotificationResponse): boolean => notification.id === openedId) ?? null;
 
-	const changeFilter = React.useCallback(
-		(next: InboxFilter | null): void => {
-			if (next !== null) {
-				onFilterChange(next);
-			}
-		},
-		[onFilterChange],
-	);
 	const open = React.useCallback(
 		(notification: InAppNotificationResponse): void => {
 			if (isUnread(notification)) {
@@ -126,7 +124,7 @@ export function NotificationsFeed({
 					label={NOTIFICATIONS_COPY.filterLabel}
 					options={FILTER_OPTIONS}
 					value={filter}
-					onChange={changeFilter}
+					onChange={onFilterChange}
 					variant="pill"
 					size="sm"
 					className="flex-1"
@@ -270,20 +268,8 @@ interface OpenedNoticeProps {
 /** The full message of the notice tapped: who sent it and when, its rich body or text, and its link. */
 function OpenedNotice({ notification, onClose }: OpenedNoticeProps): React.JSX.Element {
 	const toast = useToast();
-	const router = useRouter();
 	const [viewing, setViewing] = React.useState<string | null>(null);
 	const attachment = notification?.attachment ?? null;
-	const openAttachment = React.useCallback((): void => {
-		if (attachment === null) {
-			return;
-		}
-		if (isPhotoAttachment(attachment)) {
-			setViewing(attachment.url);
-			return;
-		}
-		onClose();
-		router.push(pdfViewerHref(attachment.url, attachment.name));
-	}, [attachment, onClose, router]);
 	const closeViewer = React.useCallback((): void => {
 		setViewing(null);
 	}, []);
@@ -291,11 +277,6 @@ function OpenedNotice({ notification, onClose }: OpenedNoticeProps): React.JSX.E
 	const openLink = React.useCallback((href: string): void => {
 		void Linking.openURL(href);
 	}, []);
-	const followLink = React.useCallback((): void => {
-		if (link !== null) {
-			void Linking.openURL(link);
-		}
-	}, [link]);
 	const copyCode = React.useCallback(
 		(code: string): void => {
 			void Clipboard.setStringAsync(code).then((): void => {
@@ -317,8 +298,8 @@ function OpenedNotice({ notification, onClose }: OpenedNoticeProps): React.JSX.E
 					) : (
 						<RichTextView document={notification.richBody} onOpenLink={openLink} onCopyCode={copyCode} />
 					)}
-					{attachment === null ? null : <NotificationAttachmentView attachment={attachment} onPress={openAttachment} testID="notification-message-attachment" />}
-					{link === null ? null : <Button label={NOTIFICATIONS_COPY.openLink} icon={ExternalLinkIcon} variant="outline" onPress={followLink} />}
+					{attachment === null ? null : <OpenableAttachment attachment={attachment} onViewPhoto={setViewing} onLeave={onClose} />}
+					{link === null ? null : <OpenLinkButton href={link} />}
 					<ImageViewer
 						source={viewing === null ? null : { uri: viewing }}
 						description={NOTIFICATIONS_COPY.attachmentDescription(attachment?.name ?? notification.title)}
@@ -329,6 +310,36 @@ function OpenedNotice({ notification, onClose }: OpenedNoticeProps): React.JSX.E
 			)}
 		</BottomSheet>
 	);
+}
+
+interface OpenableAttachmentProps {
+	readonly attachment: NotificationAttachmentResponse;
+	/** Shows a photo over the message, by its address. */
+	readonly onViewPhoto: (url: string) => void;
+	/** Closes the message before a document opens on its own screen. */
+	readonly onLeave: () => void;
+}
+
+/** The message's attachment: a photo opens over it, a document in the reader. */
+function OpenableAttachment({ attachment, onViewPhoto, onLeave }: OpenableAttachmentProps): React.JSX.Element {
+	const router = useRouter();
+	const open = React.useCallback((): void => {
+		if (isPhotoAttachment(attachment)) {
+			onViewPhoto(attachment.url);
+			return;
+		}
+		onLeave();
+		router.push(pdfViewerHref(attachment.url, attachment.name));
+	}, [attachment, onLeave, onViewPhoto, router]);
+	return <NotificationAttachmentView attachment={attachment} onPress={open} testID="notification-message-attachment" />;
+}
+
+/** "Open link": the notice's web address, in the browser. */
+function OpenLinkButton({ href }: { readonly href: string }): React.JSX.Element {
+	const follow = React.useCallback((): void => {
+		void Linking.openURL(href);
+	}, [href]);
+	return <Button label={NOTIFICATIONS_COPY.openLink} icon={ExternalLinkIcon} variant="outline" onPress={follow} />;
 }
 
 /** Four rows of placeholder: the picture, two lines of message and the time. */

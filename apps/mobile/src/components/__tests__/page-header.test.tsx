@@ -5,7 +5,16 @@ import { Text } from "react-native";
 import type * as Reanimated from "react-native-reanimated";
 import { makeMutable } from "react-native-reanimated";
 
-import { PAGE_HEADER_ROW_HEIGHT, PageHeader, pageHeaderControlsBottom, type PageHeaderProps } from "../page-header";
+import { PAGE_HEADER_ROW_HEIGHT, PageHeader, pageHeaderControlsBottom, titleEntering, titleLeaving, type PageHeaderProps } from "../page-header";
+
+// Layout animations run on the UI thread, which Jest has not got: the worklets are checked directly.
+describe("the page title's animations", () => {
+	it("bring the new title in from the drift, transparent, and send the old one out the other way", () => {
+		expect(titleEntering(24)().initialValues).toEqual({ opacity: 0, transform: [{ translateX: 24 }] });
+		expect(titleLeaving(24)().initialValues).toEqual({ opacity: 1, transform: [{ translateX: 0 }] });
+		expect(titleLeaving(24)().animations).toHaveProperty("transform");
+	});
+});
 
 let mockReducedMotion = false;
 
@@ -240,6 +249,39 @@ describe("PageHeader", () => {
 		expect(screen.getByRole("header", { name: "New backup codes" })).toBeOnTheScreen();
 		expect(screen.getByText("Keep them somewhere safe")).toBeOnTheScreen();
 		expect(screen.queryByText("Turn on two-factor authentication", { includeHiddenElements: true })).toBeNull();
+	});
+});
+
+describe("PageHeader without a test id", () => {
+	function untagged(actions: Handlers, leading: PageHeaderProps["leading"], breadcrumb?: React.ReactNode): React.JSX.Element {
+		return (
+			<PageHeader
+				title="Security"
+				subtitle="Sign-in and devices"
+				titleKey="/settings/security"
+				titleDrift={0}
+				leading={leading}
+				topInset={47}
+				progress={makeMutable(AT_TOP)}
+				collapseDistance={makeMutable(36)}
+				{...(breadcrumb === undefined ? {} : { breadcrumb })}
+				{...actions}
+			/>
+		);
+	}
+
+	it("still offers every control, with back or the menu, and the subtitle or a trail", async () => {
+		const actions = handlers();
+		const view = await render(untagged(actions, "back"));
+		await fireEvent.press(screen.getByRole("button", { name: "Back" }));
+		expect(actions.onBack).toHaveBeenCalledTimes(1);
+		expect(screen.getByText("Sign-in and devices")).toBeOnTheScreen();
+
+		await view.rerender(untagged(actions, "menu", <Text>{"Settings › Security"}</Text>));
+		await fireEvent.press(screen.getByRole("button", { name: "Open menu" }));
+		expect(actions.onMenu).toHaveBeenCalledTimes(1);
+		expect(screen.getByText("Settings › Security")).toBeOnTheScreen();
+		expect(screen.getByRole("button", { name: "Search" })).toBeOnTheScreen();
 	});
 });
 

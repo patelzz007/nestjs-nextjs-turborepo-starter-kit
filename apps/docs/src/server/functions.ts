@@ -29,47 +29,46 @@ export function assertFound<TPage>(page: TPage | null): asserts page is TPage {
 	}
 }
 
-export const fetchNav = createServerFn({ method: "GET" })
-	.middleware([staticFunctionMiddleware])
-	.handler(async (): Promise<readonly SidebarSection[]> => {
-		const { contentStore } = await import("./content.server");
-		return sidebarSections((await contentStore()).navSections());
-	});
+/** The handlers, named so they can be tested without the server-function transport. */
+export async function loadNav(): Promise<readonly SidebarSection[]> {
+	const { contentStore } = await import("./content.server");
+	return sidebarSections((await contentStore()).navSections());
+}
 
-export const fetchLearningCenter = createServerFn({ method: "GET" })
-	.middleware([staticFunctionMiddleware])
-	.handler(async (): Promise<LearningCenter> => {
-		const { contentStore } = await import("./content.server");
-		return (await contentStore()).learningCenter();
-	});
+export async function loadLearningCenter(): Promise<LearningCenter> {
+	const { contentStore } = await import("./content.server");
+	return (await contentStore()).learningCenter();
+}
 
-export const fetchGuide = createServerFn({ method: "GET" })
-	.middleware([staticFunctionMiddleware])
-	.validator(ContentIdSchema)
-	.handler(async ({ data }): Promise<GuideMeta> => {
-		const { contentStore } = await import("./content.server");
-		const page = await (await contentStore()).guide(data.id);
-		assertFound(page);
-		const { html, meta } = splitBody(page);
-		rememberArticleBody(meta.sourcePath, html);
-		return meta;
-	});
+export async function loadGuide({ data }: { readonly data: z.output<typeof ContentIdSchema> }): Promise<GuideMeta> {
+	const { contentStore } = await import("./content.server");
+	const page = await (await contentStore()).guide(data.id);
+	assertFound(page);
+	const { html, meta } = splitBody(page);
+	rememberArticleBody(meta.sourcePath, html);
+	return meta;
+}
 
-export const fetchPosts = createServerFn({ method: "GET" })
-	.middleware([staticFunctionMiddleware])
-	.handler(async (): Promise<readonly PostSummary[]> => {
-		const { contentStore } = await import("./content.server");
-		return (await contentStore()).posts();
-	});
+export async function loadPosts(): Promise<readonly PostSummary[]> {
+	const { contentStore } = await import("./content.server");
+	return (await contentStore()).posts();
+}
 
-export const fetchPost = createServerFn({ method: "GET" })
-	.middleware([staticFunctionMiddleware])
-	.validator(ContentIdSchema)
-	.handler(async ({ data }): Promise<PostMeta> => {
-		const { contentStore } = await import("./content.server");
-		const page = await (await contentStore()).post(data.id);
-		assertFound(page);
-		const { html, meta } = splitBody(page);
-		rememberArticleBody(meta.sourcePath, html);
-		return meta;
-	});
+export async function loadPost({ data }: { readonly data: z.output<typeof ContentIdSchema> }): Promise<PostMeta> {
+	const { contentStore } = await import("./content.server");
+	const page = await (await contentStore()).post(data.id);
+	assertFound(page);
+	const { html, meta } = splitBody(page);
+	rememberArticleBody(meta.sourcePath, html);
+	return meta;
+}
+
+export const fetchNav = createServerFn({ method: "GET" }).middleware([staticFunctionMiddleware]).handler(loadNav);
+
+export const fetchLearningCenter = createServerFn({ method: "GET" }).middleware([staticFunctionMiddleware]).handler(loadLearningCenter);
+
+export const fetchGuide = createServerFn({ method: "GET" }).middleware([staticFunctionMiddleware]).validator(ContentIdSchema).handler(loadGuide);
+
+export const fetchPosts = createServerFn({ method: "GET" }).middleware([staticFunctionMiddleware]).handler(loadPosts);
+
+export const fetchPost = createServerFn({ method: "GET" }).middleware([staticFunctionMiddleware]).validator(ContentIdSchema).handler(loadPost);

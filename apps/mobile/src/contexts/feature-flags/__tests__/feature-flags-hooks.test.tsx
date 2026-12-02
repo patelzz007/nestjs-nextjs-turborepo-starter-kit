@@ -50,6 +50,13 @@ describe("feature flag hooks (mobile)", () => {
 		expect(onExposure).toHaveBeenCalledWith(expect.objectContaining({ kind: "CONFIG", experimentId: EXPERIMENT, variant: "bold" }));
 	});
 
+	it("gives a config's code default, recording nothing, while there is no bundle", async () => {
+		const onExposure = jest.fn<undefined, [Exposure]>();
+		const { result } = await renderHook(() => useDynamicConfig("reward-claim-cta"), { wrapper: wrapperFor(null, onExposure) });
+		expect(result.current).toEqual({ emphasis: "standard" });
+		expect(onExposure).not.toHaveBeenCalled();
+	});
+
 	it("shows the fallback while a flag is off", async () => {
 		await render(
 			<StaticFeatureFlagsProvider bundle={OFF}>

@@ -27,7 +27,7 @@ export async function measureReadiness({
 	pollIntervalMs,
 	now,
 	sleep,
-	host = (server) => localUrl(server.port, server.path),
+	host = (server): string => localUrl(server.port, server.path),
 	signal,
 }: {
 	servers: readonly DevServer[];

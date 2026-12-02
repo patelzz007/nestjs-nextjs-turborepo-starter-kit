@@ -5,6 +5,7 @@ import { useCopyToClipboard } from "@workspace/ui/hooks/use-copy-to-clipboard";
 import { useCallback, useMemo, useState } from "react";
 import { ColorPicker, ColorPickerContent, ColorPickerInput, ColorPickerSwatch, formatColor, parseColor } from "@workspace/ui/components/color-picker";
 import type { ColorPickerColor } from "@workspace/ui/components/color-picker";
+import { toSpace } from "@workspace/ui/lib/color/color-space";
 
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
@@ -45,11 +46,8 @@ interface ScaleSwatch {
 }
 
 function buildScale(base: ColorPickerColor): readonly ScaleSwatch[] {
-	const oklch = parseColor(formatColor(base, "oklch"));
-	if (!oklch) {
-		return [];
-	}
-	const [lightness, chroma, hue] = oklch.channels;
+	// The base's own OKLCH channels: converted directly, rather than printed and read back, so there is no "unreadable" case.
+	const [lightness, chroma, hue] = toSpace(base, "oklch");
 	return SCALE_STEPS.map(({ step, lightness: target, chroma: relativeChroma }: ScaleStep): ScaleSwatch => {
 		// Lighter steps stretch towards white, darker ones scale towards black, both pivoting on the base.
 		const l =

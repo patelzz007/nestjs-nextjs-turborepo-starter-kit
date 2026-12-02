@@ -77,7 +77,7 @@ describe("measureReadiness", () => {
 				timeoutMs: 1_000,
 				pollIntervalMs: 500,
 				...fakeClock(),
-				host: (server) => `http://127.0.0.1:${String(server.port)}${server.path}`,
+				// No `host`: the default asks localhost, where the server answers 503 (or nothing) either way.
 			}),
 		).rejects.toThrow(/^api \(.*\/health\/ready\) not ready after 1000 ms$/);
 	});

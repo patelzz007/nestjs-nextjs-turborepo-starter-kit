@@ -75,10 +75,14 @@ function TextRun({ text, onOpenLink }: RunProps): React.JSX.Element {
 	const marks = text.marks ?? [];
 	const link = marks.find((mark): mark is Extract<RichTextMark, { readonly type: "link" }> => mark.type === "link");
 	const href = link?.attrs.href;
+	// Only a linked run takes a press, so there is always an address to open.
 	const handlePress = React.useCallback((): void => {
-		if (href !== undefined) {
-			onOpenLink(href);
-		}
+		// The caller hears the address alone, never forEach's index and list.
+		[href]
+			.filter((address): address is string => address !== undefined)
+			.forEach((address): void => {
+				onOpenLink(address);
+			});
 	}, [href, onOpenLink]);
 	return (
 		<Text className={cn(...marks.map(markClass))} {...(href === undefined ? {} : { onPress: handlePress, accessibilityRole: "link" })}>
@@ -105,8 +109,9 @@ function Inlines({
 	);
 }
 
-function plainText(inlines: readonly RichTextInline[]): string {
-	return inlines.map((inline): string => (inline.type === "text" ? inline.text : "\n")).join("");
+/** A code block's text: its runs, joined (a code block holds plain text runs only, its own line breaks inside them). */
+function plainText(runs: readonly RichTextText[]): string {
+	return runs.map((run): string => run.text).join("");
 }
 
 interface BlockContext {

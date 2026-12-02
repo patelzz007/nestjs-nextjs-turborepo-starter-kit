@@ -1,10 +1,11 @@
 import { buildPosPairingQrPayload, RedemptionCheckoutSchema, type RedemptionCheckoutInput } from "@workspace/shared";
 import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-library";
+import { Platform } from "react-native";
 import { z } from "zod";
 
-import { dynamic, fail, ok, stubApi, UNREACHABLE, type StubAnswer } from "../../../../../test/api-stub";
+import { dynamic, fail, held, ok, stubApi, UNREACHABLE, type StubAnswer } from "../../../../../test/api-stub";
 import { createTestRuntime, renderInApp } from "../../../../../test/app-harness";
-import { cameraPermissionRequests, isReadingQrCodes, readQrCode, setCameraPermission, setPhotoQrCode } from "../../../../../test/expo-camera-fake";
+import { CameraView, cameraPermissionRequests, isReadingQrCodes, readQrCode, setCameraPermission, setPhotoQrCode } from "../../../../../test/expo-camera-fake";
 import { pickNext } from "../../../../../test/expo-image-picker-fake";
 import { testAccessToken } from "../../../../../test/jwt";
 import { OFFLINE_STATE, ONLINE_STATE, setState as setNetworkState } from "../../../../../test/network-fake";
@@ -36,7 +37,9 @@ const CLAIM_EXPIRES_AT = 1_793_000_000_000;
 const REWARD_ID = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
 const FLAT_WHITE_OFFER = { type: "FREE_ITEM", quantity: 1, item: { name: "Flat white (8 oz)", sku: "BEV-FLATWHITE-8OZ" } };
 
-function preview(overrides: Partial<{ valid: boolean; invalidReason: string | null; minSpendMinor: number | null }> = {}): ReturnType<typeof ok> {
+function preview(
+	overrides: Partial<{ valid: boolean; invalidReason: string | null; minSpendMinor: number | null; termsConditions: string | null }> = {},
+): ReturnType<typeof ok> {
 	return ok({
 		claimId: CLAIM_ID,
 		rewardId: REWARD_ID,
@@ -128,6 +131,17 @@ describe("Till — pairing", () => {
 
 		expect(await screen.findByText("Front counter")).toBeOnTheScreen();
 		expect(api.callsTo("POST /integration/terminals/pair").at(0)?.body).toBe(JSON.stringify({ pairingCode: "ABCD2345" }));
+	});
+
+	it("closes the pairing scanner without pairing", async () => {
+		const api = stubApi({});
+		await renderTill();
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Scan pairing QR" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Close scanner" }));
+
+		expect(await screen.findByRole("button", { name: "Scan pairing QR" })).toBeOnTheScreen();
+		expect(api.calls).toHaveLength(0);
 	});
 
 	it("explains a scanned QR that is not a pairing code, and sends nothing", async () => {
@@ -271,6 +285,27 @@ describe("Till — redeeming", () => {
 		expect(screen.getByRole("button", { name: "Scan with this app's camera" })).toBeEnabled();
 	});
 
+	it("offers Google's scanner on an Android phone that has it, and closes a scanner opened by mistake", async () => {
+		stubApi({});
+		Platform.OS = "android";
+		CameraView.isModernBarcodeScannerAvailable = true;
+		try {
+			await renderPairedTill();
+
+			expect(screen.getByRole("button", { name: "Scan with Google scanner" })).toBeEnabled();
+			expect(screen.getByText(/opens fastest/u)).toBeOnTheScreen();
+			await fireEvent.press(screen.getByRole("button", { name: "Scan with Google scanner" }));
+			await fireEvent.press(screen.getByRole("button", { name: "Scan with this app's camera" }));
+			await fireEvent.press(await screen.findByRole("button", { name: "Close scanner" }));
+			await waitFor(() => {
+				expect(screen.queryByTestId("till-camera-scanner-gallery")).toBeNull();
+			});
+		} finally {
+			Platform.OS = "ios";
+			CameraView.isModernBarcodeScannerAvailable = false;
+		}
+	});
+
 	it("opens the app's own camera scanner, with Scan from gallery inside it", async () => {
 		stubApi({});
 		await renderPairedTill();
@@ -380,6 +415,53 @@ describe("Till — redeeming", () => {
 		expect(api.callsTo("POST /integration/redemptions/validate").at(0)?.body).toBe(JSON.stringify({ backupCode: "WXYZ6789" }));
 	});
 
+	it("explains a scanned QR that is not a reward, and a backup code of the wrong shape, sending nothing", async () => {
+		const api = stubApi({});
+		await renderPairedTill();
+
+		await fireEvent.press(screen.getByRole("button", { name: "Scan with this app's camera" }));
+		await scan("hello");
+		expect(await screen.findByText("That QR code isn't a reward. Ask the customer to open the reward in their wallet.")).toBeOnTheScreen();
+
+		await fireEvent.changeText(screen.getByLabelText("Or type their backup code"), "abc");
+		await fireEvent.press(screen.getByRole("button", { name: "Check code" }));
+		expect(await screen.findByText("Backup codes are 8 letters and digits.")).toBeOnTheScreen();
+		expect(api.calls).toHaveLength(0);
+	});
+
+	it("says a code is not a reward when the API gives no reason, and shows no terms when there are none", async () => {
+		stubApi({ "POST /integration/redemptions/validate": preview({ valid: false, termsConditions: null }) });
+		await renderPairedTill();
+
+		await fireEvent.press(screen.getByRole("button", { name: "Scan with this app's camera" }));
+		await scan(TOKEN);
+
+		expect(await screen.findByText("That QR code isn't a reward. Ask the customer to open the reward in their wallet.")).toBeOnTheScreen();
+		expect(screen.queryByText("One per customer.")).toBeNull();
+	});
+
+	it("asks for a bill total it can read, then redeems and starts over for the next customer", async () => {
+		const api = stubApi({
+			"POST /integration/redemptions/validate": preview(),
+			"POST /integration/redemptions/checkout": dynamic((call) => receipt(2550, CheckoutBodySchema.parse(call.body).idempotencyKey)),
+		});
+		await renderPairedTill();
+		await fireEvent.press(screen.getByRole("button", { name: "Scan with this app's camera" }));
+		await scan(TOKEN);
+
+		await fireEvent.changeText(await screen.findByLabelText("Bill total"), "lots");
+		await fireEvent.press(screen.getByRole("button", { name: "Redeem" }));
+		expect(await screen.findByText("Enter the bill total, e.g. 25.50.")).toBeOnTheScreen();
+		expect(api.callsTo("POST /integration/redemptions/checkout")).toHaveLength(0);
+
+		await fireEvent.changeText(screen.getByLabelText("Bill total"), "25.50");
+		await fireEvent.press(screen.getByRole("button", { name: "Redeem" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Next customer" }));
+
+		expect(await screen.findByRole("button", { name: "Scan with this app's camera" })).toBeOnTheScreen();
+		expect(screen.queryByText("Free flat white")).toBeNull();
+	});
+
 	it("explains a scanned pairing code at the counter, and sends nothing", async () => {
 		const api = stubApi({});
 		await renderPairedTill();
@@ -389,6 +471,23 @@ describe("Till — redeeming", () => {
 
 		expect(await screen.findByText("That's a terminal pairing code. Scan the customer's reward QR code instead.")).toBeOnTheScreen();
 		expect(api.calls).toHaveLength(0);
+	});
+
+	it("offers a retry when the till's pairing cannot be read, and keeps it paired when unpairing is cancelled", async () => {
+		stubApi({});
+		await savePairedTerminal(pairedTerminalOf(PAIRED));
+		memorySecureStore.getItemAsync.mockRejectedValueOnce(new Error("keychain locked"));
+		await renderTill();
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+		expect(await screen.findByText("Front counter")).toBeOnTheScreen();
+
+		await fireEvent.press(screen.getByRole("button", { name: "Unpair this phone" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText("Unpair this phone?")).toBeNull();
+		});
+		expect(screen.getByText("Front counter")).toBeOnTheScreen();
 	});
 
 	it("unpairs the phone and forgets its key", async () => {
@@ -447,6 +546,85 @@ describe("Till — redeeming", () => {
 			const [first, second] = api.callsTo("POST /integration/redemptions/checkout").map((call) => CheckoutBodySchema.parse(call.body).idempotencyKey);
 			expect(second).toBe(first);
 			expect(storedQueue()).toStrictEqual([]);
+		});
+
+		it("sends nothing from a kept queue it finishes reading after the screen has closed", async () => {
+			const api = stubApi({});
+			let releaseQueue: (raw: string | null) => void = (): void => undefined;
+			const readStored = memorySecureStore.getItemAsync.getMockImplementation();
+			memorySecureStore.getItemAsync.mockImplementation((key: string): Promise<string | null> => {
+				if (key === SECURE_STORE_ENTRIES.tillCheckoutQueue.key) {
+					return new Promise((resolve: (raw: string | null) => void): void => {
+						releaseQueue = resolve;
+					});
+				}
+				return readStored === undefined ? Promise.resolve(null) : readStored(key);
+			});
+			await renderPairedTill();
+
+			await screen.unmount();
+			await act(async (): Promise<void> => {
+				releaseQueue(null);
+				await Promise.resolve();
+			});
+
+			expect(api.callsTo("POST /integration/redemptions/checkout")).toHaveLength(0);
+		});
+
+		it("only announces a kept checkout sent after the cashier moved on to the next customer", async () => {
+			const answers: StubAnswer[] = [UNREACHABLE];
+			stubApi({
+				"POST /integration/redemptions/validate": preview(),
+				"POST /integration/redemptions/checkout": dynamic((call) => answers.shift() ?? receipt(2550, CheckoutBodySchema.parse(call.body).idempotencyKey)),
+			});
+			await readyToRedeem();
+			await fireEvent.press(screen.getByRole("button", { name: "Redeem" }));
+			await fireEvent.press(await screen.findByRole("button", { name: "Next customer" }));
+
+			await act(async (): Promise<void> => {
+				setNetworkState(OFFLINE_STATE);
+				await Promise.resolve();
+			});
+			await act(async (): Promise<void> => {
+				setNetworkState(ONLINE_STATE);
+				await Promise.resolve();
+			});
+
+			expect(await screen.findByText("Free flat white redeemed on a RM 25.50 bill (sent when the connection came back).")).toBeOnTheScreen();
+			expect(screen.queryByText("Saved on this till")).toBeNull();
+			expect(screen.queryByTestId("till-checkout-exchange")).toBeNull();
+		});
+
+		it("sends a kept checkout once when the connection flickers back twice while it is on its way", async () => {
+			const inFlight = held();
+			let answered = false;
+			const api = stubApi({
+				"POST /integration/redemptions/validate": preview(),
+				"POST /integration/redemptions/checkout": dynamic((call) => {
+					if (!answered) {
+						answered = true;
+						return UNREACHABLE;
+					}
+					return inFlight.route.handle(call);
+				}),
+			});
+			await readyToRedeem();
+			await fireEvent.press(screen.getByRole("button", { name: "Redeem" }));
+			expect(await screen.findByText("Saved on this till")).toBeOnTheScreen();
+
+			for (const state of [OFFLINE_STATE, ONLINE_STATE, OFFLINE_STATE, ONLINE_STATE]) {
+				await act(async (): Promise<void> => {
+					setNetworkState(state);
+					await Promise.resolve();
+				});
+			}
+			await act(async (): Promise<void> => {
+				inFlight.answer(receipt(2550, CheckoutBodySchema.parse(api.callsTo("POST /integration/redemptions/checkout").at(-1)?.body).idempotencyKey));
+				await Promise.resolve();
+			});
+
+			expect(await screen.findByText("Free flat white redeemed on a RM 25.50 bill (sent when the connection came back).")).toBeOnTheScreen();
+			expect(api.callsTo("POST /integration/redemptions/checkout")).toHaveLength(2);
 		});
 
 		it("tries again by itself when the first send after reconnecting gets no answer (mobile data came up before Wi-Fi)", async () => {

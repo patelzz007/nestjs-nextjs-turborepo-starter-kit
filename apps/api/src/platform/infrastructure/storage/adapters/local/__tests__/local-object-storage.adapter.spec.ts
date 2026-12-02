@@ -1,6 +1,7 @@
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -100,5 +101,34 @@ describe("LocalObjectStorageAdapter", () => {
 		await expect(adapter.publishAsset({ locator: LOCATOR, fileId: FILE_ID, mimeType: "image/webp", fileName: "a.png", variant: "THUMBNAIL" })).resolves.toMatchObject({
 			publicUrl: `/api/v1/files/${FILE_ID}/variants/THUMBNAIL/local-public`,
 		});
+	});
+
+	it("writes, streams, copies and deletes objects on disk, each revision derived from the content", async () => {
+		const adapter = new LocalObjectStorageAdapter(createTestTypedConfig(), tokens, root);
+		const copy = { ...LOCATOR, path: "kyb/copy.pdf" };
+		const streamed = { ...LOCATOR, path: "backups/dump.gz" };
+
+		const uploaded = await adapter.upload({ locator: LOCATOR, buffer: Buffer.from("%PDF-1.7"), mimeType: "application/pdf" });
+		const written = await adapter.uploadStream({ locator: streamed, stream: Readable.from([Buffer.from("dump")]), contentType: "application/gzip" });
+		const copied = await adapter.copyObject(LOCATOR, copy);
+
+		expect(uploaded.revision).toMatch(/^[0-9a-f]{16}$/u);
+		expect(copied.revision).toBe(uploaded.revision);
+		expect(written.sizeBytes).toBe(4);
+		await expect(adapter.getObject(copy)).resolves.toStrictEqual(Buffer.from("%PDF-1.7"));
+		await adapter.deleteObject(copy);
+		await expect(adapter.getObject(copy)).resolves.toBeNull();
+		await expect(adapter.unpublishAsset()).resolves.toStrictEqual({ cachedObjectKeys: [] });
+	});
+
+	it("passes on a filesystem failure that is not a missing file, and refuses an upload ticket without a file id", async () => {
+		const adapter = new LocalObjectStorageAdapter(createTestTypedConfig(), tokens, root);
+		await mkdir(join(root, "local-private-bucket", "kyb", "doc 1.pdf"), { recursive: true });
+
+		await expect(adapter.getObject(LOCATOR)).rejects.toThrow(/EISDIR/u);
+		await expect(adapter.getObjectStream(LOCATOR)).resolves.toBeNull();
+		await expect(
+			adapter.createBrowserUploadTicket({ locator: LOCATOR, mimeType: "application/pdf", maxBytes: 1_024, checksumSha256: "a".repeat(64), expiresInSeconds: TTL_SECONDS }),
+		).rejects.toThrow("Local upload tickets are bound to a file id (metadata.fileId)");
 	});
 });

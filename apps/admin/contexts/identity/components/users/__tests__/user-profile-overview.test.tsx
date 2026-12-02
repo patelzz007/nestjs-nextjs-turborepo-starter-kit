@@ -61,3 +61,40 @@ describe("UserProfileOverview signup referral section", () => {
 		expect(signupReferralField("Referral status").textContent).toBe("Not redeemed");
 	});
 });
+
+describe("UserProfileOverview status and security", () => {
+	it("reads every no as no and every yes as yes, a ban with its date, a lock with its end and a deletion with its time", () => {
+		const { rerender } = render(<UserProfileOverview user={USER} />);
+		expect(signupReferralField("Banned").textContent).toBe("No");
+		expect(signupReferralField("Super admin").textContent).toBe("No");
+		expect(signupReferralField("Two-factor authentication").textContent).toBe("Not enrolled");
+		expect(signupReferralField("Locked until").textContent).toBe("Not locked");
+		expect(signupReferralField("Deleted at").textContent).toBe("—");
+
+		rerender(
+			<UserProfileOverview
+				user={{
+					...USER,
+					isActive: false,
+					isEmailVerified: false,
+					isSuperAdmin: true,
+					hasAdminAccess: true,
+					isDeleted: true,
+					twoFactorEnabled: true,
+					deletedAt: AdminUserDetailSchema.shape.createdAt.parse(1_786_400_000_000),
+					lockedUntil: AdminUserDetailSchema.shape.createdAt.parse(1_786_500_000_000),
+					ban: AdminUserDetailSchema.shape.ban.parse({ bannedAt: 1_786_300_000_000, reason: "Fraud", bannedBy: null }),
+				}}
+			/>,
+		);
+		expect(signupReferralField("Active").textContent).toBe("No");
+		expect(signupReferralField("Banned").textContent).toMatch(/^Yes, since /u);
+		expect(signupReferralField("Email verified").textContent).toBe("No");
+		expect(signupReferralField("Super admin").textContent).toBe("Yes");
+		expect(signupReferralField("Admin panel access").textContent).toBe("Yes");
+		expect(signupReferralField("Soft deleted").textContent).toBe("Yes");
+		expect(signupReferralField("Two-factor authentication").textContent).toBe("Enabled");
+		expect(signupReferralField("Locked until").textContent).not.toBe("Not locked");
+		expect(signupReferralField("Deleted at").textContent).not.toBe("—");
+	});
+});

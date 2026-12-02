@@ -3,6 +3,8 @@
 // converted to the HSV the picker's area and hue slider move in. Also the WCAG
 // contrast ratio and whether an OKLCH colour is inside sRGB. Pure functions.
 
+import { z } from "zod";
+
 /** A colour: red, green and blue 0–255, alpha 0–1. */
 export interface Rgba {
 	readonly r: number;
@@ -25,6 +27,12 @@ export type ColorFormat = "hex" | "rgb" | "hsl" | "oklch";
 const CHANNEL_MAX = 255;
 const HUE_TURN = 360;
 const HUE_SECTOR = 60;
+/** The 60° sectors of the hue wheel, by the colour each starts at (the last, magenta, is the switch's default). */
+const RED_SECTOR = 0;
+const YELLOW_SECTOR = 1;
+const GREEN_SECTOR = 2;
+const CYAN_SECTOR = 3;
+const BLUE_SECTOR = 4;
 const PERCENT = 100;
 const HEX_RADIX = 16;
 const HEX_PAIR = 2;
@@ -40,6 +48,10 @@ const OKLCH_TEXT = new RegExp(
 	String.raw`^oklch\(\s*(?<l>${NUMBER})(?<lPercent>%)?\s+(?<c>${NUMBER})\s+(?<h>${NUMBER})(?:deg)?(?:\s*/\s*(?<alpha>${NUMBER})(?<percent>%)?)?\s*\)$`,
 	"iu",
 );
+
+/** A hex match's channels: red, green and blue always, alpha when written. */
+const HexGroupsSchema = z.object({ r: z.string(), g: z.string(), b: z.string(), a: z.string().optional() });
+type HexGroups = z.infer<typeof HexGroupsSchema>;
 
 function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
@@ -58,21 +70,27 @@ function hexPair(value: number): string {
 
 /** "#3b82f6", "#3b82f680", "3b8" → the colour; `null` when it is not hex. */
 export function parseHex(text: string): Rgba | null {
-	const short = SHORT_HEX.exec(text.trim())?.groups;
-	const groups =
-		short === undefined
-			? LONG_HEX.exec(text.trim())?.groups
-			: {
-					r: `${short.r ?? ""}${short.r ?? ""}`,
-					g: `${short.g ?? ""}${short.g ?? ""}`,
-					b: `${short.b ?? ""}${short.b ?? ""}`,
-					a: short.a === undefined ? undefined : `${short.a}${short.a}`,
-				};
-	if (groups === undefined) {
-		return null;
+	const trimmed = text.trim();
+	const short = SHORT_HEX.exec(trimmed);
+	if (short !== null) {
+		const { r, g, b, a } = HexGroupsSchema.parse(short.groups);
+		return fromHexPairs({ r: r + r, g: g + g, b: b + b, a: a === undefined ? undefined : a + a });
 	}
-	const channel = (pair: string | undefined): number => Number.parseInt(pair ?? "0", HEX_RADIX);
-	return { r: channel(groups.r), g: channel(groups.g), b: channel(groups.b), a: groups.a === undefined ? 1 : channel(groups.a) / CHANNEL_MAX };
+	const long = LONG_HEX.exec(trimmed);
+	return long === null ? null : fromHexPairs(HexGroupsSchema.parse(long.groups));
+}
+
+/**
+ * The colour `text` writes, or `fallback` when it is not hex. For a value a colour control handed over (always
+ * hex), so the caller names what stands in for a malformed one instead of checking for it.
+ */
+export function parseHexOr(text: string, fallback: Rgba): Rgba {
+	return parseHex(text) ?? fallback;
+}
+
+function fromHexPairs({ r, g, b, a }: HexGroups): Rgba {
+	const channel = (pair: string): number => Number.parseInt(pair, HEX_RADIX);
+	return { r: channel(r), g: channel(g), b: channel(b), a: a === undefined ? 1 : channel(a) / CHANNEL_MAX };
 }
 
 /** The colour as "#rrggbb", or "#rrggbbaa" when it is see-through. */
@@ -92,16 +110,33 @@ export function hsvToRgb({ h, s, v, a }: Hsva): Rgba {
 	const chroma = v * s;
 	const sector = (((h % HUE_TURN) + HUE_TURN) % HUE_TURN) / HUE_SECTOR;
 	const second = chroma * (1 - Math.abs((sector % 2) - 1));
-	const [r1, g1, b1] = [
-		[chroma, second, 0],
-		[second, chroma, 0],
-		[0, chroma, second],
-		[0, second, chroma],
-		[second, 0, chroma],
-		[chroma, 0, second],
-	].at(Math.floor(sector)) ?? [0, 0, 0];
+	const [r1, g1, b1] = sectorChannels(Math.floor(sector), chroma, second);
 	const m = v - chroma;
-	return { r: ((r1 ?? 0) + m) * CHANNEL_MAX, g: ((g1 ?? 0) + m) * CHANNEL_MAX, b: ((b1 ?? 0) + m) * CHANNEL_MAX, a };
+	return { r: (r1 + m) * CHANNEL_MAX, g: (g1 + m) * CHANNEL_MAX, b: (b1 + m) * CHANNEL_MAX, a };
+}
+
+/** Which channel takes the chroma and which the second-largest part, in each 60° sector of the hue wheel. */
+function sectorChannels(sector: number, chroma: number, second: number): readonly [number, number, number] {
+	switch (sector) {
+		case RED_SECTOR: {
+			return [chroma, second, 0];
+		}
+		case YELLOW_SECTOR: {
+			return [second, chroma, 0];
+		}
+		case GREEN_SECTOR: {
+			return [0, chroma, second];
+		}
+		case CYAN_SECTOR: {
+			return [0, second, chroma];
+		}
+		case BLUE_SECTOR: {
+			return [second, 0, chroma];
+		}
+		default: {
+			return [chroma, 0, second];
+		}
+	}
 }
 
 /** RGB → HSV (a grey keeps hue 0). */
@@ -164,12 +199,9 @@ export function rgbToOklch(color: Rgba): Oklch {
 	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
 	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
 	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-	const lab = [
-		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-	];
-	const [lightness = 0, labA = 0, labB = 0] = lab;
+	const lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+	const labA = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const labB = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
 	const chroma = Math.hypot(labA, labB);
 	return { l: lightness, c: chroma, h: (Math.atan2(labB, labA) * (HUE_TURN / 2 / Math.PI) + HUE_TURN) % HUE_TURN, a: color.a };
 }
@@ -259,6 +291,6 @@ export function relativeLuminance({ r, g, b }: Rgba): number {
 
 /** The WCAG contrast ratio of two colours, 1 to 21. */
 export function contrastRatio(first: Rgba, second: Rgba): number {
-	const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((x: number, y: number): number => y - x);
-	return ((lighter ?? 0) + CONTRAST_OFFSET) / ((darker ?? 0) + CONTRAST_OFFSET);
+	const [one, other] = [relativeLuminance(first), relativeLuminance(second)];
+	return (Math.max(one, other) + CONTRAST_OFFSET) / (Math.min(one, other) + CONTRAST_OFFSET);
 }

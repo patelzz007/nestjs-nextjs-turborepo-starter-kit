@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
@@ -23,7 +23,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnAppli
 	 */
 	private connectionAttempt: Promise<ConnectionOutcome> | undefined;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "database" | "isDebugLogging">) {
 		const pool = new RlsPool({
 			connectionString: config.database.url,
 			// Its share of the replica's DB_POOL_MAX budget (the system pool takes the rest).

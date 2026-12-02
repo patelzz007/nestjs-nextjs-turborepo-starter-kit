@@ -49,6 +49,36 @@ function useParentOptions(parentType: KanbanItemType, text: string): { readonly 
 	return { options, isLoading: query.length > 0 ? searched.isFetching : browsed.isFetching };
 }
 
+interface ParentOptionItemProps {
+	readonly option: ParentOption;
+	/** The item's parent now: shown, but not offered again. */
+	readonly isCurrent: boolean;
+	readonly isPending: boolean;
+	readonly onPicked: (parent: KanbanItemRef) => void;
+}
+
+/** One parent the item can move under, with where it sits itself. */
+function ParentOptionItem({ option, isCurrent, isPending, onPicked }: ParentOptionItemProps): React.JSX.Element {
+	const pick = React.useCallback((): void => {
+		onPicked(option.ref);
+	}, [onPicked, option.ref]);
+	return (
+		<CommandItem value={option.ref.id} onSelect={pick} disabled={isPending || isCurrent} className="gap-2">
+			<KanbanLevelChip type={option.ref.type} itemKey={option.ref.key} />
+			<span className="flex min-w-0 flex-1 flex-col">
+				<span className="truncate">{option.ref.title}</span>
+				{option.context === null ? null : <span className="truncate text-xs text-muted-foreground">{option.context}</span>}
+			</span>
+			{isCurrent ? (
+				<span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+					<Check aria-hidden className="size-3.5" />
+					Current
+				</span>
+			) : null}
+		</CommandItem>
+	);
+}
+
 interface MovePickerProps {
 	readonly target: KanbanMoveTarget;
 	readonly parentType: KanbanItemType;
@@ -60,19 +90,9 @@ function MovePicker({ target, parentType, onPicked, isPending }: MovePickerProps
 	const [text, setText] = React.useState("");
 	const { options, isLoading } = useParentOptions(parentType, text);
 	const parentDisplay = KANBAN_TYPE_DISPLAY[parentType];
-	const handleSelect = React.useCallback(
-		(value: string): void => {
-			if (value === NO_PARENT_VALUE) {
-				onPicked(null);
-				return;
-			}
-			const picked = options.find((option) => option.ref.id === value);
-			if (picked !== undefined && picked.ref.id !== target.parentId) {
-				onPicked(picked.ref);
-			}
-		},
-		[onPicked, options, target.parentId],
-	);
+	const pickNoParent = React.useCallback((): void => {
+		onPicked(null);
+	}, [onPicked]);
 	return (
 		<Command shouldFilter={false} className="rounded-lg border">
 			<CommandInput
@@ -84,28 +104,13 @@ function MovePicker({ target, parentType, onPicked, isPending }: MovePickerProps
 			<CommandList className="max-h-72">
 				<CommandEmpty>{isLoading ? "Searching…" : `No ${parentDisplay.label.toLowerCase()} matches.`}</CommandEmpty>
 				<CommandGroup heading={parentDisplay.plural}>
-					{options.map((option) => {
-						const isCurrent = option.ref.id === target.parentId;
-						return (
-							<CommandItem key={option.ref.id} value={option.ref.id} onSelect={handleSelect} disabled={isPending || isCurrent} className="gap-2">
-								<KanbanLevelChip type={option.ref.type} itemKey={option.ref.key} />
-								<span className="flex min-w-0 flex-1 flex-col">
-									<span className="truncate">{option.ref.title}</span>
-									{option.context === null ? null : <span className="truncate text-xs text-muted-foreground">{option.context}</span>}
-								</span>
-								{isCurrent ? (
-									<span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-										<Check aria-hidden className="size-3.5" />
-										Current
-									</span>
-								) : null}
-							</CommandItem>
-						);
-					})}
+					{options.map((option) => (
+						<ParentOptionItem key={option.ref.id} option={option} isCurrent={option.ref.id === target.parentId} isPending={isPending} onPicked={onPicked} />
+					))}
 				</CommandGroup>
 				{PARENT_OPTIONAL.has(target.type) && target.parentId !== null && text.trim().length === 0 ? (
 					<CommandGroup heading="Or">
-						<CommandItem value={NO_PARENT_VALUE} onSelect={handleSelect} disabled={isPending} className="gap-2">
+						<CommandItem value={NO_PARENT_VALUE} onSelect={pickNoParent} disabled={isPending} className="gap-2">
 							<CircleSlash aria-hidden className="size-4 text-muted-foreground" />
 							No {parentDisplay.label.toLowerCase()}
 						</CommandItem>
@@ -131,21 +136,31 @@ export interface KanbanMoveToDialogProps {
  * keeps its column and place; a toast offers Undo (`useMoveToParent`).
  */
 export function KanbanMoveToDialog({ target, onClose, onMoved }: KanbanMoveToDialogProps): React.JSX.Element {
-	const { move, isPending } = useMoveToParent();
+	// An epic has no level above it: there is nothing to move it under.
 	const parentType = target === null ? null : KANBAN_PARENT_TYPE[target.type];
-	const handleOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onClose();
-			}
-		},
-		[onClose],
+	const isOpen = target !== null && parentType !== null;
+	// No trigger: the dialog opens from `target`, so a change of open is only ever a close.
+	return (
+		<Dialog open={isOpen} onOpenChange={onClose}>
+			<DialogContent className="sm:max-w-lg">
+				{target === null || parentType === null ? null : <MoveToBody target={target} parentType={parentType} onClose={onClose} onMoved={onMoved} />}
+			</DialogContent>
+		</Dialog>
 	);
+}
+
+interface MoveToBodyProps {
+	readonly target: KanbanMoveTarget;
+	readonly parentType: KanbanItemType;
+	readonly onClose: () => void;
+	readonly onMoved: ((parent: KanbanItemRef | null) => void) | undefined;
+}
+
+/** The open dialog: which item moves, the parents it can go under, and Cancel. */
+function MoveToBody({ target, parentType, onClose, onMoved }: MoveToBodyProps): React.JSX.Element {
+	const { move, isPending } = useMoveToParent();
 	const handlePicked = React.useCallback(
 		(parent: KanbanItemRef | null): void => {
-			if (target === null) {
-				return;
-			}
 			void move(target, parent).then((moved): void => {
 				if (moved !== null) {
 					onClose();
@@ -155,28 +170,24 @@ export function KanbanMoveToDialog({ target, onClose, onMoved }: KanbanMoveToDia
 		},
 		[move, onClose, onMoved, target],
 	);
-	const parentLabel = parentType === null ? "parent" : KANBAN_TYPE_DISPLAY[parentType].label.toLowerCase();
-	const isOpen = target !== null && parentType !== null;
 	return (
-		<Dialog open={isOpen} onOpenChange={handleOpenChange}>
-			<DialogContent className="sm:max-w-lg">
-				<DialogHeader>
-					<DialogTitle className="flex min-w-0 items-center gap-2">
-						<span className="shrink-0">Move</span>
-						{target === null ? null : <KanbanLevelChip type={target.type} itemKey={target.key} />}
-						<span className="shrink-0">to…</span>
-					</DialogTitle>
-					<DialogDescription>
-						Choose the {parentLabel} “{target?.title ?? ""}” belongs under. It keeps its column and place on the board.
-					</DialogDescription>
-				</DialogHeader>
-				{target === null || parentType === null ? null : <MovePicker key={target.id} target={target} parentType={parentType} onPicked={handlePicked} isPending={isPending} />}
-				<DialogFooter>
-					<Button type="button" variant="outline" onClick={onClose}>
-						Cancel
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+		<>
+			<DialogHeader>
+				<DialogTitle className="flex min-w-0 items-center gap-2">
+					<span className="shrink-0">Move</span>
+					<KanbanLevelChip type={target.type} itemKey={target.key} />
+					<span className="shrink-0">to…</span>
+				</DialogTitle>
+				<DialogDescription>
+					Choose the {KANBAN_TYPE_DISPLAY[parentType].label.toLowerCase()} “{target.title}” belongs under. It keeps its column and place on the board.
+				</DialogDescription>
+			</DialogHeader>
+			<MovePicker key={target.id} target={target} parentType={parentType} onPicked={handlePicked} isPending={isPending} />
+			<DialogFooter>
+				<Button type="button" variant="outline" onClick={onClose}>
+					Cancel
+				</Button>
+			</DialogFooter>
+		</>
 	);
 }

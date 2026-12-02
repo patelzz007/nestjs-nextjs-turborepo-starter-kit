@@ -1,21 +1,16 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { EpochMs } from "@workspace/shared";
-import type { Prisma } from "@prisma/client";
 
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { ImpersonationTenantFacts } from "../../application/ports/impersonation-tenant-facts.port";
 import type { ApprovedSupportGrant } from "../../domain/policies/impersonation-start.policy";
 import { AUTH_MEMBERSHIP_LOOKUP_OPERATION, SUPPORT_ACCESS_VERIFY_OPERATION } from "../../../../platform/application/shared-system-operations";
 
-interface ImpersonationFactTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
-
 /** Membership and support-grant reads for impersonation, each under its own allowlisted operation. */
 @Injectable()
 export class PrismaImpersonationTenantFacts implements ImpersonationTenantFacts {
-	public constructor(@Inject(TenantTransactionService) private readonly transactions: ImpersonationFactTransactions) {}
+	public constructor(@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner) {}
 
 	public async membershipTenantIds(userId: string): Promise<readonly string[]> {
 		const rows = await this.transactions.withSystemOperation(

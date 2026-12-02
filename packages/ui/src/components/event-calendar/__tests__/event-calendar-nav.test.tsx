@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { enGB } from "date-fns/locale";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -88,6 +89,26 @@ describe("EventCalendarNav", () => {
 		expect(onDayCountChange).toHaveBeenLastCalledWith(4);
 		expect(onViewChange).toHaveBeenLastCalledWith("days");
 		expect(screen.getByRole("button", { name: "Select view" }).textContent).toBe("4 days");
+	});
+
+	it("lists views without shortcut hints when shortcuts are off, and keeps the date when the picked day is cleared", (): void => {
+		const onDateChange = vi.fn<(date: Date) => void>();
+		render(
+			<CalendarHarness enableShortcuts={false} locale={enGB} dayCountPresets={[4]} onDateChange={onDateChange}>
+				<EventCalendarNav />
+				<EventCalendarDatePicker />
+			</CalendarHarness>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Select view" }));
+		expect(screen.getByRole("menuitem", { name: "Week" }).textContent).toBe("Week");
+		expect(screen.getByRole("menuitem", { name: "4 days" }).textContent).toBe("4 days");
+		fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+		fireEvent.click(screen.getByRole("button", { name: "Go to date" }));
+		const [today] = screen.getAllByRole("button", { name: /15 March 2026/ });
+		if (today !== undefined) {
+			fireEvent.click(today);
+		}
+		expect(onDateChange).not.toHaveBeenCalled();
 	});
 
 	it("hides the switcher on request and lays out custom children", (): void => {

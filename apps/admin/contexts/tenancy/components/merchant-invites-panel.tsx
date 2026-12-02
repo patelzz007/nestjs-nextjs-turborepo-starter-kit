@@ -15,6 +15,7 @@ import {
 	type PilotCity,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
+import { FieldError } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
 import { toastMessage } from "@workspace/ui/components/toast";
 import { ToggleGroup, ToggleGroupItem } from "@workspace/ui/components/toggle-group";
@@ -65,7 +66,6 @@ interface ComposeRowProps {
 
 /** One line of the compose box: an inline label, the control, and its validation message. */
 function ComposeRow({ id, label, errors, children }: ComposeRowProps): React.JSX.Element {
-	const messages = errors.flatMap((error) => (error?.message === undefined ? [] : [error.message]));
 	return (
 		<div className="px-4 py-2.5 transition-colors focus-within:bg-muted/40">
 			<div className="flex items-center gap-3">
@@ -74,11 +74,7 @@ function ComposeRow({ id, label, errors, children }: ComposeRowProps): React.JSX
 				</label>
 				<div className="min-w-0 flex-1">{children}</div>
 			</div>
-			{messages.length > 0 ? (
-				<p id={`${id}-error`} className="ms-23 mt-1 text-xs text-destructive">
-					{messages.join(" ")}
-				</p>
-			) : null}
+			<FieldError id={`${id}-error`} className="ms-23 mt-1 text-xs" errors={[...errors]} />
 		</div>
 	);
 }
@@ -156,10 +152,55 @@ function PilotCityChoice({ id, value, onChange }: PilotCityChoiceProps): React.J
 	);
 }
 
+/** The invite just sent: who it went to and its one-time token. */
+interface SentInvite {
+	readonly sentTo: string;
+	readonly invite: AdminMerchantInviteCreatedResponse;
+}
+
+/** "Invite sent to …", with the token to share by hand should the email not arrive. */
+function SentInviteCard({ sent }: { readonly sent: SentInvite }): React.JSX.Element {
+	const { inviteToken } = sent.invite;
+	const handleCopyToken = React.useCallback((): void => {
+		navigator.clipboard.writeText(inviteToken).then(
+			(): void => {
+				toastMessage.success({ title: "Token copied", description: "Share it only with the merchant." });
+			},
+			(): void => {
+				toastMessage.error({ title: "Copy failed", description: "The browser blocked clipboard access. Select the token and copy it manually." });
+			},
+		);
+	}, [inviteToken]);
+	return (
+		<section aria-label="Invite sent" className="rounded-xl border bg-card p-4 shadow-sm">
+			<div className="flex items-start gap-3">
+				<span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tone-green-soft text-tone-green" aria-hidden="true">
+					<CheckCircle2 className="size-5" />
+				</span>
+				<div className="min-w-0 space-y-1">
+					<p className="text-sm font-medium">Invite sent to {sent.sentTo}</p>
+					<p className="text-xs text-muted-foreground">
+						Link expires {formatDateTime(sent.invite.expiresAt)}. If the email does not arrive, share this token with the merchant directly.
+					</p>
+				</div>
+			</div>
+			<div className="mt-3 flex items-center gap-2">
+				<code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2.5 py-1.5 font-mono text-xs" title={inviteToken}>
+					{inviteToken}
+				</code>
+				<Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>
+					<Copy className="size-4" aria-hidden="true" />
+					Copy token
+				</Button>
+			</div>
+		</section>
+	);
+}
+
 export default function MerchantInvitesPanel(): React.JSX.Element {
 	const { api } = useAuth();
 	const ability = useAbility();
-	const [lastInvite, setLastInvite] = React.useState<{ readonly sentTo: string; readonly invite: AdminMerchantInviteCreatedResponse } | null>(null);
+	const [lastInvite, setLastInvite] = React.useState<SentInvite | null>(null);
 	const [device, setDevice] = React.useState<EmailPreviewDevice>("desktop");
 
 	const createInvite = api.rewardsAdmin.createInvite.useMutation({
@@ -206,20 +247,6 @@ export default function MerchantInvitesPanel(): React.JSX.Element {
 		void preview.refetch();
 	}, [preview]);
 
-	const handleCopyToken = React.useCallback((): void => {
-		if (lastInvite === null) {
-			return;
-		}
-		navigator.clipboard.writeText(lastInvite.invite.inviteToken).then(
-			(): void => {
-				toastMessage.success({ title: "Token copied", description: "Share it only with the merchant." });
-			},
-			(): void => {
-				toastMessage.error({ title: "Copy failed", description: "The browser blocked clipboard access. Select the token and copy it manually." });
-			},
-		);
-	}, [lastInvite]);
-
 	return (
 		<div className="flex w-full flex-col gap-6">
 			<header className="max-w-2xl">
@@ -229,30 +256,7 @@ export default function MerchantInvitesPanel(): React.JSX.Element {
 
 			<div className="grid items-start gap-6 lg:grid-cols-[minmax(320px,400px)_minmax(0,1fr)]">
 				<div className="flex flex-col gap-4 lg:sticky lg:top-20">
-					{lastInvite !== null ? (
-						<section aria-label="Invite sent" className="rounded-xl border bg-card p-4 shadow-sm">
-							<div className="flex items-start gap-3">
-								<span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-tone-green-soft text-tone-green" aria-hidden="true">
-									<CheckCircle2 className="size-5" />
-								</span>
-								<div className="min-w-0 space-y-1">
-									<p className="text-sm font-medium">Invite sent to {lastInvite.sentTo}</p>
-									<p className="text-xs text-muted-foreground">
-										Link expires {formatDateTime(lastInvite.invite.expiresAt)}. If the email does not arrive, share this token with the merchant directly.
-									</p>
-								</div>
-							</div>
-							<div className="mt-3 flex items-center gap-2">
-								<code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2.5 py-1.5 font-mono text-xs" title={lastInvite.invite.inviteToken}>
-									{lastInvite.invite.inviteToken}
-								</code>
-								<Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>
-									<Copy className="size-4" aria-hidden="true" />
-									Copy token
-								</Button>
-							</div>
-						</section>
-					) : null}
+					{lastInvite !== null ? <SentInviteCard sent={lastInvite} /> : null}
 
 					<form noValidate onSubmit={handleSubmit} aria-label="New merchant invite" className="overflow-hidden rounded-xl border bg-card shadow-sm">
 						<div className="border-b px-4 py-3">

@@ -111,14 +111,20 @@ function imageTagPattern(): RegExp {
 	return /<img\b(?<attributes>[^>]*?)\/?>/giu;
 }
 
+/** `name="value"` or `name='value'`: the value runs to the quote that opened it. */
 function attributePattern(): RegExp {
-	return /(?<name>[\w-]+)\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)')/gu;
+	return /(?<name>[\w-]+)\s*=\s*(?<quote>["'])(?<value>.*?)\k<quote>/gu;
 }
 /** Tags that only lay pictures out; dropped when nothing but pictures is inside them. */
 const LAYOUT_TAG_PATTERN = /<\/?(?:a|p|div|span|picture|source|center|br)\b[^>]*>/giu;
 const LINE_BREAK_TAG_PATTERN = /^<br\s*\/?>$/iu;
 const ENTITY_PATTERN = /&(?<entity>amp|quot|lt|gt|#39|#x27);/gu;
-const ENTITIES: Readonly<Record<string, string>> = { amp: "&", quot: '"', lt: "<", gt: ">", "#39": "'", "#x27": "'" };
+/** The entities the pattern matches, and only those. */
+const EntitySchema = z.enum(["amp", "quot", "lt", "gt", "#39", "#x27"]);
+const ENTITIES: Readonly<Record<z.infer<typeof EntitySchema>, string>> = { amp: "&", quot: '"', lt: "<", gt: ">", "#39": "'", "#x27": "'" };
+/** What the image pattern's and the attribute pattern's groups always hold once they match. */
+const ImageTagGroupsSchema = z.object({ attributes: z.string() });
+const AttributeGroupsSchema = z.object({ name: z.string(), value: z.string() });
 
 const PixelSizeSchema = z.coerce.number().int().positive();
 
@@ -132,17 +138,14 @@ function everyMatch(scanner: RegExp, text: string): RegExpExecArray[] {
 }
 
 function decodeEntities(value: string): string {
-	return value.replace(ENTITY_PATTERN, (match: string, entity: string): string => ENTITIES[entity] ?? match);
+	return value.replace(ENTITY_PATTERN, (_match: string, entity: string): string => ENTITIES[EntitySchema.parse(entity)]);
 }
 
 function attributesOf(tag: string): ReadonlyMap<string, string> {
 	const attributes = new Map<string, string>();
 	for (const match of everyMatch(attributePattern(), tag)) {
-		const name = match.groups?.name;
-		const value = match.groups?.double ?? match.groups?.single;
-		if (name !== undefined && value !== undefined) {
-			attributes.set(name.toLowerCase(), decodeEntities(value));
-		}
+		const { name, value } = AttributeGroupsSchema.parse(match.groups);
+		attributes.set(name.toLowerCase(), decodeEntities(value));
 	}
 	return attributes;
 }
@@ -163,7 +166,7 @@ export function htmlImagesOf(html: string): MarkdownImage[] | null {
 		return null;
 	}
 	return everyMatch(imageTagPattern(), html).flatMap((match: RegExpExecArray): MarkdownImage[] => {
-		const attributes = attributesOf(match.groups?.attributes ?? "");
+		const attributes = attributesOf(ImageTagGroupsSchema.parse(match.groups).attributes);
 		const href = attributes.get("src");
 		if (href === undefined || href.length === 0) {
 			return [];
@@ -181,13 +184,19 @@ function inlineHtml(token: RawToken): MarkdownInline[] {
 	return images === null ? [{ kind: "text", text: token.raw }] : images.map((image: MarkdownImage): MarkdownInline => ({ kind: "image", ...image }));
 }
 
-/** A block of HTML: its pictures, or — anything else — its text as a paragraph. */
+/** A block of HTML: its pictures (none for blank space), or — anything else — its text as a paragraph. */
 function blockHtml(token: RawToken): MarkdownBlock[] {
 	const images = htmlImagesOf(token.raw);
 	if (images !== null) {
 		return images.map((image: MarkdownImage): MarkdownBlock => ({ kind: "image", ...image, link: null }));
 	}
-	return token.raw.trim().length === 0 ? [] : [{ kind: "paragraph", children: [{ kind: "text", text: token.raw.trim() }] }];
+	return [{ kind: "paragraph", children: [{ kind: "text", text: token.raw.trim() }] }];
+}
+
+type ImageInline = Extract<MarkdownInline, { readonly kind: "image" }>;
+
+function isImageInline(inline: MarkdownInline): inline is ImageInline {
+	return inline.kind === "image";
 }
 
 function isBlank(inline: MarkdownInline): boolean {
@@ -203,12 +212,11 @@ function linkedImages(inline: MarkdownInline): MarkdownBlock[] | null {
 		return null;
 	}
 	const content = inline.children.filter((child: MarkdownInline): boolean => !isBlank(child));
-	if (content.length === 0 || !content.every((child: MarkdownInline): boolean => child.kind === "image")) {
+	const images = content.filter(isImageInline);
+	if (images.length === 0 || images.length !== content.length) {
 		return null;
 	}
-	return content.flatMap((child: MarkdownInline): MarkdownBlock[] =>
-		child.kind === "image" ? [{ kind: "image", href: child.href, alt: child.alt, width: child.width, height: child.height, link: inline.href }] : [],
-	);
+	return images.map((image: ImageInline): MarkdownBlock => ({ kind: "image", href: image.href, alt: image.alt, width: image.width, height: image.height, link: inline.href }));
 }
 
 /** A paragraph with its pictures lifted out into blocks of their own, the text around them kept in order. */

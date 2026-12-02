@@ -1,21 +1,14 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { nowEpochMs } from "@workspace/shared";
 
-import type { ActorContext } from "../../../../platform/application/actor-context";
+import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { RBAC_INSPECT_OPERATION } from "../../application/ports/authorization.tokens";
 import type { DirectOverrideKeys, EffectiveRoleSet, RbacInspectionReader, RbacInspectionReadPort } from "../../application/ports/rbac-read.port";
 import { permissionKeyOf } from "../../domain/rbac-catalog";
 import { PrismaRbacGraphReader } from "../persistence/prisma-rbac-graph.reader";
-
-/** The administrator behind an inspection (the audited actor of the system operation), or `null` for a non-user actor. */
-function actorUserIdOf(actor: ActorContext): string | null {
-	if (actor.kind === "user") {
-		return actor.userId;
-	}
-	return actor.kind === "system" ? actor.actorUserId : null;
-}
 
 /**
  * Mirrors the kernel's grant resolution: active, non-deleted roles (flat — no inheritance);
@@ -67,10 +60,10 @@ class PrismaInspectionReader implements RbacInspectionReader {
 /** Another user's assignments are own-row RLS tables: read under `authorization.rbac.inspect`, after the route check. */
 @Injectable()
 export class PrismaRbacInspectionReadAdapter implements RbacInspectionReadPort {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: SystemOperationRunner) {}
 
 	public async inspect<TResult>(actor: ActorContext, reason: string, work: (reader: RbacInspectionReader) => Promise<TResult>): Promise<TResult> {
-		return this.tenantTx.withSystemOperation({ operation: RBAC_INSPECT_OPERATION, reason, actorUserId: actorUserIdOf(actor) }, async (db: Prisma.TransactionClient) =>
+		return this.tenantTx.withSystemOperation({ operation: RBAC_INSPECT_OPERATION, reason, actorUserId: actingUserId(actor) }, async (db: Prisma.TransactionClient) =>
 			work(new PrismaInspectionReader(db)),
 		);
 	}

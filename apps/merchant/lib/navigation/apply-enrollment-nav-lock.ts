@@ -1,26 +1,12 @@
 import { isMerchantEnrollmentAllowedPath } from "@/contexts/identity/lib/enrollment";
 import type { CompiledSidebarMenuData, CompiledSidebarMenuItem } from "@workspace/client/lib/sidebar/sidebar-menu-schema";
 
-function lockMenuItem(item: CompiledSidebarMenuItem, isLocked: boolean): CompiledSidebarMenuItem {
-	const isAllowed = isMerchantEnrollmentAllowedPath(item.url);
-	const children = item.children?.map((child) => lockMenuItem(child, isLocked));
-
-	if (!isLocked) {
-		return children === undefined ? item : { ...item, children };
-	}
-
-	if (isAllowed) {
-		return {
-			...item,
-			disabled: false,
-			children,
-		};
-	}
-
+/** One item of a locked menu: open only when enrollment allows its page, its children locked the same way. */
+function lockMenuItem(item: CompiledSidebarMenuItem): CompiledSidebarMenuItem {
 	return {
 		...item,
-		disabled: true,
-		children,
+		disabled: !isMerchantEnrollmentAllowedPath(item.url),
+		children: item.children?.map(lockMenuItem),
 	};
 }
 
@@ -34,8 +20,8 @@ export function applyEnrollmentNavLock(menu: CompiledSidebarMenuData, isLocked: 
 		...menu,
 		sections: menu.sections.map((section) => ({
 			...section,
-			items: section.items.map((item) => lockMenuItem(item, isLocked)),
+			items: section.items.map(lockMenuItem),
 		})),
-		bottomItems: menu.bottomItems.map((item) => lockMenuItem(item, isLocked)),
+		bottomItems: menu.bottomItems.map(lockMenuItem),
 	};
 }

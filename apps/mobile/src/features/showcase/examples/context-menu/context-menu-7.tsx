@@ -24,7 +24,9 @@ export function ContextMenu7Example(): React.JSX.Element {
 		...THEMES.map((name: string): DropdownMenuItemData<string> => ({ value: `theme:${name}`, label: name, kind: "radio", checked: name === theme, group: "Theme" })),
 	];
 	const choose = React.useCallback((value: string): void => {
-		const [kind, name = ""] = value.split(":");
+		// "person:Ava Patel" → the kind before the first colon, the name after it.
+		const [kind, ...rest] = value.split(":");
+		const name = rest.join(":");
 		if (kind === "person") {
 			setPerson(name);
 		} else {

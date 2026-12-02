@@ -25,6 +25,21 @@ describe("InputGroupAddon", () => {
 		expect(document.activeElement).toBe(screen.getByTestId("input"));
 	});
 
+	it("leaves focus to a button inside the addon", (): void => {
+		render(
+			<InputGroup>
+				<InputGroupInput data-testid="input" />
+				<InputGroupAddon align="inline-end">
+					<button type="button">Clear</button>
+				</InputGroupAddon>
+			</InputGroup>,
+		);
+
+		fireEvent.pointerDown(screen.getByRole("button", { name: "Clear" }));
+
+		expect(document.activeElement).not.toBe(screen.getByTestId("input"));
+	});
+
 	it("nudges a kbd hint through the input-group token, not an arbitrary rem", (): void => {
 		const ref = React.createRef<HTMLDivElement>();
 		render(<InputGroupAddon ref={ref} align="inline-end" />);

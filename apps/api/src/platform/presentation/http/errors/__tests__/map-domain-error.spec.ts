@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DomainError } from "../../../../domain/errors/domain-error";
+import { DomainError, type DomainErrorDetails } from "../../../../domain/errors/domain-error";
 import { STANDARD_ERROR_MESSAGES } from "../../../../domain/errors/error-codes";
 import { mapDomainError } from "../map-domain-error";
 
@@ -21,6 +21,25 @@ class TakenProbe extends DomainError {
 		super("This email is already registered.", { field: "email" });
 	}
 }
+
+/** A 4xx domain error raised with the given details. */
+class DetailedProbe extends DomainError {
+	public readonly code = "EMAIL_TAKEN";
+
+	public constructor(details: DomainErrorDetails) {
+		super("This email is already registered.", details);
+	}
+}
+
+describe("mapDomainError details", () => {
+	it("sends no details for an error raised without any", () => {
+		expect(mapDomainError(new DetailedProbe({}), { exposeInternalErrors: false }).details).toBeUndefined();
+	});
+
+	it("drops details that are not valid JSON (a non-finite number) rather than sending a broken envelope", () => {
+		expect(mapDomainError(new DetailedProbe({ ratio: Number.POSITIVE_INFINITY }), { exposeInternalErrors: false }).details).toBeUndefined();
+	});
+});
 
 describe("mapDomainError", () => {
 	it("redacts a 5xx domain error's message and details outside development, keeping its code", () => {

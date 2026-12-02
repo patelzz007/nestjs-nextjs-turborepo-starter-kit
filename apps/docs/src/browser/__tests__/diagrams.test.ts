@@ -9,7 +9,7 @@ import type { MountOptions, Mounted, RenderResult } from "pele/lazy";
  * zoom. The stand-in draws Pele's real SVG into the element and fires
  * `onRender`, exactly as `mount` does after each render.
  */
-const mountCalls = vi.hoisted((): { count: number; destroyed: number } => ({ count: 0, destroyed: 0 }));
+const mountCalls = vi.hoisted((): { count: number; destroyed: number; drawNothing: boolean } => ({ count: 0, destroyed: 0, drawNothing: false }));
 
 vi.mock("pele/lazy", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("pele/lazy")>();
@@ -21,7 +21,7 @@ vi.mock("pele/lazy", async (importOriginal) => {
 			element.innerHTML = result.svg;
 			options?.onRender?.(result);
 			return {
-				result,
+				result: mountCalls.drawNothing ? undefined : result,
 				source: text,
 				error: undefined,
 				zoom: undefined,
@@ -80,6 +80,14 @@ describe("drawnFlowchartRoles", () => {
 		expect(Object.fromEntries(roles)).toEqual({ Start: "entry", Check: "decision", Store: "store", Done: "outcome", Person: "person" });
 	});
 
+	it("reads a node whose shape was not drawn as a plain one", () => {
+		const model = parse("flowchart LR\n  A --> B");
+		if (model.type !== "flowchart") {
+			throw new Error("expected a flowchart model");
+		}
+		expect(Object.fromEntries(drawnFlowchartRoles(model, () => undefined))).toEqual({ A: "entry", B: "outcome" });
+	});
+
 	it("knows every shape class Pele draws for a role-bearing shape, a double circle included", () => {
 		const svg = render("flowchart TD\n  A[(store)] --> B{decision} --> C((person)) --> D(((person)))\n", { idPrefix: "shapes" }).svg;
 		const drawn = [...svg.matchAll(/class="pele-node (?<shape>pele-shape-[a-z]+)/gu)].map((match) => match.groups?.shape ?? "");
@@ -91,6 +99,7 @@ describe("initDiagrams", () => {
 	beforeEach(() => {
 		mountCalls.count = 0;
 		mountCalls.destroyed = 0;
+		mountCalls.drawNothing = false;
 		document.body.innerHTML = "";
 	});
 
@@ -135,6 +144,30 @@ describe("initDiagrams", () => {
 		expect(element.dataset.rendered).toBeUndefined();
 		expect(element.querySelector(".diagram-canvas")).toBeNull();
 		expect(mountCalls.count).toBe(0);
+	});
+
+	it("draws any other kind of diagram as it is, with no roles or hues", async () => {
+		document.body.innerHTML = figure('pie title Pets\n  "Dogs" : 3\n  "Cats" : 2');
+		initDiagrams();
+		const element = await rendered();
+		expect(element.dataset.rendered).toBe("true");
+		expect(element.querySelector("[data-role], [data-hue]")).toBeNull();
+	});
+
+	it("flags a figure without any source as broken", async () => {
+		document.body.innerHTML = '<figure class="diagram"></figure>';
+		initDiagrams();
+		const element = await rendered();
+		expect(element.dataset.error).toBe("true");
+	});
+
+	it("flags a figure Pele mounted but could not draw", async () => {
+		mountCalls.drawNothing = true;
+		document.body.innerHTML = figure("flowchart TD\n  A --> B");
+		initDiagrams();
+		const element = await rendered();
+		expect(element.dataset.error).toBe("true");
+		expect(element.querySelector(".diagram-canvas")).toBeNull();
 	});
 
 	it("marks the figure busy until it is drawn", async () => {

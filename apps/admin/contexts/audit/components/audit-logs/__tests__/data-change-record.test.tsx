@@ -76,6 +76,13 @@ describe("DataChangeRecord", () => {
 		expect(screen.getByRole("link", { name: "Kopi Corner" }).getAttribute("href")).toBe(`/audit-logs?filter[tenantId]=${TENANT_ID}`);
 	});
 
+	it("names an actor and a tenant that no longer resolve by what is left of them", () => {
+		render(<DataChangeRecord record={change({ actor: { id: ACTOR_ID, email: null, fullName: null }, tenant: { id: TENANT_ID, name: null } })} layout="page" />);
+
+		expect(screen.getByText("Unknown user")).toBeTruthy();
+		expect(screen.getAllByText(TENANT_ID).length).toBeGreaterThan(0);
+	});
+
 	it("explains a TRUNCATE, which has no single row", () => {
 		render(<DataChangeRecord record={change({ operation: "TRUNCATE", rowId: null, changedColumns: [], oldData: null, newData: null, correlationId: null })} layout="page" />);
 

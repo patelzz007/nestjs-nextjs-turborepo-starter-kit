@@ -164,6 +164,30 @@ describe("option and boolean editors", () => {
 		expect(editorSpies.commit).toHaveBeenLastCalledWith(["none"], { close: false });
 	});
 
+	it("cancels when a single pick deselects the committed row, and a boolean row pressed again is a no-op", (): void => {
+		const editorSpies = spies();
+		render(<FilterSelectEditor {...editorProps(SELECT_FIELD, "open", editorSpies)} />);
+		fireEvent.click(screen.getByRole("option", { name: "Open" }));
+		expect(editorSpies.cancel).toHaveBeenCalledTimes(1);
+		cleanup();
+
+		const booleanSpies = spies();
+		render(<FilterBooleanEditor {...editorProps({ id: "active", label: "Active", type: "boolean" }, false, booleanSpies)} />);
+		expect(screen.getByRole("option", { name: LABELS.booleanFalse }).getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(screen.getByRole("option", { name: LABELS.booleanFalse }));
+		expect(booleanSpies.onValueChange).not.toHaveBeenCalled();
+	});
+
+	it("warns once when a value beside a None row resolves to no option", (): void => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(noop);
+		const editorSpies = spies();
+		// "ghost-id" was stored by an earlier session and no page or declared option covers it.
+		render(<FilterMultiSelectEditor {...editorProps({ ...SELECT_FIELD, id: "status-unresolved" }, ["ghost-id"], editorSpies)} />);
+		fireEvent.click(screen.getByRole("option", { name: "Closed" }));
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("status-unresolved"));
+		expect(editorSpies.commit).toHaveBeenLastCalledWith(["ghost-id", "closed"], { close: false });
+	});
+
 	it("reads boolean words from the labels", (): void => {
 		const editorSpies = spies();
 		render(<FilterBooleanEditor {...editorProps({ id: "active", label: "Active", type: "boolean" }, true, editorSpies)} />);
@@ -210,6 +234,52 @@ describe("FilterMenu", () => {
 		expect(pinned.pinDividerAt).toBe(1);
 		expect(pinned.exclusiveAt).toBe(2);
 		expect(partitionFilterMenuItems(ITEMS, new Set(), "label").rows.map((item: FilterListItem): string => item.value)).toEqual(["a", "b", "x"]);
+	});
+
+	it("pages from its footer, says it is loading, and draws a row's icon and description", (): void => {
+		const loadMore = vi.fn<() => void>();
+		const { rerender } = render(
+			<FilterMenu
+				items={[{ value: "a", label: "Alpha", icon: <span data-testid="alpha-icon">α</span>, description: "The first" }]}
+				selected={[]}
+				onSelectionChange={noop}
+				labels={LABELS}
+				ariaLabel="Letters"
+				state={{ loading: false, error: false, hasMore: true, loadMore, retry: noop }}
+			/>,
+		);
+		expect(screen.getByTestId("alpha-icon")).toBeTruthy();
+		expect(screen.getByText("The first")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: LABELS.loadMore }));
+		expect(loadMore).toHaveBeenCalledTimes(1);
+
+		rerender(
+			<FilterMenu
+				items={[]}
+				selected={[]}
+				onSelectionChange={noop}
+				labels={LABELS}
+				ariaLabel="Letters"
+				state={{ loading: true, error: false, hasMore: true, loadMore, retry: noop }}
+			/>,
+		);
+		expect(screen.getByRole("button", { name: LABELS.loadingMore })).toHaveProperty("disabled", true);
+		expect(screen.getByText(LABELS.loading)).toBeTruthy();
+	});
+
+	it("pins the picks live, or as they were at open", (): void => {
+		const { rerender } = render(<FilterMenu items={ITEMS} selected={["a"]} onSelectionChange={noop} labels={LABELS} ariaLabel="Letters" pinSelected />);
+		const order = (): string[] => screen.getAllByRole("option").map((option: HTMLElement): string => option.textContent);
+		expect(order().at(LIST_SLOT_INDEX.first)).toBe("Alpha");
+		rerender(<FilterMenu items={ITEMS} selected={["b"]} onSelectionChange={noop} labels={LABELS} ariaLabel="Letters" pinSelected />);
+		expect(order().at(LIST_SLOT_INDEX.first)).toBe("Beta");
+		cleanup();
+
+		const { rerender: rerenderSnapshot } = render(
+			<FilterMenu items={ITEMS} selected={["a"]} onSelectionChange={noop} labels={LABELS} ariaLabel="Letters" pinSelected sortSelected="snapshot" />,
+		);
+		rerenderSnapshot(<FilterMenu items={ITEMS} selected={["b"]} onSelectionChange={noop} labels={LABELS} ariaLabel="Letters" pinSelected sortSelected="snapshot" />);
+		expect(order().at(LIST_SLOT_INDEX.first)).toBe("Alpha");
 	});
 
 	it("toggles a selection purely", (): void => {
@@ -278,5 +348,86 @@ describe("editor resolution", () => {
 	it("reads option values from any stored shape", (): void => {
 		expect(filterOptionValues(["a", 2, null, true])).toEqual(["a", "2", "true"]);
 		expect(filterOptionValues(undefined)).toEqual([]);
+	});
+});
+
+describe("async options, superseded and aborted", () => {
+	it("takes a plain list as the whole page, keeps only the newest request, and reports a loader's own abort as an error", async (): Promise<void> => {
+		let releaseSlow: () => void = (): void => undefined;
+		const loadOptions = vi.fn(async (query: string, context: FilterLoadContext): Promise<readonly FilterOption[]> => {
+			if (query === "slow") {
+				await new Promise<void>((resolve): void => {
+					releaseSlow = resolve;
+				});
+				return [{ value: "stale", label: "Stale" }];
+			}
+			if (query === "abort") {
+				// The loader's OWN abort (its timeout, its controller), not the picker's.
+				context.signal.throwIfAborted();
+				const aborted = new Error("stopped");
+				aborted.name = "AbortError";
+				throw aborted;
+			}
+			await Promise.resolve();
+			return [{ value: query, label: query.toUpperCase() }];
+		});
+		const field: FilterField = { id: "remote", label: "Remote", type: "select", loadOptions };
+		const { result } = renderHook((): FilterOptionsState => useFilterOptions(field, true, 0));
+		await waitFor((): void => {
+			expect(result.current.loading).toBe(false);
+		});
+		expect(result.current.hasMore).toBe(false);
+		act((): void => {
+			result.current.loadMore();
+		});
+
+		act((): void => {
+			result.current.setQuery("slow");
+		});
+		act((): void => {
+			result.current.setQuery("fresh");
+		});
+		await waitFor((): void => {
+			expect(result.current.items.map((option: FilterOption): string => option.value)).toEqual(["fresh"]);
+		});
+		await act(async (): Promise<void> => {
+			releaseSlow();
+			await Promise.resolve();
+		});
+		expect(result.current.items.map((option: FilterOption): string => option.value)).toEqual(["fresh"]);
+
+		// Regression: this used to be swallowed as if the picker had aborted it, leaving the spinner up for good.
+		act((): void => {
+			result.current.setQuery("abort");
+		});
+		await waitFor((): void => {
+			expect(result.current.error).toBe(true);
+		});
+		expect(result.current.loading).toBe(false);
+	});
+
+	it("stays silent when the picker itself aborts on unmount", async (): Promise<void> => {
+		let release: () => void = (): void => undefined;
+		const loadOptions = vi.fn(async (_query: string, context: FilterLoadContext): Promise<readonly FilterOption[]> => {
+			await new Promise<void>((resolve): void => {
+				release = resolve;
+			});
+			context.signal.throwIfAborted();
+			return [];
+		});
+		const consoleError = vi.spyOn(console, "error");
+		const field: FilterField = { id: "remote", label: "Remote", type: "select", loadOptions };
+		const { unmount } = renderHook((): FilterOptionsState => useFilterOptions(field, true, 0));
+		await waitFor((): void => {
+			expect(loadOptions).toHaveBeenCalled();
+		});
+
+		unmount();
+		await act(async (): Promise<void> => {
+			release();
+			await Promise.resolve();
+		});
+
+		expect(consoleError).not.toHaveBeenCalled();
 	});
 });

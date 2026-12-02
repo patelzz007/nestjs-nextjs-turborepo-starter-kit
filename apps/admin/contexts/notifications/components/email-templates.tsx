@@ -8,7 +8,7 @@ import { DisabledActionButton } from "@/components/common/disabled-action-button
 import { EmailPreviewBodySkeleton, EmailTemplateMetaSkeleton, EmailTemplatesPageSkeleton } from "@/components/loading/email-skeletons";
 import { EMAIL_PREVIEW_LOADING_LABELS, EMAIL_TEMPLATE_DETAILS_LOADING_LABELS } from "@/components/loading/loading-labels";
 import { initialDataOption } from "@workspace/client/lib/api/envelope";
-import { LIST_SLOT_INDEX, EmailTemplateKeySchema, type Envelope, type EmailPreview, type EmailPreviewListResponse, type EmailTemplateMeta } from "@workspace/shared";
+import type { EmailPreview, EmailPreviewListResponse, EmailTemplateKey, EmailTemplateMeta, Envelope } from "@workspace/shared";
 import { useUrlState } from "@workspace/client/lib/url-state/use-url-state";
 import { EMAIL_TEMPLATES_URL_STATE } from "@/lib/url-state/selection";
 import { Badge } from "@workspace/ui/components/badge";
@@ -19,6 +19,8 @@ import { toastMessage } from "@workspace/ui/components/toast";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { Check, Copy, FileCode2, Loader2, Mail, Send } from "lucide-react";
 import * as React from "react";
+
+import { selectedEmailTemplateKey } from "../lib/email-template-selection";
 
 /** How long the "Copied" state stays on the copy button. */
 const COPIED_INDICATOR_MS = 1600;
@@ -41,9 +43,9 @@ function TemplateIndexRow({
 }: {
 	readonly template: EmailTemplateMeta;
 	readonly active: boolean;
-	readonly onSelect: (key: string) => void;
+	readonly onSelect: (key: EmailTemplateKey) => void;
 	/** The pointer or keyboard focus reached the row — warm its preview before the click. */
-	readonly onIntent: (key: string) => void;
+	readonly onIntent: (key: EmailTemplateKey) => void;
 }): React.JSX.Element {
 	const handleSelect = React.useCallback((): void => {
 		onSelect(template.key);
@@ -96,6 +98,57 @@ function ModeTabButton({
 	);
 }
 
+/** Copies the shown template's HTML or text, and says "Copied" for a moment after. */
+function CopyPreviewButton({ content }: { readonly content: string }): React.JSX.Element {
+	const [copied, setCopied] = React.useState(false);
+	const copiedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+	const handleCopy = React.useCallback((): void => {
+		navigator.clipboard.writeText(content).then(
+			(): void => {
+				setCopied(true);
+				toastMessage.success({ title: "Copied to clipboard" });
+				if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
+				copiedTimerRef.current = setTimeout((): void => {
+					setCopied(false);
+				}, COPIED_INDICATOR_MS);
+			},
+			(): void => {
+				toastMessage.error({ title: "Could not copy", description: "The browser blocked clipboard access. Select the text and copy it manually." });
+			},
+		);
+	}, [content]);
+	React.useEffect((): (() => void) => {
+		return (): void => {
+			if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
+		};
+	}, []);
+	return (
+		<Button variant="outline" size="sm" onClick={handleCopy} className="gap-1.5">
+			{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+			{copied ? "Copied" : "Copy"}
+		</Button>
+	);
+}
+
+interface SendTestButtonProps {
+	readonly templateKey: EmailTemplateKey;
+	readonly isSending: boolean;
+	readonly onSend: (key: EmailTemplateKey) => void;
+}
+
+/** Sends the shown template's sample through the real sender. */
+function SendTestButton({ templateKey, isSending, onSend }: SendTestButtonProps): React.JSX.Element {
+	const handleSend = React.useCallback((): void => {
+		onSend(templateKey);
+	}, [onSend, templateKey]);
+	return (
+		<Button variant="default" size="sm" onClick={handleSend} disabled={isSending} className="gap-1.5">
+			{isSending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+			{isSending ? "Sending…" : "Send test email"}
+		</Button>
+	);
+}
+
 /**
  * Email template preview — the smart component (rules 9–10).
  *
@@ -120,9 +173,7 @@ export default function EmailPreviewPage({
 	// The selected template is `?key=` (lib/url-state/selection): the URL is the
 	// only copy, so links, reloads and back/forward all show the same template.
 	const [selection, updateSelection] = useUrlState(EMAIL_TEMPLATES_URL_STATE);
-	const selectedKey: string | undefined = selection.key;
-	const copiedTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-	const [copied, setCopied] = React.useState(false);
+	const selectedKey = selection.key;
 
 	const listQuery = api.email.previewList.useQuery(undefined, initialDataOption(initialList));
 
@@ -130,10 +181,10 @@ export default function EmailPreviewPage({
 	// between renders (rule 16: avoid unnecessary re-renders).
 	const templates = React.useMemo(() => listQuery.data?.data.templates ?? [], [listQuery.data]);
 
-	// Effective key: an explicit selection wins; otherwise fall back to the
-	// first template. Deriving (instead of an effect that calls setState)
-	// keeps the render pure and satisfies the React Compiler's rules.
-	const effectiveKey: string = selectedKey ?? templates[LIST_SLOT_INDEX.first]?.key ?? "";
+	// Effective key: an explicit selection wins; otherwise the first template (the same choice the server page
+	// prefetched). Deriving (instead of an effect that calls setState) keeps the render pure and satisfies the
+	// React Compiler's rules.
+	const effectiveKey: string = selectedEmailTemplateKey(selectedKey, templates) ?? "";
 
 	// The preview mode belongs to the template it was picked for: selecting
 	// another template (by click or by back/forward) starts on "preview" again.
@@ -166,11 +217,8 @@ export default function EmailPreviewPage({
 	);
 	const prefetchDetail = api.email.previewDetail.usePrefetch({ staleTime: Number.POSITIVE_INFINITY });
 	const handleRowIntent = React.useCallback(
-		(key: string): void => {
-			const parsed = EmailTemplateKeySchema.safeParse(key);
-			if (parsed.success) {
-				prefetchDetail({ key: parsed.data });
-			}
+		(key: EmailTemplateKey): void => {
+			prefetchDetail({ key });
 		},
 		[prefetchDetail],
 	);
@@ -188,11 +236,8 @@ export default function EmailPreviewPage({
 	const selectedMeta: EmailTemplateMeta | undefined = templates.find((template) => template.key === effectiveKey);
 
 	const handleSelectTemplate = React.useCallback(
-		(key: string): void => {
-			const parsed = EmailTemplateKeySchema.safeParse(key);
-			if (parsed.success) {
-				updateSelection({ key: parsed.data });
-			}
+		(key: EmailTemplateKey): void => {
+			updateSelection({ key });
 		},
 		[updateSelection],
 	);
@@ -204,50 +249,24 @@ export default function EmailPreviewPage({
 		[effectiveKey],
 	);
 
-	const handleCopy = React.useCallback((): void => {
-		if (preview === undefined) {
-			return;
-		}
-		const content: string = mode === "text" ? preview.text : preview.html;
-		navigator.clipboard.writeText(content).then(
-			(): void => {
-				setCopied(true);
-				toastMessage.success({ title: "Copied to clipboard" });
-				if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
-				copiedTimerRef.current = setTimeout((): void => {
-					setCopied(false);
-				}, COPIED_INDICATOR_MS);
-			},
-			(): void => {
-				toastMessage.error({ title: "Could not copy", description: "The browser blocked clipboard access. Select the text and copy it manually." });
-			},
-		);
-	}, [preview, mode]);
-
-	React.useEffect((): (() => void) => {
-		return (): void => {
-			if (copiedTimerRef.current !== null) clearTimeout(copiedTimerRef.current);
-		};
-	}, []);
-
-	const handleSendTest = React.useCallback((): void => {
-		if (effectiveKey.length === 0) {
-			return;
-		}
-		sendMutation
-			.mutateAsync({ key: effectiveKey })
-			.then((data): void => {
-				const result = data.data;
-				if (result.ok) {
-					toastMessage.success({ title: result.mode === "send" ? `Sent! Resend id ${result.id}` : `Queued (${result.mode}) — id ${result.id}` });
-				} else {
-					toastMessage.error({ title: `Send failed: ${result.reason}${result.detail !== undefined ? ` — ${result.detail}` : ""}` });
-				}
-			})
-			.catch((): void => {
-				toastMessage.error({ title: "Send request failed — check that the API is running." });
-			});
-	}, [effectiveKey, sendMutation]);
+	const handleSendTest = React.useCallback(
+		(key: EmailTemplateKey): void => {
+			sendMutation
+				.mutateAsync({ key })
+				.then((data): void => {
+					const result = data.data;
+					if (result.ok) {
+						toastMessage.success({ title: result.mode === "send" ? `Sent! Resend id ${result.id}` : `Queued (${result.mode}) — id ${result.id}` });
+					} else {
+						toastMessage.error({ title: `Send failed: ${result.reason}${result.detail !== undefined ? ` — ${result.detail}` : ""}` });
+					}
+				})
+				.catch((): void => {
+					toastMessage.error({ title: "Send request failed — check that the API is running." });
+				});
+		},
+		[sendMutation],
+	);
 
 	if (listQuery.isLoading) {
 		return <EmailTemplatesPageSkeleton />;
@@ -323,16 +342,22 @@ export default function EmailPreviewPage({
 											<ModeTabButton key={tab.key} tab={tab} active={mode === tab.key} onSelect={handleSelectMode} />
 										))}
 									</div>
-									<Button variant="outline" size="sm" onClick={handleCopy} disabled={preview === undefined} className="gap-1.5">
-										{copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-										{copied ? "Copied" : "Copy"}
-									</Button>
-									{canSendTest ? (
-										<Button variant="default" size="sm" onClick={handleSendTest} disabled={sendMutation.isPending || preview === undefined} className="gap-1.5">
-											{sendMutation.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-											{sendMutation.isPending ? "Sending…" : "Send test email"}
+									{preview === undefined ? (
+										<Button variant="outline" size="sm" disabled className="gap-1.5">
+											<Copy className="size-3.5" />
+											Copy
 										</Button>
 									) : (
+										<CopyPreviewButton key={preview.key} content={mode === "text" ? preview.text : preview.html} />
+									)}
+									{canSendTest && preview === undefined ? (
+										<Button variant="default" size="sm" disabled className="gap-1.5">
+											<Send className="size-3.5" />
+											Send test email
+										</Button>
+									) : null}
+									{canSendTest && preview !== undefined ? <SendTestButton templateKey={preview.key} isSending={sendMutation.isPending} onSend={handleSendTest} /> : null}
+									{canSendTest ? null : (
 										<DisabledActionButton size="sm" className="gap-1.5" reason="Sending test emails requires the email create permission.">
 											<Send className="size-3.5" />
 											Send test email

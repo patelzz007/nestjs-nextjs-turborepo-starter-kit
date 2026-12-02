@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import type * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +11,7 @@ import { addBudgetLine, Spreadsheet4Example } from "@/components/component-showc
 import { applyQuoteChanges, QUOTE_LINES, Spreadsheet5Example } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-5";
 import { SpreadsheetDo1Example } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-do-1";
 import { SpreadsheetDo2Example } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-do-2";
-import { SpreadsheetDont1Example } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-dont-1";
+import { applyChanges, SpreadsheetDont1Example, type StoredLine } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-dont-1";
 import { SpreadsheetDont2Example } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-dont-2";
 import { BUDGET_LINES } from "@/components/component-showcase/examples/spreadsheet/spreadsheet-sample";
 import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
@@ -121,6 +121,24 @@ describe("Spreadsheet examples", () => {
 		expect(cell(line.id, "total").textContent).toBe("$2,900");
 	});
 
+	it("stores an edited quantity beside a total it never works out again (the don't), and clears a whole selection", () => {
+		render(<SpreadsheetDont1Example />, { wrapper: UiKitTestProviders });
+
+		editCell("b-1", "quantity", "Quantity", "2");
+		expect(cell("b-1", "quantity").textContent).toBe("2");
+		expect(cell("b-1", "total").textContent).toBe("$5,800");
+
+		// Two cells of one line cleared together: both writes land on the same stored line.
+		fireEvent.mouseDown(cell("b-2", "item"), { button: 0 });
+		fireEvent.mouseUp(document);
+		fireEvent.keyDown(screen.getByRole("grid"), { key: "ArrowRight", shiftKey: true });
+		fireEvent.keyDown(screen.getByRole("grid"), { key: "Delete" });
+
+		expect(cell("b-2", "item").textContent).toBe("");
+		expect(cell("b-2", "quantity").textContent).toBe("0");
+		expect(cell("b-3", "item").textContent).toBe("Design tool seats");
+	});
+
 	it("reports the selection and each write under the grid", () => {
 		render(<Spreadsheet2Example />, { wrapper: UiKitTestProviders });
 		const line = firstLine();
@@ -129,6 +147,24 @@ describe("Spreadsheet examples", () => {
 		editCell(line.id, "item", "Item", "Workstations");
 
 		expect(screen.getByText(/edit: 1 written, 0 refused/u)).toBeTruthy();
+	});
+
+	it("reports a copy and a cut of the selected cell", async () => {
+		render(<Spreadsheet2Example />, { wrapper: UiKitTestProviders });
+		const line = firstLine();
+		// The selection controller is its own module, loaded on demand: it marks itself once mounted.
+		await waitFor((): void => {
+			expect(document.querySelector("[data-slot=cell-selection]")).not.toBeNull();
+		});
+		fireEvent.mouseDown(cell(line.id, "item"), { button: 0 });
+		fireEvent.mouseUp(document);
+
+		fireEvent.keyDown(screen.getByRole("grid"), { key: "c", ctrlKey: true });
+		expect(await screen.findByText(/copy: \d+ cells on the clipboard/u)).toBeTruthy();
+
+		fireEvent.keyDown(screen.getByRole("grid"), { key: "x", ctrlKey: true });
+		// The cut reports its copy, then the clearing it wrote, which is the line left showing.
+		expect(await screen.findByText(/cut: \d+ written/u)).toBeTruthy();
 	});
 
 	it("marks a refused value invalid, a good edit dirty, and clears both on save", () => {
@@ -174,6 +210,32 @@ describe("Spreadsheet examples", () => {
 			rejected: [],
 		});
 		expect(next.at(0)).toEqual({ ...first, total: "=B1*C1*2" });
+	});
+
+	it("drops a stored-line write the schema refuses (the don't), and keeps the rest", () => {
+		const line: StoredLine = { id: "b-1", item: "Laptops", quantity: 4, unitPrice: 1450, total: 5800 };
+		const next = applyChanges([line], {
+			source: "edit",
+			changes: [
+				{ rowId: line.id, columnId: "quantity", row: line, previousValue: line.quantity, value: -1 },
+				{ rowId: line.id, columnId: "item", row: line, previousValue: line.item, value: "Monitors" },
+			],
+			rejected: [],
+		});
+
+		expect(next).toEqual([{ ...line, item: "Monitors" }]);
+	});
+
+	it.each([
+		{ name: "4 draft row", component: Spreadsheet4Example },
+		{ name: "do 1", component: SpreadsheetDo1Example },
+	])("writes an edit into example $name", ({ component: Example }) => {
+		render(<Example />, { wrapper: UiKitTestProviders });
+		const line = firstLine();
+
+		editCell(line.id, "quantity", "Quantity", "2");
+
+		expect(cell(line.id, "quantity").textContent).toBe("2");
 	});
 
 	it("adds a line from the draft row", () => {

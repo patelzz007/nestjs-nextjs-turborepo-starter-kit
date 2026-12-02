@@ -54,7 +54,8 @@ const PLUS_RANGES: readonly TimeRange[] = timeRanges.filter((range) => range.cat
 const DEFAULT_ENVIRONMENT = "development";
 const DEFAULT_RANGE = "12h";
 
-function formatEnvironment(value: string): React.ReactNode {
+/** The trigger's label for a value: its environment, or the raw value when it names none. */
+export function formatEnvironment(value: string): React.ReactNode {
 	const environment = environments.find((item) => item.value === value);
 	if (environment === undefined) {
 		return value;
@@ -67,7 +68,8 @@ function formatEnvironment(value: string): React.ReactNode {
 	);
 }
 
-function formatRange(value: string): React.ReactNode {
+/** The trigger's label for a value: its time range, or the raw value when it names none. */
+export function formatRange(value: string): React.ReactNode {
 	const range = timeRanges.find((item) => item.value === value);
 	return (
 		<span className="flex items-center gap-2">

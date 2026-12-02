@@ -1,7 +1,7 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable } from "@nestjs/common";
 import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from "@workspace/shared";
-import { Queue } from "bullmq";
+import type { Queue } from "bullmq";
 
 import {
 	NotificationChannelJobSchema,
@@ -15,9 +15,9 @@ import {
 @Injectable()
 export class BullMqNotificationQueues implements NotificationQueues {
 	public constructor(
-		@InjectQueue(QUEUE_NAMES.notificationsFanOut) private readonly fanOutQueue: Queue<NotificationFanOutJob>,
-		@InjectQueue(QUEUE_NAMES.notificationsPush) private readonly pushQueue: Queue<NotificationChannelJob>,
-		@InjectQueue(QUEUE_NAMES.notificationsSms) private readonly smsQueue: Queue<NotificationChannelJob>,
+		@InjectQueue(QUEUE_NAMES.notificationsFanOut) private readonly fanOutQueue: Pick<Queue<NotificationFanOutJob>, "add">,
+		@InjectQueue(QUEUE_NAMES.notificationsPush) private readonly pushQueue: Pick<Queue<NotificationChannelJob>, "add">,
+		@InjectQueue(QUEUE_NAMES.notificationsSms) private readonly smsQueue: Pick<Queue<NotificationChannelJob>, "add">,
 	) {}
 
 	public async fanOut(notificationId: string): Promise<void> {

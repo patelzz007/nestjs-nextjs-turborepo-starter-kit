@@ -30,7 +30,7 @@ import {
 	useTimeSlots,
 	type TimeGridColumn,
 } from "./event-calendar-time-grid";
-import type { EventCalendarResource, EventCalendarSegment } from "./event-calendar-types";
+import type { EventCalendarResource, EventCalendarSegment, EventCalendarTimedSegment } from "./event-calendar-types";
 
 const RESOURCE_VIEW_CONTEXT: EventCalendarViewContextValue = { view: "resource" };
 const MIN_INTERVAL_MINUTES = 5;
@@ -43,6 +43,14 @@ export interface EventCalendarResourceViewProps extends React.ComponentPropsWith
 	readonly showAllDay?: boolean;
 	/** Gutter/gridline interval in minutes; defaults to the interval view config. */
 	readonly interval?: number;
+}
+
+/** One booking column: its resource, its keyboard column, and the events booked on it. */
+interface ResourceColumn {
+	readonly resource: EventCalendarResource;
+	readonly column: TimeGridColumn;
+	readonly timed: readonly EventCalendarTimedSegment[];
+	readonly allDay: readonly EventCalendarSegment[];
 }
 
 function belongsTo(segment: EventCalendarSegment, resourceId: string): boolean {
@@ -77,31 +85,18 @@ export const EventCalendarResourceView = React.forwardRef<HTMLDivElement, EventC
 	const day = React.useMemo((): Date => zonedStartOfDay(new Date(dateMs), timeZone), [dateMs, timeZone]);
 	const { segments } = useEventCalendarDay(day);
 	const resources = React.useMemo((): readonly EventCalendarResource[] => leafResources(settings.resources), [settings.resources]);
-	const columns = React.useMemo(
-		(): readonly TimeGridColumn[] =>
-			resources.map((resource: EventCalendarResource): TimeGridColumn => ({ key: timeGridColumnKey(day, timeZone, resource.id), day, resourceId: resource.id })),
-		[resources, day, timeZone],
+	// One entry per booking column, so each column reads its own events without a lookup.
+	const resourceColumns = React.useMemo(
+		(): readonly ResourceColumn[] =>
+			resources.map((resource: EventCalendarResource): ResourceColumn => ({
+				resource,
+				column: { key: timeGridColumnKey(day, timeZone, resource.id), day, resourceId: resource.id },
+				timed: packTimedSegments(segments.timed.filter((segment: EventCalendarTimedSegment): boolean => belongsTo(segment, resource.id))),
+				allDay: segments.allDay.filter((segment: EventCalendarSegment): boolean => belongsTo(segment, resource.id)),
+			})),
+		[resources, day, timeZone, segments.timed, segments.allDay],
 	);
-	const timedByResource = React.useMemo(
-		(): ReadonlyMap<string, readonly EventCalendarSegment[]> =>
-			new Map(
-				resources.map((resource: EventCalendarResource): [string, readonly EventCalendarSegment[]] => [
-					resource.id,
-					packTimedSegments(segments.timed.filter((segment: EventCalendarSegment): boolean => belongsTo(segment, resource.id))),
-				]),
-			),
-		[resources, segments.timed],
-	);
-	const allDayByResource = React.useMemo(
-		(): ReadonlyMap<string, readonly EventCalendarSegment[]> =>
-			new Map(
-				resources.map((resource: EventCalendarResource): [string, readonly EventCalendarSegment[]] => [
-					resource.id,
-					segments.allDay.filter((segment: EventCalendarSegment): boolean => belongsTo(segment, resource.id)),
-				]),
-			),
-		[resources, segments.allDay],
-	);
+	const columns = React.useMemo((): readonly TimeGridColumn[] => resourceColumns.map((entry: ResourceColumn): TimeGridColumn => entry.column), [resourceColumns]);
 	const slots = useTimeSlots(startHour, endHour, interval);
 	const bounds = React.useMemo(() => ({ startMin: startHour * MINUTES_PER_HOUR, endMin: endHour * MINUTES_PER_HOUR }), [startHour, endHour]);
 	const keyboard = useTimeGridKeyboard(columns, bounds, "resource");
@@ -153,8 +148,8 @@ export const EventCalendarResourceView = React.forwardRef<HTMLDivElement, EventC
 							{i18n.labels.allDay}
 						</div>
 						<div className="grid min-w-0 flex-1" style={columnsStyle}>
-							{resources.map((resource: EventCalendarResource): React.JSX.Element => (
-								<EventCalendarAllDayCell key={resource.id} day={day} resourceId={resource.id} segments={allDayByResource.get(resource.id) ?? []} />
+							{resourceColumns.map(({ resource, allDay }: ResourceColumn): React.JSX.Element => (
+								<EventCalendarAllDayCell key={resource.id} day={day} resourceId={resource.id} segments={allDay} />
 							))}
 						</div>
 					</div>
@@ -164,13 +159,13 @@ export const EventCalendarResourceView = React.forwardRef<HTMLDivElement, EventC
 						<div role="row" className="relative flex">
 							<EventCalendarTimeGutter days={days} slots={slots} startHour={startHour} interval={interval} />
 							<div className="grid min-w-0 flex-1" style={columnsStyle}>
-								{columns.map((column: TimeGridColumn): React.JSX.Element => (
+								{resourceColumns.map(({ resource, column, timed }: ResourceColumn): React.JSX.Element => (
 									<EventCalendarDayColumn
 										key={column.key}
 										day={day}
 										columnKey={column.key}
-										{...(column.resourceId === undefined ? {} : { resourceId: column.resourceId })}
-										segments={timedByResource.get(column.resourceId ?? "") ?? []}
+										resourceId={resource.id}
+										segments={timed}
 										startHour={startHour}
 										endHour={endHour}
 										interval={interval}

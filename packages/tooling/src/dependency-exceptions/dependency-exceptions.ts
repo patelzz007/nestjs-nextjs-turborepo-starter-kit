@@ -71,7 +71,9 @@ export function parseDependencyExceptions(workspaceYaml: string): DependencyExce
 			if (match !== null) {
 				const date = comments.map((comment) => datePattern.exec(comment)?.at(1)).find((value) => value !== undefined) ?? null;
 				const reason = comments.filter((comment) => !REVIEW_BY_PATTERN.test(comment));
-				exceptions.push({ kind, id: match.at(1) ?? "", reason, date });
+				// Both entry patterns capture the id as their first group.
+				const [, id = ""] = match;
+				exceptions.push({ kind, id, reason, date });
 			}
 			comments = [];
 		}

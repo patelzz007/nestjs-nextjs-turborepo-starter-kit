@@ -246,7 +246,9 @@ export function Drawer({ open, onOpen, onClose, panel, accessibilityLabel, close
  * blur's intensity instead, because iOS renders a blur inside a view with
  * alpha below 1 incorrectly.
  */
-const FADES_BLUR = Platform.OS === "android";
+function fadesBlur(): boolean {
+	return Platform.OS === "android";
+}
 
 interface DrawerBlurProps {
 	readonly progress: SharedValue<number>;
@@ -261,7 +263,8 @@ interface DrawerBlurProps {
  * mounted, so the drawer's own re-renders (opening, closing) never reach it.
  */
 const DrawerBlur = React.memo(function DrawerBlur({ progress, blurTarget, testID }: DrawerBlurProps): React.JSX.Element {
-	const fadeStyle = useAnimatedStyle(() => ({ opacity: FADES_BLUR ? progress.get() : OPEN }));
+	const fades = fadesBlur();
+	const fadeStyle = useAnimatedStyle(() => ({ opacity: fades ? progress.get() : OPEN }));
 	const intensityProps = useAnimatedProps(() => ({ intensity: progress.get() * BLUR_MAX_INTENSITY }));
 	return (
 		<StyledAnimatedView pointerEvents="none" className="absolute inset-0" style={fadeStyle} testID={testID}>
@@ -270,8 +273,8 @@ const DrawerBlur = React.memo(function DrawerBlur({ progress, blurTarget, testID
 				blurMethod={ANDROID_BLUR_METHOD}
 				tint="dark"
 				// The value the native view starts from: full on Android (the fade hides it), none on iOS (the animation raises it).
-				intensity={FADES_BLUR ? BLUR_MAX_INTENSITY : CLOSED}
-				{...(FADES_BLUR ? {} : { animatedProps: intensityProps })}
+				intensity={fades ? BLUR_MAX_INTENSITY : CLOSED}
+				{...(fades ? {} : { animatedProps: intensityProps })}
 				className="absolute inset-0"
 				testID={testID === undefined ? undefined : `${testID}-view`}
 			/>

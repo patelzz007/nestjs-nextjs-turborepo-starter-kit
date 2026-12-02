@@ -124,7 +124,8 @@ function withFile(check: CheckProgress, file: TestFileLine): CheckProgress {
 		tests: check.tests + (file.tests ?? 0),
 		recent: [...check.recent, file].slice(-RECENT_TEST_FILES),
 		slowest:
-			file.durationMs === undefined ? check.slowest : [...check.slowest, file].toSorted((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0)).slice(0, SLOWEST_TEST_FILES),
+			// Only timed files join the slowest list, so every one there has its duration.
+			file.durationMs === undefined ? check.slowest : [...check.slowest, file].toSorted((a, b) => Number(b.durationMs) - Number(a.durationMs)).slice(0, SLOWEST_TEST_FILES),
 		failedFiles: file.passed ? check.failedFiles : [...check.failedFiles, file].slice(0, MAX_FAILURES),
 	};
 }

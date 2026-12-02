@@ -50,20 +50,20 @@ export interface UsageBucket {
  */
 export function usageBuckets(points: readonly OpsServerPoint[], maxBuckets: number = MAX_CHART_BUCKETS): UsageBucket[] {
 	const size = Math.max(1, Math.ceil(points.length / maxBuckets));
-	const buckets: UsageBucket[] = [];
-	for (let start = 0; start < points.length; start += size) {
-		const group = points.slice(start, start + size);
-		const [first] = group;
-		if (first === undefined) {
-			continue;
+	// Every `size`th point starts a bucket of itself and the points after it.
+	return points.flatMap((first: OpsServerPoint, index: number): UsageBucket[] => {
+		if (index % size !== 0) {
+			return [];
 		}
-		buckets.push({
-			at: first.bucketStart,
-			cpu: group.reduce((sum, point) => sum + point.cpuPercentAvg, 0) / group.length,
-			memory: group.reduce((sum, point) => sum + percentOf(point.memoryUsedBytes, point.memoryTotalBytes), 0) / group.length,
-		});
-	}
-	return buckets;
+		const group = points.slice(index, index + size);
+		return [
+			{
+				at: first.bucketStart,
+				cpu: group.reduce((sum, point) => sum + point.cpuPercentAvg, 0) / group.length,
+				memory: group.reduce((sum, point) => sum + percentOf(point.memoryUsedBytes, point.memoryTotalBytes), 0) / group.length,
+			},
+		];
+	});
 }
 
 const CLOCK = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });

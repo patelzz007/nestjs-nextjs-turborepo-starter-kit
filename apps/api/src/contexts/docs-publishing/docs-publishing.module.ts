@@ -23,9 +23,8 @@ import {
 	type DocsWebhookHandshakeStorePort,
 } from "./application/ports/docs-publishing.ports";
 import { GetDocsSyncOverviewHandler, GetDocsSyncRunHandler, ListDocsSyncRunsHandler } from "./application/queries/docs-sync.handlers";
-import { GithubWorkflowDispatcher } from "./infrastructure/github-workflow.dispatcher";
+import { createDocsSyncDispatcher, createWebhookHandshakeStore } from "./infrastructure/docs-publishing.providers";
 import { PrismaDocsSyncRunRepository } from "./infrastructure/prisma-docs-sync-run.repository";
-import { InMemoryWebhookHandshakeStore, RedisWebhookHandshakeStore } from "./infrastructure/webhook-handshake.stores";
 import { DocsPublishingAdminController } from "./presentation/http/docs-publishing-admin.controller";
 import { DocsSyncReportController } from "./presentation/http/docs-sync-report.controller";
 import { NotionWebhookController } from "./presentation/http/notion-webhook.controller";
@@ -47,20 +46,12 @@ import { DocsSyncRunRetentionCron } from "./presentation/jobs/docs-sync-run-rete
 		{
 			provide: DOCS_SYNC_DISPATCHER,
 			inject: [TypedConfigService],
-			useFactory: (config: TypedConfigService): DocsSyncDispatcherPort | null => {
-				const { dispatch } = config.docsPublishing;
-				return dispatch === null ? null : new GithubWorkflowDispatcher(dispatch, (url, init) => fetch(url, init));
-			},
+			useFactory: (config: TypedConfigService): DocsSyncDispatcherPort | null => createDocsSyncDispatcher(config),
 		},
 		{
 			provide: DOCS_WEBHOOK_HANDSHAKE_STORE,
 			inject: [REDIS_PUBLISHER, TypedConfigService, CLOCK],
-			useFactory: (redis: Redis | null, config: TypedConfigService, clock: Clock): DocsWebhookHandshakeStorePort => {
-				const { jwtAccessSecret } = config.auth;
-				return redis === null
-					? new InMemoryWebhookHandshakeStore(jwtAccessSecret, clock)
-					: new RedisWebhookHandshakeStore(redis, config.redisNamespace, jwtAccessSecret, clock);
-			},
+			useFactory: (redis: Redis | null, config: TypedConfigService, clock: Clock): DocsWebhookHandshakeStorePort => createWebhookHandshakeStore(redis, config, clock),
 		},
 		ReceiveNotionWebhookHandler,
 		RecordDocsSyncRunHandler,

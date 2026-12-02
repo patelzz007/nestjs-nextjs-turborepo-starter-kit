@@ -27,20 +27,16 @@ interface TenantNavLinkProps {
 	readonly icon: React.ReactNode;
 	/** The icon tile's colour — by what the destination is about, so the list scans by meaning. */
 	readonly tone: IconTileTone;
-	readonly external?: boolean;
 }
 
-function TenantNavLink({ href, title, description, icon, tone, external = false }: TenantNavLinkProps): React.JSX.Element {
+function TenantNavLink({ href, title, description, icon, tone }: TenantNavLinkProps): React.JSX.Element {
 	return (
 		<Link
 			href={appRoute(href)}
 			className="group flex items-start gap-4 rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-foreground/20 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
 			<IconTile tone={tone}>{icon}</IconTile>
 			<div className="min-w-0 flex-1 space-y-1">
-				<div className="flex flex-wrap items-center gap-2">
-					<p className="font-medium text-foreground">{title}</p>
-					{external ? <span className="text-xs text-muted-foreground">Merchant home</span> : null}
-				</div>
+				<p className="font-medium text-foreground">{title}</p>
 				<p className="text-sm text-muted-foreground">{description}</p>
 			</div>
 			<ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />

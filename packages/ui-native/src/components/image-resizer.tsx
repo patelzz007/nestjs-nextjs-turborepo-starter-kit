@@ -286,14 +286,14 @@ export const ImageResizer = React.memo(
 			[constraints, onChange],
 		);
 		const endDrag = React.useCallback((): void => {
-			const start = dragStart.current;
-			if (start === null) {
-				return;
-			}
+			// A drag ends once (released or taken away), after the grant that recorded where it started.
+			const started = [dragStart.current].filter((start): start is NonNullable<typeof start> => start !== null);
 			dragStart.current = null;
-			if (!isSameImageSize(start.size, lastReported.current)) {
-				onChangeEnd?.(lastReported.current);
-			}
+			started
+				.filter((start): boolean => !isSameImageSize(start.size, lastReported.current))
+				.forEach((): void => {
+					onChangeEnd?.(lastReported.current);
+				});
 		}, [onChangeEnd]);
 		const adjust = React.useCallback(
 			(handle: ImageResizeHandle, event: AccessibilityActionEvent): void => {

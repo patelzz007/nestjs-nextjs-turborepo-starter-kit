@@ -68,10 +68,18 @@ export function resolveDiagramSvg(svg: string, theme: Readonly<Record<string, st
 	return resolveValue(withoutStyle, theme, root, 0);
 }
 
-const ENTITIES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'" };
+/** Each entity the renderer writes and the character it stands for. `&amp;` comes last, so `&amp;lt;` becomes `&lt;`, never `<`. */
+const ENTITIES: readonly (readonly [string, string])[] = [
+	["&lt;", "<"],
+	["&gt;", ">"],
+	["&quot;", '"'],
+	["&#39;", "'"],
+	["&apos;", "'"],
+	["&amp;", "&"],
+];
 
 function decodeEntities(text: string): string {
-	return text.replace(/&(?:amp|lt|gt|quot|apos|#39);/gu, (entity: string): string => ENTITIES[entity] ?? entity);
+	return ENTITIES.reduce((decoded: string, [entity, character]): string => decoded.replaceAll(entity, character), text);
 }
 
 /** The diagram's accessible name and summary (its `<title>` and `<desc>`), empty when the source gave none. */

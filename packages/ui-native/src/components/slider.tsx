@@ -128,6 +128,8 @@ export interface SliderMark {
 
 /** The actions screen readers offer (swipe up / down on iOS, volume keys on Android). */
 const ADJUSTABLE_ACTIONS: readonly { readonly name: string }[] = [{ name: "increment" }, { name: "decrement" }];
+/** A disabled or busy slider offers no steps, so a screen reader never sends one. */
+const NO_ACTIONS: readonly { readonly name: string }[] = [];
 
 export interface SliderProps {
 	readonly value: number;
@@ -244,9 +246,6 @@ export const Slider = React.memo(
 
 		const adjust = React.useCallback(
 			(event: AccessibilityActionEvent): void => {
-				if (isInactive) {
-					return;
-				}
 				const direction = event.nativeEvent.actionName === "increment" ? step : -step;
 				const next = snapSliderValue(value + direction, range);
 				if (next !== value) {
@@ -255,7 +254,7 @@ export const Slider = React.memo(
 					onChangeEnd?.(next);
 				}
 			},
-			[isInactive, onChange, onChangeEnd, range, step, value],
+			[onChange, onChangeEnd, range, step, value],
 		);
 
 		const accessibilityValue = React.useMemo(
@@ -272,7 +271,7 @@ export const Slider = React.memo(
 				accessibilityLabel={accessibilityLabel}
 				accessibilityValue={accessibilityValue}
 				accessibilityState={accessibilityState}
-				accessibilityActions={ADJUSTABLE_ACTIONS}
+				accessibilityActions={isInactive ? NO_ACTIONS : ADJUSTABLE_ACTIONS}
 				onAccessibilityAction={adjust}
 				onStartShouldSetResponder={canDrag}
 				onMoveShouldSetResponder={canDrag}

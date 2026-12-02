@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from "@testing-library/react";
-import type { MembershipRole, TenantContextResponse } from "@workspace/shared";
+import { MERCHANT_CAPABILITY, type MembershipRole, type TenantContextResponse } from "@workspace/shared";
 import type * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -89,6 +89,27 @@ describe("TenantSettingsIndexView (Business profile)", () => {
 		renderAs("CASHIER");
 
 		expect(screen.getByTestId("leave-tenant-card").textContent).toBe(TEST_ORG_SLUG);
+	});
+
+	it("says 'not given' for every detail of a business that has no profile yet, and shows its logo", () => {
+		contextQuery.mockReturnValue(
+			contextQueryState({
+				...TWO_STORE_CONTEXT,
+				tenant: { ...TWO_STORE_CONTEXT.tenant, logo: { fileId: "0199a1b2-0000-7000-8000-0000000000f1", url: "https://cdn.example.com/logo.webp", sources: [] } },
+				merchantProfile: null,
+			}),
+		);
+		renderAs("OWNER");
+
+		expect(screen.getAllByText("Not given").length).toBeGreaterThanOrEqual(4);
+		expect(screen.queryByText("Verified")).toBeNull();
+	});
+
+	it("offers neither the logo nor the verification details to a role that sees no stores", () => {
+		renderWithAuthorization(<TenantSettingsIndexView tenantSlug={TEST_ORG_SLUG} />, { role: "MANAGER", capabilities: [MERCHANT_CAPABILITY.viewDashboard] });
+
+		expect(screen.queryByRole("link", { name: "Change logo" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Verification details" })).toBeNull();
 	});
 
 	it("waits for the tenant context before drawing the profile", () => {

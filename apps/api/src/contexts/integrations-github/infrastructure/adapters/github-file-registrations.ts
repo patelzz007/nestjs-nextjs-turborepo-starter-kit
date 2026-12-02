@@ -8,7 +8,7 @@ import { GithubCommentImageFileAccessRule } from "../../application/services/git
 @Injectable()
 export class GithubFileRegistrations implements OnModuleInit {
 	public constructor(
-		private readonly access: FileCategoryAccessRegistry,
+		@Inject(FileCategoryAccessRegistry) private readonly access: Pick<FileCategoryAccessRegistry, "register">,
 		@Inject(AUTHORIZATION_KERNEL) private readonly kernel: AuthorizationKernelPort,
 	) {}
 

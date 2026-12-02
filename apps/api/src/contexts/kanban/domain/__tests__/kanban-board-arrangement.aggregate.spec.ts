@@ -127,6 +127,15 @@ describe("KanbanBoardArrangement", () => {
 			expect(board.taskVersionBumps()).toEqual([{ id: "b", expectedVersion: 0 }]);
 		});
 
+		it("refuses to move a task placed in this same change: no read of it exists to base the move on", () => {
+			const board = KanbanBoardArrangement.rehydrate(snapshot());
+			board.placeNewTask("n", TODO, "STORY");
+
+			expect(() => {
+				board.moveTask("n", 0, DOING, null);
+			}).toThrow(KanbanTaskStaleError);
+		});
+
 		it("refuses a move based on a stale read of the task", () => {
 			const board = KanbanBoardArrangement.rehydrate({ columns: [column(TODO, ["a", "b"], { versions: { a: 4 } })] });
 
@@ -206,6 +215,15 @@ describe("KanbanBoardArrangement", () => {
 			]);
 			expect(board.columnVersionBumps()).toEqual([{ id: TODO, expectedVersion: 0 }]);
 			expect(board.changedTaskPlacements()).toEqual([]);
+		});
+
+		it("keeps a board's only column where it is when it is moved first", () => {
+			const board = KanbanBoardArrangement.rehydrate({ columns: [...snapshot().columns, column(PLAN, [], { board: "PLANNING" })] });
+
+			board.moveColumn(PLAN, 0, null);
+
+			expect(board.changedColumnPlacements()).toEqual([{ columnId: PLAN, position: 0 }]);
+			expect(board.columnVersionBumps()).toEqual([{ id: PLAN, expectedVersion: 0 }]);
 		});
 
 		it("moves a column first when there is no anchor", () => {

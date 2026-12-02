@@ -109,6 +109,17 @@ describe("theme persistence (§10.9)", () => {
 		});
 		expect(store.getState().theme).toBe("light");
 	});
+
+	it("reports a save that failed without an Error as one, with a message of its own", async () => {
+		const onSaveFailed = jest.fn();
+		const store = createPreferencesStore(dependencies({ save: jest.fn<Promise<void>, []>().mockRejectedValue("keychain locked"), onSaveFailed }));
+
+		store.dispatch(preferencesActions.themeChanged("dark"));
+
+		await waitFor(() => {
+			expect(onSaveFailed).toHaveBeenCalledWith(new Error("Saving the preferences failed"));
+		});
+	});
 });
 
 describe("loadPreferences", () => {

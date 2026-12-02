@@ -12,6 +12,7 @@
 // all also contain "Chrome/"; Chrome contains "Safari/".
 
 import type { DeviceType } from "@workspace/shared";
+import { z } from "zod";
 
 /** What a User-Agent says about the client. Every field is `null` when the string does not tell. */
 export interface ParsedUserAgent {
@@ -22,6 +23,11 @@ export interface ParsedUserAgent {
 	readonly deviceType: DeviceType;
 	readonly deviceModel: string | null;
 }
+
+/** The Apple pattern's `model` group, captured on every match. */
+const AppleModelGroupsSchema = z.object({ model: z.enum(["iPhone", "iPad", "iPod"]) });
+/** A pattern's `version` group, captured on every match. */
+const VersionGroupsSchema = z.object({ version: z.string() });
 
 /** Column budgets (prisma/schema.prisma `AuditLog`). */
 const NAME_MAX_LENGTH = 64;
@@ -119,7 +125,7 @@ interface ParsedOs {
 function parseOs(userAgent: string): ParsedOs | null {
 	const apple = /\((?<model>iPhone|iPad|iPod)\b[^)]*?\bOS (?<version>\d+(?:_\d+)*)/.exec(userAgent);
 	if (apple !== null) {
-		const model: string = apple.groups?.model ?? "iPhone";
+		const { model } = AppleModelGroupsSchema.parse(apple.groups);
 		return {
 			name: model === "iPad" ? "iPadOS" : "iOS",
 			version: bounded(dotted(apple.groups?.version), VERSION_MAX_LENGTH),
@@ -151,7 +157,7 @@ function parseOs(userAgent: string): ParsedOs | null {
 	}
 	const windows = /\bWindows NT (?<version>\d+\.\d+)/.exec(userAgent);
 	if (windows !== null) {
-		const raw: string = windows.groups?.version ?? "";
+		const { version: raw } = VersionGroupsSchema.parse(windows.groups);
 		return { name: "Windows", version: WINDOWS_VERSIONS[raw] ?? raw, model: null, isMobile: false, isTablet: false };
 	}
 	const mac = /\bMac OS X (?<version>\d+(?:[_.]\d+)*)/.exec(userAgent);

@@ -4,7 +4,7 @@
 // LISTEN belongs to its session, and a pooled client would be handed to other
 // work. Every API instance listens, so a NOTIFY reaches all of them.
 
-import { Client, type Notification } from "pg";
+import { Client, type ClientConfig, type Notification } from "pg";
 
 /** What a listener needs of the connection — a fake implements it in tests. */
 export interface ListenConnection {
@@ -24,12 +24,28 @@ export type OpenListenConnection = () => ListenConnection;
 /** A channel name is an identifier: LISTEN cannot take it as a bound parameter, so only plain identifiers are accepted. */
 const CHANNEL_PATTERN = /^[a-z_][a-z0-9_]*$/;
 
+/** The part of a `pg` client a listen connection uses (a test hands in a scripted one; unit tests reach no database). */
+export interface PgListenClient {
+	/** Resolves once connected (`pg` resolves the client itself, which the connection ignores). */
+	connect(): Promise<object | undefined>;
+	query(text: string): Promise<object>;
+	on(event: "notification", listener: (notification: Notification) => void): object;
+	on(event: "error", listener: (error: Error) => void): object;
+	on(event: "end", listener: () => void): object;
+	end(): Promise<void>;
+}
+
+/** A real `pg` client for `config` (not yet connected). */
+function pgListenClient(config: ClientConfig): PgListenClient {
+	return new Client(config);
+}
+
 export class PgListenConnection implements ListenConnection {
-	private readonly client: Client;
+	private readonly client: PgListenClient;
 
 	/** `applicationName` names the session in `pg_stat_activity` (`audit-trail-listener`, …). */
-	public constructor(connectionString: string, applicationName: string) {
-		this.client = new Client({ connectionString, application_name: applicationName });
+	public constructor(connectionString: string, applicationName: string, open: (config: ClientConfig) => PgListenClient = pgListenClient) {
+		this.client = open({ connectionString, application_name: applicationName });
 	}
 
 	public async connect(): Promise<void> {

@@ -217,12 +217,14 @@ export const Questionnaire = React.memo(
 			[onStepChange],
 		);
 		const setAnswer = React.useCallback(
+			// The answer controls show only for a question, so there is always one to answer.
 			(next: QuestionnaireAnswer): void => {
-				if (question === undefined) {
-					return;
-				}
-				setProblem(null);
-				onAnswersChange({ ...answers, [question.key]: next });
+				[question]
+					.filter((shown): shown is QuestionnaireQuestion => shown !== undefined)
+					.forEach((shown): void => {
+						setProblem(null);
+						onAnswersChange({ ...answers, [shown.key]: next });
+					});
 			},
 			[answers, onAnswersChange, question],
 		);
@@ -292,7 +294,7 @@ export const Questionnaire = React.memo(
 									<Text className="text-overline font-sans-semibold text-foreground">{labels.selected(answer.values.length)}</Text>
 								</View>
 							) : null}
-							{status ?? null}
+							{status}
 						</View>
 					)}
 					<Text accessibilityRole="header" className="text-h3 font-heading text-foreground">

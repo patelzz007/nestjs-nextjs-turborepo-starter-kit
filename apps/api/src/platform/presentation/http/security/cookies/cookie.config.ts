@@ -1,5 +1,5 @@
 import type { CookieSerializeOptions } from "@fastify/cookie";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { type CookieNames } from "@workspace/shared";
 
@@ -55,7 +55,7 @@ export class CookieConfigService {
 	/** Options for the refresh token cookie */
 	public readonly refreshTokenOptions: ExtendedCookieOptions;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "http" | "secureCookies">) {
 		// In development the API (localhost:8080) and the web/admin apps
 		// (localhost:3000/3001) run on different ports. Setting the cookie
 		// domain to "localhost" (without port) makes the browser share the
@@ -74,3 +74,6 @@ export class CookieConfigService {
 		this.refreshTokenOptions = { ...shared };
 	}
 }
+
+/** The cookie options the auth-cookie interceptors write with. */
+export type AuthCookieOptions = Pick<CookieConfigService, "accessTokenOptions" | "refreshTokenOptions">;

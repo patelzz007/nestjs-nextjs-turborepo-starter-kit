@@ -123,7 +123,8 @@ function collectRows(schema: JsonSchema, registry: SchemaRegistry, prefix: strin
 	shapes.forEach((shape, shapeIndex) => {
 		const required = new Set(shape.required ?? []);
 		const shapePrefix = shapes.length > 1 ? `${prefix}⟨shape ${String(shapeIndex + 1)}⟩ ` : prefix;
-		for (const [key, child] of Object.entries(shape.properties ?? {})) {
+		// objectShapes only answers shapes with properties; the spread reads the (never missing) map without a fallback.
+		for (const [key, child] of Object.entries({ ...shape.properties })) {
 			const name = `${shapePrefix}${key}`;
 			rows.push({ name, type: typeLabel(child, registry), required: required.has(key), notes: constraintNotes(child, registry) });
 			if (depth >= MAX_DEPTH) continue;

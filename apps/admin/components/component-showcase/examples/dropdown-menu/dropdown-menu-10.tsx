@@ -14,20 +14,35 @@ import {
 import { BuildingIcon, CheckIcon, ChevronsUpDownIcon, PaletteIcon, PlusIcon, SettingsIcon, type LucideIcon } from "lucide-react";
 import * as React from "react";
 
-/** A workspace shows an icon, or a person's photo when it is a personal one. */
-interface Workspace {
+interface WorkspaceBase {
 	readonly id: string;
 	readonly name: string;
 	readonly plan: string;
-	readonly icon?: LucideIcon;
-	readonly avatarUrl?: string;
-	readonly initials?: string;
 }
 
+/** A shared workspace shows its icon. */
+interface TeamWorkspace extends WorkspaceBase {
+	readonly kind: "team";
+	readonly icon: LucideIcon;
+}
+
+/** A personal workspace shows its owner's photo, with their initials while it loads. */
+interface PersonalWorkspace extends WorkspaceBase {
+	readonly kind: "personal";
+	readonly avatarUrl: string;
+	readonly initials: string;
+}
+
+type Workspace = TeamWorkspace | PersonalWorkspace;
+
+/** The workspace the switcher opens on. */
+const DESIGN_STUDIO: Workspace = { kind: "team", id: "design", name: "Design Studio", plan: "Pro", icon: PaletteIcon };
+
 const WORKSPACES: readonly Workspace[] = [
-	{ id: "acme", name: "Acme Inc.", plan: "Enterprise", icon: BuildingIcon },
-	{ id: "design", name: "Design Studio", plan: "Pro", icon: PaletteIcon },
+	{ kind: "team", id: "acme", name: "Acme Inc.", plan: "Enterprise", icon: BuildingIcon },
+	DESIGN_STUDIO,
 	{
+		kind: "personal",
 		id: "alex",
 		name: "Alex Wong",
 		plan: "Team",
@@ -35,12 +50,10 @@ const WORKSPACES: readonly Workspace[] = [
 		initials: "AW",
 	},
 ];
-
-const INITIAL_WORKSPACE_ID = "design";
 const TRIGGER = <Button variant="outline" className="w-52" />;
 
-function WorkspaceMark({ workspace }: { readonly workspace: Workspace }): React.JSX.Element | null {
-	if (workspace.avatarUrl !== undefined) {
+function WorkspaceMark({ workspace }: { readonly workspace: Workspace }): React.JSX.Element {
+	if (workspace.kind === "personal") {
 		return (
 			<Avatar className="size-4">
 				<AvatarImage src={workspace.avatarUrl} alt="" />
@@ -49,19 +62,19 @@ function WorkspaceMark({ workspace }: { readonly workspace: Workspace }): React.
 		);
 	}
 	const Icon = workspace.icon;
-	return Icon === undefined ? null : <Icon className="size-4" aria-hidden="true" />;
+	return <Icon className="size-4" aria-hidden="true" />;
 }
 
 interface WorkspaceItemProps {
 	readonly workspace: Workspace;
 	readonly active: boolean;
-	readonly onChoose: (id: string) => void;
+	readonly onChoose: (workspace: Workspace) => void;
 }
 
 function WorkspaceItem({ workspace, active, onChoose }: WorkspaceItemProps): React.JSX.Element {
 	const choose = React.useCallback((): void => {
-		onChoose(workspace.id);
-	}, [onChoose, workspace.id]);
+		onChoose(workspace);
+	}, [onChoose, workspace]);
 	return (
 		<DropdownMenuItem className="gap-3" onClick={choose}>
 			<WorkspaceMark workspace={workspace} />
@@ -75,27 +88,23 @@ function WorkspaceItem({ workspace, active, onChoose }: WorkspaceItemProps): Rea
 }
 
 export function DropdownMenu10Example(): React.JSX.Element {
-	const [activeWorkspaceId, setActiveWorkspaceId] = React.useState(INITIAL_WORKSPACE_ID);
-	const [fallback] = WORKSPACES;
-	const activeWorkspace = WORKSPACES.find((workspace) => workspace.id === activeWorkspaceId) ?? fallback;
+	const [activeWorkspace, setActiveWorkspace] = React.useState<Workspace>(DESIGN_STUDIO);
 
 	return (
 		<div className="flex items-center justify-center">
 			<DropdownMenu>
 				<DropdownMenuTrigger render={TRIGGER}>
-					{activeWorkspace === undefined ? null : (
-						<div className="flex items-center gap-1.5">
-							<WorkspaceMark workspace={activeWorkspace} />
-							<span className="text-sm font-medium">{activeWorkspace.name}</span>
-						</div>
-					)}
+					<div className="flex items-center gap-1.5">
+						<WorkspaceMark workspace={activeWorkspace} />
+						<span className="text-sm font-medium">{activeWorkspace.name}</span>
+					</div>
 					<ChevronsUpDownIcon className="ms-auto size-3.5 opacity-60" aria-hidden="true" />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent className="w-56" align="start" sideOffset={8}>
 					<DropdownMenuGroup>
 						<DropdownMenuLabel>Workspaces</DropdownMenuLabel>
 						{WORKSPACES.map((workspace): React.JSX.Element => (
-							<WorkspaceItem key={workspace.id} workspace={workspace} active={workspace.id === activeWorkspaceId} onChoose={setActiveWorkspaceId} />
+							<WorkspaceItem key={workspace.id} workspace={workspace} active={workspace.id === activeWorkspace.id} onChoose={setActiveWorkspace} />
 						))}
 					</DropdownMenuGroup>
 					<DropdownMenuSeparator />

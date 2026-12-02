@@ -23,7 +23,8 @@ export interface RssChannel {
 const XML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 
 export function escapeXml(value: string): string {
-	return value.replace(/[&<>"']/g, (character) => XML_ESCAPES[character] ?? character);
+	// `&` first (it leads XML_ESCAPES), so the entities the later replacements add are not escaped again.
+	return Object.entries(XML_ESCAPES).reduce((escaped, [character, entity]) => escaped.replaceAll(character, entity), value);
 }
 
 function element(name: string, value: string): string {

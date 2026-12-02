@@ -5,6 +5,7 @@ import { flushUrlUpdates } from "@workspace/client/testing/flush-url-updates";
 import { apiRouter } from "@workspace/client/lib/api/endpoints";
 import { SessionAbilityProvider } from "@workspace/client/lib/contexts/authorization";
 import { LIST_SLOT_INDEX, KybDocumentScanStatusSchema, PERMISSION, type CapabilitySlug, type KybDocumentScanStatus } from "@workspace/shared";
+import { toastMessage } from "@workspace/ui/components/toast";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -64,7 +65,52 @@ interface UpdateKybMutationInputStub extends UpdateKybInputStub {
 /** The mutation options the panel passes — captured so a test can complete an update. */
 interface UpdateKybOptionsStub {
 	readonly onSuccess?: (response: null, input: UpdateKybInputStub) => Promise<void>;
+	readonly onError?: (error: Error) => void;
 }
+
+/** What a test changes about the stubbed queue and merchant. */
+interface KybShape {
+	/** The queue's server-side total (`null`: no paging meta). */
+	queueTotal: number | null;
+	/** The merchant has uploaded no documents. */
+	noDocuments: boolean;
+	/** A stored `submittedAt` to show (`null`: none). */
+	submittedAt: string | null;
+}
+
+const kybShape = vi.hoisted((): KybShape => ({ queueTotal: null, noDocuments: false, submittedAt: null }));
+
+interface PickerStubProps {
+	readonly onChange: (value: string | null) => void;
+}
+
+interface PreviewStubProps {
+	readonly onClose: () => void;
+}
+
+/** The searchable picker has its own tests (merchant-picker); here it only reports a cleared choice. */
+function MerchantPickerStub({ onChange }: PickerStubProps): React.JSX.Element {
+	const clear = React.useCallback((): void => {
+		onChange(null);
+	}, [onChange]);
+	return (
+		<button type="button" onClick={clear}>
+			Clear merchant
+		</button>
+	);
+}
+
+/** The preview dialog has its own tests in `@workspace/client`; here it only reports a close. */
+function PreviewDialogStub({ onClose }: PreviewStubProps): React.JSX.Element {
+	return (
+		<button type="button" onClick={onClose}>
+			Close preview
+		</button>
+	);
+}
+
+vi.mock("../merchant-picker", () => ({ MerchantPicker: MerchantPickerStub }));
+vi.mock("@workspace/client/lib/contexts/tenancy/kyb/document-preview-dialog.client-only", () => ({ default: PreviewDialogStub }));
 
 interface AuthStub {
 	readonly api: {
@@ -134,14 +180,36 @@ vi.mock("@workspace/client/lib/contexts/identity", () => {
 						kybLoad.queue
 							? { data: undefined, isLoading: true }
 							: {
-									data: { data: [{ id: OTHER_ORG_ID, businessName: "Moonlight Bakery", kybStatus: "PENDING", city: "MELAKA", category: "FOOD" }] },
+									data: {
+										data: [{ id: OTHER_ORG_ID, businessName: "Moonlight Bakery", kybStatus: "PENDING", city: "MELAKA", category: "FOOD" }],
+										...(kybShape.queueTotal === null
+											? {}
+											: {
+													meta: {
+														correlationId: "test",
+														timestamp: 1_786_300_000_000,
+														limit: 20,
+														total: kybShape.queueTotal,
+														page: 1,
+														totalPages: 1,
+														nextCursor: null,
+														hasNext: false,
+														hasPrevious: false,
+													},
+												}),
+									},
 									isLoading: false,
 								},
 				},
 				getTenant: {
 					useQuery: (...args: readonly object[]) => {
 						getTenantQuery(...args);
-						return kybLoad.merchant ? { data: undefined, isLoading: true, isError: false } : { data: { data: merchant }, isLoading: false, isError: false };
+						const shaped: MerchantDetailStub = {
+							...merchant,
+							documents: kybShape.noDocuments ? [] : merchant.documents,
+							kybFields: kybShape.submittedAt === null ? merchant.kybFields : { ...merchant.kybFields, submittedAt: kybShape.submittedAt },
+						};
+						return kybLoad.merchant ? { data: undefined, isLoading: true, isError: false } : { data: { data: shaped }, isLoading: false, isError: false };
 					},
 				},
 				updateKyb: {
@@ -176,6 +244,9 @@ beforeEach(() => {
 	window.history.replaceState(null, "", `${PATH}?tenantId=${SELECTED_ORG_ID}`);
 	kybLoad.queue = false;
 	kybLoad.merchant = false;
+	kybShape.queueTotal = null;
+	kybShape.noDocuments = false;
+	kybShape.submittedAt = null;
 });
 
 afterEach(() => {
@@ -306,6 +377,49 @@ describe("KybReviewPanel decision form", () => {
 			kybStatus: "REJECTED",
 			kybFields: { rejectionReason: "SSM certificate is expired" },
 		});
+	});
+});
+
+describe("KybReviewPanel details and edges", () => {
+	it("counts one pending merchant in the singular", () => {
+		kybShape.queueTotal = 1;
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST]);
+		expect(screen.getByText(/^1 merchant awaiting verification$/u)).toBeTruthy();
+	});
+
+	it("shows a stored submission time it cannot read as the text it is", () => {
+		kybShape.submittedAt = "last tuesday";
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST]);
+		expect(screen.getByText("last tuesday")).toBeTruthy();
+	});
+
+	it("shows no documents block for a merchant with none uploaded", () => {
+		kybShape.noDocuments = true;
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST]);
+		expect(screen.queryByText("Uploaded documents")).toBeNull();
+	});
+
+	it("clears the selection from the URL when the picker is cleared", async () => {
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST]);
+		fireEvent.click(screen.getByRole("button", { name: "Clear merchant" }));
+		await flushUrlUpdates();
+		expect(window.location.search).toBe("");
+	});
+
+	it("closes the document preview", () => {
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST]);
+		fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+		expect(screen.getByRole("button", { name: "Close preview" })).toBeTruthy();
+	});
+
+	it("explains a failed KYB update", () => {
+		const error = vi.spyOn(toastMessage, "error");
+		renderPanel([PERMISSION.MERCHANT_ORG.LIST, PERMISSION.MERCHANT_ORG.APPROVE]);
+		const options: UpdateKybOptionsStub | undefined = updateKybOptions.mock.lastCall?.at(0);
+		act((): void => {
+			options?.onError?.(new Error("offline"));
+		});
+		expect(error).toHaveBeenCalled();
 	});
 });
 

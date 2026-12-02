@@ -445,7 +445,7 @@ export class InMemoryTerminals implements TenantTerminalRepository {
 		if ([...this.rows.values()].some((row) => !row.deleted && row.state.tenantId === state.tenantId && row.state.terminalId === state.terminalId)) {
 			return Promise.reject(new Error("TERMINAL_ID_TAKEN"));
 		}
-		this.rows.set(state.id, { state, deleted: false, createdByUserId: terminal.registrant });
+		this.rows.set(state.id, { state, deleted: false, createdByUserId: terminal.registration?.createdByUserId ?? null });
 		return Promise.resolve();
 	}
 

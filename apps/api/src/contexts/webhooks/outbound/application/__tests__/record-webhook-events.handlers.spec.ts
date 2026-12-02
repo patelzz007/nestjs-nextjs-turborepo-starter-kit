@@ -103,4 +103,19 @@ describe("outgoing webhook producers", () => {
 		expect(new RecordWebhookOnSaleCheckedOut(ids).accepts(new RewardAutoPublished(NOW, REWARD))).toBe(false);
 		expect(new RecordWebhookOnClaim(ids).accepts(new ClaimRedeemed(NOW, CLAIM))).toBe(true);
 	});
+
+	it("tells each producer's events apart from everyone else's", () => {
+		const review = new RecordWebhookOnRewardReview(ids);
+		const claims = new RecordWebhookOnClaim(ids);
+		const payments = new RecordWebhookOnPaymentStatusChanged(ids);
+		const expired = new ClaimExpired(NOW, CLAIM, TENANT_ID);
+
+		expect(
+			[new RewardApproved(NOW, REWARD, "reviewer-1"), new RewardAutoPublished(NOW, REWARD), new RewardRejected(NOW, REWARD, "reviewer-1", "No"), expired].map((event) =>
+				review.accepts(event),
+			),
+		).toEqual([true, true, true, false]);
+		expect([new RewardClaimed(NOW, CLAIM), expired, new RewardAutoPublished(NOW, REWARD)].map((event) => claims.accepts(event))).toEqual([true, true, false]);
+		expect([new PaymentStatusChanged(NOW, PAYMENT, null, "FAILED"), expired].map((event) => payments.accepts(event))).toEqual([true, false]);
+	});
 });

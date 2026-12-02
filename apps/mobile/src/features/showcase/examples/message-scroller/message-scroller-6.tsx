@@ -18,28 +18,33 @@ function Navigator(): React.JSX.Element {
 		TURNS.findIndex((turn): boolean => turn.id === currentAnchorId),
 	);
 	const turn = TURNS.at(position);
+	// The turns around this one; none past either end (`.at(-1)` would wrap to the last, so the earlier ones are sliced off first).
+	const previousTurn = TURNS.slice(0, position).at(-1);
+	const nextTurn = TURNS.at(position + 1);
 	const previous = React.useCallback((): void => {
-		const target = TURNS.at(position - 1);
-		if (target !== undefined) {
-			scrollToMessage(target.id);
-		}
-	}, [position, scrollToMessage]);
+		[previousTurn]
+			.filter((target) => target !== undefined)
+			.forEach((target): void => {
+				scrollToMessage(target.id);
+			});
+	}, [previousTurn, scrollToMessage]);
 	const next = React.useCallback((): void => {
-		const target = TURNS.at(position + 1);
-		if (target !== undefined) {
-			scrollToMessage(target.id);
-		}
-	}, [position, scrollToMessage]);
+		[nextTurn]
+			.filter((target) => target !== undefined)
+			.forEach((target): void => {
+				scrollToMessage(target.id);
+			});
+	}, [nextTurn, scrollToMessage]);
 	return (
 		<View className="flex-row items-center gap-2 rounded-lg border border-border px-2 py-1">
-			<IconButton icon={ChevronUpIcon} label="Previous question" onPress={previous} disabled={position === 0} variant="ghost" size="sm" />
+			<IconButton icon={ChevronUpIcon} label="Previous question" onPress={previous} disabled={previousTurn === undefined} variant="ghost" size="sm" />
 			<View className="flex-1" accessibilityLiveRegion="polite">
 				<Text className="text-caption font-sans text-muted-foreground">{`Question ${String(position + 1)} of ${String(TURNS.length)}`}</Text>
 				<Text numberOfLines={1} className="text-label font-sans-medium text-foreground">
 					{turn?.question}
 				</Text>
 			</View>
-			<IconButton icon={ChevronDownIcon} label="Next question" onPress={next} disabled={position === TURNS.length - 1} variant="ghost" size="sm" />
+			<IconButton icon={ChevronDownIcon} label="Next question" onPress={next} disabled={nextTurn === undefined} variant="ghost" size="sm" />
 		</View>
 	);
 }

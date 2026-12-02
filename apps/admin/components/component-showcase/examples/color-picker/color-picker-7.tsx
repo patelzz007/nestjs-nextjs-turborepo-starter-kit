@@ -16,7 +16,7 @@ const FORMATS: { format: ColorPickerFormat; label: string }[] = [
 ];
 
 /* Reads the picker through its hook, so it needs no value of its own. */
-function FormatList(): React.JSX.Element {
+export function FormatList(): React.JSX.Element {
 	const { color } = useColorPicker();
 	return (
 		<ul className="divide-y">

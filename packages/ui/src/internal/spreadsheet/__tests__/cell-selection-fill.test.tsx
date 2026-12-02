@@ -52,9 +52,9 @@ afterEach((): void => {
 	vi.restoreAllMocks();
 });
 
-function renderGrid(onCellsChange: ChangeHandler): void {
+function renderGrid(onCellsChange: ChangeHandler, columns: ColumnDef<TableEngineFeatures, TableEngineTestPerson>[] = COLUMNS): void {
 	render(
-		<TableEngineTestHarness columns={COLUMNS} tableLayout={SELECTION_LAYOUT} onCellsChange={onCellsChange}>
+		<TableEngineTestHarness columns={columns} tableLayout={SELECTION_LAYOUT} onCellsChange={onCellsChange}>
 			{() => (
 				<TableEngineContainer>
 					<TableEngineTable />
@@ -92,6 +92,69 @@ function dragFill(from: readonly [string, string], to: readonly [string, string]
 	fireEvent.mouseMove(document, { clientX: 1, clientY: 1 });
 }
 
+/** A numeric series: each filled cell is the source plus how many rows and columns it lies from it. */
+function stepSeries(value: CellData, rowOffset: number, columnOffset: number): CellData {
+	return Number(value) + rowOffset + columnOffset;
+}
+
+const SERIES_COLUMNS: ColumnDef<TableEngineFeatures, TableEngineTestPerson>[] = [
+	{ accessorKey: "name", header: "Name" },
+	{ accessorKey: "age", header: "Age", meta: { cellEdit: { parse: parseAge, carry: stepSeries } } },
+	{ accessorKey: "score", header: "Score", accessorFn: (row): number => row.age, meta: { cellEdit: { parse: parseAge, carry: stepSeries } } },
+];
+
+describe("the fill handle with a series", () => {
+	it("continues a series down a column, one step per row", (): void => {
+		const onCellsChange = vi.fn<ChangeHandler>();
+		renderGrid(onCellsChange, SERIES_COLUMNS);
+		dragFill(["p-1", "age"], ["p-3", "age"]);
+		fireEvent.mouseUp(document);
+
+		const [details] = onCellsChange.mock.lastCall ?? [];
+		const [second, third] = details?.changes ?? [];
+		expect(details?.changes.map((change) => change.rowId)).toStrictEqual(["p-2", "p-3"]);
+		expect(Number(third?.value) - Number(second?.value)).toBe(1);
+	});
+
+	it("continues a series across columns, one step per column", (): void => {
+		const onCellsChange = vi.fn<ChangeHandler>();
+		renderGrid(onCellsChange, SERIES_COLUMNS);
+		dragFill(["p-1", "age"], ["p-1", "score"]);
+		fireEvent.mouseUp(document);
+
+		const [details] = onCellsChange.mock.lastCall ?? [];
+		expect(details?.changes.map((change) => change.columnId)).toStrictEqual(["score"]);
+	});
+});
+
+describe("the fill handle off the grid", () => {
+	it("previews nothing while the pointer is outside the grid's cells, and writes nothing when released there", (): void => {
+		const onCellsChange = vi.fn<ChangeHandler>();
+		renderGrid(onCellsChange);
+		fireEvent.mouseDown(cellElement("p-1", "email"), { button: 0 });
+		fireEvent.mouseUp(document);
+		fireEvent.mouseDown(fillHandle(), { button: 0 });
+
+		document.elementFromPoint = (): Element => document.body;
+		fireEvent.mouseMove(document, { clientX: 1, clientY: 1 });
+		document.elementFromPoint = (): null => null;
+		fireEvent.mouseMove(document, { clientX: 2, clientY: 2 });
+		expect(document.querySelectorAll('[data-cell-fill-target="true"]')).toHaveLength(0);
+		fireEvent.mouseUp(document);
+
+		expect(onCellsChange).not.toHaveBeenCalled();
+	});
+
+	it("writes nothing for a fill over cells it may not write", (): void => {
+		const onCellsChange = vi.fn<ChangeHandler>();
+		renderGrid(onCellsChange, SERIES_COLUMNS);
+		dragFill(["p-1", "name"], ["p-2", "name"]);
+		fireEvent.mouseUp(document);
+
+		expect(onCellsChange).not.toHaveBeenCalled();
+	});
+});
+
 describe("the fill handle", () => {
 	it("fills down by repeating the source value, skipping the locked cell, and grows the selection", (): void => {
 		const onCellsChange = vi.fn<ChangeHandler>();
@@ -115,6 +178,16 @@ describe("the fill handle", () => {
 		const [details] = onCellsChange.mock.lastCall ?? [];
 		expect(details?.changes).toHaveLength(0);
 		expect(details?.rejected.map((rejection) => [rejection.columnId, rejection.reason])).toStrictEqual([["age", "invalid"]]);
+	});
+
+	it("fills right past a cell its row locks, writing nothing there and previewing nothing there", (): void => {
+		const onCellsChange = vi.fn<ChangeHandler>();
+		renderGrid(onCellsChange);
+		dragFill([LOCKED_ROW_ID, "name"], [LOCKED_ROW_ID, "email"]);
+		expect(document.querySelectorAll('[data-cell-fill-target="true"]')).toHaveLength(0);
+		fireEvent.mouseUp(document);
+
+		expect(onCellsChange).not.toHaveBeenCalled();
 	});
 
 	it("fills right into a column of the same kind as is", (): void => {

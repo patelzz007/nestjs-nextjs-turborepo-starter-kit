@@ -19,6 +19,7 @@ import ChevronDownIcon from "lucide-react-native/icons/chevron-down";
 import GlobeIcon from "lucide-react-native/icons/globe";
 import * as React from "react";
 import { Pressable, Text, TextInput, type TextInputInstance, View } from "react-native";
+import { z } from "zod";
 
 import { cn } from "../lib/cn";
 import { isInactiveState, resolveControlState } from "../lib/control-state";
@@ -120,8 +121,10 @@ export interface PhoneInputProps {
 	readonly testID?: string | undefined;
 }
 
+// The table names every country libphonenumber knows (its own suite checks), so the code stands in only for a
+// country added to the library before the table catches up.
 function englishName(country: CountryCode): string {
-	return PHONE_COUNTRY_NAMES[country] ?? country;
+	return z.string().catch(country).parse(PHONE_COUNTRY_NAMES[country]);
 }
 
 export const PhoneInput = React.memo(

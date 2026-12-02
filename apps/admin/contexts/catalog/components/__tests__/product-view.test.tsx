@@ -42,12 +42,14 @@ interface AuthStub {
 	};
 }
 
-/** Whether the detail query is still on its first load. */
+/** Whether the detail query is still on its first load, failed, or answers with a different product. */
 interface DetailLoadState {
 	loading: boolean;
+	failed: boolean;
+	product: Product | undefined;
 }
 
-const detailLoad = vi.hoisted((): DetailLoadState => ({ loading: false }));
+const detailLoad = vi.hoisted((): DetailLoadState => ({ loading: false, failed: false, product: undefined }));
 
 const { PRODUCT_INPUT, productListSpy, deleteOptions } = vi.hoisted(() => ({
 	deleteOptions: vi.fn<(options: DeleteMutationOptionsStub) => void>(),
@@ -93,7 +95,15 @@ vi.mock("@workspace/client/lib/contexts/identity", () => {
 					fetchOrThrow: () => Promise.resolve(),
 				},
 				detail: {
-					useQuery: () => (detailLoad.loading ? { data: undefined, isLoading: true, isError: false } : { data: { data: product }, isLoading: false, isError: false }),
+					useQuery: () => {
+						if (detailLoad.loading) {
+							return { data: undefined, isLoading: true, isError: false };
+						}
+						if (detailLoad.failed) {
+							return { data: undefined, isLoading: false, isError: true };
+						}
+						return { data: { data: detailLoad.product ?? product }, isLoading: false, isError: false };
+					},
 				},
 				delete: {
 					useMutation: (options: DeleteMutationOptionsStub) => {
@@ -124,6 +134,8 @@ const PATH = "/catalog/products";
 beforeEach(() => {
 	window.history.replaceState(null, "", PATH);
 	detailLoad.loading = false;
+	detailLoad.failed = false;
+	detailLoad.product = undefined;
 });
 
 afterEach(() => {
@@ -178,6 +190,27 @@ describe("ProductDetailView loading", () => {
 		expect(status.querySelector('[data-skeleton="catalog-detail"]')).not.toBeNull();
 		expect(screen.queryByText("Latte")).toBeNull();
 		expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
+	});
+
+	it("says the product could not be loaded, with a way back to the list", () => {
+		detailLoad.failed = true;
+		renderWith([PERMISSION.PRODUCT.READ], <ProductDetailView id={PRODUCT_INPUT.id} />);
+
+		expect(screen.getByText("Could not load this product.")).toBeDefined();
+		expect(screen.getByRole("link", { name: "Back to products" }).getAttribute("href")).toBe("/catalog/products");
+	});
+});
+
+describe("ProductDetailView fields", () => {
+	it("marks an inactive, featured product and shows its weight", () => {
+		detailLoad.product = ProductSchema.parse({ ...PRODUCT_INPUT, isActive: false, isFeatured: true, weightGrams: 250 });
+		renderWith([PERMISSION.PRODUCT.READ], <ProductDetailView id={PRODUCT_INPUT.id} />);
+
+		expect(screen.getByText("Inactive")).toBeDefined();
+		expect(screen.getByText("Featured")).toBeDefined();
+		expect(screen.getByText("250")).toBeDefined();
+		expect(screen.getAllByText("No")).toHaveLength(1);
+		expect(screen.getAllByText("Yes")).toHaveLength(1);
 	});
 });
 

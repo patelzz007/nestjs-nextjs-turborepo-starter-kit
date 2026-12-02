@@ -90,13 +90,14 @@ export function networkStrengthOf(pingMs: number, jitterMs: number, lossPercent:
 function median(values: readonly number[]): number {
 	const sorted = [...values].sort((a: number, b: number): number => a - b);
 	const middle = Math.floor(sorted.length / HALF);
-	const upper = sorted.at(middle) ?? 0;
-	return sorted.length % HALF === 0 ? ((sorted.at(middle - 1) ?? upper) + upper) / HALF : upper;
+	// Only called with at least one value, so the middle (and, for an even count, the one before it) exists.
+	const [lower = 0, upper = lower] = sorted.slice(middle - (sorted.length % HALF === 0 ? 1 : 0), middle + 1);
+	return (lower + upper) / HALF;
 }
 
 /** The mean absolute change between consecutive round trips (0 for fewer than two). */
 function meanSuccessiveDifference(values: readonly number[]): number {
-	const changes = values.slice(1).map((value: number, index: number): number => Math.abs(value - (values.at(index) ?? value)));
+	const changes = values.slice(1).map((value: number, index: number): number => Math.abs(value - Number(values.at(index))));
 	return changes.length === 0 ? 0 : changes.reduce((sum: number, change: number): number => sum + change, 0) / changes.length;
 }
 

@@ -17,13 +17,14 @@ export interface PendingRevisionCardProps {
 	readonly canDecide: boolean;
 	readonly isOwn: boolean;
 	readonly pending: boolean;
-	readonly onDecide: (approve: boolean, reason: string) => Promise<void>;
+	/** Approves or rejects the change numbered `number` (this card's revision). */
+	readonly onDecide: (number: number, approve: boolean, reason: string) => Promise<void>;
 }
 
 /** A change waiting for a second person (production): what it would do, why, and approving or rejecting it. */
 export function PendingRevisionCard({ revision, preview, canDecide, isOwn, pending, onDecide }: PendingRevisionCardProps): React.JSX.Element {
-	const approve = React.useCallback((reason: string): Promise<void> => onDecide(true, reason), [onDecide]);
-	const reject = React.useCallback((reason: string): Promise<void> => onDecide(false, reason), [onDecide]);
+	const approve = React.useCallback((reason: string): Promise<void> => onDecide(revision.number, true, reason), [onDecide, revision.number]);
+	const reject = React.useCallback((reason: string): Promise<void> => onDecide(revision.number, false, reason), [onDecide, revision.number]);
 	return (
 		<Card className="border-warning/40">
 			<CardHeader>

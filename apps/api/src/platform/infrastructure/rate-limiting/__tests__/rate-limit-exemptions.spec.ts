@@ -28,9 +28,20 @@ describe("RateLimitExemptions", () => {
 		expect(await subject.reasonFor({ ip: "203.0.113.1", headers: {} })).toBeNull();
 	});
 
-	it("names the exempt CIDR as the reason", async () => {
+	it("names the exempt CIDR as the reason, also for a request that carries no headers at all", async () => {
 		const { exemptions: subject } = exemptions("203.0.113.0/24");
 		expect(await subject.reasonFor({ ip: "203.0.113.9", headers: {} })).toBe("exempt-cidr");
+		expect(await subject.reasonFor({ ip: "203.0.113.9" })).toBe("exempt-cidr");
+	});
+
+	it("lists the live load-test runs and every configured range for the admin page", () => {
+		const { exemptions: subject } = exemptions("10.0.0.0/8, 2001:db8::/32");
+
+		expect(subject.list()).toStrictEqual([
+			{ kind: "load-test", label: "Load Test tenant (a live run's key)" },
+			{ kind: "cidr", label: "10.0.0.0/8" },
+			{ kind: "cidr", label: "2001:db8::/32" },
+		]);
 	});
 
 	it("rejects a malformed CIDR at config parse time", () => {

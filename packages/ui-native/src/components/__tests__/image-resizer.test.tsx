@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import * as React from "react";
 import type { ViewInstance } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import { defaultImageResizerHandleLabel, defaultImageResizerSizeText, ImageResizer } from "../image-resizer";
 
 const URI = "https://cdn.example.com/kuih/platter.jpg";
@@ -62,10 +63,14 @@ describe("ImageResizer", () => {
 		await fireEvent(corner, "responderGrant", touchAt(100, 100));
 		await fireEvent(corner, "responderMove", touchAt(130, 120));
 		expect(onChange).toHaveBeenLastCalledWith({ width: 230, height: 170 });
-		// Past the maximum width, the width stops there.
+		// Past the maximum width, the width stops there; further on, nothing changes and nothing is reported.
 		await fireEvent(corner, "responderMove", touchAt(400, 120));
 		expect(onChange).toHaveBeenLastCalledWith({ width: 260, height: 170 });
+		await fireEvent(corner, "responderMove", touchAt(420, 120));
+		expect(onChange).toHaveBeenCalledTimes(2);
 		expect(onChangeEnd).not.toHaveBeenCalled();
+		// A scroll view asking for the touch mid-drag does not get it.
+		expect(answerToTerminationRequest(corner)).toBe(false);
 
 		await fireEvent(corner, "responderRelease", touchAt(400, 120));
 		expect(onChangeEnd).toHaveBeenCalledTimes(1);

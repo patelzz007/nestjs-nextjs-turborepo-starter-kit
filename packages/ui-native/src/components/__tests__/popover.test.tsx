@@ -43,4 +43,18 @@ describe("Popover", () => {
 		expect(onOpenChange).toHaveBeenLastCalledWith(false);
 		expect(ref.current).toBeDefined();
 	});
+
+	it("opens from a long press with the caller's own hint", async () => {
+		await render(
+			<Popover content={<Text>{CONTENT}</Text>} accessibilityLabel="Dimensions" accessibilityHint="Shows the sizes" openOn="longPress">
+				<Button label="Open" onPress={jest.fn()} />
+			</Popover>,
+		);
+		const trigger = screen.getByRole("button", { name: "Open" });
+		expect(trigger).toHaveProp("accessibilityHint", "Shows the sizes");
+
+		await fireEvent(trigger, "longPress");
+
+		expect(screen.getByText(CONTENT)).toBeOnTheScreen();
+	});
 });

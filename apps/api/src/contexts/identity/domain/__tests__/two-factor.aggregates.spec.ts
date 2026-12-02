@@ -228,10 +228,12 @@ describe("TwoFactorLoginChallenge", () => {
 
 	it("consumes once: a second consume fails as already used", () => {
 		const subject = challenge();
+		expect(subject.consumedInThisUnit).toBeNull();
 
 		subject.consume(NOW);
 
 		expect(subject.wasConsumed).toBe(true);
+		expect(subject.consumedInThisUnit).toBe(NOW);
 		expect(subject.snapshot.consumedAt).toBe(NOW);
 		expect(() => {
 			subject.consume(NOW);
@@ -246,5 +248,21 @@ describe("TwoFactorLoginChallenge", () => {
 	it("refuses corrupt attempt counters", () => {
 		expect(() => challenge({ attemptCount: -1 })).toThrow(CorruptAggregateStateError);
 		expect(() => challenge({ maxAttempts: 0 })).toThrow(CorruptAggregateStateError);
+	});
+
+	it("accepts its own purpose, and cannot be spent once it has expired", () => {
+		expect(() => {
+			challenge().assertPurpose("LOGIN");
+		}).not.toThrow();
+		expect(() => {
+			challenge({ expiresAt: epochMs(NOW - 1) }).consume(NOW);
+		}).toThrow(MfaChallengeExpiredError);
+	});
+});
+
+describe("TwoFactorEnrollment rotation secret", () => {
+	it("has no secret to rotate while two-factor is off", () => {
+		expect(() => enrollment().enabledSecretForRotation()).toThrow(TwoFactorNotEnabledError);
+		expect(enabled().enabledSecretForRotation()).toStrictEqual(SECRET);
 	});
 });

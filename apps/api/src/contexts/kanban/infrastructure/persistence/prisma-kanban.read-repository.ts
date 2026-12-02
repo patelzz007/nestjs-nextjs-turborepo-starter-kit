@@ -35,7 +35,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
+import { fetchListPage, fetchOffsetListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
 import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
 import { buildListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaEqualityFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
@@ -482,19 +482,11 @@ export class PrismaKanbanReadRepository implements KanbanReadPort {
 				...fieldWhere(toPrismaEqualityFilter(query.filter?.type), (type) => ({ type })),
 				...(query.search === undefined ? [] : [{ title: { contains: query.search, mode: CASE_INSENSITIVE } }]),
 			];
-			const page = await fetchListPage(query, {
+			const page = await fetchOffsetListPage(query, {
 				where: { AND: conditions },
 				order: buildListOrder(kanbanItemListQuery.resolveSort(query.sort), { columns: ITEM_SORT_COLUMNS, tieBreaker: (direction) => ({ id: direction }) }),
-				and: (left: Prisma.KanbanTaskWhereInput, right: Prisma.KanbanTaskWhereInput): Prisma.KanbanTaskWhereInput => ({ AND: [left, right] }),
 				count: (where) => db.kanbanTask.count({ where }),
-				findMany: async (args): Promise<ItemSummaryRow[]> =>
-					db.kanbanTask.findMany({
-						where: args.where,
-						orderBy: args.orderBy,
-						take: args.take,
-						...(args.skip === undefined ? {} : { skip: args.skip }),
-						select: ITEM_SUMMARY_SELECT,
-					}),
+				findMany: (args): Promise<ItemSummaryRow[]> => db.kanbanTask.findMany({ ...args, select: ITEM_SUMMARY_SELECT }),
 			});
 			return toPaginatedServiceResult(mapListResult(page, toItemSummary), query);
 		});
@@ -545,14 +537,7 @@ export class PrismaKanbanReadRepository implements KanbanReadPort {
 				keyset: COMMENT_LIST_KEYSET,
 				and: (left: Prisma.KanbanTaskCommentWhereInput, right: Prisma.KanbanTaskCommentWhereInput): Prisma.KanbanTaskCommentWhereInput => ({ AND: [left, right] }),
 				count: (where) => db.kanbanTaskComment.count({ where }),
-				findMany: async (args): Promise<CommentRow[]> =>
-					db.kanbanTaskComment.findMany({
-						where: args.where,
-						orderBy: args.orderBy,
-						take: args.take,
-						...(args.skip === undefined ? {} : { skip: args.skip }),
-						select: COMMENT_SELECT,
-					}),
+				findMany: (args): Promise<CommentRow[]> => db.kanbanTaskComment.findMany({ ...args, select: COMMENT_SELECT }),
 			});
 			return toPaginatedServiceResult(mapListResult(page, toComment), query);
 		});
@@ -576,14 +561,7 @@ export class PrismaKanbanReadRepository implements KanbanReadPort {
 				keyset: ACTIVITY_LIST_KEYSET,
 				and: (left: Prisma.KanbanTaskActivityWhereInput, right: Prisma.KanbanTaskActivityWhereInput): Prisma.KanbanTaskActivityWhereInput => ({ AND: [left, right] }),
 				count: (where) => db.kanbanTaskActivity.count({ where }),
-				findMany: async (args): Promise<ActivityRow[]> =>
-					db.kanbanTaskActivity.findMany({
-						where: args.where,
-						orderBy: args.orderBy,
-						take: args.take,
-						...(args.skip === undefined ? {} : { skip: args.skip }),
-						select: ACTIVITY_SELECT,
-					}),
+				findMany: (args): Promise<ActivityRow[]> => db.kanbanTaskActivity.findMany({ ...args, select: ACTIVITY_SELECT }),
 			});
 			return toPaginatedServiceResult(mapListResult(page, toActivity), query);
 		});

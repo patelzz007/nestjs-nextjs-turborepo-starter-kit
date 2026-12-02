@@ -432,8 +432,9 @@ export interface ShowcaseNeighbours {
 }
 
 export function showcaseNeighbours(key: ShowcaseComponentKey): ShowcaseNeighbours {
+	// Every key is in the catalog order (showcase-catalog.test.ts: "lists every component in exactly one family").
 	const index = SHOWCASE_CATALOG_ORDER.findIndex((item: ShowcaseCatalogItem): boolean => item.key === key);
 	// `.at(-1)` would wrap to the last item, so the first component has no previous one.
 	const previous = index > 0 ? SHOWCASE_CATALOG_ORDER.at(index - 1) : undefined;
-	return { previous, next: index < 0 ? undefined : SHOWCASE_CATALOG_ORDER.at(index + 1) };
+	return { previous, next: SHOWCASE_CATALOG_ORDER.at(index + 1) };
 }

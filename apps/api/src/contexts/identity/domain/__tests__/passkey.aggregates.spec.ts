@@ -110,10 +110,12 @@ describe("WebAuthnChallenge", () => {
 
 	it("is consumed once, by the ceremony and account it was issued for", () => {
 		const challenge = registration();
+		expect(challenge.consumedInThisUnit).toBeNull();
 
 		challenge.consumeFor({ purpose: "REGISTRATION", userId: "user-1" }, LATER);
 
 		expect(challenge.wasConsumed).toBe(true);
+		expect(challenge.consumedInThisUnit).toBe(LATER);
 		expect(challenge.snapshot.consumedAt).toBe(LATER);
 		expect(() => {
 			challenge.consumeFor({ purpose: "REGISTRATION", userId: "user-1" }, LATER);

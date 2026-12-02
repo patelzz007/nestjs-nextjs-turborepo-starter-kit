@@ -4,6 +4,7 @@ import * as React from "react";
 import { GripVerticalIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { Badge } from "@workspace/ui/components/badge";
+import { requireMapValue } from "@workspace/shared";
 import { Kanban, KanbanBoard, KanbanColumn, KanbanColumnContent, KanbanColumnHandle, KanbanItem, KanbanItemHandle, KanbanOverlay } from "@workspace/ui/components/kanban";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/avatar";
@@ -117,6 +118,12 @@ export function Kanban2Example(): React.JSX.Element {
 				dueDate: "Jan 10, 2025",
 			},
 			{
+				// Not picked up yet: no owner and no date, so the card shows neither.
+				id: "9",
+				title: "Triage incoming bug reports",
+				priority: "low",
+			},
+			{
 				id: "2",
 				title: "Create API endpoints",
 				priority: "medium",
@@ -180,18 +187,17 @@ export function Kanban2Example(): React.JSX.Element {
 			</KanbanBoard>
 			<KanbanOverlay>
 				{({ value, variant }) => {
+					// The overlay only ever lifts a column or a card that is on the board.
 					if (variant === "column") {
-						const tasks = columns[value] ?? [];
-						return <TaskColumn value={String(value)} tasks={tasks} isOverlay />;
+						const column = String(value);
+						return <TaskColumn value={column} tasks={requireMapValue(new Map(Object.entries(columns)), column, "column")} isOverlay />;
 					}
-
-					const task = Object.values(columns)
-						.flat()
-						.find((task) => task.id === value);
-
-					if (!task) return null;
-
-					return <TaskCard task={task} isOverlay />;
+					const tasksById = new Map(
+						Object.values(columns)
+							.flat()
+							.map((task: Task): readonly [string, Task] => [task.id, task]),
+					);
+					return <TaskCard task={requireMapValue(tasksById, String(value), "card")} isOverlay />;
 				}}
 			</KanbanOverlay>
 		</Kanban>

@@ -6,7 +6,7 @@
 // Callers get validated GitHub shapes; mapping to the contract lives in
 // `github-pull-requests.mappers.ts`.
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
 	GITHUB_COMMIT_FILES_MAX,
 	GITHUB_CONTENT_EDITS_MAX,
@@ -159,7 +159,7 @@ function toIsoOffset(offset: string): string {
 export class GithubPullRequestClient {
 	private readonly logger: Logger = new Logger(GithubPullRequestClient.name);
 
-	public constructor(private readonly transport: GithubHttpTransport) {}
+	public constructor(@Inject(GithubHttpTransport) private readonly transport: Pick<GithubHttpTransport, "delete" | "graphql" | "parseBody" | "post" | "put" | "send">) {}
 
 	/** The account a token belongs to (`GET /user`) and the token's expiry — checks the token before it is stored. */
 	public async fetchTokenOwner(credential: GithubCredential): Promise<GithubTokenOwner> {

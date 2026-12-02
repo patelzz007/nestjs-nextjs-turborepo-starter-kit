@@ -1,6 +1,8 @@
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
 
+import { isLowStock, percentLeft } from "@/contexts/rewards/lib/reward-stock";
+
 export interface RewardInventoryBarProps {
 	readonly remaining: number;
 	readonly total: number;
@@ -10,8 +12,8 @@ export interface RewardInventoryBarProps {
 
 /** Scarcity indicator for consumer rewards. */
 export function RewardInventoryBar({ remaining, total, className, compact = false }: RewardInventoryBarProps): React.JSX.Element {
-	const percentLeft = total > 0 ? Math.round((remaining / total) * 100) : 0;
-	const isLow = percentLeft > 0 && percentLeft <= 20;
+	const barWidth = `${String(percentLeft(remaining, total))}%`;
+	const isLow = isLowStock(remaining, total);
 
 	if (compact) {
 		return (
@@ -20,7 +22,7 @@ export function RewardInventoryBar({ remaining, total, className, compact = fals
 				<div aria-hidden="true" className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
 					<div
 						className={cn("h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none", isLow ? "bg-warning" : "bg-primary")}
-						style={{ width: `${String(percentLeft)}%` }}
+						style={{ width: barWidth }}
 					/>
 				</div>
 				<span className="shrink-0 text-xs text-muted-foreground tabular-nums">{remaining} left</span>
@@ -39,7 +41,7 @@ export function RewardInventoryBar({ remaining, total, className, compact = fals
 			<div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-muted">
 				<div
 					className={cn("h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none", isLow ? "bg-warning" : "bg-primary")}
-					style={{ width: `${String(percentLeft)}%` }}
+					style={{ width: barWidth }}
 				/>
 			</div>
 		</div>

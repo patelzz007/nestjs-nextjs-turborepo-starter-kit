@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui-native/c
 import * as React from "react";
 import { Text, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
+import { scrollToSection } from "../../lib/scroll-to-section";
 import { FeatureCode } from "./feature-code";
 import type { ShowcaseFeature } from "./showcase-feature";
 
@@ -92,10 +93,10 @@ export interface ShowcaseFeatureListProps {
 	/** The component the features belong to. */
 	readonly slug: string;
 	readonly features: readonly ShowcaseFeature[];
-	/** The feature to mount first and scroll to. */
-	readonly target?: FeatureTarget | undefined;
+	/** The feature to mount first and scroll to (its `anchor` is `undefined` for none). */
+	readonly target: FeatureTarget;
 	/** The screen's scroll view, to scroll the linked feature into view. */
-	readonly scrollRef?: React.RefObject<ScrollViewInstance | null> | undefined;
+	readonly scrollRef: React.RefObject<ScrollViewInstance | null>;
 }
 
 /** Room left above a linked feature when it is scrolled to, in pt: the pinned search's height. */
@@ -107,24 +108,12 @@ const SCROLL_TARGET_OFFSET = 72;
  * into view once it has been laid out.
  */
 export function ShowcaseFeatureList({ slug, features, target, scrollRef }: ShowcaseFeatureListProps): React.JSX.Element {
-	const targetAnchor = target?.anchor;
-	const request = target?.request ?? 0;
+	const { anchor: targetAnchor, request } = target;
 	const targetIndex = targetAnchor === undefined ? -1 : features.findIndex((feature: ShowcaseFeature): boolean => feature.anchor === targetAnchor);
 	const count = useProgressiveCount(features.length, targetIndex + 1);
 	const targetRef = React.useRef<ViewInstance | null>(null);
 	React.useEffect((): void => {
-		const section = targetRef.current;
-		const scroller = scrollRef?.current;
-		if (section === null || scroller === null || scroller === undefined) {
-			return;
-		}
-		const content = scroller.getInnerViewRef();
-		if (content === null) {
-			return;
-		}
-		section.measureLayout(content, (_x: number, y: number): void => {
-			scroller.scrollTo({ y: Math.max(y - SCROLL_TARGET_OFFSET, 0), animated: false });
-		});
+		scrollToSection(scrollRef.current, targetRef.current, { offset: SCROLL_TARGET_OFFSET, animated: false });
 	}, [request, scrollRef, targetIndex]);
 	return (
 		<View className="gap-12">

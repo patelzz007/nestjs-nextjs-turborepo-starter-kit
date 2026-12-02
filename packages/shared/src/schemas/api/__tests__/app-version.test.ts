@@ -54,6 +54,8 @@ describe("compareAppVersions", () => {
 		["1.0.0-beta.11", "1.0.0-rc.1", -1],
 		["1.0.0-rc.1", "1.0.0-rc.1", 0],
 		["1.0.0-Beta", "1.0.0-beta", -1],
+		["1.0.0-alpha.1", "1.0.0-alpha", 1],
+		["1.0.0-alpha.beta", "1.0.0-alpha.1", 1],
 	])("follows semver prerelease precedence: %s against %s is %i", (left: string, right: string, expected: AppVersionOrder) => {
 		expect(compareAppVersions(left, right)).toBe(expected);
 	});

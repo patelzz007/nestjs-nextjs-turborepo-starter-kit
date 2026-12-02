@@ -122,8 +122,8 @@ export function arrangeBoardValue(value: KanbanBoardValue, filters: KanbanTaskFi
 
 /** The id listed right before `id` in `ids`, or `null` when `id` is first (or absent). The API places a moved item below it. */
 export function anchorBefore(ids: readonly string[], id: string): string | null {
-	const index = ids.indexOf(id);
-	return index > 0 ? (ids.at(index - 1) ?? null) : null;
+	// The ids before it (none when it is first or absent), and the last of those.
+	return ids.slice(0, Math.max(ids.indexOf(id), 0)).at(-1) ?? null;
 }
 
 /** Every task of the board, in board order. */

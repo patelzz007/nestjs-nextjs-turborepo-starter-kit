@@ -165,7 +165,9 @@ function reducedMotion(): boolean {
 // Embla follows focus only after a Tab press, but the stepper moves focus
 // with the arrow keys, so the browser would scroll the clipped viewport
 // natively. Undo that and bring the stage in through Embla instead.
-function followFocus(api: EmblaApi, event: FocusEvent): boolean {
+export type FocusFollowingApi = Pick<EmblaApi, "rootNode" | "slideNodes" | "scrollSnapList" | "scrollTo">;
+
+export function followFocus(api: FocusFollowingApi, event: FocusEvent): boolean {
 	const root = api.rootNode();
 	root.scrollLeft = 0;
 	const slide = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("[data-slot=carousel-item]") : null;

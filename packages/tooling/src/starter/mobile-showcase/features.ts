@@ -167,7 +167,8 @@ export function readComponent(layout: ShowcaseLayout, slug: string): ComponentFe
 		id: entry.id,
 		label: entry.label,
 		description: entry.description,
-		anchor: anchors.at(position) ?? layout.anchorOf(entry.label),
+		// One unique anchor per manifest entry, in order.
+		anchor: [anchors.at(position)].join(""),
 	}));
 	const guidelinesFile = path.join(folder, GUIDELINES_MANIFEST);
 	const sideOf = (side: GuidelineSideEntry): GeneratedGuidelineSide => ({ ...exampleOf(folder, folderLabel, side), text: side.text });

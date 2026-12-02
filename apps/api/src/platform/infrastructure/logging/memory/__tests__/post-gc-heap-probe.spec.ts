@@ -1,4 +1,7 @@
+import { constants, PerformanceObserver, type PerformanceEntry, type PerformanceObserverEntryList } from "node:perf_hooks";
+
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 
 import type { HeapSample } from "../heap-growth-detector";
@@ -9,6 +12,9 @@ import { NodePostGcHeapProbe } from "../post-gc-heap-probe";
  * after the collection. This bounds how many turns a spec waits for one.
  */
 const MAX_DELIVERY_TURNS = 200;
+
+/** The kind of collection a `gc` performance entry reports. */
+const GcKindSchema = z.object({ detail: z.object({ kind: z.number().int() }) });
 
 /** The `gc()` that `--expose-gc` installs (apps/api/vitest.config.unit.ts passes it to every worker). */
 function exposedGc(): NodeJS.GCFunction {
@@ -64,5 +70,28 @@ describe("NodePostGcHeapProbe", () => {
 		expect(samples[LIST_SLOT_INDEX.first]?.heapUsedBytes).toBeGreaterThan(0);
 		expect(witnessed.length).toBeGreaterThan(witnessedAtStop);
 		expect(samples).toHaveLength(countAtStop);
+	});
+
+	it("ignores minor (scavenge) collections: they leave old-space garbage in place", async () => {
+		const samples: HeapSample[] = [];
+		const kinds: number[] = [];
+		const stop = new NodePostGcHeapProbe().start((sample: HeapSample): void => {
+			samples.push(sample);
+		});
+		// Watches the same entries the probe sees: when the minor collection was delivered, and whether any major one
+		// (the runtime's own, not this test's) arrived meanwhile.
+		const watcher = new PerformanceObserver((list: PerformanceObserverEntryList): void => {
+			kinds.push(...list.getEntries().map((entry: PerformanceEntry): number => GcKindSchema.parse(entry).detail.kind));
+		});
+		watcher.observe({ entryTypes: ["gc"] });
+
+		exposedGc()({ type: "minor", execution: "sync" });
+		await awaitDelivery((): boolean => kinds.includes(constants.NODE_PERFORMANCE_GC_MINOR));
+		watcher.disconnect();
+		stop();
+
+		const majors = kinds.filter((kind: number): boolean => kind === constants.NODE_PERFORMANCE_GC_MAJOR).length;
+		expect(kinds).toContain(constants.NODE_PERFORMANCE_GC_MINOR);
+		expect(samples.length).toBeLessThanOrEqual(majors);
 	});
 });

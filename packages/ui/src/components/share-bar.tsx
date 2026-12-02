@@ -3,6 +3,7 @@
 import { ChartStateFrame, CHART_READY, type ChartFrameState } from "@workspace/ui/components/analytics-panel";
 import { CHART_SLOT_BACKGROUNDS, type ChartColorSlot } from "@workspace/ui/lib/charts/chart-colors";
 import { CHART_SLOT_ENCODINGS, chartPatternStyle, type ChartFillPattern } from "@workspace/ui/lib/charts/chart-encodings";
+import { itemAt } from "@workspace/shared";
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
 
@@ -66,7 +67,8 @@ export const ShareBar = React.forwardRef<HTMLDivElement, ShareBarProps>(function
 		const widths = shareWidths(segments.map((segment) => segment.value));
 		return segments
 			.map((segment, index): SharePart => {
-				const width = widths[index] ?? 0;
+				// One width per segment, in order.
+				const width = itemAt(widths, index, 0);
 				return { segment, width, style: { width: `${String(width)}%`, ...chartPatternStyle(CHART_SLOT_ENCODINGS[segment.color].pattern) } };
 			})
 			.filter((part) => part.width > 0);

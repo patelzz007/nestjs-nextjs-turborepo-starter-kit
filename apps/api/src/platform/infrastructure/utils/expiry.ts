@@ -1,4 +1,22 @@
-import { StringValueSchema } from "@workspace/shared";
+import { z } from "zod";
+
+const MS_PER_SECOND = 1_000;
+const SECONDS_PER_MINUTE = 60;
+const MINUTES_PER_HOUR = 60;
+const HOURS_PER_DAY = 24;
+const DECIMAL_RADIX = 10;
+
+/** Milliseconds in one of each expiry unit. */
+const MS_PER_EXPIRY_UNIT: Readonly<Record<"s" | "m" | "h" | "d", number>> = {
+	s: MS_PER_SECOND,
+	m: MS_PER_SECOND * SECONDS_PER_MINUTE,
+	h: MS_PER_SECOND * SECONDS_PER_MINUTE * MINUTES_PER_HOUR,
+	d: MS_PER_SECOND * SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY,
+};
+
+const EXPIRY_PATTERN = /^(?<value>\d+)(?<unit>[smhd])?$/;
+/** The groups of a matched expiry; a number without a unit is minutes. */
+const ExpiryGroupsSchema = z.object({ value: z.string(), unit: z.enum(["s", "m", "h", "d"]).default("m") });
 
 /**
  * Parse an expiry duration string (e.g. "15m", "7d", "1h") into milliseconds.
@@ -13,32 +31,11 @@ import { StringValueSchema } from "@workspace/shared";
  * @example parseExpiryToMilliseconds("7d")  // 604800000
  */
 export const parseExpiryToMilliseconds = (expiry: string): number => {
-	const match: RegExpMatchArray | null = /^(?<value>\d+)(?<unit>[smhd])?$/.exec(expiry);
-	if (match === null) {
+	const parsed = ExpiryGroupsSchema.safeParse(EXPIRY_PATTERN.exec(expiry)?.groups);
+	if (!parsed.success) {
 		throw new Error(`Invalid expiry format: "${expiry}". Expected format: <number><s|m|h|d> (e.g. "15m", "7d")`);
 	}
-
-	const valueStr: string | undefined = match.groups?.value;
-	if (valueStr === undefined) {
-		throw new Error(`Invalid expiry format: "${expiry}". Expected format: <number><s|m|h|d> (e.g. "15m", "7d")`);
-	}
-	const unitParsed = StringValueSchema.safeParse(match.groups?.unit);
-	const unit: string = unitParsed.success ? unitParsed.data : "m";
-
-	const value: number = Number.parseInt(valueStr, 10);
-
-	switch (unit) {
-		case "s":
-			return value * 1_000;
-		case "m":
-			return value * 60_000;
-		case "h":
-			return value * 3_600_000;
-		case "d":
-			return value * 86_400_000;
-		default:
-			throw new Error(`Unknown expiry unit: "${unit}"`);
-	}
+	return Number.parseInt(parsed.data.value, DECIMAL_RADIX) * MS_PER_EXPIRY_UNIT[parsed.data.unit];
 };
 
 /**
@@ -49,5 +46,5 @@ export const parseExpiryToMilliseconds = (expiry: string): number => {
  * @example parseExpiryToSeconds("7d")  // 604800
  */
 export const parseExpiryToSeconds = (expiry: string): number => {
-	return Math.round(parseExpiryToMilliseconds(expiry) / 1000);
+	return Math.round(parseExpiryToMilliseconds(expiry) / MS_PER_SECOND);
 };

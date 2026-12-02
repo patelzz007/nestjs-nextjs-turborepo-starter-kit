@@ -6,6 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MerchantKybDocumentPreviewDialog, type MerchantKybDocumentPreviewState } from "../document-preview-dialog";
 
+const mocks = vi.hoisted(() => ({ download: vi.fn<(url: string, fileName: string) => void>(), open: vi.fn<(url: string) => void>() }));
+
+vi.mock("../../../../storage/browser-download", () => ({ triggerBrowserDownload: mocks.download }));
+vi.mock("../document-utils", async (importOriginal) => ({ ...(await importOriginal<typeof import("../document-utils")>()), openExternalDocument: mocks.open }));
+
 const PDF_LABELS = UI_KIT_LABELS_EN.pdfViewer;
 
 const PDF_PREVIEW: MerchantKybDocumentPreviewState = {
@@ -56,6 +61,19 @@ describe("MerchantKybDocumentPreviewDialog", () => {
 			throw new Error("footer close button missing");
 		}
 		fireEvent.click(closeButton);
+		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("downloads an image, opens its source, and closes on Escape", () => {
+		const onClose = vi.fn<() => void>();
+		render(<MerchantKybDocumentPreviewDialog preview={IMAGE_PREVIEW} onClose={onClose} />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Download" }));
+		fireEvent.click(screen.getByRole("button", { name: "View source" }));
+		fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+		expect(mocks.download).toHaveBeenCalledWith(IMAGE_PREVIEW.downloadUrl, "shopfront.png");
+		expect(mocks.open).toHaveBeenCalledWith(IMAGE_PREVIEW.viewUrl);
 		expect(onClose).toHaveBeenCalled();
 	});
 

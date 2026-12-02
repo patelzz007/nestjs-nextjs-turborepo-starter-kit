@@ -83,6 +83,18 @@ describe("BillplzPaymentProvider", () => {
 		expect(update).toStrictEqual({ providerPaymentId: "bill_1", paymentId: "pi-1", status: "PAID", providerStatus: "paid", amountMinor: 1_500 });
 	});
 
+	it("reads a bill without a reference as belonging to no known payment", async () => {
+		// JSON leaves an undefined field out, so the gateway's answer carries no reference at all.
+		const unreferenced = { ...BILL, reference_1: undefined };
+		const gateway = scriptedHttp([{ status: 200, body: JSON.stringify(unreferenced) }]);
+
+		await expect(new BillplzPaymentProvider(SETTINGS, gateway.http).fetchStatus("bill_1")).resolves.toMatchObject({ paymentId: null, status: "PENDING" });
+	});
+
+	it("refuses a correctly signed callback whose fields are not a bill", async () => {
+		await expect(new BillplzPaymentProvider(SETTINGS).readCallback({ rawBody: callbackBody({ id: "bill_1" }, SETTINGS.xSignatureKey), headers: {} })).resolves.toBeNull();
+	});
+
 	it("maps bill states: paid, due, deleted", () => {
 		expect([billplzStatusOf(true, "paid"), billplzStatusOf(false, "due"), billplzStatusOf(false, "deleted")]).toStrictEqual(["PAID", "PENDING", "CANCELLED"]);
 	});

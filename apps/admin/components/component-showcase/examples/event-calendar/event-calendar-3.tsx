@@ -2,6 +2,7 @@
 
 import { PlusIcon } from "lucide-react";
 import * as React from "react";
+import { z } from "zod";
 import { EventCalendar } from "@workspace/ui/components/event-calendar/event-calendar";
 import { EventCalendarContent } from "@workspace/ui/components/event-calendar/event-calendar-content";
 import { EVENT_CALENDAR_TONE_STYLES } from "@workspace/ui/components/event-calendar/event-calendar-event";
@@ -110,7 +111,7 @@ function createDraft(date: Date): EventDraft {
 	return { id: null, title: "", date: startOfDay(date), startHour: DEFAULT_START_HOUR, duration: DEFAULT_DURATION_MINUTES, allDay: false, color: DEFAULT_TONE };
 }
 
-function editDraft(event: CalendarEvent): EventDraft {
+export function editDraft(event: CalendarEvent): EventDraft {
 	return {
 		id: event.id,
 		title: event.title,
@@ -123,6 +124,9 @@ function editDraft(event: CalendarEvent): EventDraft {
 }
 
 type DraftPatch = Partial<Omit<EventDraft, "id" | "date">>;
+
+/** A start-hour or duration select's value. */
+const SelectedNumberSchema = z.number();
 
 interface ToneSwatchProps {
 	readonly option: ToneOption;
@@ -148,15 +152,45 @@ function ToneSwatch({ option, selected, onSelect }: ToneSwatchProps): React.JSX.
 
 interface EventFormProps {
 	readonly draft: EventDraft;
-	readonly onChange: (patch: DraftPatch) => void;
-	readonly onSave: () => void;
-	readonly onRemove: () => void;
+	/** The whole draft after an edit: the form only exists while there is a draft to edit. */
+	readonly onChange: (draft: EventDraft) => void;
+	/** Called only with a draft that has a title: the button is disabled until it does. */
+	readonly onSave: (draft: EventDraft) => void;
+	readonly onRemove: (id: string) => void;
 }
 
-function EventForm({ draft, onChange, onSave, onRemove }: EventFormProps): React.JSX.Element {
+interface DeleteEventButtonProps {
+	readonly id: string;
+	readonly onRemove: (id: string) => void;
+}
+
+/** Shown only while editing a saved event, so it always has the id to delete. */
+function DeleteEventButton({ id, onRemove }: DeleteEventButtonProps): React.JSX.Element {
+	const handleClick = React.useCallback((): void => {
+		onRemove(id);
+	}, [id, onRemove]);
+
+	return (
+		<Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={handleClick}>
+			Delete
+		</Button>
+	);
+}
+
+function EventForm({ draft, onChange: onDraftChange, onSave, onRemove }: EventFormProps): React.JSX.Element {
 	const titleRef = React.useRef<HTMLInputElement | null>(null);
+	const onChange = React.useCallback(
+		(patch: DraftPatch): void => {
+			onDraftChange({ ...draft, ...patch });
+		},
+		[draft, onDraftChange],
+	);
 	const isEdit = draft.id !== null;
 	const canSave = draft.title.trim() !== "";
+
+	const handleSave = React.useCallback((): void => {
+		onSave(draft);
+	}, [draft, onSave]);
 
 	const handleTitle = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
@@ -170,19 +204,16 @@ function EventForm({ draft, onChange, onSave, onRemove }: EventFormProps): React
 		},
 		[onChange],
 	);
+	// Both selects always hold one of their options, so their values always parse as numbers.
 	const handleStartHour = React.useCallback(
 		(startHour: number | null): void => {
-			if (startHour !== null) {
-				onChange({ startHour });
-			}
+			onChange({ startHour: SelectedNumberSchema.parse(startHour) });
 		},
 		[onChange],
 	);
 	const handleDuration = React.useCallback(
 		(duration: number | null): void => {
-			if (duration !== null) {
-				onChange({ duration });
-			}
+			onChange({ duration: SelectedNumberSchema.parse(duration) });
 		},
 		[onChange],
 	);
@@ -259,16 +290,10 @@ function EventForm({ draft, onChange, onSave, onRemove }: EventFormProps): React
 			</FieldGroup>
 
 			<DialogFooter className="sm:justify-between">
-				{isEdit ? (
-					<Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={onRemove}>
-						Delete
-					</Button>
-				) : (
-					<span />
-				)}
+				{draft.id === null ? <span /> : <DeleteEventButton id={draft.id} onRemove={onRemove} />}
 				<div className="flex gap-2">
 					<DialogClose render={CANCEL_BUTTON}>Cancel</DialogClose>
-					<Button size="sm" onClick={onSave} disabled={!canSave}>
+					<Button size="sm" onClick={handleSave} disabled={!canSave}>
 						{isEdit ? "Save changes" : "Create event"}
 					</Button>
 				</div>
@@ -318,16 +343,9 @@ export function EventCalendar3Example(): React.JSX.Element {
 		setOpen(true);
 	}, []);
 
-	const patchDraft = React.useCallback((patch: DraftPatch): void => {
-		setDraft((current: EventDraft | null): EventDraft | null => (current === null ? null : { ...current, ...patch }));
-	}, []);
-
-	const save = React.useCallback((): void => {
-		if (draft === null || draft.title.trim() === "") {
-			return;
-		}
-		const fields = { ...draftToRange(draft), title: draft.title.trim(), color: draft.color };
-		const editingId = draft.id;
+	const save = React.useCallback((saved: EventDraft): void => {
+		const fields = { ...draftToRange(saved), title: saved.title.trim(), color: saved.color };
+		const editingId = saved.id;
 		if (editingId === null) {
 			counter.current += 1;
 			const created: CalendarEvent = { id: `evt-${String(counter.current)}`, ...fields };
@@ -338,16 +356,12 @@ export function EventCalendar3Example(): React.JSX.Element {
 			);
 		}
 		setOpen(false);
-	}, [draft]);
+	}, []);
 
-	const remove = React.useCallback((): void => {
-		const removingId = draft?.id ?? null;
-		if (removingId === null) {
-			return;
-		}
+	const remove = React.useCallback((removingId: string): void => {
 		setEvents((current: readonly CalendarEvent[]): readonly CalendarEvent[] => current.filter((event: CalendarEvent): boolean => event.id !== removingId));
 		setOpen(false);
-	}, [draft]);
+	}, []);
 
 	return (
 		<div className="w-full p-4">
@@ -380,7 +394,7 @@ export function EventCalendar3Example(): React.JSX.Element {
 			</Card>
 
 			<Dialog open={open} onOpenChange={setOpen}>
-				{draft === null ? null : <EventForm draft={draft} onChange={patchDraft} onSave={save} onRemove={remove} />}
+				{draft === null ? null : <EventForm draft={draft} onChange={setDraft} onSave={save} onRemove={remove} />}
 			</Dialog>
 		</div>
 	);

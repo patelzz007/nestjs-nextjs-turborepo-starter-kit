@@ -62,7 +62,7 @@ function AppointmentSheet({ value, onChange, close }: AppointmentSheetProps): Re
 		[onChange],
 	);
 	const setSlot = React.useCallback(
-		(slot: string | null): void => {
+		(slot: string): void => {
 			onChange({ day: value.day, slot });
 		},
 		[onChange, value.day],

@@ -121,6 +121,37 @@ describe("convertBlocks: tables", () => {
 	});
 });
 
+describe("convertBlocks: blocks that arrive without their fields", () => {
+	it("skips a paragraph without text, and draws a quote that only holds children", () => {
+		const quote = tree(block("quote"), [paragraph("Inside")]);
+
+		expect(markdownOf(tree(block("paragraph")), quote)).toBe("> Inside");
+	});
+
+	it("reads a callout without an icon as a note", () => {
+		expect(markdownOf(tree(block("callout", { callout: { rich_text: [text("Plain")] } })))).toBe("> [!NOTE]\n> Plain");
+	});
+
+	it("fences code without a language or text", () => {
+		expect(markdownOf(tree(block("code")))).toBe("```\n\n```");
+	});
+
+	it("draws a table without rows as an empty header, and a row without cells as empty cells", () => {
+		const table = tree(block("table", { table: { has_column_header: true, table_width: 2 } }));
+		const withBareRow = tree(block("table", { table: { has_column_header: true, table_width: 1 } }), [tree(block("table_row"))]);
+
+		expect(markdownOf(table)).toBe("|  |  |\n| --- | --- |");
+		expect(markdownOf(withBareRow)).toBe("|  |\n| --- |");
+		expect(markdownOf(tree(block("table")))).toBe("|  |\n|  |");
+	});
+
+	it("indents a nested item's every line but the blank ones", () => {
+		const item = tree(block("bulleted_list_item", { bulleted_list_item: { rich_text: [text("Parent")] } }), [paragraph("One"), paragraph("Two")]);
+
+		expect(markdownOf(item)).toBe("- Parent\n\n  One\n\n  Two");
+	});
+});
+
 describe("convertBlocks: images and links", () => {
 	it("hands a hosted image to the engine as an asset", () => {
 		const url = "https://prod-files-secure.s3.us-west-2.amazonaws.com/a.png";
@@ -168,6 +199,10 @@ describe("convertBlocks: what is not supported", () => {
 		const equation = { ...text("x"), type: "equation" };
 
 		expect(convertBlocks([tree(block("paragraph", { paragraph: { rich_text: [equation] } }))]).issues).toEqual([expect.objectContaining({ blockType: "equation" })]);
+	});
+
+	it.each(["image", "bookmark", "link_to_page"])("holds back a %s block that arrives without its content", (type) => {
+		expect(convertBlocks([tree(block(type, {}, "block-9"))]).issues).toEqual([expect.objectContaining({ blockId: "block-9", blockType: type })]);
 	});
 
 	it("collects every problem on a page at once", () => {

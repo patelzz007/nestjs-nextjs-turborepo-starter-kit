@@ -1,25 +1,52 @@
 "use client";
 
 import { Button } from "@workspace/ui/components/button";
+import { FloatingLabelFrame } from "@workspace/ui/components/floating-label-frame";
 import { Input, type InputProps } from "@workspace/ui/components/input";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { cn } from "@workspace/ui/lib/core/utils";
+import { floatingLabelInputGroupClasses } from "@workspace/ui/lib/form/field-variants";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 
+const inputGroupVariants = cva(
+	"group/input-group relative flex h-9 w-full min-w-0 items-center rounded-md outline-none has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
+	{
+		variants: {
+			/** `outline`: the group draws its own border, focus ring and invalid ring. `bare`: none, for a group inside a frame that draws them (a `FloatingLabelFrame`). */
+			variant: {
+				outline:
+					"border border-input shadow-xs transition-[color,box-shadow] in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50 has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-3 has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:bg-input/30 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40",
+				bare: "",
+			},
+		},
+		defaultVariants: {
+			variant: "outline",
+		},
+	},
+);
+
+type InputGroupProps = React.ComponentProps<"div"> &
+	VariantProps<typeof inputGroupVariants> & {
+		/**
+		 * A floating label on the group's outline, given with `htmlFor`: it rests inside the empty box and rises on
+		 * focus or once the control holds a value; a leading addon ("RM") keeps it raised. `className` then styles
+		 * the outlined box. Without it a separate `Label` names the group's control.
+		 */
+		readonly label?: React.ReactNode;
+		/** With `label`: the `id` of the group's control, which the label names. The label is drawn only with both. */
+		readonly htmlFor?: string | undefined;
+	};
+
 /** One border around a control and its addons. Focus and `aria-invalid` on the control style the whole group. */
-const InputGroup = React.forwardRef<HTMLDivElement, React.ComponentProps<"div">>(function InputGroup({ className, ...props }, ref): React.JSX.Element {
+const InputGroup = React.forwardRef<HTMLDivElement, InputGroupProps>(function InputGroup({ className, variant, label, htmlFor, ...props }, ref): React.JSX.Element {
+	if (label === undefined || htmlFor === undefined) {
+		return <div ref={ref} data-slot="input-group" role="group" className={cn(inputGroupVariants({ variant }), className)} {...props} />;
+	}
 	return (
-		<div
-			ref={ref}
-			data-slot="input-group"
-			role="group"
-			className={cn(
-				"group/input-group relative flex h-9 w-full min-w-0 items-center rounded-md border border-input shadow-xs transition-[color,box-shadow] outline-none in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50 has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-3 has-[[data-slot][aria-invalid=true]]:ring-destructive/20 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto dark:bg-input/30 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40 has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pe-1.5 has-[>[data-align=inline-start]]:[&>input]:ps-1.5",
-				className,
-			)}
-			{...props}
-		/>
+		<FloatingLabelFrame label={label} htmlFor={htmlFor} className={className}>
+			<div ref={ref} data-slot="input-group" role="group" className={cn(inputGroupVariants({ variant: "bare" }), floatingLabelInputGroupClasses)} {...props} />
+		</FloatingLabelFrame>
 	);
 });
 
@@ -111,8 +138,8 @@ const InputGroupText = React.forwardRef<HTMLSpanElement, React.ComponentProps<"s
 	);
 });
 
-/** The group's single-line control: an `Input` without its own border. */
-const InputGroupInput = React.forwardRef<HTMLInputElement, InputProps>(function InputGroupInput({ className, ...props }, ref): React.JSX.Element {
+/** The group's single-line control: an `Input` without its own border. The group is the outlined box, so the control takes no `label`. */
+const InputGroupInput = React.forwardRef<HTMLInputElement, Omit<InputProps, "label">>(function InputGroupInput({ className, ...props }, ref): React.JSX.Element {
 	return (
 		<Input
 			ref={ref}
@@ -138,4 +165,4 @@ const InputGroupTextarea = React.forwardRef<HTMLTextAreaElement, React.Component
 	);
 });
 
-export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupInput, InputGroupTextarea };
+export { InputGroup, inputGroupVariants, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupInput, InputGroupTextarea };

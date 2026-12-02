@@ -4,7 +4,14 @@
 // taps a push (`tapPush`) or rotates the token (`rotatePushToken`). The permission is undecided and the token known unless a test says
 // otherwise. Reset before every test.
 
-import type { DevicePushToken, NotificationChannel, NotificationChannelInput, NotificationPermissionsStatus, NotificationResponse } from "expo-notifications";
+import type {
+	DevicePushToken,
+	NotificationChannel,
+	NotificationChannelInput,
+	NotificationHandler,
+	NotificationPermissionsStatus,
+	NotificationResponse,
+} from "expo-notifications";
 import { PermissionStatus } from "expo";
 
 type TapListener = (response: NotificationResponse) => void;
@@ -18,6 +25,17 @@ let requests = 0;
 const tapListeners = new Set<TapListener>();
 const tokenListeners = new Set<(token: DevicePushToken) => void>();
 const channels = new Map<string, NotificationChannelInput>();
+let notificationHandler: NotificationHandler | null = null;
+
+/** What decides how a push that arrives with the app open is shown (`null`: Expo's default). */
+export function setNotificationHandler(handler: NotificationHandler | null): void {
+	notificationHandler = handler;
+}
+
+/** The handler the app set, if any. */
+export function currentNotificationHandler(): NotificationHandler | null {
+	return notificationHandler;
+}
 
 /** The OS's importance levels the app names (the real enum's values). */
 export const AndroidImportance = { DEFAULT: 5, HIGH: 6 };
@@ -114,4 +132,5 @@ export function reset(): void {
 	tapListeners.clear();
 	tokenListeners.clear();
 	channels.clear();
+	notificationHandler = null;
 }

@@ -121,6 +121,76 @@ describe("TrendChart", () => {
 		expect(screen.getByTestId("chart-plot")).toHaveAccessibilityValue({ text: "Wed, 1 Oct: Claimed RM 10, Redeemed RM 1" });
 	});
 
+	it("reads a value a shorter series does not have as nothing, keeping the finger once it has it", async () => {
+		const redeemed: TrendSeries = { key: "redeemed", label: "Redeemed", color: "chart-2", values: [1, 2] };
+		await render(
+			<TrendChart
+				title="Uneven"
+				series={[SPENT, redeemed]}
+				bucketLabels={BUCKETS}
+				tickLabels={TICKS}
+				formatValue={formatRinggit}
+				formatTick={formatRinggit}
+				hint="Touch"
+				testID="chart"
+			/>,
+		);
+		await fireEvent(screen.getByTestId("chart-frame"), "layout", layoutOf(312));
+		const plot = screen.getByTestId("chart-plot");
+
+		expect(plot).toHaveProp("onResponderTerminationRequest", expect.any(Function));
+		await fireEvent(plot, "responderTerminationRequest");
+		await fireEvent(plot, "responderGrant", touchAt(306));
+
+		expect(plot).toHaveAccessibilityValue({ text: "Sun, 5 Oct: Spent RM 30, Redeemed RM 0" });
+	});
+
+	it("still reads out a bucket no series has reached yet", async () => {
+		await renderChart([{ key: "redeemed", label: "Redeemed", color: "chart-2", values: [1, 2] }]);
+		const plot = screen.getByTestId("chart-plot");
+
+		await fireEvent(plot, "responderGrant", touchAt(306));
+
+		expect(plot).toHaveAccessibilityValue({ text: "Sun, 5 Oct: Redeemed RM 0" });
+	});
+
+	it("needs no test id", async () => {
+		await render(
+			<TrendChart title="Spending" series={[SPENT]} bucketLabels={BUCKETS} tickLabels={TICKS} formatValue={formatRinggit} formatTick={formatRinggit} hint="Touch" />,
+		);
+		const plot = screen.getByLabelText("Spending");
+		const frame = plot.parent;
+		if (frame !== null) {
+			await fireEvent(frame, "layout", layoutOf(312));
+		}
+
+		expect(plot).toBeOnTheScreen();
+		expect(screen.getByText("RM 60", HIDDEN)).toBeOnTheScreen();
+	});
+
+	it("drops a pick the next, shorter range has no bucket for", async () => {
+		const chart = (labels: readonly string[]): React.JSX.Element => (
+			<TrendChart
+				title="Ranged"
+				series={[SPENT]}
+				bucketLabels={labels}
+				tickLabels={TICKS}
+				formatValue={formatRinggit}
+				formatTick={formatRinggit}
+				hint="Touch"
+				testID="chart"
+			/>
+		);
+		const { rerender } = await render(chart(BUCKETS));
+		await fireEvent(screen.getByTestId("chart-frame"), "layout", layoutOf(312));
+		await fireEvent(screen.getByTestId("chart-plot"), "accessibilityAction", { nativeEvent: { actionName: "decrement" } });
+		expect(screen.getByTestId("chart-plot")).toHaveAccessibilityValue({ text: "Sun, 5 Oct: Spent RM 30" });
+
+		await rerender(chart(BUCKETS.slice(0, 2)));
+
+		expect(screen.getByTestId("chart-plot")).toHaveAccessibilityValue({ text: "Touch" });
+	});
+
 	it("draws nothing until it knows its width", async () => {
 		await render(
 			<TrendChart
@@ -155,6 +225,16 @@ describe("Sparkline", () => {
 		expect(screen.queryByTestId("spark-line", HIDDEN)).toBeNull();
 		await fireEvent(box, "layout", layoutOf(120));
 		expect(screen.getByTestId("spark-line", HIDDEN)).toBeOnTheScreen();
+	});
+
+	it("needs no test id", async () => {
+		const { toJSON } = await render(<Sparkline values={[1, 3, 2]} color="chart-1" />);
+		// The sparkline's own box is the rendered tree's root.
+		const box = screen.root;
+		if (box !== null) {
+			await fireEvent(box, "layout", layoutOf(120));
+		}
+		expect(JSON.stringify(toJSON())).toContain("RNSVGPath");
 	});
 });
 
@@ -222,6 +302,12 @@ describe("RankedBarList", () => {
 		expect(screen.getByLabelText("Kopi Kaki: RM 2.00, Café · 4 visits")).toBeOnTheScreen();
 		const row = screen.getByLabelText("Urban Threads: RM 0.50");
 		expect(within(row).getByText("RM 0.50")).toBeOnTheScreen();
+	});
+
+	it("draws empty bars when every value is nothing", async () => {
+		await render(<RankedBarList items={[{ key: "a", label: "Kopi Kaki", value: 0, valueLabel: "RM 0.00" }]} />);
+
+		expect(screen.getByLabelText("Kopi Kaki: RM 0.00")).toBeOnTheScreen();
 	});
 });
 

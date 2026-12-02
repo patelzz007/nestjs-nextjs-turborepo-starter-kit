@@ -569,7 +569,8 @@ export function getFileType(value: string): string {
 		return resolveMimeType(mime);
 	}
 
-	const name = input.split(PATH_SEPARATOR).pop() ?? "";
+	// `split` always gives at least one part, so the default never applies.
+	const [name = ""] = input.split(PATH_SEPARATOR).reverse();
 	const named = lookup(FILE_NAMES, name);
 	if (named !== undefined) {
 		return named;

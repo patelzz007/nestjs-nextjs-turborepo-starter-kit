@@ -39,6 +39,7 @@ export {
 	snapMinutes,
 	spansMultipleDays,
 	stepGanttDate,
+	stepResource,
 	SYSTEM_GANTT_CLOCK,
 	toZoned,
 	zonedStartOfDay,

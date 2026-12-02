@@ -209,6 +209,10 @@ describe("RichTextEditor", () => {
 		await settle();
 		expect(lastDocument(onChange).content.at(1)).toEqual({ type: "callToAction", attrs: { label: "Open the app", href: "https://example.com/app" } });
 		expect(screen.getByRole("button", { name: "Button" })).toBeDisabled();
+		// The button's preview in the editor goes nowhere when pressed.
+		const reported = onChange.mock.calls.length;
+		await fireEvent.press(screen.getByRole("button", { name: "Open the app" }));
+		expect(onChange).toHaveBeenCalledTimes(reported);
 
 		await fireEvent.press(screen.getByRole("button", { name: "Remove Button" }));
 		await fireEvent.press(screen.getByRole("button", { name: "Remove Divider" }));
@@ -242,5 +246,43 @@ describe("RichTextEditor", () => {
 		expect(screen.queryByRole("button", { name: "Divider" })).toBeNull();
 		expect(screen.getByRole("togglebutton", { name: "Bulleted list" })).toBeDisabled();
 		expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+	});
+
+	it("changes and types into one block of several, leaving the others as they were", async () => {
+		const onChange = jest.fn<undefined, [RichTextDocument]>();
+		await render(<RichTextEditor initialContent={START} onChange={onChange} label={LABEL} />);
+		await select(0, 0, 0);
+
+		await fireEvent.press(screen.getByRole("togglebutton", { name: "Code block" }));
+		await fireEvent.changeText(input(0), "x");
+
+		expect(lastDocument(onChange).content.map((block) => block.type)).toEqual(["codeBlock", "bulletList", "table"]);
+		expect(lastDocument(onChange).content.at(0)).toEqual({ type: "codeBlock", content: [{ type: "text", text: "x" }] });
+	});
+
+	it("adds a divider at the end when no block is chosen, and closes the button sheet on Cancel", async () => {
+		const onChange = jest.fn<undefined, [RichTextDocument]>();
+		await render(<RichTextEditor initialContent={START} onChange={onChange} label={LABEL} />);
+
+		await fireEvent.press(screen.getByRole("button", { name: "Divider" }));
+		expect(lastDocument(onChange).content.at(-1)).toEqual({ type: "horizontalRule" });
+
+		await fireEvent.press(screen.getByRole("button", { name: "Button" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+		await settle();
+		expect(screen.queryByLabelText("Button text")).toBeNull();
+	});
+
+	it("starts numbering again after a block that is not a numbered item", async () => {
+		const restarted: RichTextDocument = {
+			type: "doc",
+			content: [
+				{ type: "paragraph", content: [{ type: "text", text: "Intro" }] },
+				{ type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "a" }] }] }] },
+			],
+		};
+		await render(<RichTextEditor initialContent={restarted} onChange={jest.fn()} label={LABEL} />);
+
+		expect(screen.getByText("1.", { includeHiddenElements: true })).toBeOnTheScreen();
 	});
 });

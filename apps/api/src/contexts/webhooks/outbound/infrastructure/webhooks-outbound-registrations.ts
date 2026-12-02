@@ -12,7 +12,7 @@ import {
 } from "../application/event-handlers/in-transaction/record-webhook-events.in-transaction-handlers";
 import type { WebhookIdGenerator } from "../application/ports/webhook-ids.port";
 import { WEBHOOK_IDS } from "../application/ports/webhooks-outbound.tokens";
-import { WebhooksScopeFactory } from "./persistence/webhooks-scope.factory";
+import { WebhooksScopeFactory, type WebhookNotificationsFactory } from "./persistence/webhooks-scope.factory";
 
 /**
  * The outgoing webhook catalog's producers (mechanism 1): rewards', claims', pos' and payments' events become
@@ -22,7 +22,7 @@ import { WebhooksScopeFactory } from "./persistence/webhooks-scope.factory";
 export class WebhooksOutboundRegistrations implements OnModuleInit {
 	public constructor(
 		@Inject(InTransactionEventRegistry) private readonly handlers: InTransactionEventRegistry<Prisma.TransactionClient>,
-		private readonly notifications: NotificationsTransactionalPortsFactory,
+		@Inject(NotificationsTransactionalPortsFactory) private readonly notifications: WebhookNotificationsFactory,
 		@Inject(WEBHOOK_IDS) private readonly ids: WebhookIdGenerator,
 	) {}
 

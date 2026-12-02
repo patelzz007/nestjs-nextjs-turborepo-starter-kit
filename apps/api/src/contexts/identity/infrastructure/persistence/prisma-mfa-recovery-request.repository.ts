@@ -61,8 +61,8 @@ export class PrismaMfaRecoveryRequestRepository implements MfaRecoveryRequestRep
 
 	public async save(request: MfaRecoveryRequest): Promise<boolean> {
 		const state = request.snapshot;
-		if (request.concurrencyToken === "PENDING" && state.status !== "PENDING") {
-			const reviewedAt: EpochMs = state.reviewedAt ?? state.requestedAt;
+		const reviewedAt: EpochMs | null = request.reviewedInThisUnit;
+		if (reviewedAt !== null) {
 			const transitioned = await this.db.mfaRecoveryRequest.updateMany({
 				where: { id: state.id, status: "PENDING" },
 				data: {
@@ -80,8 +80,9 @@ export class PrismaMfaRecoveryRequestRepository implements MfaRecoveryRequestRep
 			await this.appendAudits(request);
 			return true;
 		}
-		if (request.concurrencyToken === "APPROVED" && state.status === "COMPLETED" && state.completedAt !== null && state.reviewedBy !== null) {
-			const completedAt: EpochMs = state.completedAt;
+		const completion = request.completedInThisUnit;
+		if (completion !== null) {
+			const { completedAt, reviewerId } = completion;
 			const transitioned = await this.db.mfaRecoveryRequest.updateMany({
 				where: { id: state.id, status: "APPROVED", scheduledUnlockAt: { lte: completedAt } },
 				data: { status: "COMPLETED", completedAt, updatedAt: completedAt },
@@ -92,9 +93,9 @@ export class PrismaMfaRecoveryRequestRepository implements MfaRecoveryRequestRep
 			// The second factor is cleared and every access token re-validated (`tokenVersion` moves).
 			await this.db.user.update({ where: { id: state.userId }, data: { ...CLEARED_TWO_FACTOR_COLUMNS, tokenVersion: { increment: 1 }, updatedAt: completedAt } });
 			// Soft-deleted, attributed to the approving SuperAdmin (the actor of this unlock).
-			await retireBackupCodes(this.db, state.userId, state.reviewedBy, completedAt);
+			await retireBackupCodes(this.db, state.userId, reviewerId, completedAt);
 			// Recovery means the person lost their factors: a passkey on a lost device must not sign in either (ADR 080).
-			await retirePasskeys(this.db, state.userId, state.reviewedBy, completedAt);
+			await retirePasskeys(this.db, state.userId, reviewerId, completedAt);
 			await this.db.twoFactorPendingSetup.deleteMany({ where: { userId: state.userId } });
 			await this.appendAudits(request);
 			return true;

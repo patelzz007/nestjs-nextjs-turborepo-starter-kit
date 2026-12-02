@@ -6,7 +6,7 @@ import {
 	type NotifyTransactionalPort,
 } from "../../../notifications/public-api";
 import type { TierNoticesPort } from "../../application/ports/tier-notices.port";
-import { CustomerTierDemoted, CustomerTierDemotionWarned, CustomerTierPromoted, type TierDomainEvent } from "../../domain/events/tier.events";
+import type { TierDomainEvent } from "../../domain/events/tier.events";
 
 /**
  * {@link TierNoticesPort} over notifications' `notify()` (ADR 070), on the evaluation's transaction. Each notice's
@@ -17,34 +17,34 @@ export class TierNoticesAdapter implements TierNoticesPort {
 
 	public async send(event: TierDomainEvent): Promise<void> {
 		const recipient: NotificationRecipient = { kind: "user", userId: event.userId };
-		if (event instanceof CustomerTierPromoted) {
-			await this.notify.notify({
-				type: TIER_PROMOTED_NOTIFICATION,
-				recipient,
-				payload: { fromTier: event.fromTier, toTier: event.toTier, holdUntil: event.holdUntil },
-				dedupeKey: `tier-promoted:${event.userId}:${String(event.occurredAt)}`,
-				tenantId: null,
-			});
-			return;
-		}
-		if (event instanceof CustomerTierDemotionWarned) {
-			await this.notify.notify({
-				type: TIER_DEMOTION_WARNING_NOTIFICATION,
-				recipient,
-				payload: { currentTier: event.currentTier, toTier: event.toTier, dueAt: event.dueAt, redemptionsToKeep: event.redemptionsToKeep },
-				dedupeKey: `tier-warning:${event.userId}:${String(event.dueAt)}`,
-				tenantId: null,
-			});
-			return;
-		}
-		if (event instanceof CustomerTierDemoted) {
-			await this.notify.notify({
-				type: TIER_DEMOTED_NOTIFICATION,
-				recipient,
-				payload: { fromTier: event.fromTier, toTier: event.toTier },
-				dedupeKey: `tier-demoted:${event.userId}:${String(event.occurredAt)}`,
-				tenantId: null,
-			});
+		// Exhaustive over the three tier events: each one names its notice, so none can fall through unsent.
+		switch (event.eventName) {
+			case "tiers.CustomerTierPromoted":
+				await this.notify.notify({
+					type: TIER_PROMOTED_NOTIFICATION,
+					recipient,
+					payload: { fromTier: event.fromTier, toTier: event.toTier, holdUntil: event.holdUntil },
+					dedupeKey: `tier-promoted:${event.userId}:${String(event.occurredAt)}`,
+					tenantId: null,
+				});
+				return;
+			case "tiers.CustomerTierDemotionWarned":
+				await this.notify.notify({
+					type: TIER_DEMOTION_WARNING_NOTIFICATION,
+					recipient,
+					payload: { currentTier: event.currentTier, toTier: event.toTier, dueAt: event.dueAt, redemptionsToKeep: event.redemptionsToKeep },
+					dedupeKey: `tier-warning:${event.userId}:${String(event.dueAt)}`,
+					tenantId: null,
+				});
+				return;
+			case "tiers.CustomerTierDemoted":
+				await this.notify.notify({
+					type: TIER_DEMOTED_NOTIFICATION,
+					recipient,
+					payload: { fromTier: event.fromTier, toTier: event.toTier },
+					dedupeKey: `tier-demoted:${event.userId}:${String(event.occurredAt)}`,
+					tenantId: null,
+				});
 		}
 	}
 }

@@ -4,6 +4,7 @@ import { Kanban, KanbanBoard, KanbanColumn, KanbanColumnContent, KanbanItem, Kan
 import * as React from "react";
 import { Text } from "react-native";
 
+import { lookupOr } from "../example-support";
 import { type Task, taskId } from "./kanban-sample";
 
 const TITLES: Readonly<Record<string, string>> = { todo: "To Do", doing: "In Progress" };
@@ -18,7 +19,7 @@ export function KanbanDont2Example(): React.JSX.Element {
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={taskId}>
 			<KanbanBoard>
 				{Object.entries(columns).map(([column, tasks]: [string, Task[]]): React.JSX.Element => (
-					<KanbanColumn key={column} value={column} label={TITLES[column] ?? column} className="w-56">
+					<KanbanColumn key={column} value={column} label={lookupOr(TITLES, column, column)} className="w-56">
 						<KanbanColumnContent>
 							{tasks.map((task: Task): React.JSX.Element => (
 								<KanbanItem key={task.id} value={task.id} label={task.title}>

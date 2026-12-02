@@ -30,6 +30,7 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { CircleCheckIcon, DownloadIcon, ImageIcon, PenToolIcon, PlayIcon } from "lucide-react";
 import { PLATFORM_DISPLAY_REGION } from "@workspace/shared";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import * as React from "react";
 
 import { focusOnMount } from "@/components/component-showcase/examples/signature-pad/signature-pad-example-helpers";
@@ -194,8 +195,9 @@ export function SignaturePad4Example(): React.JSX.Element {
 
 	/* Through apiRef, so a menu item outside the pad's parts can export it. */
 	const save = React.useCallback((format: DownloadFormat): void => {
-		const value = padRef.current?.serialize(format, format === "png" ? PNG_EXPORT_OPTIONS : undefined);
-		if (value) download(value, `signature.${format}`);
+		// The download menu is disabled until there is ink, so the pad always serializes a real signature here.
+		const value = requireCurrent(padRef, "signature pad").serialize(format, format === "png" ? PNG_EXPORT_OPTIONS : undefined);
+		download(value, `signature.${format}`);
 	}, []);
 
 	const handleEdit = React.useCallback((): void => {
@@ -206,15 +208,21 @@ export function SignaturePad4Example(): React.JSX.Element {
 	}, []);
 
 	const handleInkChange = React.useCallback((value: string): void => {
-		const option = INKS.find((item: InkOption): boolean => item.label === value);
-		if (!option) return;
-		setInk(option);
-		setInkColor(resolveInkColor(option));
+		// The radio group only reports the label of one of its own options.
+		for (const option of INKS) {
+			if (option.label === value) {
+				setInk(option);
+				setInkColor(resolveInkColor(option));
+			}
+		}
 	}, []);
 
 	const handleWeightChange = React.useCallback((value: string): void => {
-		const option = WEIGHTS.find((item: WeightOption): boolean => item.label === value);
-		if (option) setWeight(option);
+		for (const option of WEIGHTS) {
+			if (option.label === value) {
+				setWeight(option);
+			}
+		}
 	}, []);
 
 	const handleSign = React.useCallback((): void => {

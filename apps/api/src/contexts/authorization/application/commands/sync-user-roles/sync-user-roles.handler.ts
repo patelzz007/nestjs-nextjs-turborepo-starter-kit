@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
 import { UserAuthorizationAggregate, type RoleSyncDiff } from "../../../domain/aggregates/user-authorization.aggregate";
@@ -12,8 +13,12 @@ import { SyncUserRolesCommand } from "./sync-user-roles.command";
 @CommandHandler(SyncUserRolesCommand)
 export class SyncUserRolesHandler implements ICommandHandler<SyncUserRolesCommand, void> {
 	public constructor(
-		private readonly rbac: RbacMutationScope,
-		private readonly guard: RbacMutationGuard,
+		@Inject(RbacMutationScope) private readonly rbac: Pick<RbacMutationScope, "run">,
+		@Inject(RbacMutationGuard)
+		private readonly guard: Pick<
+			RbacMutationGuard,
+			"requireManageableAccount" | "requireLiveRole" | "assertCanGrantRoles" | "assertUsersHaveNoConflicts" | "assertProtectedRolesKeepAHolder"
+		>,
 	) {}
 
 	public async execute(command: SyncUserRolesCommand): Promise<void> {

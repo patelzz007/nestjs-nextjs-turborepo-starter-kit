@@ -19,5 +19,5 @@ const MISSING_INTL_USE = new RegExp(`\\bIntl\\.(?<api>${HERMES_MISSING_INTL_APIS
 /** The Hermes-missing Intl APIs a source file uses (comments ignored). */
 
 export function hermesMissingIntlUses(source: string): string[] {
-	return [...stripComments(source).matchAll(MISSING_INTL_USE)].map((match) => `Intl.${match.groups?.api ?? ""}`);
+	return [...stripComments(source).matchAll(MISSING_INTL_USE)].map((match) => `Intl.${[match.groups?.api].join("")}`);
 }

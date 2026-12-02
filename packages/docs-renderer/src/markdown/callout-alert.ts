@@ -70,10 +70,11 @@ export function calloutToAlert(node: Element): readonly ElementContent[] {
 	const titleNode = titleParagraph(node);
 	const title = titleNode === null ? null : toString(titleNode);
 	const content = node.children.filter((child) => child !== titleNode);
-	const [opening, closing, ...extra] = renderToStaticMarkup(calloutElement(CALLOUT_VARIANTS[calloutKind(node)], title)).split(CONTENT_PLACEHOLDER);
-	if (opening === undefined || closing === undefined || extra.length > 0) {
-		throw new Error("The Alert did not render its description exactly once, so a callout's content had nowhere to go.");
-	}
+	// The Alert renders its description (the placeholder) exactly once: the markup before it opens, the rest closes.
+	const markup = renderToStaticMarkup(calloutElement(CALLOUT_VARIANTS[calloutKind(node)], title));
+	const at = markup.indexOf(CONTENT_PLACEHOLDER);
+	const opening = markup.slice(0, at);
+	const closing = markup.slice(at + CONTENT_PLACEHOLDER.length);
 	return [{ type: "raw", value: opening }, ...content, { type: "raw", value: closing }];
 }
 

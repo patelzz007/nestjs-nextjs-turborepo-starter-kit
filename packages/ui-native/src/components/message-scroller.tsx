@@ -191,13 +191,11 @@ export const MessageScrollerProvider = React.memo(
 		);
 
 		const scrollTo = React.useCallback((offset: number, animated: boolean): boolean => {
+			// Every caller runs once the list is mounted; the answer still says whether the list was there to scroll.
 			const view = scrollRef.current;
-			if (view === null) {
-				return false;
-			}
-			view.scrollTo({ y: offset, animated });
+			view?.scrollTo({ y: offset, animated });
 			seen.current.offset = offset;
-			return true;
+			return view !== null;
 		}, []);
 
 		// Each change of layout or size: open where asked; lift a newly sent anchored turn to the top; keep the reader's

@@ -1,11 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import {
-	assertNever,
-	type EmailSendResult,
-	type LoginRestrictedEnrollmentResponse,
-	type LoginServiceResponse,
-	type LoginVerificationPendingResponse,
-} from "@workspace/shared";
+import { type EmailSendResult, type LoginRestrictedEnrollmentResponse, type LoginServiceResponse, type LoginVerificationPendingResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
@@ -123,8 +117,6 @@ export class LoginVerificationGate {
 				return true;
 			case "new-device":
 				return !(await this.store.wasRecentlyVerified(userId)) && !(await this.store.isDeviceRecognized(userId, deviceKeyOf(deviceInfo)));
-			default:
-				return assertNever(mode, "login verification mode");
 		}
 	}
 

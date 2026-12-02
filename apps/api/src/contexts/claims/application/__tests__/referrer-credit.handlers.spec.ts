@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { systemActor } from "../../../../platform/application/actor-context";
 import { ReferrerCredited } from "../../../referrals/public-api";
 import { RewardClaim } from "../../domain/aggregates/reward-claim.aggregate";
+import { ClaimRedeemed } from "../../domain/events/claim.events";
 import { SweepReferrerCreditEmailsCommand } from "../commands/sweep-referrer-credit-emails/sweep-referrer-credit-emails.command";
 import { SweepReferrerCreditEmailsHandler } from "../commands/sweep-referrer-credit-emails/sweep-referrer-credit-emails.handler";
 import { RequestReferrerCreditEmailOnReferrerCredited } from "../event-handlers/after-commit/request-referrer-credit-email.event-handler";
@@ -62,6 +63,13 @@ describe("IssueReferrerCreditClaimOnReferrerCredited (in the checkout's transact
 			expect.objectContaining({ id: "claim-1", userId: "referrer-1", rewardId: "reward-1", referralId: "referral-1", isReferrerCredit: true, claimExpiresAt: CREDIT_EXPIRES }),
 		]);
 		expect(store.eventNames()).toEqual(["claims.RewardClaimed"]);
+	});
+
+	it("handles only a referrer's credit", () => {
+		const handler = new IssueReferrerCreditClaimOnReferrerCredited(new FakeClaimCodes(), new SequentialIds("claim"));
+
+		expect(handler.accepts(credited())).toBe(true);
+		expect(handler.accepts(new ClaimRedeemed(NOW, { claimId: "claim-1", userId: "referrer-1", rewardId: "reward-1", isReferrerCredit: true }))).toBe(false);
 	});
 });
 

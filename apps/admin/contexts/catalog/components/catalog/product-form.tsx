@@ -4,7 +4,6 @@ import { useForm } from "@tanstack/react-form";
 import type { CreateProductInput } from "@workspace/shared";
 import { FieldError } from "@workspace/ui/components/field";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
-import { Label } from "@workspace/ui/components/label";
 import Link from "next/link";
 import * as React from "react";
 
@@ -60,8 +59,7 @@ export function ProductForm({ initialValues, submitLabel, isPending, onSubmit, c
 				<form.Field name="categoryId">
 					{(field) => (
 						<div className="space-y-1.5">
-							<Label htmlFor="product-category">Category</Label>
-							<CategoryPicker id="product-category" value={field.state.value} onChange={field.handleChange} invalid={field.state.meta.errors.length > 0} />
+							<CategoryPicker id="product-category" label="Category" value={field.state.value} onChange={field.handleChange} invalid={field.state.meta.errors.length > 0} />
 							<FieldError errors={field.state.meta.errors} />
 						</div>
 					)}

@@ -61,19 +61,30 @@ function ignoreSave(): void {
 	return undefined;
 }
 
-/** The editor's real form, around the section that owns the store fields. */
-function LocationFieldsHarness(): React.JSX.Element {
-	const { editor } = useRewardEditorForm<null>({ defaultValues: ALL_LOCATIONS_DEFAULTS, defaultMeta: null, onValid: ignoreSave });
-	return <MerchantRewardLocationFields editor={editor} />;
+/** The editor's real form, around the section that owns the store fields; the chosen ids and a submit show its state. */
+function LocationFieldsHarness({ defaults }: { readonly defaults: RewardEditorInput }): React.JSX.Element {
+	const { editor, submit } = useRewardEditorForm<null>({ defaultValues: defaults, defaultMeta: null, onValid: ignoreSave });
+	const handleSubmit = React.useCallback((): void => {
+		void submit(null);
+	}, [submit]);
+	return (
+		<>
+			<MerchantRewardLocationFields editor={editor} />
+			<pre data-testid="store-ids">{(editor.values.locationIds ?? []).join(",")}</pre>
+			<button type="button" onClick={handleSubmit}>
+				Check
+			</button>
+		</>
+	);
 }
 
-function renderLocationFields(context: TenantContextResponse): void {
+function renderLocationFields(context: TenantContextResponse, defaults: RewardEditorInput = ALL_LOCATIONS_DEFAULTS): void {
 	vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 	contextQuery.mockReturnValue(contextQueryState(context));
 	render(
 		<TestQueryClientProvider>
 			<TenantContextProvider tenantSlug={TEST_ORG_SLUG} initialLocationId={null} initialTenantContext={testEnvelope(context)}>
-				<LocationFieldsHarness />
+				<LocationFieldsHarness defaults={defaults} />
 			</TenantContextProvider>
 		</TestQueryClientProvider>,
 		{ wrapper: UiKitTestProviders },
@@ -102,6 +113,44 @@ describe("MerchantRewardLocationFields", () => {
 		expect(screen.getByRole("radio", { name: /Only some stores/u }).getAttribute("aria-checked")).toBe("true");
 		expect(screen.getByRole("checkbox", { name: STORE_A.name })).toBeTruthy();
 		expect(screen.getByRole("checkbox", { name: STORE_B.name })).toBeTruthy();
+	});
+
+	it("ticks and unticks stores, and forgets them when going back to all stores", (): void => {
+		renderLocationFields(TWO_STORE_CONTEXT);
+		fireEvent.click(screen.getByRole("radio", { name: /Only some stores/u }));
+
+		fireEvent.click(screen.getByRole("checkbox", { name: STORE_A.name }));
+		fireEvent.click(screen.getByRole("checkbox", { name: STORE_B.name }));
+		expect(screen.getByTestId("store-ids").textContent).toBe(`${STORE_A.id},${STORE_B.id}`);
+		fireEvent.click(screen.getByRole("checkbox", { name: STORE_A.name }));
+		expect(screen.getByTestId("store-ids").textContent).toBe(STORE_B.id);
+
+		fireEvent.click(screen.getByRole("radio", { name: /All stores/u }));
+		expect(screen.getByTestId("store-ids").textContent).toBe("");
+	});
+
+	it("asks for at least one store when only some are chosen", async (): Promise<void> => {
+		renderLocationFields(TWO_STORE_CONTEXT, { ...ALL_LOCATIONS_DEFAULTS, locationScopeType: "SELECTED" });
+
+		await act(async (): Promise<void> => {
+			fireEvent.click(screen.getByRole("button", { name: "Check" }));
+			await Promise.resolve();
+		});
+
+		expect(screen.getByRole("alert").textContent).not.toBe("");
+	});
+
+	it("shows a store's address under its name", (): void => {
+		const withAddress = { ...TWO_STORE_CONTEXT, locations: TWO_STORE_CONTEXT.locations.map((location) => ({ ...location, addressText: `${location.name} street` })) };
+		renderLocationFields(withAddress, { ...ALL_LOCATIONS_DEFAULTS, locationScopeType: "SELECTED" });
+
+		expect(screen.getByText(`${STORE_A.name} street`)).toBeTruthy();
+	});
+
+	it("starts on all stores when the draft has no store choice yet", (): void => {
+		renderLocationFields(TWO_STORE_CONTEXT, { ...ALL_LOCATIONS_DEFAULTS, locationScopeType: undefined, locationIds: undefined });
+
+		expect(screen.getByRole("radio", { name: /All stores/u }).getAttribute("aria-checked")).toBe("true");
 	});
 
 	it("renders nothing for a single-store tenant", (): void => {

@@ -55,6 +55,7 @@ describe("broadcastTimingFields", () => {
 		const at = { sendDate: "2026-11-03", sendTime: "09:00" };
 		expect(broadcastTimingFields({ timing: "now", ...at }, KL)).toEqual({ sendMode: "INSTANT", sendAt: null, localSendAt: null });
 		expect(broadcastTimingFields({ timing: "at-time", ...at }, KL)).toEqual({ sendMode: "INSTANT", sendAt: Date.UTC(2026, 10, 3, 1, 0), localSendAt: null });
+		expect(broadcastTimingFields({ timing: "at-time", sendDate: "", sendTime: "" }, KL)).toEqual({ sendMode: "INSTANT", sendAt: null, localSendAt: null });
 		expect(broadcastTimingFields({ timing: "recipient-local-time", ...at }, KL)).toEqual({
 			sendMode: "RECIPIENT_LOCAL_TIME",
 			sendAt: null,
@@ -84,6 +85,23 @@ describe("buildBroadcastDraft", () => {
 			audience: "Choose who gets it.",
 			channels: "Choose at least one way to send it.",
 		});
+	});
+
+	it("names a send time that is missing or past", () => {
+		const past = buildBroadcastDraft(parts({ schedule: { timing: "at-time", sendDate: "2026-10-01", sendTime: "09:00" } }), KL, NOW);
+		expect(past.ok ? null : past.errors).toEqual({ schedule: "Pick a time that has not passed yet." });
+
+		const missing = buildBroadcastDraft(parts({ schedule: { timing: "recipient-local-time", sendDate: "", sendTime: "" } }), KL, NOW);
+		expect(missing.ok ? null : missing.errors).toEqual({ schedule: "Pick a date and a time." });
+	});
+
+	it("gives a body the draft schema refuses the schema's own words", () => {
+		const insecureLink: RichTextDocument = {
+			type: "doc",
+			content: [{ type: "paragraph", content: [{ type: "text", text: "Menu", marks: [{ type: "link", attrs: { href: "http://example.test" } }] }] }],
+		};
+		const result = buildBroadcastDraft(parts({ body: insecureLink }), KL, NOW);
+		expect(result.ok ? null : result.errors.body).toMatch(/\S/u);
 	});
 
 	it("points an invalid audience at the audience", () => {

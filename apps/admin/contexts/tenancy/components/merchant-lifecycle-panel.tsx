@@ -15,7 +15,6 @@ import {
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { toastMessage } from "@workspace/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -115,8 +114,7 @@ function AppealRow({ tenantId, appeal }: AppealRowProps): React.JSX.Element {
 			{appeal.status === "PENDING" ? (
 				<Can I="REJECT" a="MERCHANT_ORG">
 					<div className="space-y-2">
-						<Label htmlFor={`appeal-note-${appeal.id}`}>Rejection note</Label>
-						<Textarea id={`appeal-note-${appeal.id}`} value={note} onChange={handleNoteChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
+						<Textarea id={`appeal-note-${appeal.id}`} label="Rejection note" value={note} onChange={handleNoteChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
 						<Button type="button" variant="outline" onClick={handleReject} disabled={reject.isPending || note.trim().length === 0}>
 							Reject appeal
 						</Button>
@@ -171,8 +169,7 @@ function MerchantBanSection({ tenantId, action, onDone }: MerchantBanSectionProp
 	return (
 		<section className="space-y-2 border-t pt-6">
 			<h3 className="text-sm font-semibold text-foreground">Ban (super admin)</h3>
-			<Label htmlFor="merchant-ban-reason">{BAN_COPY[action].field}</Label>
-			<Textarea id="merchant-ban-reason" value={reason} onChange={handleReasonChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
+			<Textarea id="merchant-ban-reason" label={BAN_COPY[action].field} value={reason} onChange={handleReasonChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
 			<Button
 				type="button"
 				variant={action === "ban" ? "destructive" : "default"}
@@ -181,6 +178,65 @@ function MerchantBanSection({ tenantId, action, onDone }: MerchantBanSectionProp
 				{BAN_COPY[action].label}
 			</Button>
 		</section>
+	);
+}
+
+interface MerchantSuspensionSectionProps {
+	readonly tenantId: string;
+	readonly action: Exclude<MerchantLifecycleAction, null>;
+	readonly onDone: (title: string) => Promise<void>;
+}
+
+/** The suspend / reinstate control the merchant's state allows: a reason, then the action. */
+function MerchantSuspensionSection({ tenantId, action, onDone }: MerchantSuspensionSectionProps): React.JSX.Element {
+	const { api } = useAuth();
+	const [reason, setReason] = React.useState("");
+	// Each move says what it did, whatever the section shows by the time it answers.
+	const finish = React.useCallback(
+		async (title: string): Promise<void> => {
+			setReason("");
+			await onDone(title);
+		},
+		[onDone],
+	);
+	const suspend = api.rewardsAdmin.suspendTenant.useMutation({
+		onSuccess: () => finish(ACTION_COPY.suspend.success),
+		onError: (error) => {
+			toastMutationError("Could not suspend the merchant", error);
+		},
+	});
+	const reinstate = api.rewardsAdmin.reinstateTenant.useMutation({
+		onSuccess: () => finish(ACTION_COPY.reinstate.success),
+		onError: (error) => {
+			toastMutationError("Could not reinstate the merchant", error);
+		},
+	});
+	const { mutate: suspendTenant } = suspend;
+	const { mutate: reinstateTenant } = reinstate;
+
+	const handleReasonChange = React.useCallback((event: React.ChangeEvent<HTMLTextAreaElement>): void => {
+		setReason(event.target.value);
+	}, []);
+	const handleAction = React.useCallback((): void => {
+		const input = { tenantId, reason: reason.trim() };
+		if (action === "suspend") {
+			suspendTenant(input);
+		} else {
+			reinstateTenant(input);
+		}
+	}, [action, reason, reinstateTenant, suspendTenant, tenantId]);
+
+	return (
+		<div className="space-y-2">
+			<Textarea id="merchant-lifecycle-reason" label={ACTION_COPY[action].field} value={reason} onChange={handleReasonChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
+			<Button
+				type="button"
+				variant={action === "suspend" ? "destructive" : "default"}
+				onClick={handleAction}
+				disabled={suspend.isPending || reinstate.isPending || reason.trim().length === 0}>
+				{ACTION_COPY[action].label}
+			</Button>
+		</div>
 	);
 }
 
@@ -194,9 +250,7 @@ export interface MerchantLifecyclePanelProps {
  * suspension appeals.
  */
 export const MerchantLifecyclePanel = React.forwardRef<HTMLDivElement, MerchantLifecyclePanelProps>(function MerchantLifecyclePanel({ lifecycle }, ref): React.JSX.Element {
-	const { api } = useAuth();
 	const queryClient = useQueryClient();
-	const [reason, setReason] = React.useState("");
 	const action = lifecycleActionFor(lifecycle.lifecycleState);
 	const banAction = banActionFor(lifecycle.lifecycleState);
 	const { isSuperAdmin } = useSuperAdminStatus();
@@ -204,7 +258,6 @@ export const MerchantLifecyclePanel = React.forwardRef<HTMLDivElement, MerchantL
 
 	const refresh = React.useCallback(
 		async (title: string): Promise<void> => {
-			setReason("");
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: apiRouter.rewardsAdmin.getTenantLifecycle.scopeKey({ tenantId: lifecycle.tenantId }) }),
 				queryClient.invalidateQueries({ queryKey: apiRouter.rewardsAdmin.getTenant.scopeKey({ tenantId: lifecycle.tenantId }) }),
@@ -214,34 +267,6 @@ export const MerchantLifecyclePanel = React.forwardRef<HTMLDivElement, MerchantL
 		},
 		[lifecycle.tenantId, queryClient],
 	);
-	const suspend = api.rewardsAdmin.suspendTenant.useMutation({
-		onSuccess: () => refresh(ACTION_COPY.suspend.success),
-		onError: (error) => {
-			toastMutationError("Could not suspend the merchant", error);
-		},
-	});
-	const reinstate = api.rewardsAdmin.reinstateTenant.useMutation({
-		onSuccess: () => refresh(ACTION_COPY.reinstate.success),
-		onError: (error) => {
-			toastMutationError("Could not reinstate the merchant", error);
-		},
-	});
-	const { mutate: suspendTenant } = suspend;
-	const { mutate: reinstateTenant } = reinstate;
-	const isPending = suspend.isPending || reinstate.isPending;
-
-	const handleReasonChange = React.useCallback((event: React.ChangeEvent<HTMLTextAreaElement>): void => {
-		setReason(event.target.value);
-	}, []);
-
-	const handleAction = React.useCallback((): void => {
-		const input = { tenantId: lifecycle.tenantId, reason: reason.trim() };
-		if (action === "suspend") {
-			suspendTenant(input);
-		} else if (action === "reinstate") {
-			reinstateTenant(input);
-		}
-	}, [action, lifecycle.tenantId, reason, reinstateTenant, suspendTenant]);
 
 	return (
 		<div ref={ref}>
@@ -274,13 +299,7 @@ export const MerchantLifecyclePanel = React.forwardRef<HTMLDivElement, MerchantL
 					) : null}
 
 					{action !== null && abilityAllowsCapability(ability, ACTION_PERMISSION[action]) ? (
-						<div className="space-y-2">
-							<Label htmlFor="merchant-lifecycle-reason">{ACTION_COPY[action].field}</Label>
-							<Textarea id="merchant-lifecycle-reason" value={reason} onChange={handleReasonChange} maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH} />
-							<Button type="button" variant={action === "suspend" ? "destructive" : "default"} onClick={handleAction} disabled={isPending || reason.trim().length === 0}>
-								{ACTION_COPY[action].label}
-							</Button>
-						</div>
+						<MerchantSuspensionSection key={action} tenantId={lifecycle.tenantId} action={action} onDone={refresh} />
 					) : null}
 
 					{banAction !== null && isSuperAdmin ? <MerchantBanSection key={banAction} tenantId={lifecycle.tenantId} action={banAction} onDone={refresh} /> : null}

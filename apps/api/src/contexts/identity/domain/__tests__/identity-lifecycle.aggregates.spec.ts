@@ -53,6 +53,13 @@ describe("MfaRecoveryRequest", () => {
 		});
 	}
 
+	it("never completes a request still waiting for review, however long it waits", () => {
+		const pending = stored({ status: "PENDING", reviewedBy: null, reviewedAt: null, scheduledUnlockAt: null });
+
+		expect(pending.complete(ORIGIN, epochMs(NOW + DELAY_MS * 2))).toBe(false);
+		expect(pending.pendingAudits).toEqual([]);
+	});
+
 	it("opens a pending request with its audit row, only for an account with 2FA and no open request", () => {
 		const request = open();
 
@@ -70,6 +77,8 @@ describe("MfaRecoveryRequest", () => {
 
 		expect(request.snapshot).toMatchObject({ status: "APPROVED", reviewedBy: "admin-1", scheduledUnlockAt: NOW + DELAY_MS, notes: "verified by phone" });
 		expect(request.pendingAudits.at(-1)).toMatchObject({ action: MfaRecoveryAuditAction.APPROVED, actorUserId: "admin-1", fromStatus: "PENDING" });
+		expect(request.reviewedInThisUnit).toBe(NOW);
+		expect(request.completedInThisUnit).toBeNull();
 	});
 
 	it("denies without an unlock time, keeping the requester's notes when the reviewer adds none", () => {
@@ -97,7 +106,10 @@ describe("MfaRecoveryRequest", () => {
 		const request = stored();
 
 		expect(request.complete(BACKGROUND_AUDIT_ORIGIN, NOW)).toBe(false);
+		expect(request.completedInThisUnit).toBeNull();
 		expect(request.complete(BACKGROUND_AUDIT_ORIGIN, epochMs(NOW + DELAY_MS))).toBe(true);
+		expect(request.completedInThisUnit).toEqual({ completedAt: NOW + DELAY_MS, reviewerId: "admin-1" });
+		expect(request.reviewedInThisUnit).toBeNull();
 		expect(request.snapshot).toMatchObject({ status: "COMPLETED", completedAt: NOW + DELAY_MS });
 		expect(request.pendingAudits).toEqual([expect.objectContaining({ action: MfaRecoveryAuditAction.COMPLETED, actorUserId: "admin-1" })]);
 		expect(request.pullEvents()).toEqual([expect.any(UserCredentialsChanged)]);
@@ -133,7 +145,7 @@ describe("ImpersonationSession", () => {
 				actionStartedAt: NOW,
 			},
 			NOW,
-		);
+		).session;
 	}
 
 	it("starts a time-boxed session with its START audit row and event", () => {
@@ -168,12 +180,14 @@ describe("ImpersonationSession", () => {
 	it("stops once, for the claims it was started with", () => {
 		const stored: ImpersonationSessionState = { ...start().snapshot };
 		const session = ImpersonationSession.rehydrate(stored);
+		expect(session.endedInThisUnit).toBeNull();
 
 		expect(() => {
 			session.stop({ impersonatorId: "admin-2", targetUserId: "user-1" }, ORIGIN, NOW, NOW);
 		}).toThrow(ImpersonationSessionInvalidError);
 		session.stop({ impersonatorId: "admin-1", targetUserId: "user-1" }, ORIGIN, NOW, NOW);
 		expect(session.wasEnded).toBe(true);
+		expect(session.endedInThisUnit).toBe(NOW);
 		expect(session.snapshot).toMatchObject({ endedAt: NOW, endedBy: "admin-1" });
 		expect(session.pullEvents()).toEqual([expect.any(ImpersonationStopped)]);
 		expect(() => {
@@ -188,9 +202,7 @@ describe("ImpersonationSession", () => {
 		expect(() => {
 			ImpersonationSession.assertImpersonatorRestorable({ ...ADMIN, isSuperAdmin: false });
 		}).toThrow(ImpersonatorNotEligibleError);
-		expect(() => {
-			ImpersonationSession.assertImpersonatorRestorable(ADMIN);
-		}).not.toThrow();
+		expect(ImpersonationSession.assertImpersonatorRestorable(ADMIN)).toBe(ADMIN);
 	});
 
 	it("refuses a stored session that expires before it starts", () => {
@@ -204,6 +216,7 @@ describe("UserProfile", () => {
 
 		profile.chooseLanguage("ms", NOW);
 
+		expect(profile.userId).toBe("user-1");
 		expect(profile.chosenLanguage).toBe("ms");
 		expect(profile.changes).toBeNull();
 		expect(profile.concurrencyToken).toBe(3);

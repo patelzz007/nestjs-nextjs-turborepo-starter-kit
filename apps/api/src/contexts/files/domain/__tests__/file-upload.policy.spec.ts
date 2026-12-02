@@ -2,7 +2,14 @@ import { getFileCategoryPolicy, type FileUploadRequest } from "@workspace/shared
 import { describe, expect, it } from "vitest";
 
 import { FileMimeTypeNotAllowedError, FileOwnerUnresolvedError, FileTooLargeError, FileUploadForbiddenError } from "../errors/files.errors";
-import { assertAvatarIsUploadersOwn, assertUploadWithinCategoryPolicy, isOwnPersonalUpload, resolveFileOwnerId, resolveUploadOwnerId } from "../policies/file-upload.policy";
+import {
+	assertAvatarIsUploadersOwn,
+	assertUploadWithinCategoryPolicy,
+	fileOwnerIdOf,
+	isOwnPersonalUpload,
+	resolveFileOwnerId,
+	resolveUploadOwnerId,
+} from "../policies/file-upload.policy";
 
 const upload: Pick<FileUploadRequest, "fileName" | "mimeType" | "sizeBytes" | "checksumSha256"> = {
 	fileName: "f.png",
@@ -48,6 +55,11 @@ describe("resolveFileOwnerId (stored columns)", () => {
 
 	it("refuses a stored tenant file without its tenant", () => {
 		expect(() => resolveFileOwnerId({ category: "REWARD_IMAGE", productId: null, tenantId: null, userId: "user-7" })).toThrow(FileOwnerUnresolvedError);
+	});
+
+	it("answers null instead of throwing when asked whether the owner is named", () => {
+		expect(fileOwnerIdOf({ category: "PRODUCT_IMAGE", productId: null, tenantId: "org-1", userId: "user-7" })).toBeNull();
+		expect(fileOwnerIdOf({ category: "USER_AVATAR", productId: null, tenantId: null, userId: "user-7" })).toBe("user-7");
 	});
 });
 

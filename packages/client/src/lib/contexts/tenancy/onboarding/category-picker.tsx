@@ -31,22 +31,14 @@ export interface MerchantCategoryPickerProps {
 }
 
 export const MerchantCategoryPicker = React.memo(function MerchantCategoryPicker({ value, onChange, disabled = false }: MerchantCategoryPickerProps): React.JSX.Element {
-	const handleSelect = React.useCallback(
-		(next: MerchantBusinessCategory): void => {
-			if (!disabled) {
-				onChange(next);
-			}
-		},
-		[disabled, onChange],
-	);
-
+	// A disabled picker's buttons are disabled, so a click never reaches here.
 	const createSelectHandler = React.useCallback(
 		(option: MerchantBusinessCategory): (() => void) => {
 			return (): void => {
-				handleSelect(option);
+				onChange(option);
 			};
 		},
-		[handleSelect],
+		[onChange],
 	);
 
 	return (

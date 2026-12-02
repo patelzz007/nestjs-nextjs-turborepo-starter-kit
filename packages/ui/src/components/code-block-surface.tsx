@@ -3,6 +3,7 @@
 // The code block's content and scroll surface (enhancement 8.1: split from code-block.tsx).
 
 import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
 import { type CodeBlockSurfaceProps, CodeBlockSurfacePropsContext, useIsoLayoutEffect } from "./code-block-context";
@@ -140,9 +141,9 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 	   scrollTop to the composed mode's inert viewport was a silent no-op.
 	   Resolved per commit: a short block becomes its own scroller the moment
 	   it outgrows its cap. */
-	const resolveScroller = React.useCallback((): Element | null => {
-		const viewport = viewportRef.current;
-		if (!viewport) return null;
+	/* Called from this surface's effects only, so its viewport is always there. */
+	const resolveScroller = React.useCallback((): Element => {
+		const viewport = mountedElement(viewportRef, "The code block viewport");
 		if (overflowsVertically(viewport)) return viewport;
 
 		let node: HTMLElement | null = viewport.parentElement;
@@ -162,10 +163,8 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 		return viewport;
 	}, []);
 
-	const handleScroll = React.useCallback((): void => {
-		const viewport = viewportRef.current;
-		if (!viewport) return;
-		stickRef.current = distanceFromBottom(viewport) < STICK_TO_BOTTOM_THRESHOLD_PX;
+	const handleScroll = React.useCallback((event: React.UIEvent<HTMLDivElement>): void => {
+		stickRef.current = distanceFromBottom(event.currentTarget) < STICK_TO_BOTTOM_THRESHOLD_PX;
 	}, []);
 
 	/* The ancestor case needs its own listener: the reader's intent has to be
@@ -177,7 +176,7 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 	React.useEffect(() => {
 		if (!streaming || lineCount < 0) return;
 		const scroller = resolveScroller();
-		if (!scroller || scroller === viewportRef.current) return;
+		if (scroller === viewportRef.current) return;
 
 		const onScroll = (): void => {
 			stickRef.current = distanceFromBottom(scroller) < STICK_TO_BOTTOM_THRESHOLD_PX;
@@ -205,9 +204,9 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 		const scroller = resolveScroller();
 		if (!streamStartedRef.current) {
 			streamStartedRef.current = true;
-			stickRef.current = scroller === null || scroller === viewportRef.current || distanceFromBottom(scroller) < STICK_TO_BOTTOM_THRESHOLD_PX;
+			stickRef.current = scroller === viewportRef.current || distanceFromBottom(scroller) < STICK_TO_BOTTOM_THRESHOLD_PX;
 		}
-		if (stickRef.current && scroller && lines.length >= 0) scroller.scrollTop = scroller.scrollHeight;
+		if (stickRef.current && lines.length >= 0) scroller.scrollTop = scroller.scrollHeight;
 	}, [lines, streaming, resolveScroller]);
 
 	/* One listener for the whole surface rather than a handler per line: the
@@ -218,8 +217,8 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 	const trackActive = React.useCallback(
 		(event: Event): void => {
 			if (!tracksActive) return;
-			const target = event.target;
-			const row = target instanceof Element ? target.closest("[data-code-line]") : null;
+			// The row the event landed in, read from its path (the target up to the window).
+			const row = event.composedPath().find((node: EventTarget): node is Element => node instanceof Element && node.hasAttribute("data-code-line"));
 			const value = row?.getAttribute("data-code-line");
 
 			/* No row under the pointer means the gutter, which lives in the <pre>'s
@@ -300,8 +299,7 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 	   element inside is a real button or a listbox option. `focusin` is what
 	   React's bubbling `onFocus` is built on. */
 	React.useEffect(() => {
-		const pre = preRef.current;
-		if (!pre) return;
+		const pre = mountedElement(preRef, "The code block surface");
 		pre.addEventListener("pointerover", trackActive);
 		pre.addEventListener("focusin", trackActive);
 		pre.addEventListener("pointerleave", clearActive);
@@ -313,8 +311,7 @@ export const CodeBlockSurface = React.forwardRef<HTMLDivElement, CodeBlockSurfac
 	}, [trackActive, clearActive]);
 
 	React.useEffect(() => {
-		const viewport = viewportRef.current;
-		if (!viewport) return;
+		const viewport = mountedElement(viewportRef, "The code block viewport");
 		viewport.addEventListener("keydown", handleKeyDown);
 		return (): void => {
 			viewport.removeEventListener("keydown", handleKeyDown);

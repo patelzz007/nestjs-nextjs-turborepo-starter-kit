@@ -18,6 +18,7 @@ import * as React from "react";
 import { rewardTypeLabel } from "@workspace/client/lib/contexts/rewards/reward-offer";
 import { REWARD_LIST_ROW_COVER_RATIO, REWARD_THUMBNAIL_SIZES } from "@/contexts/rewards/lib/reward-cover";
 import { childPath, ROUTE_PREFIXES } from "@/lib/routes";
+import { isLowStock } from "@/contexts/rewards/lib/reward-stock";
 
 export interface RewardListRowProps {
 	readonly reward: RewardResponse;
@@ -29,8 +30,7 @@ export interface RewardListRowProps {
 /** Compact list row for browsing many consumer offers: cover thumbnail with the merchant's mark, then copy and stock. */
 export function RewardListRow({ reward, detailPathPrefix = ROUTE_PREFIXES.dashboardRewards, viewerTier = null }: RewardListRowProps): React.JSX.Element {
 	const expiryLabel = formatEpochMs(reward.expiryDate, "date", PLATFORM_DISPLAY_REGION);
-	const percentLeft = reward.quantityTotal > 0 ? Math.round((reward.quantityRemaining / reward.quantityTotal) * 100) : 0;
-	const isLowStock = percentLeft > 0 && percentLeft <= 20;
+	const isLow = isLowStock(reward.quantityRemaining, reward.quantityTotal);
 	const isSoldOut = reward.quantityRemaining === 0;
 	const isLocked = isRewardLockedFor(reward, viewerTier);
 	const [cover] = reward.images;
@@ -63,9 +63,7 @@ export function RewardListRow({ reward, detailPathPrefix = ROUTE_PREFIXES.dashbo
 						</Badge>
 					) : null}
 					{hasTierMark(reward, viewerTier) ? <TierBadge tier={reward.minimumTier} locked={isLocked} className="shrink-0" /> : null}
-					{isLowStock && !isSoldOut ? (
-						<Badge className="hidden shrink-0 border-transparent bg-warning-soft px-1.5 py-0 text-[10px] text-warning sm:inline-flex">Low</Badge>
-					) : null}
+					{isLow ? <Badge className="hidden shrink-0 border-transparent bg-warning-soft px-1.5 py-0 text-[10px] text-warning sm:inline-flex">Low</Badge> : null}
 					{isSoldOut ? (
 						<Badge variant="destructive-light" className="shrink-0 px-1.5 py-0 text-[10px]">
 							Sold out

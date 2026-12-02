@@ -67,6 +67,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				required: false,
 			},
 			{
+				name: "labelPlacement",
+				type: "FieldLabelPlacement",
+				defaultValue: '"above"',
+				description:
+					"`above` (default): the label over the control. `floating`: the text control (`Input`, `Textarea`, `PasswordInput`) draws the label inside its box, resting there while the field is empty and rising onto the border on focus or once there is a value. Only a text control draws it; vertical fields only.",
+				required: false,
+			},
+			{
 				name: "invalid",
 				type: "boolean",
 				defaultValue: "false",
@@ -358,7 +366,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				name: "testID",
 				type: "string",
 				defaultValue: null,
-				description: "Set on the `TextInput`; the eye button gets `<testID>-visibility`.",
+				description: "Set on the `TextInput`; the eye button gets `<testID>-visibility`, the floating label `<testID>-label`.",
+				required: false,
+			},
+			{
+				name: "labelPlacement",
+				type: "FieldLabelPlacement",
+				defaultValue: '"floating"',
+				description: "`floating` (default): the label rests inside the empty box and rises onto its border on focus or once there is a value. `above`: over the box.",
 				required: false,
 			},
 			{

@@ -16,7 +16,7 @@ import { Text, View } from "react-native";
 import { ignorePress } from "../example-support";
 
 /** The sample KPI the card shows. */
-interface RevenueMetric {
+export interface RevenueMetric {
 	readonly title: string;
 	readonly value: string;
 	/** Change against last month, in percent. */
@@ -35,8 +35,9 @@ const ACTIONS: readonly DropdownMenuItemData<string>[] = [
 	{ value: "remove", label: "Remove", icon: TrashIcon, variant: "destructive" },
 ];
 
-export function Card15Example(): React.JSX.Element {
-	const { title, value, delta, positive, lastMonth } = METRIC;
+/** A KPI card: its figure, the change with a green rise or a red fall, and last month's figure. */
+export function MetricCard({ metric }: { readonly metric: RevenueMetric }): React.JSX.Element {
+	const { title, value, delta, positive, lastMonth } = metric;
 	return (
 		<Card>
 			<CardContent className="gap-5">
@@ -57,4 +58,8 @@ export function Card15Example(): React.JSX.Element {
 			</CardContent>
 		</Card>
 	);
+}
+
+export function Card15Example(): React.JSX.Element {
+	return <MetricCard metric={METRIC} />;
 }

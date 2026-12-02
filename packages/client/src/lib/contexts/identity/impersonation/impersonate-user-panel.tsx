@@ -10,7 +10,7 @@ import * as React from "react";
 import { readPaginatedHasNext, readPaginatedNextCursor } from "../../../api/envelope";
 import { useAbility } from "../../authorization/index";
 import { useAuth } from "../index";
-import { useImpersonation } from "../session/use-impersonation";
+import { useImpersonation, type ImpersonationTarget } from "../session/use-impersonation";
 import { IMPERSONATE_USER_PANEL_LABELS, type ImpersonateUserPanelLabels } from "./impersonate-user-panel-labels";
 import { ImpersonationUsersSkeleton } from "./impersonation-users-skeleton";
 
@@ -47,6 +47,39 @@ export function ImpersonateUserPanel({ isImpersonating, labels = IMPERSONATE_USE
 	return <ImpersonateUserList currentUserId={currentUserId} labels={labels} />;
 }
 
+interface ImpersonationUserRowProps {
+	readonly user: AdminUserDetail;
+	/** The signed-in super-admin, who cannot impersonate themselves. */
+	readonly currentUserId: string;
+	readonly disabled: boolean;
+	readonly impersonateLabel: string;
+	readonly onImpersonate: (target: ImpersonationTarget) => void;
+}
+
+/** One listed user, with the button that asks to act as them. */
+function ImpersonationUserRow({ user, currentUserId, disabled, impersonateLabel, onImpersonate }: ImpersonationUserRowProps): React.JSX.Element {
+	// Only an active account that is neither a super-admin nor the signed-in person can be impersonated.
+	const canImpersonate = user.isActive && !user.isSuperAdmin && user.id !== currentUserId;
+	const handleImpersonate = React.useCallback((): void => {
+		onImpersonate({ userId: user.id, label: user.email });
+	}, [onImpersonate, user.email, user.id]);
+	return (
+		<li className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+			<div className="min-w-0">
+				<p className="truncate font-medium">{user.fullName}</p>
+				<p className="truncate text-xs text-muted-foreground">{user.email}</p>
+			</div>
+			{canImpersonate ? (
+				<Button size="sm" variant="outline" disabled={disabled} onClick={handleImpersonate}>
+					{impersonateLabel}
+				</Button>
+			) : (
+				<span className="text-xs text-muted-foreground">—</span>
+			)}
+		</li>
+	);
+}
+
 /** The user list itself, rendered only once the gate passed (so it never queries the users for anyone else). */
 function ImpersonateUserList({ currentUserId, labels }: { readonly currentUserId: string; readonly labels: ImpersonateUserPanelLabels }): React.JSX.Element {
 	const { api } = useAuth();
@@ -77,46 +110,28 @@ function ImpersonateUserList({ currentUserId, labels }: { readonly currentUserId
 		setCursorHistory([null]);
 	}, []);
 
-	const handleImpersonate = React.useCallback(
-		(userId: string): void => {
-			const target = users.find((candidate: AdminUserDetail): boolean => candidate.id === userId);
-			if (target !== undefined) {
-				requestStart({ userId: target.id, label: target.email });
-			}
-		},
-		[requestStart, users],
-	);
-
-	const handleImpersonateClick = React.useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const userId = event.currentTarget.dataset.userId;
-			if (userId !== undefined) {
-				handleImpersonate(userId);
-			}
-		},
-		[handleImpersonate],
-	);
-
 	const nextCursor = readPaginatedNextCursor(usersQuery.data?.meta);
 	const hasNext = readPaginatedHasNext(usersQuery.data?.meta, false);
 	const hasPrevious = cursorHistory.length > 1;
 
+	// Previous is disabled on the first page, so there is always a page to go back to.
 	const handlePreviousPage = React.useCallback((): void => {
-		if (cursorHistory.length <= 1) {
-			return;
-		}
 		const nextHistory = cursorHistory.slice(0, -1);
 		setCursorHistory(nextHistory);
 		setCursor(nextHistory.at(-1) ?? null);
 	}, [cursorHistory]);
 
-	const handleNextPage = React.useCallback((): void => {
-		if (nextCursor === null) {
-			return;
-		}
-		setCursorHistory((history) => [...history, nextCursor]);
-		setCursor(nextCursor);
-	}, [nextCursor]);
+	// Only a page with a cursor after it can go on (Next is disabled otherwise).
+	const handleNextPage = React.useMemo(
+		(): (() => void) | undefined =>
+			nextCursor === null
+				? undefined
+				: (): void => {
+						setCursorHistory((history) => [...history, nextCursor]);
+						setCursor(nextCursor);
+					},
+		[nextCursor],
+	);
 
 	return (
 		<div className="rounded-lg border bg-card p-6 text-card-foreground shadow-xs">
@@ -136,24 +151,16 @@ function ImpersonateUserList({ currentUserId, labels }: { readonly currentUserId
 					<p className="text-sm text-muted-foreground">{labels.empty}</p>
 				) : (
 					<ul className="max-h-48 divide-y overflow-y-auto rounded-md border">
-						{users.map((user: AdminUserDetail) => {
-							const canImpersonate = user.isActive && !user.isSuperAdmin && user.id !== currentUserId;
-							return (
-								<li key={user.id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-									<div className="min-w-0">
-										<p className="truncate font-medium">{user.fullName}</p>
-										<p className="truncate text-xs text-muted-foreground">{user.email}</p>
-									</div>
-									{canImpersonate ? (
-										<Button size="sm" variant="outline" disabled={impersonation.isPending} data-user-id={user.id} onClick={handleImpersonateClick}>
-											{labels.impersonate}
-										</Button>
-									) : (
-										<span className="text-xs text-muted-foreground">—</span>
-									)}
-								</li>
-							);
-						})}
+						{users.map((user: AdminUserDetail): React.JSX.Element => (
+							<ImpersonationUserRow
+								key={user.id}
+								user={user}
+								currentUserId={currentUserId}
+								disabled={impersonation.isPending}
+								impersonateLabel={labels.impersonate}
+								onImpersonate={requestStart}
+							/>
+						))}
 					</ul>
 				)}
 

@@ -9,6 +9,7 @@
  * See docs/technical/operations/superadmin-bootstrap.md.
  */
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
 import { getApiConfig } from "../../../../config/api-config";
@@ -26,7 +27,7 @@ try {
 	logger.log(formatReferenceDataReport(await createReferenceDataSyncService(systemOperationRunner(tenantTx)).sync()));
 	process.exitCode = SYNC_REFERENCE_DATA_EXIT_CODES.success;
 } catch (error) {
-	logger.error(`The reference data sync failed (sections already committed stay; re-run to continue): ${error instanceof Error ? error.message : "unknown failure"}`);
+	logger.error(`The reference data sync failed (sections already committed stay; re-run to continue): ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 	process.exitCode = SYNC_REFERENCE_DATA_EXIT_CODES.failed;
 } finally {
 	await prisma.$disconnect();

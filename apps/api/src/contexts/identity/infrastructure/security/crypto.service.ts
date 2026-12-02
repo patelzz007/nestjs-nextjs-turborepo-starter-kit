@@ -1,6 +1,6 @@
 import * as crypto from "crypto";
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { z } from "zod";
 
@@ -11,13 +11,19 @@ import type { CredentialCryptoPort } from "../../application/ports/credential-cr
 /** A stored refresh-token digest: lowercase hex SHA-256 (what {@link CryptoService.hashRefreshToken} writes). */
 const RefreshTokenDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
+/** Random bytes in a one-time token: 256 bits, written as 64 hex characters. */
+const RANDOM_TOKEN_BYTES = 32;
+
+/** A numeric code draws each digit from 0–9. */
+const DECIMAL_DIGITS = 10;
+
 @Injectable()
 /** bcrypt hashing and one-time secrets. The provider e2e tests spy on (`app.get(CryptoService)`). */
 export class CryptoService implements CredentialCryptoPort {
 	private readonly saltRounds: number;
 
-	constructor(private readonly config: TypedConfigService) {
-		this.saltRounds = this.config.auth.bcryptSaltRounds;
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "auth">) {
+		this.saltRounds = config.auth.bcryptSaltRounds;
 	}
 
 	/**
@@ -39,7 +45,7 @@ export class CryptoService implements CredentialCryptoPort {
 	 * Used for password reset tokens and other one-time secrets.
 	 */
 	public generateRandomToken(): string {
-		return crypto.randomBytes(32).toString("hex");
+		return crypto.randomBytes(RANDOM_TOKEN_BYTES).toString("hex");
 	}
 
 	/** Deterministic SHA-256 digest for indexed one-time token lookup. */
@@ -79,7 +85,7 @@ export class CryptoService implements CredentialCryptoPort {
 	public generateNumericCode(length: number): string {
 		let result = "";
 		for (let index = 0; index < length; index += 1) {
-			result += crypto.randomInt(0, 10).toString();
+			result += crypto.randomInt(0, DECIMAL_DIGITS).toString();
 		}
 		return result;
 	}

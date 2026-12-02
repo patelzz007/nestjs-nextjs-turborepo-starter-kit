@@ -139,18 +139,20 @@ function CascaderFooterActions({ actions }: CascaderActionsListProps): React.JSX
 
 interface CascaderActionRun {
 	readonly group: string | undefined;
+	/** The entry that started the run: a run is never empty, and its key comes from this. */
+	readonly first: CascaderActionItem;
 	readonly items: readonly CascaderActionItem[];
 }
 
 /** Consecutive entries sharing a `group`, as runs not buckets: two separated runs with the same name stay two. */
 export function groupCascaderActionRuns(items: readonly CascaderActionItem[]): CascaderActionRun[] {
-	const runs: { group: string | undefined; items: CascaderActionItem[] }[] = [];
+	const runs: { group: string | undefined; first: CascaderActionItem; items: CascaderActionItem[] }[] = [];
 	for (const item of items) {
 		const last = runs.at(-1);
 		if (last?.group === item.group && last !== undefined) {
 			last.items.push(item);
 		} else {
-			runs.push({ group: item.group, items: [item] });
+			runs.push({ group: item.group, first: item, items: [item] });
 		}
 	}
 	return runs;
@@ -187,7 +189,7 @@ function CascaderActionList({ items }: CascaderActionListProps): React.JSX.Eleme
 	return (
 		<>
 			{runs.map((run: CascaderActionRun, runIndex: number): React.JSX.Element => (
-				<React.Fragment key={`${run.group ?? ""}:${actionKey(run.items.at(0) ?? { label: "" }, runIndex)}`}>
+				<React.Fragment key={`${run.group ?? ""}:${actionKey(run.first, runIndex)}`}>
 					{run.group === undefined ? (
 						run.items.map((item: CascaderActionItem, position: number): React.JSX.Element => <CascaderActionListEntry key={actionKey(item, position)} item={item} />)
 					) : (
@@ -301,12 +303,12 @@ export interface CascaderSubmenuContextValue {
 /** Marks the subtree INSIDE a flyout. See `inMenu` in `CascaderAction`. */
 const CascaderMenuContext = React.createContext(false);
 
-/** Every entry a menu's roving focus may land on, in DOM order. A disabled `CascaderAction` is INCLUDED: it carries `aria-disabled`. */
-function menuItems(popup: HTMLElement | null): HTMLElement[] {
-	if (popup === null) {
-		return [];
-	}
-	return Array.from(popup.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
+/** A menu entry roving focus may land on. A disabled `CascaderAction` matches: it carries `aria-disabled`, not `disabled`. */
+const MENU_ITEM_SELECTOR = '[role="menuitem"]:not([disabled])';
+
+/** Every entry a menu's roving focus may land on, in DOM order. */
+function menuItems(popup: HTMLElement): HTMLElement[] {
+	return Array.from(popup.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR));
 }
 
 const CascaderSubmenuContext = React.createContext<CascaderSubmenuContextValue | null>(null);
@@ -509,8 +511,8 @@ const CascaderSubmenuContent = React.forwardRef<HTMLDivElement, CascaderSubmenuC
 		if (!byKeyboard) {
 			return true;
 		}
-		const [first] = menuItems(popupRef.current);
-		return first ?? true;
+		// Base UI asks once the popup is mounted, so the ref is set; an empty flyout keeps the popup itself.
+		return popupRef.current?.querySelector<HTMLElement>(MENU_ITEM_SELECTOR) ?? true;
 	}, [keyboardRef]);
 
 	const closeAndReturn = React.useCallback((): void => {
@@ -527,7 +529,8 @@ const CascaderSubmenuContent = React.forwardRef<HTMLDivElement, CascaderSubmenuC
 				return;
 			}
 
-			const items = menuItems(popupRef.current);
+			// The handler sits on the popup, so its `currentTarget` IS the menu.
+			const items = menuItems(event.currentTarget);
 			if (items.length === 0) {
 				return;
 			}

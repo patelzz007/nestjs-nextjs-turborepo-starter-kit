@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertAllowedUploadMime, detectMimeFromMagicBytes, UploadContentRejectedError, verifyMagicBytes } from "../magic-bytes.util";
+import { detectMimeFromMagicBytes, UploadContentRejectedError, uploadMimeRejection, verifyMagicBytes } from "../magic-bytes.util";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0]);
@@ -39,16 +39,17 @@ describe("verifyMagicBytes", () => {
 	});
 });
 
-describe("assertAllowedUploadMime", () => {
-	it("returns the MIME type when it is allowed and matches the bytes", () => {
-		expect(assertAllowedUploadMime(PNG, "image/png", ["image/png"])).toBe("image/png");
+describe("uploadMimeRejection", () => {
+	it("accepts an allowed MIME type that matches the bytes", () => {
+		expect(uploadMimeRejection(PNG, "image/png", ["image/png"])).toBeNull();
 	});
 
-	it("rejects a MIME type outside the allowlist", () => {
-		expect(() => assertAllowedUploadMime(Buffer.from("%PDF-1.7"), "application/pdf", ["image/png"])).toThrow(new UploadContentRejectedError("MIME_NOT_ALLOWED"));
+	it("rejects a MIME type outside the allowlist, or one that is no document type at all", () => {
+		expect(uploadMimeRejection(Buffer.from("%PDF-1.7"), "application/pdf", ["image/png"])).toStrictEqual(new UploadContentRejectedError("MIME_NOT_ALLOWED"));
+		expect(uploadMimeRejection(PNG, "text/x-shellscript", ["image/png"])?.reason).toBe("MIME_NOT_ALLOWED");
 	});
 
 	it("rejects content that lies about its type", () => {
-		expect(() => assertAllowedUploadMime(Buffer.from("<html>"), "image/png", ["image/png"])).toThrow(new UploadContentRejectedError("MAGIC_BYTES_MISMATCH"));
+		expect(uploadMimeRejection(Buffer.from("<html>"), "image/png", ["image/png"])?.reason).toBe("MAGIC_BYTES_MISMATCH");
 	});
 });

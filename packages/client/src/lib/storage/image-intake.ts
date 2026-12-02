@@ -1,4 +1,4 @@
-import { describeImageDimensionProblem, type ImageRules } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, describeImageDimensionProblem, type ImageRules } from "@workspace/shared";
 
 import { canReachMinimum, exportPreparedImage, hasExactAspect, initialImageCrop, readUprightImage } from "./image-preparation";
 
@@ -33,7 +33,7 @@ export async function takeImage(source: File, rules: ImageRules): Promise<ImageI
 			const area = initialImageCrop({ width: image.width, height: image.height }, rules);
 			return { kind: "prepared", file: await exportPreparedImage(image, area, rules, source.name) };
 		} catch (error) {
-			return { kind: "refused", fileName: source.name, message: error instanceof Error ? error.message : "The image could not be prepared." };
+			return { kind: "refused", fileName: source.name, message: caughtValueMessage(CaughtValueSchema.safeParse(error).data) };
 		} finally {
 			image.close();
 		}

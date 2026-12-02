@@ -51,9 +51,9 @@ export function WebhookEndpointFields({ values, disabled, onUrlChange, onDescrip
 	return (
 		<div className="space-y-5">
 			<div className="space-y-1.5">
-				<Label htmlFor="webhook-url">Endpoint URL</Label>
 				<Input
 					id="webhook-url"
+					label="Endpoint URL"
 					type="url"
 					inputMode="url"
 					placeholder="https://example.com/webhooks"
@@ -69,9 +69,9 @@ export function WebhookEndpointFields({ values, disabled, onUrlChange, onDescrip
 				</p>
 			</div>
 			<div className="space-y-1.5">
-				<Label htmlFor="webhook-description">Description (optional)</Label>
 				<Input
 					id="webhook-description"
+					label="Description (optional)"
 					placeholder="What receives these events, e.g. Order system"
 					value={values.description}
 					onChange={onDescriptionChange}

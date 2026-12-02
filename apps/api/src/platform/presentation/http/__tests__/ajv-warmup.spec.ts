@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { CompletePasskeyRegistrationSchema } from "@workspace/shared";
 
-import { AJV_WARMUP_BATCH_SIZE, warmupAjvValidators } from "../ajv-warmup";
+import { AJV_WARMUP_BATCH_SIZE, collectSchemas, warmupAjvValidators } from "../ajv-warmup";
 import { ZodValidationPipe } from "../validation/pipes/zod-validation.pipe";
 
 /** Fresh schemas (validators are cached per schema reference), more than one batch of them. */
@@ -47,11 +47,37 @@ describe("warmupAjvValidators", () => {
 		expect(compile).not.toHaveBeenCalled();
 	});
 
+	it("skips a schema JSON Schema cannot express, leaving it to the pipe's first use, and warms the rest", async () => {
+		const [plain] = schemas(1);
+		if (plain === undefined) {
+			throw new Error("no schema");
+		}
+
+		await expect(warmupAjvValidators([z.object({ at: z.date() }), plain])).resolves.toBe(1);
+	});
+
 	it("checks a request on its input side, so a schema with a transform (a passkey's reported transports) compiles and validates", () => {
 		const pipe = new ZodValidationPipe(CompletePasskeyRegistrationSchema);
 		expect(() => {
 			ZodValidationPipe.warmup(CompletePasskeyRegistrationSchema);
 		}).not.toThrow();
 		expect(() => pipe.transform({ challengeId: "not-a-uuid" })).toThrow();
+	});
+});
+
+describe("collectSchemas", () => {
+	it("collects a schema handed to it, and nothing from a value that is not an object", () => {
+		const schema = z.string();
+
+		expect(collectSchemas(schema)).toEqual([schema]);
+		expect(collectSchemas("not a contract")).toEqual([]);
+	});
+
+	it("walks nested leaves and arrays of leaves, skipping empty slots and bare values", () => {
+		const login = z.object({ email: z.email() });
+		const listed = z.object({ page: z.number() });
+		const loose = z.string();
+
+		expect(collectSchemas({ auth: { login }, missing: null, pages: [{ listed }, loose, "label"], count: 3 })).toEqual([login, listed]);
 	});
 });

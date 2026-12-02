@@ -22,6 +22,16 @@ describe("resolveMutationErrorMessage", () => {
 		expect(resolveMutationErrorMessage(error)).toBe("Too many requests. Try again in 20 seconds.");
 	});
 
+	it("prefers the caller's own words for a 429 over the wait the API named", () => {
+		const error = new ApiError({ message: "Too Many Requests", error: "RATE_LIMITED", statusCode: 429 }, { details: { retryAfterSeconds: 20 } });
+
+		expect(resolveMutationErrorMessage(error, { RATE_LIMITED: "Slow down a little." })).toBe("Slow down a little.");
+	});
+
+	it("uses the generic fallback for an API failure with neither a code nor a message", () => {
+		expect(resolveMutationErrorMessage(new ApiError({ message: "", statusCode: 500 }))).toBe(UNKNOWN_MUTATION_ERROR_MESSAGE);
+	});
+
 	it("maps a transport-level code to its generic message", () => {
 		expect(resolveMutationErrorMessage(apiError("RATE_LIMITED", "ThrottlerException: Too Many Requests", 429))).toBe(STANDARD_MUTATION_ERROR_MESSAGES.RATE_LIMITED);
 	});

@@ -2,7 +2,7 @@ import type { FileUploadRequest } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
-import { FileCategoryAccessRegistry, FileCategoryAccessUnregisteredError } from "../ports/file-category-access.port";
+import { FileCategoryAccessRegistry, FileCategoryAccessUnregisteredError, uploaderOnly, type FileAccessSubject } from "../ports/file-category-access.port";
 import { bindFileReferenceGuard, FileReferenceGuardRegistry, type FileReferenceBlock, type FileReferenceGuard, type FileReferenceSubject } from "../ports/file-reference.port";
 import { CHECKSUM, FILE_ID, ORG_ID, RecordingAccessRule, UPLOADER_ID, cleanupActor, userActor } from "./fakes/files.fakes";
 
@@ -66,6 +66,18 @@ describe("FileCategoryAccessRegistry", () => {
 	});
 });
 
+describe("uploaderOnly", () => {
+	const PERSONAL = { id: FILE_ID, category: "USER_AVATAR", uploadedById: UPLOADER_ID, tenantId: null, productId: null } satisfies FileAccessSubject;
+
+	it("lets the uploader act on their own file", async () => {
+		await expect(uploaderOnly({ userId: UPLOADER_ID, isSuperAdmin: false }, PERSONAL, "read")).resolves.toBeUndefined();
+	});
+
+	it("refuses anyone else with the action's code", async () => {
+		await expect(uploaderOnly({ userId: ORG_ID, isSuperAdmin: false }, PERSONAL, "delete")).rejects.toMatchObject({ code: "FILE_DELETE_FORBIDDEN" });
+	});
+});
+
 describe("FileReferenceGuardRegistry", () => {
 	it("asks only the category's guards, each through its own scope on the same transaction, and returns the first block", async () => {
 		const registry = new FileReferenceGuardRegistry<string>();
@@ -80,6 +92,15 @@ describe("FileReferenceGuardRegistry", () => {
 		await expect(registry.blockDelete(SUBJECT, "tx-1", new TransactionalEventCollector())).resolves.toBe("KYB_EVIDENCE");
 		expect(clear.seen).toEqual(["tx-1"]);
 		expect(other.seen).toEqual([]);
+	});
+
+	it("lets the file go when no guard of its category blocks it", async () => {
+		const registry = new FileReferenceGuardRegistry<string>();
+		const clear = new MarkerGuard(["MERCHANT_KYB"], "actor", null);
+		registry.register(bindFileReferenceGuard(clear, { create: (db: string): { readonly db: string } => ({ db }) }));
+
+		await expect(registry.blockDelete(SUBJECT, "tx-1", new TransactionalEventCollector())).resolves.toBeNull();
+		expect(clear.seen).toEqual(["tx-1"]);
 	});
 
 	it("runs a deletion as a system operation only when an owner of that category asks for it", () => {

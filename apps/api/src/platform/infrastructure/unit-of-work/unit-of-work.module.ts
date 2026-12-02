@@ -12,6 +12,16 @@ import { TransactionalEventDispatcher } from "./transactional-event-dispatcher";
 /** After-commit publisher token. The Nest `EventBus` is the adapter. */
 export const AFTER_COMMIT_PUBLISHER = Symbol("AFTER_COMMIT_PUBLISHER");
 
+/** Publishes each committed event on Nest's `EventBus` (its handlers run after the commit, never inside it). */
+export function eventBusAfterCommitPublisher(eventBus: Pick<EventBus, "publish">): AfterCommitPublisher {
+	return {
+		publish(event): Promise<void> {
+			eventBus.publish(event);
+			return Promise.resolve();
+		},
+	};
+}
+
 @Module({
 	imports: [OutboxModule],
 	providers: [
@@ -35,12 +45,7 @@ export const AFTER_COMMIT_PUBLISHER = Symbol("AFTER_COMMIT_PUBLISHER");
 		{
 			provide: AFTER_COMMIT_PUBLISHER,
 			inject: [EventBus],
-			useFactory: (eventBus: EventBus): AfterCommitPublisher => ({
-				publish(event): Promise<void> {
-					eventBus.publish(event);
-					return Promise.resolve();
-				},
-			}),
+			useFactory: eventBusAfterCommitPublisher,
 		},
 	],
 	exports: [InTransactionEventRegistry, IntegrationEventMapperRegistry, TransactionalEventDispatcher, AFTER_COMMIT_PUBLISHER],

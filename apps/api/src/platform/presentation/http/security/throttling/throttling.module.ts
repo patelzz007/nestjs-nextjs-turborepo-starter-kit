@@ -1,4 +1,4 @@
-import { type DynamicModule, Module, type OnModuleInit } from "@nestjs/common";
+import { type DynamicModule, Inject, Module, type OnModuleInit } from "@nestjs/common";
 import { ThrottlerModule } from "@nestjs/throttler";
 
 import { ConfigModule } from "../../../../../config/config.module";
@@ -30,8 +30,8 @@ const throttlerRegistration: DynamicModule = ThrottlerModule.forRootAsync({
 })
 export class ThrottlingModule implements OnModuleInit {
 	public constructor(
-		private readonly registry: RateLimitPolicyRegistry,
-		private readonly config: TypedConfigService,
+		@Inject(RateLimitPolicyRegistry) private readonly registry: Pick<RateLimitPolicyRegistry, "register">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "rateLimits">,
 	) {}
 
 	/** The route throttlers, as the admin Rate limits page lists them (ADR 071). */

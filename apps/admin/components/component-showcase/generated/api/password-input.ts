@@ -40,6 +40,21 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				required: false,
 			},
 			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label: it rests inside the empty box and rises onto the outline on focus or once there is a value, and the placeholder shows only while the field has focus. `className` then styles the outlined box (its width and margins). Without it the input is the plain box a separate `Label` names.",
+				required: false,
+			},
+			{
+				name: "controlClassName",
+				type: "string",
+				defaultValue: null,
+				description: "With a `label`: extra classes for the typed text (a code's `font-mono uppercase`), since `className` styles the box.",
+				required: false,
+			},
+			{
 				name: "visible",
 				type: "boolean",
 				defaultValue: null,

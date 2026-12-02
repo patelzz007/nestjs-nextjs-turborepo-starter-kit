@@ -7,7 +7,7 @@ import type { RequestAuditPort } from "../../application/ports/request-audit.por
 /** The request's HTTP audit row written in the unit-of-work transaction (the interceptor then does not write it again). */
 export class TransactionalRequestAudit implements RequestAuditPort {
 	public constructor(
-		private readonly auditTrail: AuditTrailService,
+		private readonly auditTrail: Pick<AuditTrailService, "recordInTransaction">,
 		private readonly db: AuditLogWriter,
 	) {}
 

@@ -1,7 +1,14 @@
 import type { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { LIST_SLOT_INDEX, PlatformEventEnvelopeSchema, type PlatformEventInput } from "@workspace/shared";
+import {
+	LIST_SLOT_INDEX,
+	NOTIFICATION_EMAIL_OUTBOX_TOPIC,
+	NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE,
+	PlatformEventEnvelopeSchema,
+	type NotificationEmailRequestedPayload,
+	type PlatformEventInput,
+} from "@workspace/shared";
 
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { RequestContextService } from "../../context/request-context";
@@ -172,7 +179,49 @@ describe("PlatformOutboxService.recordTelemetry", () => {
 	});
 });
 
+describe("PlatformOutboxService.enqueueEmailRequestInTransaction", () => {
+	const EMAIL_LOG_ID = "3f8a1c2e-5b6d-4e7f-8a9b-0c1d2e3f4a5b";
+	const REQUEST: NotificationEmailRequestedPayload = { emailLogId: EMAIL_LOG_ID, templateKey: "verification", props: { code: "123456" } };
+
+	beforeEach(() => {
+		store.committed.length = 0;
+		store.insertedCountOverride = null;
+	});
+
+	it("writes the email request for the email queue, keyed by its log row and stamped with the request's correlation id", async () => {
+		const requestContext = new RequestContextService();
+
+		const id = await requestContext.run({ correlationId: "corr-email", ip: undefined, userAgent: undefined, edgeLocation: undefined }, () =>
+			store.transaction(async (tx) => createService(requestContext).enqueueEmailRequestInTransaction(tx, REQUEST)),
+		);
+
+		const [row] = store.committed;
+		expect(row).toMatchObject({
+			id,
+			topic: NOTIFICATION_EMAIL_OUTBOX_TOPIC,
+			eventType: NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE,
+			partitionKey: EMAIL_LOG_ID,
+			correlationId: "corr-email",
+			status: "PENDING",
+			payload: { type: NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE, correlationId: "corr-email", payload: REQUEST },
+		});
+	});
+
+	it("writes it without a correlation id outside a request, and fails loudly when the insert did not write one row", async () => {
+		await store.transaction(async (tx) => createService().enqueueEmailRequestInTransaction(tx, REQUEST));
+		const [row] = store.committed;
+		expect(row?.correlationId).toBeNull();
+
+		store.insertedCountOverride = 0;
+		await expect(store.transaction(async (tx) => createService().enqueueEmailRequestInTransaction(tx, REQUEST))).rejects.toThrow(OutboxEnqueueError);
+	});
+});
+
 describe("resolvePartitionKey", () => {
+	it("keys a feature flag exposure batch by the app that sent it", () => {
+		expect(resolvePartitionKey({ type: "feature_flag.exposure", payload: { app: "mobile", exposures: [] } })).toBe("mobile");
+	});
+
 	it("keys session events by user", () => {
 		expect(resolvePartitionKey(LOGOUT_EVENT)).toBe(USER_ID);
 	});

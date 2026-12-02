@@ -1,5 +1,6 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
+import type { ErasureSystemTransactions } from "../../platform/infrastructure/personal-data/erasure-helpers";
 import { pendingPaymentBlocker } from "./infrastructure/personal-data/payments-erasure";
 import type { Prisma } from "@prisma/client";
 
@@ -88,8 +89,8 @@ import { WebhooksInboundModule } from "../webhooks/inbound/public-api";
 })
 export class PaymentsModule implements OnModuleInit {
 	public constructor(
-		private readonly erasure: PersonalDataErasureRegistry,
-		private readonly erasureTransactions: TenantTransactionService,
+		@Inject(PersonalDataErasureRegistry) private readonly erasure: Pick<PersonalDataErasureRegistry, "registerBlocker">,
+		@Inject(TenantTransactionService) private readonly erasureTransactions: ErasureSystemTransactions,
 	) {}
 
 	/** Registers this context's part of account erasure (ADR 077). */

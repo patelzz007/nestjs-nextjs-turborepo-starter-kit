@@ -1,13 +1,8 @@
-import { hostname } from "node:os";
-
-import { getQueueToken } from "@nestjs/bullmq";
 import { Module, type Provider } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import type { Prisma } from "@prisma/client";
-import { ALL_QUEUE_NAMES, epochMs, OPS_HOUR_MS, PLATFORM_DISPLAY_REGION, QUEUE_NAMES, type LoadTestJob, type QueueName } from "@workspace/shared";
+import { PLATFORM_DISPLAY_REGION } from "@workspace/shared";
 import { KafkaProducerService, REDIS_PUBLISHER } from "@workspace/messaging/nest";
-import type { Queue } from "bullmq";
-import type { Redis } from "ioredis";
 
 import { getApiConfig } from "../../config/api-config";
 import { TypedConfigService } from "../../config/typed-config.service";
@@ -24,7 +19,6 @@ import { RATE_LIMITER, type RateLimiter } from "../../platform/application/ports
 import { TENANT_RATE_LIMIT_OVERRIDES, type TenantRateLimitOverridesPort } from "../../platform/application/ports/tenant-rate-limit-overrides.port";
 import { RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
-import { HEALTH_PROBE_PATHS } from "../../platform/infrastructure/http/probe-routes";
 import { OBJECT_STORAGE, StorageModule, type ObjectStorage } from "../../platform/infrastructure/storage";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import { LoadTestTrafficKeys } from "../../platform/infrastructure/throttling/load-test-traffic-keys";
@@ -79,43 +73,38 @@ import {
 	STATUS_PAGE,
 	OPS_BACKUP_RUN_OPERATION,
 	OPS_HISTORY_MAINTAIN_OPERATION,
-	OPS_INSTANCE_RECORD_OPERATION,
 	OPS_MONITOR_COLLECT_OPERATION,
 	OPS_READS,
 	OPS_UNIT_OF_WORK,
-	OPS_RESTORE_DRILL_OPERATION,
 } from "./application/ports/operations.tokens";
 import { OPS_LIVE_STORE, type OpsLiveStore } from "./application/ports/ops-live-store.port";
 import { BackupRunner } from "./application/services/backup-runner";
 import { HistoryMaintainer } from "./application/services/history-maintainer";
-import { InstanceReporter } from "./application/services/instance-reporter";
+import type { InstanceReporter } from "./application/services/instance-reporter";
 import { LoadTestRecorder } from "./application/services/load-test-recorder";
 import { OperationsMonitor } from "./application/services/operations-monitor";
 import { OperationsReadService } from "./application/services/operations-read.service";
-import { OperationsQueueModule } from "./infrastructure/backup/operations-queue.module";
-import {
-	BullBackupQueue,
-	BullRestoreDrillQueue,
-	InlineBackupQueue,
-	InlineRestoreDrillQueue,
-	type OpsBackupJob,
-	type OpsRestoreDrillJob,
-} from "./infrastructure/backup/backup-queue";
 import { PgRestoreDrillAdapter } from "./infrastructure/backup/pg-restore-drill.adapter";
 import { RESTORE_DRILL, RESTORE_DRILL_QUEUE, RESTORE_DRILL_SERVICE, type RestoreDrillPort, type RestoreDrillQueuePort } from "./application/ports/restore-drill.port";
 import { RestoreDrillService } from "./application/services/restore-drill.service";
 import { ObjectStorageBackupAdapter } from "./infrastructure/backup/object-storage-backup.adapter";
 import { PgDumpAdapter } from "./infrastructure/backup/pg-dump.adapter";
-import { CloudServerFactsRegistry } from "./infrastructure/cloud/cloud-server-facts.registry";
 import { ProcessMetricsSampler } from "./infrastructure/instance/process-metrics.sampler";
 import { RequestMetricsRecorder } from "./infrastructure/instance/request-metrics.recorder";
-import { InMemoryOpsLiveStore, RedisOpsLiveStore } from "./infrastructure/live/redis-ops-live.store";
-import { BullLoadTestQueue, LoadTestEventsListener, RandomLoadTestPasswords, UnavailableLoadTestQueue } from "./infrastructure/load-test/load-test-queue";
+import { RandomLoadTestPasswords } from "./infrastructure/load-test/load-test-queue";
 import { LoadTestRewardImage } from "./infrastructure/load-test/load-test-reward-image";
 import { OperationsScheduler } from "./infrastructure/operations.scheduler";
+import {
+	apiInstanceReporter,
+	cloudServerFacts,
+	opsLiveStore,
+	dependencyProbes,
+	operationsQueueImports,
+	operationsQueueProviders,
+	queueAdmin,
+} from "./infrastructure/operations.wiring";
 import { OperationsScopeFactory } from "./infrastructure/persistence/operations-scope.factory";
 import { PrismaOperationsReads } from "./infrastructure/persistence/prisma-operations.reads";
-import { EndpointsProbe, KafkaProbe, PostgresProbe, QueuesProbe, RabbitMqProbe, RedisProbe, type CountableQueue } from "./infrastructure/probes/dependency-probes";
 import { OperationsAgentController } from "./presentation/http/operations-agent.controller";
 import { OperationsBackupFileController, OperationsBackupsController } from "./presentation/http/operations-backups.controller";
 import { OperationsController } from "./presentation/http/operations.controller";
@@ -124,7 +113,6 @@ import { OperationsTrafficController } from "./presentation/http/operations-traf
 import { OperationsTrafficService } from "./application/services/operations-traffic";
 import { QUEUE_ADMIN, type QueueAdminPort } from "./application/ports/queue-admin.port";
 import { OperationsQueuesService } from "./application/services/operations-queues.service";
-import { BullMqQueueAdmin, UnavailableQueueAdmin, type AdministeredQueue } from "./infrastructure/queues/bullmq-queue-admin.adapter";
 import { OperationsQueuesController } from "./presentation/http/operations-queues.controller";
 import { OpenStatusIncidentHandler, PostStatusIncidentUpdateHandler } from "./application/commands/status-page/status-page.handlers";
 import { PUBLIC_STATUS_READS, type PublicStatusReads } from "./application/ports/public-status-reads.port";
@@ -135,7 +123,6 @@ import { OperationsStatusController, PublicStatusController } from "./presentati
 // Queue wiring is decided at load time from the validated config (like the files context): BullMQ
 // when Redis is configured (always in production), in this process otherwise.
 const hasRedis: boolean = getApiConfig().messaging.redisUrl !== undefined;
-const HOURS_PER_DAY = 24;
 
 const COMMAND_HANDLERS: readonly Provider[] = [
 	RegisterOpsServerHandler,
@@ -156,80 +143,6 @@ const COMMAND_HANDLERS: readonly Provider[] = [
 	PurgeLoadTestDataHandler,
 ];
 
-/** The job queues' adapters: BullMQ with Redis, in-process (backups) or unavailable (load tests) without. */
-const QUEUE_PROVIDERS: readonly Provider[] = hasRedis
-	? [
-			{
-				provide: BACKUP_QUEUE,
-				inject: [getQueueToken(QUEUE_NAMES.operationsBackup)],
-				useFactory: (queue: Queue<OpsBackupJob>): BackupQueuePort => new BullBackupQueue(queue),
-			},
-			{
-				provide: RESTORE_DRILL_QUEUE,
-				inject: [getQueueToken(QUEUE_NAMES.operationsBackup)],
-				useFactory: (queue: Queue<OpsBackupJob | OpsRestoreDrillJob>): RestoreDrillQueuePort => new BullRestoreDrillQueue(queue),
-			},
-			{
-				provide: LOAD_TEST_QUEUE,
-				inject: [getQueueToken(QUEUE_NAMES.operationsLoadTest)],
-				useFactory: (queue: Queue<LoadTestJob>): LoadTestQueuePort => new BullLoadTestQueue(queue),
-			},
-			{
-				provide: LoadTestEventsListener,
-				inject: [LOAD_TEST_RECORDER, TypedConfigService],
-				useFactory: (recorder: LoadTestRecorder, config: TypedConfigService): LoadTestEventsListener =>
-					new LoadTestEventsListener(recorder, config.messaging.redisUrl ?? "", config.messaging.bullPrefix),
-			},
-		]
-	: [
-			{
-				provide: BACKUP_QUEUE,
-				inject: [ModuleRef],
-				// The runner is resolved when a backup is queued (the runner itself needs this queue).
-				useFactory: (moduleRef: ModuleRef): BackupQueuePort => new InlineBackupQueue((backupId) => moduleRef.get<BackupRunner>(BACKUP_RUNNER).run(backupId)),
-			},
-			{
-				provide: RESTORE_DRILL_QUEUE,
-				inject: [ModuleRef],
-				useFactory: (moduleRef: ModuleRef): RestoreDrillQueuePort =>
-					new InlineRestoreDrillQueue(async (): Promise<void> => {
-						await moduleRef
-							.get<RestoreDrillService>(RESTORE_DRILL_SERVICE)
-							.run(systemActor(OPS_RESTORE_DRILL_OPERATION, "job", null, "Restore the latest backup into a throwaway database and check it", null));
-					}),
-			},
-			{ provide: LOAD_TEST_QUEUE, useFactory: (): LoadTestQueuePort => new UnavailableLoadTestQueue() },
-		];
-
-/** The probe of every dependency the instances need (Strategy: one class each). */
-function dependencyProbes(
-	config: TypedConfigService,
-	reads: OperationsReads,
-	transactions: TenantTransactionService,
-	redis: Redis | null,
-	kafka: KafkaProducerService,
-	moduleRef: ModuleRef,
-	clock: Clock,
-): DependencyProbe[] {
-	const actor = systemActor(OPS_MONITOR_COLLECT_OPERATION, "job", null, "Check the database's statistics", null);
-	const queues: CountableQueue[] | null = hasRedis ? ALL_QUEUE_NAMES.map((name) => moduleRef.get<Queue>(getQueueToken(name), { strict: false })) : null;
-	return [
-		new PostgresProbe(
-			(work) => transactions.withSystemOperation({ operation: OPS_MONITOR_COLLECT_OPERATION, reason: "Read the database's statistics", actorUserId: null }, (db) => work(db)),
-			async () => {
-				const dayAgo = epochMs(Math.max(0, clock.now() - HOURS_PER_DAY * OPS_HOUR_MS));
-				const points = await reads.read(actor, (scope) => scope.history.dependencyPoints("POSTGRES", "MINUTE", dayAgo, epochMs(dayAgo + OPS_HOUR_MS)));
-				return points.at(0)?.sizeBytes ?? null;
-			},
-		),
-		new RedisProbe(redis),
-		new QueuesProbe(queues),
-		new KafkaProbe(kafka, config.messaging.kafkaBrokers?.length ?? 0),
-		new RabbitMqProbe(config.messaging.rabbitmqUrl),
-		new EndpointsProbe([`${config.http.publicUrl}/${HEALTH_PROBE_PATHS.liveness}`, config.clientApps.webUrl, config.clientApps.adminUrl, config.clientApps.merchantUrl]),
-	];
-}
-
 /**
  * The operations context (ADR 068): the platform's servers (reported by their server agents),
  * instances (each API process reports itself), dependencies, metric history and alerts; database
@@ -237,7 +150,7 @@ function dependencyProbes(
  * RLS and reached through named `operations.*` / `load_test.*` system operations.
  */
 @Module({
-	imports: [PrismaModule, UnitOfWorkModule, SystemCommandModule, NotificationsModule, FilesModule, StorageModule, ...(hasRedis ? [OperationsQueueModule] : [])],
+	imports: [PrismaModule, UnitOfWorkModule, SystemCommandModule, NotificationsModule, FilesModule, StorageModule, ...operationsQueueImports(hasRedis)],
 	controllers: [
 		OperationsController,
 		OperationsBackupsController,
@@ -253,8 +166,7 @@ function dependencyProbes(
 		{
 			provide: OPS_LIVE_STORE,
 			inject: [REDIS_PUBLISHER, TypedConfigService],
-			useFactory: (redis: Redis | null, config: TypedConfigService): OpsLiveStore =>
-				redis === null ? new InMemoryOpsLiveStore() : new RedisOpsLiveStore(redis, config.redisNamespace),
+			useFactory: opsLiveStore,
 		},
 		{
 			provide: OPS_UNIT_OF_WORK,
@@ -275,7 +187,7 @@ function dependencyProbes(
 		{
 			provide: CLOUD_SERVER_FACTS,
 			inject: [TypedConfigService],
-			useFactory: (config: TypedConfigService): CloudServerFactsPort => CloudServerFactsRegistry.fromTokens(config.operations.cloudTokens, (url, init) => fetch(url, init)),
+			useFactory: (config: TypedConfigService): CloudServerFactsPort => cloudServerFacts(config),
 		},
 		{
 			provide: DEPENDENCY_PROBES,
@@ -309,25 +221,8 @@ function dependencyProbes(
 		{
 			provide: INSTANCE_REPORTER,
 			inject: [CLOCK, OPS_LIVE_STORE, OPS_UNIT_OF_WORK, RequestMetricsRecorder, PrismaService],
-			useFactory: (clock: Clock, live: OpsLiveStore, uow: UnitOfWork<OperationsScope>, requests: RequestMetricsRecorder, prisma: PrismaService): InstanceReporter => {
-				const sampler = new ProcessMetricsSampler();
-				sampler.start();
-				return new InstanceReporter({
-					service: "api",
-					hostname: hostname(),
-					pid: process.pid,
-					clock,
-					live,
-					uow,
-					actor: systemActor(OPS_INSTANCE_RECORD_OPERATION, "job", null, "Record this instance's finished minute", null),
-					sample: () => sampler.sample(),
-					takeMinuteRequests: () => requests.takeMinute(),
-					dbPool: () => {
-						const pool = prisma.connectionPool();
-						return { inUse: pool.totalCount - pool.idleCount, waiting: pool.waitingCount };
-					},
-				});
-			},
+			useFactory: (clock: Clock, live: OpsLiveStore, uow: UnitOfWork<OperationsScope>, requests: RequestMetricsRecorder, prisma: PrismaService): InstanceReporter =>
+				apiInstanceReporter(clock, live, uow, requests, prisma, new ProcessMetricsSampler()),
 		},
 		{
 			provide: OPERATIONS_MONITOR,
@@ -394,11 +289,8 @@ function dependencyProbes(
 		},
 		{
 			provide: QUEUE_ADMIN,
-			inject: [ModuleRef],
-			useFactory: (moduleRef: ModuleRef): QueueAdminPort =>
-				hasRedis
-					? new BullMqQueueAdmin(ALL_QUEUE_NAMES, (name: QueueName): AdministeredQueue => moduleRef.get<Queue>(getQueueToken(name), { strict: false }))
-					: new UnavailableQueueAdmin(),
+			inject: [TypedConfigService, ModuleRef],
+			useFactory: queueAdmin,
 		},
 		{
 			provide: OPERATIONS_QUEUES,
@@ -451,7 +343,7 @@ function dependencyProbes(
 				}),
 		},
 		OperationsScheduler,
-		...QUEUE_PROVIDERS,
+		...operationsQueueProviders(hasRedis),
 		...COMMAND_HANDLERS,
 	],
 	exports: [RequestMetricsRecorder],

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { TenantLifecycleStateSchema, UuidParamSchema } from "@workspace/shared";
 
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
@@ -10,7 +10,7 @@ const TENANT_ROUTE_SELECT = { id: true, slug: true, lifecycleState: true };
 /** Tenant lookups: by route key for request resolution (`auth.membership.lookup`), by id for the single-tenant boot check. */
 @Injectable()
 export class PrismaTenantRouteLookup implements TenantRouteLookup {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	public async findLiveById(tenantId: string): Promise<TenantRouteRecord | null> {
 		const row = await this.tenantTx.withSystemOperation(

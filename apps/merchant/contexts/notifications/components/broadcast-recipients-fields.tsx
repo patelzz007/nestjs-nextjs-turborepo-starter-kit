@@ -79,12 +79,10 @@ export function BroadcastRecipientsFields({ tenantSlug, values, onChange, initia
 
 	const handleModeChange = React.useCallback(
 		(value: string): void => {
-			const parsed = BroadcastRecipientsModeSchema.safeParse(value);
-			if (parsed.success) {
-				onChange({ recipients: parsed.data });
-			}
+			// The radios offer only the schema's modes; anything else keeps the current one.
+			onChange({ recipients: BroadcastRecipientsModeSchema.catch(values.recipients).parse(value) });
 		},
-		[onChange],
+		[onChange, values.recipients],
 	);
 	const handleDaysChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
@@ -97,12 +95,10 @@ export function BroadcastRecipientsFields({ tenantSlug, values, onChange, initia
 	);
 	const handleRedeemedChange = React.useCallback(
 		(value: string | null): void => {
-			const parsed = BroadcastRedeemedFilterSchema.safeParse(value);
-			if (parsed.success) {
-				onChange({ redeemed: parsed.data });
-			}
+			// The select offers only the schema's filters; a cleared select (null) keeps the current one.
+			onChange({ redeemed: BroadcastRedeemedFilterSchema.catch(values.redeemed).parse(value) });
 		},
-		[onChange],
+		[onChange, values.redeemed],
 	);
 	const handleAdd = React.useCallback(
 		(option: CustomerPickerOption): void => {
@@ -150,9 +146,9 @@ export function BroadcastRecipientsFields({ tenantSlug, values, onChange, initia
 			{values.recipients === "all-customers" ? (
 				<div className="grid gap-4 sm:grid-cols-2">
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="claimedWithinDays">Claimed in the last (days)</Label>
 						<Input
 							id="claimedWithinDays"
+							label="Claimed in the last (days)"
 							type="number"
 							inputMode="numeric"
 							min={BROADCAST_CLAIMED_WITHIN_MIN_DAYS}
@@ -163,9 +159,8 @@ export function BroadcastRecipientsFields({ tenantSlug, values, onChange, initia
 						/>
 					</div>
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="redeemed">Redeemed</Label>
 						<Select<BroadcastRedeemedFilter> items={REDEEMED_OPTIONS} value={values.redeemed} onValueChange={handleRedeemedChange} disabled={disabled}>
-							<SelectTrigger id="redeemed">
+							<SelectTrigger id="redeemed" label="Redeemed">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>

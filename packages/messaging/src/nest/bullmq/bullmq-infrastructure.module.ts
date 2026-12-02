@@ -12,7 +12,8 @@ import { MESSAGING_OPTIONS, MESSAGING_QUEUE_NAMES } from "../tokens";
 export class BullMqHealthIndicator implements MessagingHealthIndicator {
 	public constructor(
 		@Inject(MESSAGING_OPTIONS) private readonly options: ResolvedMessagingOptions,
-		private readonly healthQueue: Queue,
+		/** The queue it probes; only its job counts are read. */
+		private readonly healthQueue: Pick<Queue, "getJobCounts">,
 	) {}
 
 	public isEnabled(): boolean {

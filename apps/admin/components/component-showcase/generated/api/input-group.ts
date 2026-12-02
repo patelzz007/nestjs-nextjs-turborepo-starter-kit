@@ -9,7 +9,31 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		kind: "component",
 		module: "@workspace/ui/components/input-group",
 		description: "One border around a control and its addons. Focus and `aria-invalid` on the control style the whole group.",
-		props: [],
+		props: [
+			{
+				name: "variant",
+				type: '"bare" | "outline" | null',
+				defaultValue: '"outline"',
+				description:
+					"`outline`: the group draws its own border, focus ring and invalid ring. `bare`: none, for a group inside a frame that draws them (a `FloatingLabelFrame`).",
+				required: false,
+			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label on the group's outline, given with `htmlFor`: it rests inside the empty box and rises on focus or once the control holds a value; a leading addon (\"RM\") keeps it raised. `className` then styles the outlined box. Without it a separate `Label` names the group's control.",
+				required: false,
+			},
+			{
+				name: "htmlFor",
+				type: "string",
+				defaultValue: null,
+				description: "With `label`: the `id` of the group's control, which the label names. The label is drawn only with both.",
+				required: false,
+			},
+		],
 		inherits: ["HTML attributes"],
 		signature: null,
 	},
@@ -90,12 +114,12 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "InputGroupInput",
 		kind: "component",
 		module: "@workspace/ui/components/input-group",
-		description: "The group's single-line control: an `Input` without its own border.",
+		description: "The group's single-line control: an `Input` without its own border. The group is the outlined box, so the control takes no `label`.",
 		props: [
 			{
 				name: "variant",
 				type: '"default" | null',
-				defaultValue: null,
+				defaultValue: '"outline"',
 				description: "The field's look; one shared treatment for every text-like input.",
 				required: false,
 			},
@@ -118,6 +142,13 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				type: "boolean",
 				defaultValue: null,
 				description: "Styles the field as busy while something is checked. It does not disable the field; set `disabled` too if typing should stop.",
+				required: false,
+			},
+			{
+				name: "controlClassName",
+				type: "string",
+				defaultValue: null,
+				description: "With a `label`: extra classes for the typed text (a code's `font-mono uppercase`), since `className` styles the box.",
 				required: false,
 			},
 		],

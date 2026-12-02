@@ -1,4 +1,5 @@
 import type { Blockquote, Code, Emphasis, Html, Image, ListItem, Paragraph, PhrasingContent, Root, Table, TableCell, TableRow, Text } from "mdast";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 import { PeleError, parse } from "pele";
 import { visit } from "unist-util-visit";
 import { z } from "zod";
@@ -27,8 +28,13 @@ export const QuoteKindSchema = z.enum(["info", "tip", "warning", "error", "succe
 
 export type QuoteKind = z.infer<typeof QuoteKindSchema>;
 
+/** Every `[!KIND]` marker the callout pattern accepts, lower-cased. */
+export const QuoteMarkerSchema = z.enum(["note", "info", "tip", "success", "warning", "caution", "important", "error", "danger"]);
+
+export type QuoteMarker = z.infer<typeof QuoteMarkerSchema>;
+
 /** GitHub-style `[!KIND]` markers → callout kind. */
-export const QUOTE_MARKER_KINDS: Readonly<Record<string, QuoteKind>> = {
+export const QUOTE_MARKER_KINDS: Readonly<Record<QuoteMarker, QuoteKind>> = {
 	note: "info",
 	info: "info",
 	tip: "tip",
@@ -41,7 +47,7 @@ export const QUOTE_MARKER_KINDS: Readonly<Record<string, QuoteKind>> = {
 };
 
 /** Human label rendered as the callout title for an explicit marker. */
-const MARKER_TITLES: Readonly<Record<string, string>> = {
+const MARKER_TITLES: Readonly<Record<QuoteMarker, string>> = {
 	note: "Note",
 	info: "Info",
 	tip: "Tip",
@@ -92,12 +98,10 @@ const MARKER_PATTERN = /^\[!(?<kind>NOTE|INFO|TIP|SUCCESS|WARNING|CAUTION|IMPORT
 function stripMarker(node: Blockquote): void {
 	const paragraphIndex = node.children.findIndex((child) => child.type === "paragraph");
 	const paragraph = node.children[paragraphIndex];
-	if (paragraph?.type !== "paragraph") {
-		return;
-	}
-	const textIndex = paragraph.children.findIndex((child) => child.type === "text");
-	const text = paragraph.children[textIndex];
-	if (text?.type !== "text") {
+	const textIndex = paragraph?.type === "paragraph" ? paragraph.children.findIndex((child) => child.type === "text") : -1;
+	const text = paragraph?.type === "paragraph" ? paragraph.children[textIndex] : undefined;
+	// A marker was read from the first paragraph's text, so a quote that has one has both.
+	if (paragraph?.type !== "paragraph" || text?.type !== "text") {
 		return;
 	}
 	const stripped = text.value.replace(MARKER_PATTERN, "").trimStart();
@@ -121,15 +125,15 @@ export function remarkCallouts(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "blockquote", (node: Blockquote) => {
 			const text = node.children.map(collectText).join("");
-			const marker = MARKER_PATTERN.exec(text)?.groups?.kind?.toLowerCase();
-			const kind: QuoteKind = marker === undefined ? detectQuoteKind(text) : (QUOTE_MARKER_KINDS[marker] ?? "info");
+			const marker = QuoteMarkerSchema.optional().parse(MARKER_PATTERN.exec(text)?.groups?.kind?.toLowerCase());
+			const kind: QuoteKind = marker === undefined ? detectQuoteKind(text) : QUOTE_MARKER_KINDS[marker];
 
 			if (marker !== undefined) {
 				stripMarker(node);
 				const title: Paragraph = {
 					type: "paragraph",
 					data: { hProperties: { className: ["callout-title"] } },
-					children: [{ type: "text", value: MARKER_TITLES[marker] ?? "Note" }],
+					children: [{ type: "text", value: MARKER_TITLES[marker] }],
 				};
 				node.children.unshift(title);
 			}
@@ -164,6 +168,9 @@ export const GLOSSARY_TERMS: readonly GlossaryEntry[] = [
 	{ term: "idempotent", definition: "Safe to run repeatedly — the second run leaves the same state" },
 ];
 
+/** The glossary pattern's two groups, which always take part in a match. */
+const GlossaryMatchGroupsSchema = z.object({ prefix: z.string(), term: z.string() });
+
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -186,13 +193,13 @@ export function splitGlossaryTerms(value: string, entries: readonly GlossaryEntr
 	const pieces: PhrasingContent[] = [];
 	let cursor = 0;
 	for (const match of value.matchAll(pattern)) {
-		const prefix = match.groups?.prefix ?? "";
-		const term = match.groups?.term ?? "";
+		const { prefix, term } = GlossaryMatchGroupsSchema.parse(match.groups);
 		const start = match.index + prefix.length;
 		if (start > cursor) {
 			pieces.push({ type: "text", value: value.slice(cursor, start) } satisfies Text);
 		}
-		pieces.push(glossaryNode(term, definitions.get(term) ?? ""));
+		// The pattern is built from the definitions' terms, so each has one; `join` reads it as a string.
+		pieces.push(glossaryNode(term, [definitions.get(term)].join("")));
 		cursor = start + term.length;
 	}
 	if (pieces.length === 0) {
@@ -271,7 +278,8 @@ export function galleryItemFromRow(row: TableRow): GalleryItem | null {
 	if (imageCell === undefined || image === undefined || image.url.length === 0) {
 		return null;
 	}
-	const alt = image.alt ?? "";
+	// The parser always gives an image its (possibly empty) alt; `join` reads it as a string.
+	const alt = [image.alt].join("");
 	const label = cells
 		.filter((cell) => cell !== imageCell)
 		.map(collectText)
@@ -357,7 +365,7 @@ export function remarkDiagrams(): (tree: Root) => void {
 			try {
 				parse(node.value);
 			} catch (error) {
-				const cause = error instanceof Error ? error : new Error(String(error));
+				const cause = caughtValueError(CaughtValueSchema.safeParse(error).data);
 				throw new DiagramSyntaxError(diagramErrorMessage(node, cause), { cause });
 			}
 			const html: Html = { type: "html", value: `<figure class="diagram"><pre class="diagram-source">${escapeHtml(node.value)}</pre></figure>` };
@@ -371,6 +379,8 @@ export function remarkDiagrams(): (tree: Root) => void {
 const TASK_MARKER_PATTERN = /^\[(?<state>x| )\]\s?(?<label>.*)$/s;
 const TASK_DONE = "✓";
 const TASK_PENDING = "☐";
+/** The task pattern's two groups, which always take part in a match. */
+const TaskMarkerGroupsSchema = z.object({ state: z.enum(["x", " "]), label: z.string() });
 
 /** `[x] Label` → `✓ Label`, `[ ] Label` → `☐ Label`; `null` when the text has no marker. */
 export function replaceTaskMarker(text: string): string | null {
@@ -378,8 +388,8 @@ export function replaceTaskMarker(text: string): string | null {
 	if (match === null) {
 		return null;
 	}
-	const marker = match.groups?.state === "x" ? TASK_DONE : TASK_PENDING;
-	return `${marker} ${match.groups?.label ?? ""}`;
+	const { state, label } = TaskMarkerGroupsSchema.parse(match.groups);
+	return `${state === "x" ? TASK_DONE : TASK_PENDING} ${label}`;
 }
 
 function startsWithTaskMarker(paragraph: Paragraph): boolean {

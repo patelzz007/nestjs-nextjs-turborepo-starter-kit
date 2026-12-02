@@ -26,7 +26,33 @@ import { createE2eApp, login, mutationHeaders, parseSuccessEnvelope, uniqueClien
 
 const GIB = 1_024 ** 3;
 
-function report(): OpsAgentReport {
+/** A finished minute an agent sends with its report (the API files it under the minute that just ended). */
+function minuteSample(now: number): NonNullable<OpsAgentReport["minute"]> {
+	return {
+		bucketStart: epochMs(now),
+		cpuPercentAvg: 10,
+		cpuPercentMax: 20,
+		stealPercentAvg: null,
+		iowaitPercentAvg: null,
+		load1Avg: 0.5,
+		memoryUsedBytes: 2 * GIB,
+		memoryTotalBytes: 8 * GIB,
+		memoryPercentMax: 25,
+		swapUsedBytes: 0,
+		diskUsedBytes: 10 * GIB,
+		diskTotalBytes: 100 * GIB,
+		diskPercentMax: 10,
+		inodesPercentMax: 5,
+		diskReadBytesPerSec: 0,
+		diskWriteBytesPerSec: 0,
+		netRxBytesPerSec: 0,
+		netTxBytesPerSec: 0,
+		tcpConnections: 3,
+		processCount: 100,
+	};
+}
+
+function report(withMinute = false): OpsAgentReport {
 	const now = Date.now();
 	return {
 		agentVersion: "1.0.0",
@@ -56,7 +82,7 @@ function report(): OpsAgentReport {
 			processCount: 100,
 			topProcesses: [],
 		},
-		minute: null,
+		minute: withMinute ? minuteSample(now) : null,
 	};
 }
 
@@ -92,12 +118,12 @@ describe("Platform operations console (e2e)", () => {
 		});
 	}
 
-	function agentReport(token: string | null): Promise<InjectResponse> {
+	function agentReport(token: string | null, withMinute = false): Promise<InjectResponse> {
 		return app.inject({
 			method: "POST",
 			url: `${API_VERSION_PREFIX}/operations/agent/report`,
 			headers: { "x-forwarded-for": uniqueClientIp(), ...(token === null ? {} : { authorization: `Bearer ${token}` }) },
-			payload: report(),
+			payload: report(withMinute),
 		});
 	}
 
@@ -116,12 +142,15 @@ describe("Platform operations console (e2e)", () => {
 	});
 
 	it("serves a server's history at the range's resolution", async () => {
+		// A fresh minute through the agent's own endpoint: the seeded minutes are only the day before the seed ran,
+		// so a database seeded more than a day ago has none in the last 24 hours.
+		expect((await agentReport(DEV_LAPTOP_AGENT_TOKEN, true)).statusCode).toBe(200);
 		const overview = parseSuccessEnvelope(await get(superAdmin, "/admin/operations/overview"), OpsOverviewSchema).data;
-		const web = overview.servers.find((server) => server.name === "web-01");
-		expect(web).toBeDefined();
+		const laptop = overview.servers.find((server) => server.name === "This laptop");
+		expect(laptop).toBeDefined();
 
-		const day = parseSuccessEnvelope(await get(superAdmin, `/admin/operations/servers/${web?.id ?? ""}/history?range=24h`), OpsServerHistorySchema).data;
-		const month = parseSuccessEnvelope(await get(superAdmin, `/admin/operations/servers/${web?.id ?? ""}/history?range=30d`), OpsServerHistorySchema).data;
+		const day = parseSuccessEnvelope(await get(superAdmin, `/admin/operations/servers/${laptop?.id ?? ""}/history?range=24h`), OpsServerHistorySchema).data;
+		const month = parseSuccessEnvelope(await get(superAdmin, `/admin/operations/servers/${laptop?.id ?? ""}/history?range=30d`), OpsServerHistorySchema).data;
 
 		expect(day.resolution).toBe("MINUTE");
 		expect(day.points.length).toBeGreaterThan(0);

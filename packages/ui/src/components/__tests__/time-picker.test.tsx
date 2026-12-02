@@ -30,6 +30,11 @@ function renderWithLabels(ui: React.ReactElement): ReturnType<typeof render> {
 	return render(ui, { wrapper: UiKitTestProviders });
 }
 
+/** A rule that allows no time at all. */
+function alwaysDisabled(): boolean {
+	return true;
+}
+
 function openTrigger(name: RegExp): void {
 	act((): void => {
 		fireEvent.click(screen.getByRole("button", { name }));
@@ -256,6 +261,87 @@ describe("useTimePicker", () => {
 		});
 		expect(onValueChange).toHaveBeenLastCalledWith("07:05");
 		expect(api.current?.value).toBe("07:05");
+	});
+
+	it("picks now at hour and second granularity, finds nothing when every time is disabled, and clears", (): void => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date(2026, 2, 10, 14, 38, 27));
+		const api: { current: TimePickerApi | null } = { current: null };
+		function Probe(): null {
+			api.current = useTimePicker();
+			return null;
+		}
+		const { unmount } = renderWithLabels(
+			<TimePicker granularity="hour">
+				<Probe />
+			</TimePicker>,
+		);
+		act((): void => {
+			api.current?.now();
+		});
+		expect(api.current?.value).toBe("14:00");
+		unmount();
+
+		const seconds = renderWithLabels(
+			<TimePicker granularity="second">
+				<Probe />
+			</TimePicker>,
+		);
+		act((): void => {
+			api.current?.now();
+		});
+		expect(api.current?.value).toBe("14:38:27");
+		act((): void => {
+			api.current?.clear();
+		});
+		expect(api.current?.value).toBeNull();
+		seconds.unmount();
+
+		renderWithLabels(
+			<TimePicker isTimeDisabled={alwaysDisabled}>
+				<Probe />
+			</TimePicker>,
+		);
+		act((): void => {
+			api.current?.now();
+		});
+		expect(api.current?.value).toBeNull();
+	});
+
+	it("leaves a controlled value and a controlled open state to the parent, and opens nothing while disabled", (): void => {
+		const api: { current: TimePickerApi | null } = { current: null };
+		function Probe(): null {
+			api.current = useTimePicker();
+			return null;
+		}
+		const onValueChange = vi.fn<(value: string | null) => void>();
+		const onOpenChange = vi.fn<(open: boolean) => void>();
+		const { rerender } = renderWithLabels(
+			<TimePicker value="06:00" onValueChange={onValueChange} open={false} onOpenChange={onOpenChange}>
+				<Probe />
+			</TimePicker>,
+		);
+
+		act((): void => {
+			api.current?.setValue("07:00");
+			api.current?.setOpen(true);
+		});
+		expect(onValueChange).toHaveBeenCalledWith("07:00");
+		expect(api.current?.value).toBe("06:00");
+		expect(onOpenChange).toHaveBeenCalledWith(true);
+		expect(api.current?.open).toBe(false);
+
+		onOpenChange.mockClear();
+		rerender(
+			<TimePicker value="06:00" onValueChange={onValueChange} disabled onOpenChange={onOpenChange}>
+				<Probe />
+			</TimePicker>,
+		);
+		act((): void => {
+			api.current?.setOpen(true);
+			api.current?.setValue("08:00");
+		});
+		expect(onOpenChange).not.toHaveBeenCalled();
 	});
 
 	it("throws outside a TimePicker", (): void => {

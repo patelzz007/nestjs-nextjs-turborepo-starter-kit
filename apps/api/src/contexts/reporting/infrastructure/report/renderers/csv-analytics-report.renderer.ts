@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 
 import { Injectable } from "@nestjs/common";
-import { assertNever, localDateInTimeZone, type AnalyticsExportFormat, type SaleCurrency } from "@workspace/shared";
+import { localDateInTimeZone, type AnalyticsExportFormat, type SaleCurrency } from "@workspace/shared";
 
 import type { AnalyticsReport, AnalyticsReportCell, AnalyticsReportColumn, AnalyticsReportUnit } from "../../../application/reports/analytics-report";
 import { ANALYTICS_INTERVAL_LABELS, formatRange, formatTimestampUtc, minorToDecimalString } from "../../../application/reports/report-format";
@@ -80,8 +80,6 @@ function headerOf(column: AnalyticsReportColumn, currency: SaleCurrency): string
 		case "count":
 		case "boolean":
 			return column.header;
-		default:
-			return assertNever(column.kind, "report column kind");
 	}
 }
 
@@ -149,8 +147,6 @@ export class CsvAnalyticsReportRenderer implements AnalyticsReportRenderer {
 				return localDateInTimeZone(cell.epochMs, report.range.timeZone);
 			case "boolean":
 				return cell.value ? "yes" : "no";
-			default:
-				return assertNever(cell, "report cell");
 		}
 	}
 

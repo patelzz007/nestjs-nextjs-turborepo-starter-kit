@@ -12,7 +12,7 @@
 // its hook); a delivery is recorded by its id once, and its change announced
 // (pg_notify, delivered at commit) only by the request that recorded it.
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { GithubRepositoryParams } from "@workspace/shared";
 import { z } from "zod";
@@ -39,7 +39,7 @@ function keyOf(repository: WebhookRepositoryKey): WebhookRepositoryKey {
 
 @Injectable()
 export class PrismaGithubWebhookStore implements GithubWebhookStorePort {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	public async findLive(repository: WebhookRepositoryKey, actorUserId: string): Promise<GithubWebhookSubscriptionRecord | null> {
 		const key = keyOf(repository);

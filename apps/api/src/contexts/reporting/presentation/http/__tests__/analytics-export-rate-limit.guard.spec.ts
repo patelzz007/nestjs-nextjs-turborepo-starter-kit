@@ -79,6 +79,15 @@ describe("AnalyticsExportRateLimitGuard", () => {
 		await expect(guard.canActivate(await httpContext())).resolves.toBe(true);
 	});
 
+	it("counts an API key's exports as the key's own, apart from any person's", async () => {
+		const shared = limiter();
+		const consume = vi.spyOn(shared, "consume");
+		const guard = new AnalyticsExportRateLimitGuard(shared, new FixedActorResolver(apiKeyActor("key-1", "org-1")));
+
+		await expect(guard.canActivate(await httpContext())).resolves.toBe(true);
+		expect(consume.mock.calls.map(([request]) => request.subject)).toEqual([{ kind: "apiKey", id: "api-key:key-1" }]);
+	});
+
 	it("refuses a caller that is neither a user nor an API key before counting anything", async () => {
 		const shared = limiter();
 		const consume = vi.spyOn(shared, "consume");

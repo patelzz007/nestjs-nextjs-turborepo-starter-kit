@@ -9,16 +9,23 @@ import { Field } from "@workspace/ui/components/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@workspace/ui/components/input-group";
 import { Kbd } from "@workspace/ui/components/kbd";
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup18Example(): React.JSX.Element {
 	const [model, setModel] = useState("GPT-4o");
-
-	// The menu items carry their option in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setModel(value);
-		}
-	}, []);
 
 	return (
 		<Field className="max-w-xs">
@@ -43,15 +50,15 @@ export function InputGroup18Example(): React.JSX.Element {
 								<ChevronDownIcon className="ml-1 size-3.5 opacity-60" />
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="start" className="min-w-32">
-								<DropdownMenuItem data-value="GPT-4o" onClick={handleSelect}>
+								<ChoiceMenuItem choice="GPT-4o" onChoose={setModel}>
 									GPT-4o
-								</DropdownMenuItem>
-								<DropdownMenuItem data-value="GPT-4" onClick={handleSelect}>
+								</ChoiceMenuItem>
+								<ChoiceMenuItem choice="GPT-4" onChoose={setModel}>
 									GPT-4
-								</DropdownMenuItem>
-								<DropdownMenuItem data-value="Claude 3.5" onClick={handleSelect}>
+								</ChoiceMenuItem>
+								<ChoiceMenuItem choice="Claude 3.5" onChoose={setModel}>
 									Claude 3.5
-								</DropdownMenuItem>
+								</ChoiceMenuItem>
 							</DropdownMenuContent>
 						</DropdownMenu>
 					</div>

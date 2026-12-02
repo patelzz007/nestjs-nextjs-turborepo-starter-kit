@@ -8,7 +8,11 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 94, statements: 93, functions: 86, branches: 82 },
+			// Every source file counts, loaded by a test or not.
+			include: ["src/**/*.ts"],
+			exclude: ["**/__tests__/**"],
+			// 2026-11-23: 98.9% lines, 98.7% statements, 95.7% functions, 95.5% branches.
+			thresholds: { lines: 98, statements: 98, functions: 95, branches: 95 },
 		},
 	},
 });

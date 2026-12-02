@@ -78,18 +78,20 @@ export function NotificationsInbox(): React.JSX.Element {
 		[archiveMutate, refresh, toast],
 	);
 	const handleReport = React.useCallback(
+		// Only a broadcast's row offers Report, so the notification names its broadcast.
 		(notification: InAppNotificationResponse, reason: BroadcastReportReason): void => {
-			if (notification.broadcastId === null) {
-				return;
-			}
-			reportMutate(
-				{ broadcastId: notification.broadcastId, reason, note: null },
-				{
-					onSuccess: (): void => {
-						toast.success(NOTIFICATIONS_COPY.reported);
-					},
-				},
-			);
+			[notification.broadcastId]
+				.filter((broadcastId: string | null): broadcastId is string => broadcastId !== null)
+				.forEach((broadcastId: string): void => {
+					reportMutate(
+						{ broadcastId, reason, note: null },
+						{
+							onSuccess: (): void => {
+								toast.success(NOTIFICATIONS_COPY.reported);
+							},
+						},
+					);
+				});
 		},
 		[reportMutate, toast],
 	);

@@ -23,8 +23,9 @@ describe("readSessionScope", () => {
 	it.each([
 		["not a JWT", "abc"],
 		["a payload that is not base64", "a.***.c"],
-		["a payload that is not JSON", `a.${btoa("not json")}.c`],
-		["claims of the wrong type", `a.${btoa(JSON.stringify({ sessionScope: "everything" }))}.c`],
+		// base64url, as a JWT carries it (no `=` padding), so each case gets past the token's shape to the check it is about.
+		["a payload that is not JSON", `a.${btoa("not json").replace(/=+$/u, "")}.c`],
+		["claims of the wrong type", `a.${btoa(JSON.stringify({ sessionScope: "everything" })).replace(/=+$/u, "")}.c`],
 	])("reads %s as unusable (null)", (_what, token) => {
 		expect(readSessionScope(token)).toBeNull();
 	});

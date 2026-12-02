@@ -15,6 +15,8 @@ export class InMemoryLoginVerificationStore implements LoginVerificationStorePor
 	public readonly attempts = new Map<string, number>();
 	public readonly recognized = new Set<string>();
 	public readonly recentlyVerified = new Set<string>();
+	/** Ids whose stored record no longer parses (the Redis adapter answers `corrupt` for them). */
+	public readonly corrupt = new Set<string>();
 
 	public saveChallenge(verificationId: string, record: LoginVerificationRecord): Promise<void> {
 		this.challenges.set(verificationId, record);
@@ -22,11 +24,12 @@ export class InMemoryLoginVerificationStore implements LoginVerificationStorePor
 	}
 
 	public findChallenge(verificationId: string): Promise<LoginVerificationRecord | null | "corrupt"> {
-		return Promise.resolve(this.challenges.get(verificationId) ?? null);
+		return Promise.resolve(this.corrupt.has(verificationId) ? "corrupt" : (this.challenges.get(verificationId) ?? null));
 	}
 
 	public deleteChallenge(verificationId: string): Promise<void> {
 		this.challenges.delete(verificationId);
+		this.corrupt.delete(verificationId);
 		return Promise.resolve();
 	}
 

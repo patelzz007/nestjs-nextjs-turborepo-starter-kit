@@ -8,7 +8,10 @@ import {
 	mergeabilityLine,
 	reviewLine,
 	commentedLabel,
+	defaultMergeTitle,
 	displayStateOf,
+	mergedMessage,
+	mergeUnavailableReason,
 	editedLabel,
 	editEntryLabel,
 	eventSentence,
@@ -149,5 +152,26 @@ describe("merge box lines", () => {
 		expect(reviewLine("approved")?.title).toBe("Changes approved");
 		expect(reviewLine("changesRequested")?.tone).toBe("danger");
 		expect(reviewLine("reviewRequired")?.title).toBe("Review required");
+	});
+});
+
+describe("merging", () => {
+	it("says why the merge button is not offered, or nothing when it is", () => {
+		expect(mergeUnavailableReason("clean", "mergeable", [])).toBe("This repository allows no merge method.");
+		expect(mergeUnavailableReason("draft", "mergeable", ["merge"])).toBe("This pull request is still a draft.");
+		expect(mergeUnavailableReason("dirty", "unknown", ["merge"])).toBe("Resolve the conflicts on GitHub before merging.");
+		expect(mergeUnavailableReason("clean", "conflicting", ["squash"])).toBe("Resolve the conflicts on GitHub before merging.");
+		expect(mergeUnavailableReason("clean", "mergeable", ["rebase"])).toBeNull();
+	});
+
+	it("suggests GitHub's commit title for each method, and words what a merge did", () => {
+		const pullRequest = { number: 42, title: "Add the login screen", headOwner: "octocat", headBranch: "login" };
+		expect(defaultMergeTitle("merge", pullRequest)).toBe("Merge pull request #42 from octocat/login");
+		expect(defaultMergeTitle("squash", pullRequest)).toBe("Add the login screen (#42)");
+		expect(defaultMergeTitle("rebase", pullRequest)).toBe("");
+		const sha = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+		expect(mergedMessage({ sha, branch: { outcome: "deleted" } }, "login")).toBe("Pull request merged and branch login deleted.");
+		expect(mergedMessage({ sha, branch: { outcome: "kept" } }, "login")).toBe("Pull request merged.");
+		expect(mergedMessage({ sha, branch: { outcome: "failed", reason: "protected" } }, "login")).toBe("Pull request merged.");
 	});
 });

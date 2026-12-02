@@ -78,6 +78,11 @@ function renderStatusItem(status: StatusOption): React.JSX.Element {
 	);
 }
 
+/** The trigger's face: the picked status, or the prompt while the value is empty. */
+export function StatusTriggerLabel({ status }: { readonly status: StatusOption | null }): React.JSX.Element {
+	return status === null ? <span className="text-muted-foreground">Set status</span> : <StatusLabel status={status} />;
+}
+
 export function Combobox21Example(): React.JSX.Element {
 	const [status, setStatus] = useState<StatusOption | null>(PLANNED_STATUS);
 
@@ -85,7 +90,7 @@ export function Combobox21Example(): React.JSX.Element {
 		<Field className="max-w-xs">
 			<Combobox items={STATUS_OPTIONS} value={status} onValueChange={setStatus} itemToStringValue={statusLabel} autoHighlight>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
-					{status === null ? <span className="text-muted-foreground">Set status</span> : <StatusLabel status={status} />}
+					<StatusTriggerLabel status={status} />
 				</ComboboxTrigger>
 
 				<ComboboxContent className="max-w-(--anchor-width) min-w-(--anchor-width)">

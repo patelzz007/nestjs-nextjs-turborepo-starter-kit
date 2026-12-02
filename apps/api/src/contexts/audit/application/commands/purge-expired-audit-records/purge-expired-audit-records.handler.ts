@@ -1,5 +1,6 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
 import { RECORD_RETENTION_MS } from "../../../../../platform/domain/record-retention";
@@ -60,7 +61,7 @@ export class PurgeExpiredAuditRecordsHandler implements ICommandHandler<PurgeExp
 				failureReason: null,
 			};
 		} catch (error) {
-			const reason = error instanceof Error ? error.message : "Unknown failure";
+			const reason = caughtValueMessage(CaughtValueSchema.safeParse(error).data);
 			run = {
 				target,
 				cutoff,

@@ -27,8 +27,8 @@ export async function mapWithConcurrency<TItem, TResult>(items: readonly TItem[]
 					results.set(index, result);
 				})
 				.catch((error: unknown) => {
-					const caught = CaughtValueSchema.safeParse(error);
-					failures.set(index, caught.success ? normalizeCaughtError(caught.data) : new Error(`Task ${String(index)} failed with a value that is not an error`));
+					// A value the schema does not recognise arrives as `undefined` and is named as such.
+					failures.set(index, normalizeCaughtError(CaughtValueSchema.safeParse(error).data));
 				});
 		}
 	};

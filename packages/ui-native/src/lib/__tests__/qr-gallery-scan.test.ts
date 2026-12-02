@@ -1,5 +1,5 @@
-import type { BarcodeScanningResult } from "expo-camera";
-import type { ImagePickerResult } from "expo-image-picker";
+import { scanFromURLAsync, type BarcodeScanningResult } from "expo-camera";
+import { launchImageLibraryAsync, type ImagePickerResult } from "expo-image-picker";
 
 import { firstQrData, scanQrFromGallery, type GalleryScanDevice } from "../qr-gallery-scan";
 
@@ -36,6 +36,16 @@ describe("scanQrFromGallery", () => {
 
 	it("is cancelled when no photo is picked", async () => {
 		await expect(scanQrFromGallery(device({ canceled: true, assets: null }, []))).resolves.toEqual({ kind: "cancelled" });
+		await expect(scanQrFromGallery(device({ canceled: false, assets: [] }, []))).resolves.toEqual({ kind: "cancelled" });
+	});
+
+	it("uses the device's own picker and decoder by default, picking full-quality images without editing", async () => {
+		jest.mocked(launchImageLibraryAsync).mockResolvedValue(picked(PHOTO));
+		jest.mocked(scanFromURLAsync).mockResolvedValue([barcode("pos-pair:v1:WXYZ")]);
+
+		await expect(scanQrFromGallery()).resolves.toEqual({ kind: "scanned", data: "pos-pair:v1:WXYZ" });
+		expect(launchImageLibraryAsync).toHaveBeenCalledWith({ mediaTypes: ["images"], allowsEditing: false, quality: 1, exif: false });
+		expect(scanFromURLAsync).toHaveBeenCalledWith(PHOTO, ["qr"]);
 	});
 
 	it("says so when the photo holds no code", async () => {

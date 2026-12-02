@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
 	generateAuthenticationOptions,
 	generateRegistrationOptions,
@@ -11,9 +11,10 @@ import {
 } from "@simplewebauthn/server";
 import {
 	ANDROID_LOGIN_CREDENTIALS_RELATION,
+	CaughtValueSchema,
 	PasskeyAuthenticationOptionsSchema,
 	PasskeyRegistrationOptionsSchema,
-	PasskeyTransportSchema,
+	caughtValueMessage,
 	type PasskeyAppAssociations,
 	type PasskeyAuthenticationOptions,
 	type PasskeyAuthenticationResponse,
@@ -38,9 +39,6 @@ export interface WebAuthnRelyingParty {
 
 /** Every passkey is discoverable (a passwordless sign-in names no account) and proves user verification. */
 const AUTHENTICATOR_SELECTION = { residentKey: "required", userVerification: "required" } satisfies PasskeyRegistrationOptions["authenticatorSelection"];
-
-/** The reason logged when the library throws something that is not an `Error`. */
-const UNKNOWN_FAILURE = "verification failed";
 
 const DEVICE_TYPE: Readonly<Record<CredentialDeviceType, PasskeyDeviceType>> = {
 	singleDevice: "SINGLE_DEVICE",
@@ -90,14 +88,6 @@ function descriptorsOf(credentials: readonly PasskeyCredentialRef[]): { id: stri
 	return credentials.map((credential: PasskeyCredentialRef) => ({ id: credential.credentialId, transports: [...credential.transports] }));
 }
 
-/** The library's transports of a verified credential, kept only when this API knows them. */
-function knownTransports(reported: readonly string[]): PasskeyTransport[] {
-	return reported.flatMap((name: string): PasskeyTransport[] => {
-		const known = PasskeyTransportSchema.safeParse(name);
-		return known.success ? [known.data] : [];
-	});
-}
-
 /**
  * The WebAuthn relying party over `@simplewebauthn/server` (ADR 080). Options always ask for a
  * discoverable credential with user verification and attestation "none"; verification pins the RP ID
@@ -110,7 +100,7 @@ export class SimpleWebAuthnAdapter implements WebAuthnPort {
 	private readonly relyingParty: WebAuthnRelyingParty;
 	private readonly nativeApps: Pick<PasskeysConfig, "androidApp" | "appleAppIds">;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "passkeys">) {
 		this.relyingParty = config.passkeys;
 		this.nativeApps = config.passkeys;
 	}
@@ -149,14 +139,15 @@ export class SimpleWebAuthnAdapter implements WebAuthnPort {
 					credentialId: info.credential.id,
 					publicKey: Buffer.from(info.credential.publicKey).toString("base64url"),
 					counter: info.credential.counter,
-					transports: knownTransports(info.credential.transports ?? response.response.transports ?? []),
+					// The library echoes the response's transports, which the request schema already reduced to known ones.
+					transports: [...(response.response.transports ?? [])],
 					deviceType: DEVICE_TYPE[info.credentialDeviceType],
 					backedUp: info.credentialBackedUp,
 					aaguid: info.aaguid,
 				},
 			};
 		} catch (error: unknown) {
-			return this.rejected("registration", error instanceof Error ? error.message : UNKNOWN_FAILURE);
+			return this.rejected("registration", caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 	}
 
@@ -194,7 +185,7 @@ export class SimpleWebAuthnAdapter implements WebAuthnPort {
 			}
 			return { verified: true, value: { newCounter: verification.authenticationInfo.newCounter, backedUp: verification.authenticationInfo.credentialBackedUp } };
 		} catch (error: unknown) {
-			return this.rejected("authentication", error instanceof Error ? error.message : UNKNOWN_FAILURE);
+			return this.rejected("authentication", caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 	}
 

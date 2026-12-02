@@ -51,6 +51,12 @@ describe("resolveMerchantTrail", () => {
 	it("links an unknown tenant page back to the tenant root", () => {
 		expect(trailOf(`${routes.root}/not-a-page`)).toEqual([{ label: "Dashboard", href: routes.root }]);
 	});
+
+	it("names no crumb for an unknown page below a menu page, and reads a path outside any store as it is", () => {
+		const belowRewards = trailOf(`${routes.rewards.list}/reward-1/not-a-page`);
+		expect(belowRewards.map((item) => item.label)).not.toContain("not-a-page");
+		expect(trailOf("/onboarding").length).toBeGreaterThan(0);
+	});
 });
 
 describe("resolveMerchantTrail in another language (enhancement 5.12)", () => {

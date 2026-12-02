@@ -213,6 +213,13 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				description: "Styles the field as busy while something is checked. It does not disable the field; set `disabled` too if typing should stop.",
 				required: false,
 			},
+			{
+				name: "controlClassName",
+				type: "string",
+				defaultValue: null,
+				description: "With a `label`: extra classes for the typed text (a code's `font-mono uppercase`), since `className` styles the box.",
+				required: false,
+			},
 		],
 		inherits: ["HTML attributes"],
 		signature: null,
@@ -524,6 +531,13 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				required: false,
 			},
 			{
+				name: "controlClassName",
+				type: "string",
+				defaultValue: null,
+				description: "With a `label`: extra classes for the typed text (a code's `font-mono uppercase`), since `className` styles the box.",
+				required: false,
+			},
+			{
 				name: "channel",
 				type: "ColorFieldChannel",
 				defaultValue: null,
@@ -547,6 +561,29 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		module: "@workspace/ui/components/color-picker",
 		description: "A format menu and the value's channels as joined fields: one hex field, or three channels, plus opacity when the picker takes alpha.",
 		props: [
+			{
+				name: "variant",
+				type: '"bare" | "outline" | null',
+				defaultValue: null,
+				description:
+					"`outline`: the group draws its own border, focus ring and invalid ring. `bare`: none, for a group inside a frame that draws them (a `FloatingLabelFrame`).",
+				required: false,
+			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label on the group's outline, given with `htmlFor`: it rests inside the empty box and rises on focus or once the control holds a value; a leading addon (\"RM\") keeps it raised. `className` then styles the outlined box. Without it a separate `Label` names the group's control.",
+				required: false,
+			},
+			{
+				name: "htmlFor",
+				type: "string",
+				defaultValue: null,
+				description: "With `label`: the `id` of the group's control, which the label names. The label is drawn only with both.",
+				required: false,
+			},
 			{
 				name: "format",
 				type: '"hex" | "hsb" | "hsl" | "oklch" | "rgb"',
@@ -675,10 +712,11 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		kind: "function",
 		module: "@workspace/ui/components/color-picker",
 		description:
-			"The text colour that reads better on a background: `light` on a dark one, `dark` on a light one. Light text also has to reach 3:1 by WCAG 2. A translucent background is laid over white. `null` when the background does not parse.",
+			"The text colour that reads better on a background: `light` on a dark one, `dark` on a light one. Light text also has to reach 3:1 by WCAG 2. A translucent background is laid over white. `null` when the background does not parse, so a parsed colour always has an answer.",
 		props: [],
 		inherits: [],
-		signature: "(background: string | ColorPickerColor, options?: ForegroundColorOptions) => string | null",
+		signature:
+			"{ (background: ColorPickerColor, options?: ForegroundColorOptions | undefined): string; (background: string | ColorPickerColor, options?: ForegroundColorOptions | undefined): string | null; }",
 	},
 	{
 		name: "parseColor",

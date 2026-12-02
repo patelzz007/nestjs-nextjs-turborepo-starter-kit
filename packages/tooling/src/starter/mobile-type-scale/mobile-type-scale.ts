@@ -42,5 +42,5 @@ const OFF_SCALE_CLASS = new RegExp(`(?<![\\w-])text-(?<size>${OFF_SCALE_SIZES.jo
 
 /** The off-scale text-size classes a source file uses (comments ignored). */
 export function offScaleTextSizes(source: string): string[] {
-	return [...stripComments(source).matchAll(OFF_SCALE_CLASS)].map((match) => `text-${match.groups?.size ?? ""}`);
+	return [...stripComments(source).matchAll(OFF_SCALE_CLASS)].map((match) => `text-${[match.groups?.size].join("")}`);
 }

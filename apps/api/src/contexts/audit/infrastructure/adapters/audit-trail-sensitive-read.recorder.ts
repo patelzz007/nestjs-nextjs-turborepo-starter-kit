@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import type { JsonValue } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, type JsonValue } from "@workspace/shared";
 
 import type { SensitiveReadRecorder } from "../../application/ports/audit-read-session.port";
 import { AuditContextMissingError, AuditLogWriteError } from "../../../../platform/infrastructure/audit/audit-log.errors";
@@ -19,7 +19,7 @@ export class AuditTrailSensitiveReadRecorder implements SensitiveReadRecorder {
 	private readonly logger: Logger = new Logger(AuditTrailSensitiveReadRecorder.name);
 
 	public constructor(
-		private readonly auditTrail: AuditTrailService,
+		private readonly auditTrail: Pick<AuditTrailService, "recordInTransaction">,
 		private readonly db: AuditLogWriter,
 	) {}
 
@@ -31,7 +31,7 @@ export class AuditTrailSensitiveReadRecorder implements SensitiveReadRecorder {
 				// A programming error (a read outside an audited request), not a failed write: surfaced as it is.
 				throw error;
 			}
-			const cause: Error = error instanceof Error ? error : new Error(String(error));
+			const cause: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			this.logger.error({ event: "audit.write_failed", phase: "sensitive_read", summary, ...caughtErrorLogFields(cause) });
 			throw new AuditLogWriteError(cause);
 		}

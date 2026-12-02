@@ -12,8 +12,8 @@ const PAGES: readonly NativeSelectOption<string>[] = Array.from({ length: PAGE_C
 
 export function Pagination13Example(): React.JSX.Element {
 	const [page, setPage] = React.useState(1);
-	const choose = React.useCallback((value: string | null): void => {
-		setPage(Number(value ?? "1"));
+	const choose = React.useCallback((value: string): void => {
+		setPage(Number(value));
 	}, []);
 	return (
 		<View className="flex-row items-center gap-2">

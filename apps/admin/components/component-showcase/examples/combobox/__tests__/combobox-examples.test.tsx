@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
-import { describe, expect, it } from "vitest";
+import { toastMessage } from "@workspace/ui/components/toast";
+import { describe, expect, it, vi } from "vitest";
 
 import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
 import { Combobox1Example } from "@/components/component-showcase/examples/combobox/combobox-1";
+import { Combobox11Example } from "@/components/component-showcase/examples/combobox/combobox-11";
 import { Combobox12Example } from "@/components/component-showcase/examples/combobox/combobox-12";
+import { Combobox17Example } from "@/components/component-showcase/examples/combobox/combobox-17";
 
 function optionTexts(): string[] {
 	return screen.queryAllByRole("option").map((option: HTMLElement): string => option.textContent);
@@ -32,6 +35,46 @@ describe("Combobox example interactions", (): void => {
 			fireEvent.click(screen.getByRole("option", { name: "Remix" }));
 		});
 		expect(input).toHaveProperty("value", "Remix");
+	});
+
+	it("submits the picked framework with the form and confirms it in a toast", (): void => {
+		const success = vi.spyOn(toastMessage, "success");
+		render(<Combobox11Example />, { wrapper: UiKitTestProviders });
+		const input = screen.getByRole("combobox", { name: "Framework" });
+
+		act((): void => {
+			fireEvent.keyDown(input, { key: "ArrowDown" });
+		});
+		act((): void => {
+			fireEvent.click(screen.getByRole("option", { name: "Astro" }));
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+		expect(success).toHaveBeenCalledWith({ title: "You selected Astro as your framework." });
+		success.mockRestore();
+	});
+
+	it("closes the framework dialog from both Confirm and Cancel", async (): Promise<void> => {
+		render(<Combobox17Example />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Open Dialog" }));
+		act((): void => {
+			fireEvent.keyDown(screen.getByPlaceholderText("Select a framework"), { key: "ArrowDown" });
+		});
+		act((): void => {
+			fireEvent.click(screen.getByRole("option", { name: "Remix" }));
+		});
+		expect(screen.getByPlaceholderText("Select a framework")).toHaveProperty("value", "Remix");
+		fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+		await waitFor((): void => {
+			expect(screen.queryByRole("dialog", { name: "Select Framework" })).toBeNull();
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "Open Dialog" }));
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor((): void => {
+			expect(screen.queryByRole("dialog", { name: "Select Framework" })).toBeNull();
+		});
 	});
 
 	it("removes a chip from the controlled multi-select", (): void => {

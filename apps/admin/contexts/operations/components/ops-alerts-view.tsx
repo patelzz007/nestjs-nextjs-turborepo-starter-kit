@@ -9,7 +9,6 @@ import { OPS_ALERT_RECIPIENT_LIMIT, OpsAlertStatusFilterSchema, type OpsAlert, t
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
 import { DataTable, type DataTableEmptyState, type DataTableFeatures, type DataTablePreferences, type DataTableSearch } from "@workspace/ui/components/data-table";
 import { TABLE_DEFAULT_PAGING, toTableStatus } from "@/lib/data-table/capabilities";
@@ -42,12 +41,10 @@ export function NumberSetting({
 	readonly onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }): React.JSX.Element {
 	return (
-		<div className="space-y-1">
-			<Label htmlFor={id}>{label}</Label>
-			<div className="flex items-center gap-2">
-				<Input id={id} type="number" className="w-24" value={value} onChange={onChange} />
-				<span className="text-sm text-muted-foreground">{suffix}</span>
-			</div>
+		<div className="flex items-center gap-2">
+			{/* Wide enough for the longest label ("Certificate expires within") to rest and rise unclipped. */}
+			<Input id={id} label={label} type="number" className="w-52" value={value} onChange={onChange} />
+			<span className="text-sm text-muted-foreground">{suffix}</span>
 		</div>
 	);
 }
@@ -102,8 +99,7 @@ function AlertSettingsForm({ settings }: { readonly settings: OpsAlertSettings }
 						<NumberSetting id="alert-tls" label="Certificate expires within" suffix="days" value={draft.tlsWarnDays} onChange={handleTls} />
 					</div>
 					<div className="space-y-1">
-						<Label htmlFor="alert-recipients">Also email</Label>
-						<Input id="alert-recipients" value={recipients} onChange={handleRecipients} placeholder="ops@example.com, oncall@example.com" />
+						<Input id="alert-recipients" label="Also email" value={recipients} onChange={handleRecipients} placeholder="ops@example.com, oncall@example.com" />
 					</div>
 					<Button type="submit" disabled={save.isPending}>
 						{save.isPending ? "Saving…" : "Save alert settings"}

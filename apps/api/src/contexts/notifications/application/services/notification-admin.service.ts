@@ -21,7 +21,6 @@ import type { Clock } from "../../../../platform/application/clock.port";
 import type { MerchantAccessPort } from "../../../../platform/application/ports/authorization.port";
 import { AuthorizationError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { findNotificationType, NOTIFICATION_CATALOG } from "../../domain/catalog/notification-catalog";
 import type { NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
 import { TEST_NOTIFICATION } from "../../domain/catalog/types/platform.types";
 import { mandatoryChannels } from "../../domain/policies/notification-rules";
@@ -69,6 +68,8 @@ export class NotificationAdminService {
 		private readonly emailRenderContext: EmailRenderContext,
 		private readonly providers: ProviderDescription,
 		private readonly merchantAccess: MerchantAccessPort,
+		/** The notification types this platform sends (`NOTIFICATION_CATALOG`). */
+		private readonly types: readonly NotificationType[],
 	) {}
 
 	/** Platform staff: every tenant's deliveries. */
@@ -94,13 +95,13 @@ export class NotificationAdminService {
 	}
 
 	public catalog(): readonly NotificationTypeSummary[] {
-		return NOTIFICATION_CATALOG.map(summarizeType);
+		return this.types.map(summarizeType);
 	}
 
 	/** Every channel's rendering of a type with its sample payload: exactly what would be sent. */
 	public preview(typeKey: string): NotificationTypePreview {
-		const type = findNotificationType(typeKey);
-		if (type === null) {
+		const type = this.types.find((candidate: NotificationType): boolean => candidate.key === typeKey);
+		if (type === undefined) {
 			throw new NotFoundError({ message: `No notification type "${typeKey}"` });
 		}
 		const payload = type.samplePayloadJson();

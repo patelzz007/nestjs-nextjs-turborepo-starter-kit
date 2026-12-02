@@ -8,16 +8,23 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Field } from "@workspace/ui/components/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText, InputGroupTextarea } from "@workspace/ui/components/input-group";
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup33Example(): React.JSX.Element {
 	const [visibility, setVisibility] = useState("Personal");
-
-	// The menu items carry their option in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setVisibility(value);
-		}
-	}, []);
 
 	return (
 		<Field className="max-w-3xl">
@@ -42,15 +49,15 @@ export function InputGroup33Example(): React.JSX.Element {
 							{visibility}
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
-							<DropdownMenuItem data-value="Personal" onClick={handleSelect}>
+							<ChoiceMenuItem choice="Personal" onChoose={setVisibility}>
 								Personal
-							</DropdownMenuItem>
-							<DropdownMenuItem data-value="Team" onClick={handleSelect}>
+							</ChoiceMenuItem>
+							<ChoiceMenuItem choice="Team" onChoose={setVisibility}>
 								Team
-							</DropdownMenuItem>
-							<DropdownMenuItem data-value="Public" onClick={handleSelect}>
+							</ChoiceMenuItem>
+							<ChoiceMenuItem choice="Public" onChoose={setVisibility}>
 								Public
-							</DropdownMenuItem>
+							</ChoiceMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
 

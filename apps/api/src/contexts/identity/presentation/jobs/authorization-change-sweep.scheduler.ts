@@ -1,5 +1,5 @@
 import { CaughtValueSchema } from "@workspace/shared";
-import { Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import { SchedulerRegistry } from "@nestjs/schedule";
 
 import { AUTHORIZATION_CHANGE_SWEEP_INTERVAL_MS, AuthorizationChangeSweep, type AuthorizationChangeSweepResult } from "../../application/services/authorization-change-sweep";
@@ -21,8 +21,8 @@ export class AuthorizationChangeSweepScheduler implements OnModuleInit, BeforeAp
 	private running = false;
 
 	public constructor(
-		private readonly schedulerRegistry: SchedulerRegistry,
-		private readonly sweep: AuthorizationChangeSweep,
+		@Inject(SchedulerRegistry) private readonly schedulerRegistry: Pick<SchedulerRegistry, "addInterval" | "doesExist" | "deleteInterval">,
+		@Inject(AuthorizationChangeSweep) private readonly sweep: Pick<AuthorizationChangeSweep, "sweepOnce">,
 	) {}
 
 	public onModuleInit(): void {

@@ -5,8 +5,8 @@
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu";
 import { cn } from "@workspace/ui/lib/core/utils";
-import { buildExportColumns, exportToCSV, exportToJSON, exportToPDF, exportToSpreadsheet } from "@workspace/ui/lib/table/export";
-import { DATA_TABLE_EXPORT_FORMATS, resolveDataTableColumnId, type DataTableExportFormat, type DataTableLabels } from "@workspace/ui-kit-logic";
+import { exportToCSV, exportToJSON, exportToPDF, exportToSpreadsheet } from "@workspace/ui/lib/table/export";
+import { DATA_TABLE_EXPORT_FORMATS, isDataTableUtilityColumnId, resolveDataTableColumnId, type DataTableExportFormat, type DataTableLabels } from "@workspace/ui-kit-logic";
 import { Subscribe, type RowData } from "@tanstack/react-table";
 import { FileDown } from "lucide-react";
 import * as React from "react";
@@ -84,12 +84,28 @@ export const EXPORT_FORMAT_OPTIONS: readonly ExportFormatOption[] = [
 	},
 ];
 
+/** One column an export can write, with the id it is written under. */
+export interface ExportColumn<TData extends RowData> {
+	readonly id: string;
+	readonly column: DataTableColumns<TData>[number];
+	/** `true` for a column the table shows; `false` for a key no column shows, read from the row as a bare id. */
+	readonly inTable: boolean;
+}
+
 /** What an export can write, and what it writes unless the reader picks otherwise. */
 export interface ExportColumnChoice<TData extends RowData> {
 	/** Everything the export can write, in order: the `keys` first (when given), then the table's other data columns. */
-	readonly available: DataTableColumns<TData>;
+	readonly available: readonly ExportColumn<TData>[];
 	/** The ids the menu writes, and the dialog ticks to start with. */
 	readonly initial: readonly string[];
+}
+
+/** The table's data columns with their ids: a column with no id has no key to write under, and a utility column is never data. */
+function exportableColumns<TData extends RowData>(columns: DataTableColumns<TData>): ExportColumn<TData>[] {
+	return columns.flatMap((column): ExportColumn<TData>[] => {
+		const id = resolveDataTableColumnId(column);
+		return id === undefined || isDataTableUtilityColumnId(id) ? [] : [{ id, column, inTable: true }];
+	});
 }
 
 /**
@@ -98,19 +114,18 @@ export interface ExportColumnChoice<TData extends RowData> {
  * written; without them, every data column is.
  */
 export function resolveExportColumns<TData extends RowData>(columns: DataTableColumns<TData>, keys: readonly string[] | undefined): ExportColumnChoice<TData> {
-	const dataColumns = buildExportColumns(columns);
-	const dataColumnIds = dataColumns.flatMap((column) => resolveDataTableColumnId(column) ?? []);
+	const dataColumns = exportableColumns(columns);
 	if (keys === undefined || keys.length === 0) {
-		return { available: dataColumns, initial: dataColumnIds };
+		return { available: dataColumns, initial: dataColumns.map((entry): string => entry.id) };
 	}
-	const keyColumns = keys.map((key): DataTableColumns<TData>[number] => dataColumns.find((column) => resolveDataTableColumnId(column) === key) ?? { id: key });
-	const otherColumns = dataColumns.filter((column) => !keys.includes(resolveDataTableColumnId(column) ?? ""));
+	const keyColumns = keys.map((key): ExportColumn<TData> => dataColumns.find((entry): boolean => entry.id === key) ?? { id: key, column: { id: key }, inTable: false });
+	const otherColumns = dataColumns.filter((entry): boolean => !keys.includes(entry.id));
 	return { available: [...keyColumns, ...otherColumns], initial: [...keys] };
 }
 
 /** The columns an export writes: the chosen ids, in the order the choice lists them (not the order they were picked). */
 export function pickExportColumns<TData extends RowData>(choice: ExportColumnChoice<TData>, chosen: readonly string[]): DataTableColumns<TData> {
-	return choice.available.filter((column) => chosen.includes(resolveDataTableColumnId(column) ?? ""));
+	return choice.available.filter((entry): boolean => chosen.includes(entry.id)).map((entry): DataTableColumns<TData>[number] => entry.column);
 }
 
 interface ExportItemProps<TData extends RowData> {

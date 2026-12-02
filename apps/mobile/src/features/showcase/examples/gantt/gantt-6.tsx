@@ -2,6 +2,7 @@ import type { GanttEvent, GanttResource } from "@workspace/ui-kit-logic";
 import { Gantt } from "@workspace/ui-native/components/gantt";
 import * as React from "react";
 
+import { lookupOr } from "../example-support";
 import { SAMPLE_CLOCK, sampleDay } from "./gantt-sample";
 
 /** The tree; the Implementation group carries its own planned window, drawn as a band across the whole group. */
@@ -45,7 +46,7 @@ const TITLES: Readonly<Record<string, string>> = {
 function asBuilt(resourceId: string, startOffset: number, days: number, plannedOffset: number, plannedDays: number, color: string, progress?: number): GanttEvent {
 	return {
 		id: `bar-${resourceId}`,
-		title: TITLES[resourceId] ?? resourceId,
+		title: lookupOr(TITLES, resourceId, resourceId),
 		start: sampleDay(startOffset),
 		end: sampleDay(startOffset + days),
 		allDay: true,

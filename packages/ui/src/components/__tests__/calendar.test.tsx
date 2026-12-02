@@ -99,6 +99,12 @@ describe("Calendar", () => {
 		expect(container.querySelector(`button[data-day="${format(new Date(2024, 2, 15), "yyyy-MM-dd")}"]`)).not.toBeNull();
 	});
 
+	it("numbers the weeks, rounding the first selected day after the week column", (): void => {
+		const { container } = render(<Calendar mode="single" showWeekNumber captionLayout="dropdown" defaultMonth={new Date(2026, 3, 1)} />, { wrapper: UiKitTestProviders });
+		expect(container.querySelectorAll('[data-slot="calendar"] td div').length).toBeGreaterThan(0);
+		expect(container.querySelector("td.rdp-day")?.className ?? "").toContain("nth-child(2)");
+	});
+
 	it("shows a plain caption, without dropdowns, when the caller asks for the label layout", (): void => {
 		render(<Calendar mode="single" captionLayout="label" defaultMonth={new Date(2026, 3, 1)} />, { wrapper: UiKitTestProviders });
 		expect(screen.queryByRole("combobox")).toBeNull();

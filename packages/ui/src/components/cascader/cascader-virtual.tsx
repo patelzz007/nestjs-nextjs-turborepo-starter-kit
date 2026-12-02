@@ -6,6 +6,8 @@ import { CascaderColumnPanel } from "@workspace/ui/components/cascader/cascader-
 import { useCascaderActions, useCascaderHighlight, useCascaderState } from "@workspace/ui/components/cascader/cascader-context";
 import type { CascaderColumn } from "@workspace/ui/components/cascader/cascader-context";
 import { CascaderItem, CascaderItems, getCascaderMoreProps } from "@workspace/ui/components/cascader/cascader-item";
+import type { CascaderFlatNode, CascaderNodeBase } from "@workspace/ui/components/cascader/cascader-types";
+import { itemAt } from "@workspace/shared";
 import * as React from "react";
 
 /**
@@ -225,13 +227,20 @@ function CascaderVirtualRows({ estimateSize, overscan }: CascaderVirtualItemsPro
 	const [content, attach] = useCascaderVirtualContent();
 
 	const tree = mode === "tree";
-	const count = tree ? treeRows.length : renderedItems.length;
 	const showPath = !tree && deepResults !== null;
 
-	const getItemKey = React.useCallback(
-		(position: number): string | number => (tree ? treeRows.at(position)?.node.value : renderedItems.at(position)?.value) ?? position,
+	// One entry per row, the tree's flattened rows or the level's: the window indexes into this.
+	const entries = React.useMemo(
+		(): readonly CascaderVirtualEntry[] =>
+			tree
+				? treeRows.map((flat: CascaderFlatNode): CascaderVirtualEntry => ({ node: flat.node, flat }))
+				: renderedItems.map((node: CascaderNodeBase): CascaderVirtualEntry => ({ node, flat: undefined })),
 		[tree, treeRows, renderedItems],
 	);
+	const count = entries.length;
+	const keys = React.useMemo((): readonly (string | number)[] => entries.map((entry: CascaderVirtualEntry): string => entry.node.value), [entries]);
+	// The virtualizer asks only for positions below `count`, so the position fallback never applies.
+	const getItemKey = React.useCallback((position: number): string | number => itemAt(keys, position, position), [keys]);
 	const contentElement = content.element;
 	const getScrollElement = React.useCallback((): HTMLElement | null => cascaderScrollElement(contentElement), [contentElement]);
 
@@ -247,14 +256,9 @@ function CascaderVirtualRows({ estimateSize, overscan }: CascaderVirtualItemsPro
 	return (
 		<>
 			<CascaderVirtualSpacer height={virtualizer.getTotalSize()} onAttach={attach} />
-			{virtualizer.getVirtualItems().map((row: VirtualItem): React.JSX.Element | null => {
-				const flat = tree ? treeRows.at(row.index) : undefined;
-				const node = tree ? flat?.node : renderedItems.at(row.index);
-				// For one commit after a query narrows the level, the window can name a row it no longer has.
-				if (node === undefined) {
-					return null;
-				}
-				return (
+			{virtualizer.getVirtualItems().flatMap((row: VirtualItem): React.JSX.Element[] =>
+				// The window is this render's (`setOptions` runs during render), so every index is in range: a one-row slice says so without a "missing row" case.
+				entries.slice(row.index, row.index + 1).map(({ node, flat }: CascaderVirtualEntry): React.JSX.Element => (
 					<CascaderItem
 						key={row.key}
 						// Measured, not estimated: rows are two lines with a `description` and three in deep search.
@@ -274,10 +278,16 @@ function CascaderVirtualRows({ estimateSize, overscan }: CascaderVirtualItemsPro
 						aria-setsize={flat === undefined ? count : flat.setSize}
 						aria-posinset={flat === undefined ? row.index + 1 : flat.posInSet}
 					/>
-				);
-			})}
+				)),
+			)}
 		</>
 	);
+}
+
+/** One windowable row: its node, plus its tree placement in tree mode. */
+interface CascaderVirtualEntry {
+	readonly node: CascaderNodeBase;
+	readonly flat: CascaderFlatNode | undefined;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -335,7 +345,9 @@ function CascaderVirtualColumnRows({ column, estimateSize, overscan, activeIndex
 	const [content, attach] = useCascaderVirtualContent();
 
 	const { items } = column;
-	const getItemKey = React.useCallback((position: number): string | number => items.at(position)?.value ?? position, [items]);
+	const keys = React.useMemo((): readonly (string | number)[] => items.map((node: CascaderNodeBase): string => node.value), [items]);
+	// The virtualizer asks only for positions below `count`, so the position fallback never applies.
+	const getItemKey = React.useCallback((position: number): string | number => itemAt(keys, position, position), [keys]);
 	const contentElement = content.element;
 	const getScrollElement = React.useCallback((): HTMLElement | null => cascaderScrollElement(contentElement), [contentElement]);
 
@@ -351,36 +363,35 @@ function CascaderVirtualColumnRows({ column, estimateSize, overscan, activeIndex
 	return (
 		<>
 			<CascaderVirtualSpacer height={virtualizer.getTotalSize()} onAttach={attach} />
-			{virtualizer.getVirtualItems().map((row: VirtualItem): React.JSX.Element | null => {
-				const node = items.at(row.index);
-				if (node === undefined) {
-					return null;
-				}
-				const open = node.value === column.activeValue;
-				return (
-					<CascaderItem
-						key={row.key}
-						ref={virtualizer.measureElement}
-						measureIndex={row.index}
-						style={cascaderVirtualRowStyle(row.start, content.gutter)}
-						node={node}
-						as={column.active ? "option" : "button"}
-						depth={column.depth}
-						branch={isBranch(node)}
-						selectable={isSelectable(node)}
-						selected={isSelected(node)}
-						indeterminate={isIndeterminate(node)}
-						{...getCascaderMoreProps(node, loadStates)}
-						open={open}
-						// Only the listbox column may carry an index or listbox metadata.
-						index={column.active ? row.index : undefined}
-						aria-setsize={column.active ? items.length : undefined}
-						aria-posinset={column.active ? row.index + 1 : undefined}
-						aria-expanded={!column.active && open ? true : undefined}
-						aria-controls={!column.active && open ? `${baseId}-column-${String(column.depth + 1)}` : undefined}
-					/>
-				);
-			})}
+			{virtualizer.getVirtualItems().flatMap((row: VirtualItem): React.JSX.Element[] =>
+				// See `CascaderVirtualRows`: every window index is in range, so the one-row slice is never empty.
+				items.slice(row.index, row.index + 1).map((node: CascaderNodeBase): React.JSX.Element => {
+					const open = node.value === column.activeValue;
+					return (
+						<CascaderItem
+							key={row.key}
+							ref={virtualizer.measureElement}
+							measureIndex={row.index}
+							style={cascaderVirtualRowStyle(row.start, content.gutter)}
+							node={node}
+							as={column.active ? "option" : "button"}
+							depth={column.depth}
+							branch={isBranch(node)}
+							selectable={isSelectable(node)}
+							selected={isSelected(node)}
+							indeterminate={isIndeterminate(node)}
+							{...getCascaderMoreProps(node, loadStates)}
+							open={open}
+							// Only the listbox column may carry an index or listbox metadata.
+							index={column.active ? row.index : undefined}
+							aria-setsize={column.active ? items.length : undefined}
+							aria-posinset={column.active ? row.index + 1 : undefined}
+							aria-expanded={!column.active && open ? true : undefined}
+							aria-controls={!column.active && open ? `${baseId}-column-${String(column.depth + 1)}` : undefined}
+						/>
+					);
+				}),
+			)}
 		</>
 	);
 }

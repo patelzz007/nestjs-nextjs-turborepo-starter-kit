@@ -93,9 +93,8 @@ export class HeapGrowthDetector {
 			return { status: "warming_up", judgedFromEpochMs: this.judgedFromEpochMs };
 		}
 		this.evictBefore(nowEpochMs - this.config.windowMs);
-		const first = this.buckets.at(0);
-		const last = this.buckets.at(-1);
-		const coveredMs = first === undefined || last === undefined ? 0 : last.startEpochMs + this.bucketMs - first.startEpochMs;
+		const [first] = this.buckets;
+		const coveredMs = first === undefined ? 0 : Math.max(...this.buckets.map((bucket: HeapFloorBucket): number => bucket.startEpochMs)) + this.bucketMs - first.startEpochMs;
 		if (first === undefined || this.buckets.length < MIN_HEAP_FLOOR_BUCKETS || coveredMs < this.config.windowMs * MIN_WINDOW_COVERAGE_RATIO) {
 			return { status: "insufficient_data", buckets: this.buckets.length, coveredMs };
 		}

@@ -9,6 +9,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@workspace/ui/components/item";
 import { Textarea } from "@workspace/ui/components/textarea";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 
 /* The tabs a kudos note needs. Nature, food, travel and flags leave the
    browse view only: search still reaches every emoji the filter keeps.
@@ -35,6 +36,18 @@ const SPACE_AFTER = /[^\s\p{Ps}\p{Pi}\p{Extended_Pictographic}\p{Emoji_Modifier}
 /* And before a word, never before the comma or stop that follows it. */
 const SPACE_BEFORE = /^[\p{L}\p{N}]/u;
 
+/**
+ * The note with `emoji` in place of the selection, spaced off the words beside it, and where the caret lands: right
+ * after the emoji. A pure step, so the spacing rules are testable.
+ */
+export function insertSpaced(value: string, start: number, end: number, emoji: string): { readonly text: string; readonly caret: number } {
+	const before = value.slice(0, start);
+	const after = value.slice(end);
+	const lead = SPACE_AFTER.test(before) ? " " : "";
+	const trail = SPACE_BEFORE.test(after) ? " " : "";
+	return { text: before + lead + emoji + trail + after, caret: before.length + lead.length + emoji.length };
+}
+
 export function EmojiPicker7Example(): React.JSX.Element {
 	const [note, setNote] = React.useState("");
 	const [sent, setSent] = React.useState(false);
@@ -44,17 +57,11 @@ export function EmojiPicker7Example(): React.JSX.Element {
 	/* A blurred textarea keeps its selection, so the pick lands at the caret,
      spaced off the words beside it, and the caret stays right after it. */
 	const insert = React.useCallback((emoji: string): void => {
-		const field = noteRef.current;
-		if (field === null) return;
-		const { value, selectionStart, selectionEnd } = field;
-		const before = value.slice(0, selectionStart);
-		const after = value.slice(selectionEnd);
-		const lead = SPACE_AFTER.test(before) ? " " : "";
-		const trail = SPACE_BEFORE.test(after) ? " " : "";
-		const caret = before.length + lead.length + emoji.length;
-		field.value = before + lead + emoji + trail + after;
+		const field = requireCurrent(noteRef, "note field");
+		const { text, caret } = insertSpaced(field.value, field.selectionStart, field.selectionEnd, emoji);
+		field.value = text;
 		field.setSelectionRange(caret, caret);
-		setNote(field.value);
+		setNote(text);
 	}, []);
 
 	/* Send unmounts with the composer, so focus moves to the confirmation

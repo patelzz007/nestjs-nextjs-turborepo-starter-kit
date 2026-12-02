@@ -59,7 +59,8 @@ const userOptions: readonly UserOption[] = users.map((user): UserOption => ({ va
 
 const DEFAULT_USER_ID = "3";
 
-function formatUser(value: string): React.ReactNode {
+/** The trigger's label for a value: its user, or the raw value when it names no user. */
+export function formatUser(value: string): React.ReactNode {
 	const user = userOptions.find((option) => option.value === value);
 	if (user === undefined) {
 		return value;

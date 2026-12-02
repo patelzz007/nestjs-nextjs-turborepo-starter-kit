@@ -38,7 +38,8 @@ function checkStrength(password: string): readonly RequirementResult[] {
 /** Bar colour by score: 0 empty, 1 red, 2 orange, 3 amber, 4–5 green. */
 const STRENGTH_COLORS: readonly string[] = ["bg-border", "bg-destructive", "bg-tone-orange", "bg-warning", "bg-success", "bg-success"];
 
-function strengthColor(score: number): string {
+/** The bar colour for a score; a score past the scale keeps the strongest colour. */
+export function strengthColor(score: number): string {
 	return STRENGTH_COLORS.at(score) ?? "bg-success";
 }
 

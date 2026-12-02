@@ -1,4 +1,4 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 
 /** A container is one directory name: lowercase letters, digits, dot, dash, underscore — never "." or "..". */
 const CONTAINER_PATTERN = /^[a-z0-9][a-z0-9._-]{0,62}$/;
@@ -34,9 +34,18 @@ export function resolveLocalObjectPath(root: string, container: string, key: str
 	}
 
 	const absoluteRoot = resolve(root);
-	const absolutePath = resolve(absoluteRoot, container, ...segments);
-	const fromRoot = relative(absoluteRoot, absolutePath);
-	if (fromRoot.length === 0 || fromRoot.startsWith(`..${sep}`) || fromRoot === ".." || isAbsolute(fromRoot)) {
+	return assertStrictlyInsideRoot(absoluteRoot, resolve(absoluteRoot, container, ...segments));
+}
+
+/**
+ * The second check, on the resolved path: `absolutePath` must lie strictly inside `absoluteRoot` (not be the root, nor
+ * outside it). The structural checks above already guarantee it; this holds even if they are ever loosened.
+ */
+export function assertStrictlyInsideRoot(absoluteRoot: string, absolutePath: string): string {
+	// Inside means below the root's own folder: the root itself, a sibling sharing its name's prefix, and anything on
+	// another drive all fail this one test.
+	const rootFolder = absoluteRoot.endsWith(sep) ? absoluteRoot : `${absoluteRoot}${sep}`;
+	if (!absolutePath.startsWith(rootFolder)) {
 		throw new InvalidLocalObjectPathError("resolved outside the storage root");
 	}
 	return absolutePath;

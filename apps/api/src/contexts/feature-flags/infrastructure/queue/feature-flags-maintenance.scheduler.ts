@@ -1,8 +1,7 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { FeatureFlagsMaintenanceJobSchema, QUEUE_NAMES } from "@workspace/shared";
-import type { Queue } from "bullmq";
-
+import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
 import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
 
 /** Every minute: a scheduled rollout's step is announced within a minute of its time (clients also refetch at `nextChangeAt`). */
@@ -13,8 +12,8 @@ const MAINTENANCE_SCHEDULER_ID = "feature-flags-maintenance";
 @Injectable()
 export class FeatureFlagsMaintenanceScheduler implements OnModuleInit {
 	public constructor(
-		private readonly schedulers: MaintenanceSchedulerRegistry,
-		@InjectQueue(QUEUE_NAMES.featureFlagsMaintenance) private readonly queue: Queue,
+		@Inject(MaintenanceSchedulerRegistry) private readonly schedulers: Pick<MaintenanceSchedulerRegistry, "add">,
+		@InjectQueue(QUEUE_NAMES.featureFlagsMaintenance) private readonly queue: MaintenanceSchedulerQueue,
 	) {}
 
 	public onModuleInit(): void {

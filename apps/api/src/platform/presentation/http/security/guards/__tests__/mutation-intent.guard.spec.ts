@@ -31,6 +31,16 @@ describe("MutationIntentGuard", () => {
 		expect(() => activate({ origin: "https://evil.example", [INTENT_HEADER]: MUTATION_INTENT_VALUE })).toThrow(ForbiddenException);
 	});
 
+	it("falls back to the Referer's origin when the browser sent no Origin", () => {
+		expect(activate({ referer: `${ALLOWED_ORIGIN}/merchant/rewards`, [INTENT_HEADER]: MUTATION_INTENT_VALUE })).toBe(true);
+		expect(() => activate({ referer: "https://evil.example/page", [INTENT_HEADER]: MUTATION_INTENT_VALUE })).toThrow(ForbiddenException);
+	});
+
+	it("rejects a browser mutation whose origin cannot be told at all: no Origin, and no Referer or one that is not a URL", () => {
+		expect(() => activate({ [INTENT_HEADER]: MUTATION_INTENT_VALUE })).toThrow(ForbiddenException);
+		expect(() => activate({ referer: "not a url", [INTENT_HEADER]: MUTATION_INTENT_VALUE })).toThrow(ForbiddenException);
+	});
+
 	it("exempts safe methods, bearer requests and @SkipMutationIntent routes", () => {
 		expect(activate({}, "GET")).toBe(true);
 		expect(activate({ authorization: "Bearer abc" })).toBe(true);

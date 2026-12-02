@@ -12,6 +12,8 @@ type S3HandlerResult = Awaited<ReturnType<NodeHttpHandler["handle"]>>;
 export interface CannedS3Response {
 	readonly statusCode: number;
 	readonly body: string;
+	/** Response headers (lower-case names), e.g. the `etag` of a PutObject or UploadPart. */
+	readonly headers?: Readonly<Record<string, string>>;
 }
 
 const HTTP_OK = 200;
@@ -38,15 +40,19 @@ export const EMPTY_SUCCESS_RESPONSE: CannedS3Response = { statusCode: HTTP_OK, b
 
 export class RecordingS3Transport extends NodeHttpHandler {
 	public readonly requests: RecordedS3Request[] = [];
+	private readonly replies: readonly CannedS3Response[];
 
-	public constructor(private readonly reply: CannedS3Response) {
+	/** Answers each request with the next reply; the last one keeps answering. */
+	public constructor(reply: CannedS3Response, ...laterReplies: readonly CannedS3Response[]) {
 		super();
+		this.replies = [reply, ...laterReplies];
 	}
 
 	public override handle(request: RecordedS3Request): Promise<S3HandlerResult> {
 		this.requests.push(request);
+		const reply: CannedS3Response = this.replies.slice(0, this.requests.length).pop() ?? EMPTY_SUCCESS_RESPONSE;
 		return Promise.resolve({
-			response: { statusCode: this.reply.statusCode, headers: {}, body: Readable.from([Buffer.from(this.reply.body)]) },
+			response: { statusCode: reply.statusCode, headers: { ...reply.headers }, body: Readable.from([Buffer.from(reply.body)]) },
 		});
 	}
 

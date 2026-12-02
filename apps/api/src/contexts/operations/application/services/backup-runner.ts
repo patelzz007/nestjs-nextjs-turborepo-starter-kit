@@ -5,7 +5,7 @@
 // dumping, storing and queueing are ports. A failure at any step marks the backup FAILED with the
 // reason, and removes whatever was half-written.
 
-import { epochMs, type EpochMs } from "@workspace/shared";
+import { caughtValueError, caughtValueMessage, CaughtValueSchema, epochMs, type EpochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -14,6 +14,7 @@ import { expiredBackupIds, isScheduledBackupDue } from "../../domain/policies/ba
 import type { OperationsScope } from "../operations-scope";
 import type { BackupQueuePort, BackupStoragePort, DatabaseDumpPort, StoredBackup } from "../ports/backup.ports";
 import { OPS_BACKUP_RUN_OPERATION } from "../ports/operations.tokens";
+import type { OpsBackupRecord } from "../ports/operations-repositories.port";
 
 export interface BackupRunnerDeps {
 	readonly uow: UnitOfWork<OperationsScope>;
@@ -51,10 +52,10 @@ export class BackupRunner {
 				stored = upload.value;
 			}
 			if (upload.status === "rejected") {
-				throw upload.reason instanceof Error ? upload.reason : new Error(String(upload.reason));
+				throw caughtValueError(CaughtValueSchema.safeParse(upload.reason).data);
 			}
 			if (exit.status === "rejected") {
-				throw exit.reason instanceof Error ? exit.reason : new Error(String(exit.reason));
+				throw caughtValueError(CaughtValueSchema.safeParse(exit.reason).data);
 			}
 			const finished: StoredBackup = upload.value;
 			await uow.runSystemOperation(OPS_BACKUP_RUN_OPERATION, actor, (scope) =>
@@ -71,7 +72,7 @@ export class BackupRunner {
 			if (stored !== null) {
 				await this.deps.storage.remove(stored.container, stored.path).catch(() => undefined);
 			}
-			const reason: string = error instanceof Error ? error.message : String(error);
+			const reason: string = caughtValueMessage(CaughtValueSchema.safeParse(error).data);
 			await uow.runSystemOperation(OPS_BACKUP_RUN_OPERATION, actor, (scope) => scope.backups.markFinished(backupId, { status: "FAILED", at: clock.now(), error: reason }));
 		}
 	}
@@ -85,24 +86,18 @@ export class BackupRunner {
 		const now: EpochMs = clock.now();
 		const outcome = await uow.runSystemOperation(OPS_BACKUP_RUN_OPERATION, actor, async (scope) => {
 			const settings = await scope.settings.get();
-			const expired: string[] = expiredBackupIds(
-				(await scope.backups.list()).filter((backup) => backup.status === "SUCCEEDED" || backup.status === "FAILED"),
-				settings.backup.retentionDays,
-				now,
-			);
-			const removed = await Promise.all(
-				expired.map(async (backupId) => {
-					const backup = await scope.backups.find(backupId);
-					await scope.backups.remove(backupId, now, null);
-					return backup;
-				}),
-			);
+			const finished: readonly OpsBackupRecord[] = (await scope.backups.list()).filter((backup) => backup.status === "SUCCEEDED" || backup.status === "FAILED");
+			const expired: ReadonlySet<string> = new Set(expiredBackupIds(finished, settings.backup.retentionDays, now));
+			const removed: readonly OpsBackupRecord[] = finished.filter((backup) => expired.has(backup.id));
+			for (const backup of removed) {
+				await scope.backups.remove(backup.id, now, null);
+			}
 			const due: boolean = isScheduledBackupDue(settings.backup.backupHour, this.deps.timeZone, await scope.backups.lastScheduledAt(), now);
 			const queued = due && (await scope.backups.findActive()) === null ? await scope.backups.create({ trigger: "SCHEDULED", requestedById: null }) : null;
 			return { removed, queued };
 		});
 		for (const backup of outcome.removed) {
-			if (backup?.storageContainer !== null && backup?.storageContainer !== undefined && backup.storagePath !== null) {
+			if (backup.storageContainer !== null && backup.storagePath !== null) {
 				await this.deps.storage.remove(backup.storageContainer, backup.storagePath).catch(() => undefined);
 			}
 		}

@@ -14,6 +14,7 @@ import {
 	LIST_MAX_LIMIT,
 	LIST_MAX_SORT_TERMS,
 	listFilter,
+	listFilterKey,
 	ListSearchSchema,
 	nestBracketQueryParams,
 	parseSortParam,
@@ -257,5 +258,45 @@ describe("flattenQueryParams", () => {
 	it("serializes scalars and skips undefined", () => {
 		expect(flattenQueryParams("page", 2)).toEqual([["page", "2"]]);
 		expect(flattenQueryParams("search", undefined)).toEqual([]);
+	});
+
+	it("writes null as text, and non-text list items as JSON", () => {
+		expect(flattenQueryParams("deletedAt", null)).toEqual([["deletedAt", "null"]]);
+		expect(flattenQueryParams("search", "tea")).toEqual([["search", "tea"]]);
+		expect(flattenQueryParams("ids", [1, "a", true])).toEqual([["ids", "1,a,true"]]);
+	});
+});
+
+describe("list-query edges", () => {
+	it("writes the eq shorthand key and the explicit operator key", () => {
+		expect(listFilterKey("status")).toBe("filter[status]");
+		expect(listFilterKey("status", "eq")).toBe("filter[status]");
+		expect(listFilterKey("price", "gte")).toBe("filter[price][gte]");
+	});
+
+	it("refuses a set operator given one number, or a list holding a number", () => {
+		expect(TestListQuerySchema.safeParse({ filter: { status: { in: 5 } } }).success).toBe(false);
+		expect(TestListQuerySchema.safeParse({ filter: { status: { in: ["ACTIVE", 5] } } }).success).toBe(false);
+	});
+
+	it("explains a filter or an operator object of the wrong type with zod's own words", () => {
+		const notAnObject = TestListQuerySchema.safeParse({ filter: "status" });
+		expect(notAnObject.error?.issues.map((issue) => issue.message).join(" ")).not.toContain("Unknown filter field");
+		const listForOperators = TestListQuerySchema.safeParse({ filter: { price: [1, 2] } });
+		expect(listForOperators.error?.issues.map((issue) => issue.message).join(" ")).not.toContain("Operator(s) not allowed");
+	});
+
+	it("names no filterable field for a list without filters", () => {
+		const bare = defineListQuery({ sortable: ["name"], defaultSort: [{ field: "name", direction: "asc" }], filter: {}, params: {} });
+		expect(
+			bare.schema
+				.safeParse({ filter: { name: { eq: "x" } } })
+				.error?.issues.map((issue) => issue.message)
+				.join(" "),
+		).toContain("Filterable fields: none");
+	});
+
+	it("skips an absent bracket value", () => {
+		expect(nestBracketQueryParams({ page: undefined, "filter[status]": "ACTIVE" })).toEqual({ success: true, query: { filter: { status: { eq: "ACTIVE" } } } });
 	});
 });

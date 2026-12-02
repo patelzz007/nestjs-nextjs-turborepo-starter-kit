@@ -15,7 +15,7 @@ import { UnreadableImageError } from "../../../../platform/infrastructure/storag
 import type { ObjectStorage } from "../../../../platform/infrastructure/storage/domain/object-storage.port";
 import type { PublicDelivery } from "../../../../platform/infrastructure/storage/domain/public-delivery.port";
 import { buildStagingPath } from "../../../../platform/infrastructure/storage/utils/file-path.util";
-import { assertAllowedUploadMime, MAGIC_BYTES_PREFIX_LENGTH, UploadContentRejectedError } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
+import { MAGIC_BYTES_PREFIX_LENGTH, uploadMimeRejection } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
 import { digestStream, readStreamPrefix } from "../../../../platform/infrastructure/storage/utils/object-stream.util";
 import { toStorageObjectLocator } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
 import type { VerifiedUpload } from "../../domain/aggregates/stored-file.aggregate";
@@ -150,13 +150,9 @@ export class StorageFileObjectAdapter implements FileObjectStoragePort {
 			throw badRequest("FILE_OBJECT_MISSING", "Uploaded object not found");
 		}
 		const prefix = await readStreamPrefix(stream, MAGIC_BYTES_PREFIX_LENGTH);
-		try {
-			assertAllowedUploadMime(prefix, file.mimeType, getFileCategoryPolicy(file.category).allowedMimeTypes);
-		} catch (error) {
-			if (error instanceof UploadContentRejectedError) {
-				throw badRequest("FILE_CONTENT_TYPE_MISMATCH", error.message);
-			}
-			throw error;
+		const rejection = uploadMimeRejection(prefix, file.mimeType, getFileCategoryPolicy(file.category).allowedMimeTypes);
+		if (rejection !== null) {
+			throw badRequest("FILE_CONTENT_TYPE_MISMATCH", rejection.message);
 		}
 	}
 

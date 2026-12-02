@@ -123,6 +123,16 @@ describe("AnalyticsRangePicker", () => {
 		expect(onCustomDaysChange).toHaveBeenLastCalledWith({ from: "2026-09-01", to: "2026-09-10" });
 	});
 
+	it("clears the days when the one picked day is pressed again", async (): Promise<void> => {
+		const onCustomDaysChange = vi.fn<(days: CustomDays) => void>();
+		renderPicker({ preset: "custom", customDays: { from: "2026-09-01", to: "2026-09-01" }, onCustomDaysChange, customMax: "2026-10-05" });
+
+		fireEvent.click(screen.getByRole("button", { name: DAYS_TRIGGER_NAME }));
+		fireEvent.click(await screen.findByRole("button", { name: /September 1st, 2026/ }));
+
+		expect(onCustomDaysChange).toHaveBeenLastCalledWith({ from: "", to: "" });
+	});
+
 	it("disables days after the latest selectable day and beyond the longest span", async (): Promise<void> => {
 		renderPicker({ preset: "custom", customDays: { from: "2026-09-28", to: "" }, customMax: "2026-10-05", customMaxDays: 7 });
 

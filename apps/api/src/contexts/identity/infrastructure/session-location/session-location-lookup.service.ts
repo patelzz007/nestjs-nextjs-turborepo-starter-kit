@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import { SessionLocationSchema, type SessionLocation } from "@workspace/shared";
+import { CaughtValueSchema, SessionLocationSchema, caughtValueMessage, type SessionLocation } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { SESSION_LOCATION_RESOLVER, type SessionLocationResolver } from "./session-location.port";
@@ -54,7 +54,7 @@ export class SessionLocationLookupService {
 			}
 			return parsed.data;
 		} catch (error) {
-			this.logger.warn(`Session location lookup failed; the session is stored without a location: ${error instanceof Error ? error.message : "unknown error"}`);
+			this.logger.warn(`Session location lookup failed; the session is stored without a location: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 			return null;
 		} finally {
 			clearTimeout(timer);

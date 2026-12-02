@@ -7,6 +7,8 @@ import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { KANBAN_PARENT_TYPE, kanbanColumnIsDone, type Envelope, type KanbanTaskDetail } from "@workspace/shared";
 import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Skeleton } from "@workspace/ui/components/skeleton";
+import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
+import { placeholderKeys } from "@workspace/ui/lib/skeleton/placeholders";
 import { toastMessage } from "@workspace/ui/components/toast";
 import { ArrowRightLeft, CircleDot, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
@@ -14,6 +16,7 @@ import { useProgressRouter } from "@workspace/client/lib/navigation/use-progress
 import * as React from "react";
 
 import { DetailBreadcrumb } from "@/components/common/detail-breadcrumb";
+import { KANBAN_TASK_LOADING_LABELS } from "@/components/loading/loading-labels";
 import { useResourceDeleteDialog } from "@/components/common/resource-delete-dialog";
 import { toastMutationError, type MutationErrorMessages } from "@/lib/api/mutation-error";
 import { usePublishFocusActions, type FocusAction, type FocusActions } from "@/lib/palette/focus-actions";
@@ -23,7 +26,7 @@ import { invalidateKanban, invalidateKanbanBoards } from "../lib/kanban-cache";
 import { KANBAN_BOARD_DISPLAY, KANBAN_TYPE_DISPLAY } from "../lib/kanban-display";
 import { kanbanBoardHref } from "../lib/kanban-links";
 import { KanbanTaskAttachments } from "./kanban-task-attachments";
-import { finishWarningFor, KanbanFinishWarningDialog, type KanbanFinishWarning } from "./kanban-finish-warning-dialog";
+import { finishWarningFor, KanbanFinishWarningDialog, type KanbanPendingFinish } from "./kanban-finish-warning-dialog";
 import { KanbanMoveToDialog, type KanbanMoveTarget } from "./kanban-move-to-dialog";
 import { KanbanBlockedBadge, KanbanLevelChip, KanbanTypeIcon } from "./kanban-task-badges";
 import { KanbanTaskComments } from "./kanban-task-comments";
@@ -43,22 +46,22 @@ const STATUS_ERROR_MESSAGES: MutationErrorMessages = {
 /** Property rows the loading page sketches. */
 const SKELETON_PROPERTY_COUNT = 8;
 
-/** The page's shape while the item loads. */
+/** The page's shape while the item loads: one polite "loading" status, the bones hidden from assistive technology. */
 export function KanbanTaskDetailSkeleton(): React.JSX.Element {
 	return (
-		<div className="mx-auto flex w-full max-w-10xl flex-col gap-6" aria-hidden>
+		<SkeletonRegion labels={KANBAN_TASK_LOADING_LABELS} className="mx-auto flex w-full max-w-10xl flex-col gap-6">
 			<Skeleton className="h-4 w-72" />
-			<div className="mt-6 flex flex-col gap-4">
+			<div data-skeleton="kanban-task-header" className="mt-6 flex flex-col gap-4">
 				<Skeleton className="size-11 rounded-lg" />
 				<Skeleton className="h-10 w-2/3" />
 			</div>
-			<div className="flex flex-col gap-2">
-				{Array.from({ length: SKELETON_PROPERTY_COUNT }, (_, index) => (
-					<Skeleton key={`skeleton-property-${String(index)}`} className="h-7 w-full max-w-md" />
+			<div data-skeleton="kanban-task-properties" className="flex flex-col gap-2">
+				{placeholderKeys("kanban-task-property", SKELETON_PROPERTY_COUNT).map((key) => (
+					<Skeleton key={key} className="h-7 w-full max-w-md" />
 				))}
 			</div>
 			<Skeleton className="h-32 w-full" />
-		</div>
+		</SkeletonRegion>
 	);
 }
 
@@ -113,6 +116,44 @@ export interface KanbanTaskDetailViewProps {
  */
 export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailViewProps): React.JSX.Element {
 	const { api } = useAuth();
+	const taskQuery = api.kanban.task.useQuery({ taskId }, initialDataOption(initialTask));
+	const task = taskQuery.data?.data;
+	const { refetch } = taskQuery;
+	const refetchTask = React.useCallback(async (): Promise<void> => {
+		await refetch();
+	}, [refetch]);
+
+	if (task === undefined) {
+		return taskQuery.isError ? (
+			<div className="flex flex-col items-start gap-4">
+				<Link href={ROUTES.kanban.board} className={buttonVariants({ variant: "outline" })}>
+					Back to the board
+				</Link>
+				<p role="alert" className="text-destructive">
+					Could not load this item.
+				</p>
+			</div>
+		) : (
+			<KanbanTaskDetailSkeleton />
+		);
+	}
+	return <LoadedKanbanTaskDetail task={task} refetchTask={refetchTask} />;
+}
+
+/** A status change into a done column, held back until the person confirms it. */
+interface PendingStatusFinish extends KanbanPendingFinish {
+	readonly columnId: string;
+}
+
+interface LoadedKanbanTaskDetailProps {
+	readonly task: KanbanTaskDetail;
+	/** Reads the item again after a change made from this page. */
+	readonly refetchTask: () => Promise<void>;
+}
+
+/** The detail page once its item has loaded: every action below works on that item. */
+function LoadedKanbanTaskDetail({ task, refetchTask }: LoadedKanbanTaskDetailProps): React.JSX.Element {
+	const { api } = useAuth();
 	const ability = useAbility();
 	const router = useProgressRouter();
 	const queryClient = useQueryClient();
@@ -120,15 +161,10 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 	const canDelete = ability.can("DELETE", "KANBAN_TASK");
 	const canCreate = ability.can("CREATE", "KANBAN_TASK");
 	const { requestDelete, resourceDeleteDialog } = useResourceDeleteDialog();
-	const taskQuery = api.kanban.task.useQuery({ taskId }, initialDataOption(initialTask));
-	const task = taskQuery.data?.data;
 	// Read once per render of the page: what counts as overdue.
 	const [now] = React.useState(Date.now);
 	const [moveTarget, setMoveTarget] = React.useState<KanbanMoveTarget | null>(null);
 	const openMoveTo = React.useCallback((): void => {
-		if (task === undefined) {
-			return;
-		}
 		const parent = task.ancestors.at(task.ancestors.length - 1);
 		setMoveTarget({
 			id: task.id,
@@ -145,11 +181,11 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 	}, []);
 
 	// "Change status…" from the command palette: the item's board's other columns, each one move to its top.
-	const boardQuery = api.kanban.board.useQuery({ board: task?.column.board ?? "EXECUTION" }, { enabled: task !== undefined && canUpdate });
-	const [pendingFinish, setPendingFinish] = React.useState<{ readonly warning: KanbanFinishWarning; readonly columnId: string } | null>(null);
+	const boardQuery = api.kanban.board.useQuery({ board: task.column.board }, { enabled: canUpdate });
+	const [pendingFinish, setPendingFinish] = React.useState<PendingStatusFinish | null>(null);
 	const moveTask = api.kanban.moveTask.useMutation({
 		onSuccess: async (): Promise<void> => {
-			await Promise.all([invalidateKanbanBoards(queryClient), taskQuery.refetch()]);
+			await Promise.all([invalidateKanbanBoards(queryClient), refetchTask()]);
 			toastMessage.success({ title: "Status changed" });
 		},
 		onError: (error) => {
@@ -158,23 +194,22 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 	});
 	const sendStatus = React.useCallback(
 		(columnId: string): void => {
-			if (task !== undefined) {
-				moveTask.mutate({ taskId: task.id, columnId, afterTaskId: null, version: task.version });
-			}
+			moveTask.mutate({ taskId: task.id, columnId, afterTaskId: null, version: task.version });
 		},
 		[moveTask, task],
 	);
-	const confirmFinish = React.useCallback((): void => {
-		if (pendingFinish !== null) {
-			sendStatus(pendingFinish.columnId);
-		}
-		setPendingFinish(null);
-	}, [pendingFinish, sendStatus]);
+	const confirmFinish = React.useCallback(
+		(pending: PendingStatusFinish): void => {
+			sendStatus(pending.columnId);
+			setPendingFinish(null);
+		},
+		[sendStatus],
+	);
 	const cancelFinish = React.useCallback((): void => {
 		setPendingFinish(null);
 	}, []);
 	const focusActions = React.useMemo((): FocusActions | null => {
-		if (task === undefined || !canUpdate) {
+		if (!canUpdate) {
 			return null;
 		}
 		const columns = boardQuery.data?.data.columns ?? [];
@@ -214,9 +249,9 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 
 	const deleteTask = api.kanban.deleteTask.useMutation({
 		onSuccess: async () => {
-			await invalidateKanban(queryClient, [task?.parentId ?? null]);
+			await invalidateKanban(queryClient, [task.parentId]);
 			toastMessage.success({ title: "Item deleted" });
-			router.push(appRoute(task === undefined ? ROUTES.kanban.board : kanbanBoardHref(task.column.board)));
+			router.push(appRoute(kanbanBoardHref(task.column.board)));
 		},
 		onError: (error) => {
 			toastMutationError("Could not delete the item", error, DELETE_ERROR_MESSAGES);
@@ -224,9 +259,6 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 	});
 
 	const handleDelete = React.useCallback((): void => {
-		if (task === undefined) {
-			return;
-		}
 		void requestDelete({
 			title: `Delete "${task.title}"?`,
 			description: "It leaves the board with its comments, attachments, checklist and links.",
@@ -235,21 +267,6 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 			},
 		});
 	}, [deleteTask, requestDelete, task]);
-
-	if (task === undefined) {
-		return taskQuery.isError ? (
-			<div className="flex flex-col items-start gap-4">
-				<Link href={ROUTES.kanban.board} className={buttonVariants({ variant: "outline" })}>
-					Back to the board
-				</Link>
-				<p role="alert" className="text-destructive">
-					Could not load this item.
-				</p>
-			</div>
-		) : (
-			<KanbanTaskDetailSkeleton />
-		);
-	}
 
 	const typeLabel = KANBAN_TYPE_DISPLAY[task.type].label;
 
@@ -315,7 +332,7 @@ export function KanbanTaskDetailView({ taskId, initialTask }: KanbanTaskDetailVi
 			</div>
 			{resourceDeleteDialog}
 			<KanbanMoveToDialog target={moveTarget} onClose={closeMoveTo} />
-			<KanbanFinishWarningDialog warning={pendingFinish?.warning ?? null} onConfirm={confirmFinish} onCancel={cancelFinish} />
+			<KanbanFinishWarningDialog pending={pendingFinish} onConfirm={confirmFinish} onCancel={cancelFinish} />
 		</div>
 	);
 }

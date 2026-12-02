@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { AclEffect, Prisma } from "@prisma/client";
 import {
 	nowEpochMs,
@@ -16,6 +16,7 @@ import {
 	toPlatformCapabilitySlug,
 } from "@workspace/shared";
 
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { AuthorizationCacheService, type CachedAuthorization, type CachedPermission } from "../cache/authorization-cache.service";
 import type { SubjectAuthorizationReadPort } from "../../application/ports/subject-authorization-read.port";
@@ -47,8 +48,8 @@ interface GrantRows {
 @Injectable()
 export class AuthorizationCheckerService implements SubjectAuthorizationReadPort {
 	public constructor(
-		private readonly cache: AuthorizationCacheService,
-		private readonly transactions: TenantTransactionService,
+		@Inject(AuthorizationCacheService) private readonly cache: Pick<AuthorizationCacheService, "get" | "set">,
+		@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner,
 	) {}
 
 	/** Flat capability slug list for FE gating (`GET /auth/permissions`). */
@@ -151,21 +152,20 @@ export class AuthorizationCheckerService implements SubjectAuthorizationReadPort
 		const grants: CheckPermissionResponse["grants"] = [];
 		const seenGrantKeys: Set<string> = new Set<string>();
 
-		const pushGrant = (via: string, detail?: string): void => {
-			const key = `${via}\0${detail ?? ""}`;
+		const pushGrant = (via: string, detail: string): void => {
+			const key = `${via}\0${detail}`;
 			if (seenGrantKeys.has(key)) {
 				return;
 			}
 			seenGrantKeys.add(key);
-			grants.push(detail !== undefined ? { via, detail } : { via });
+			grants.push({ via, detail });
 		};
 
 		const { userRoles, rolePermissions, userPermissions } = await this.loadGrantRows(db, userId, nowEpochMs());
 
 		for (const up of userPermissions) {
 			if (matchesPermission([{ action: up.permission.action, resource: up.permission.resource }], action, resource)) {
-				const expiryDetail: string | undefined = up.expiresAt !== null ? `expiresAt:${String(up.expiresAt)}` : undefined;
-				pushGrant("direct", expiryDetail ?? "Granted directly on this user");
+				pushGrant("direct", up.expiresAt === null ? "Granted directly on this user" : `expiresAt:${String(up.expiresAt)}`);
 			}
 		}
 
@@ -182,28 +182,6 @@ export class AuthorizationCheckerService implements SubjectAuthorizationReadPort
 	}
 
 	// ── Resolution ───────────────────────────────────────────────────────
-
-	/**
-	 * Resolve the full authorization state for a user.
-	 *
-	 * 1. Check cache → return on hit.
-	 * 2. Query DB (roles + role-permissions + direct permissions).
-	 * 3. Populate cache.
-	 * 4. Return.
-	 */
-	private async resolve(userId: string): Promise<CachedAuthorization> {
-		const cached: CachedAuthorization | null = this.cache.get(userId);
-		if (cached !== null) {
-			return cached;
-		}
-
-		const auth: CachedAuthorization = await this.transactions.withSystemOperation(
-			{ operation: PRINCIPAL_LOOKUP_OPERATION, reason: "Load a user's authorization state", actorUserId: userId },
-			(tx) => this.loadFromDatabase(tx, userId),
-		);
-		this.cache.set(userId, auth);
-		return auth;
-	}
 
 	/**
 	 * The user's active roles, the live permissions of those roles, and the user's live direct ALLOW grants.

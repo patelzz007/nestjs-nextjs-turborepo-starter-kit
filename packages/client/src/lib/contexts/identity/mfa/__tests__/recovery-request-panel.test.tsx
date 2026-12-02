@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import type { Envelope, MfaRecoveryStatusResponse, UserResponse } from "@workspace/shared";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { epochMs, type Envelope, type MfaRecoveryStatusResponse, type UserResponse } from "@workspace/shared";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 	me: vi.fn<() => QueryState<Envelope<UserResponse>>>(),
 	status: vi.fn<() => QueryState<Envelope<MfaRecoveryStatusResponse>>>(),
 	noop: vi.fn<() => Promise<void>>(),
+	initiate: vi.fn<(input: { readonly reason?: string }) => Promise<Envelope<{ readonly message: string }>>>(),
 }));
 
 vi.mock("../../index", () => {
@@ -26,7 +27,9 @@ vi.mock("../../index", () => {
 			mfaRecoveryStatus: {
 				useQuery: (): QueryState<Envelope<MfaRecoveryStatusResponse>> & { readonly refetch: typeof mocks.noop } => ({ ...mocks.status(), refetch: mocks.noop }),
 			},
-			mfaRecoveryInitiate: { useMutation: (): { readonly mutateAsync: typeof mocks.noop; readonly isPending: boolean } => ({ mutateAsync: mocks.noop, isPending: false }) },
+			mfaRecoveryInitiate: {
+				useMutation: (): { readonly mutateAsync: typeof mocks.initiate; readonly isPending: boolean } => ({ mutateAsync: mocks.initiate, isPending: false }),
+			},
 		},
 	};
 	return { useAuth: (): { readonly api: typeof api } => ({ api }) };
@@ -81,5 +84,54 @@ describe("MfaRecoveryRequestPanel loading", () => {
 
 		expect(screen.getByText(/available after you enroll/u)).toBeTruthy();
 		expect(screen.queryByRole("status")).toBeNull();
+	});
+});
+
+describe("MfaRecoveryRequestPanel request", () => {
+	it.each<[MfaRecoveryStatusResponse["status"], string, boolean]>([
+		["PENDING", "Pending administrator review", false],
+		["APPROVED", "Approved — MFA will be cleared after the security delay", false],
+		["DENIED", "Denied", true],
+		["COMPLETED", "Completed — you can enroll a new authenticator", true],
+	])("reads a %s request and offers a new one only when it is settled", (status, label, canRequest) => {
+		mocks.status.mockReturnValue({ data: envelopeFixture({ status, message: "Status message." }), isPending: false });
+		render(<MfaRecoveryRequestPanel />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByText(label)).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Request MFA recovery" }) !== null).toBe(canRequest);
+	});
+
+	it("shows when an approved request unlocks", () => {
+		mocks.status.mockReturnValue({ data: envelopeFixture({ status: "APPROVED", message: "Approved.", scheduledUnlockAt: epochMs(1_786_428_000_000) }), isPending: false });
+		render(<MfaRecoveryRequestPanel />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByText(/^Scheduled unlock: /u)).toBeTruthy();
+	});
+
+	it("sends the reason (trimmed), confirms the request and reloads its status", async () => {
+		mocks.noop.mockResolvedValue(undefined);
+		const initiate = vi
+			.fn<(input: { readonly reason?: string }) => Promise<Envelope<{ readonly message: string }>>>()
+			.mockResolvedValue(envelopeFixture({ message: "Request sent." }));
+		mocks.initiate.mockImplementation(initiate);
+		render(<MfaRecoveryRequestPanel />, { wrapper: UiKitTestProviders });
+
+		fireEvent.change(screen.getByLabelText("Why you need help (optional)"), { target: { value: "  Lost my phone  " } });
+		fireEvent.click(screen.getByRole("button", { name: "Request MFA recovery" }));
+
+		expect(await screen.findByText("Request sent.")).toBeTruthy();
+		expect(initiate).toHaveBeenCalledWith({ reason: "Lost my phone" });
+		expect(mocks.noop).toHaveBeenCalled();
+		expect(screen.getByLabelText<HTMLTextAreaElement>("Why you need help (optional)").value).toBe("");
+	});
+
+	it("sends no reason when none was given, and shows why a request failed", async () => {
+		mocks.initiate.mockRejectedValue(new Error("Too many requests"));
+		render(<MfaRecoveryRequestPanel />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Request MFA recovery" }));
+
+		expect(await screen.findByText("Too many requests")).toBeTruthy();
+		expect(mocks.initiate).toHaveBeenCalledWith({ reason: undefined });
 	});
 });

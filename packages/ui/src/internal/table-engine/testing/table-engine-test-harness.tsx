@@ -75,21 +75,5 @@ export function TableEngineTestHarness({
 	);
 }
 
-function noop(): void {
-	// Stubbed browser API: nothing to observe in jsdom.
-}
-
 /** jsdom has no ResizeObserver; the grid's viewports observe their containers with one. */
-export class TableEngineResizeObserverStub {
-	public observe(): void {
-		noop();
-	}
-
-	public unobserve(): void {
-		noop();
-	}
-
-	public disconnect(): void {
-		noop();
-	}
-}
+export { ResizeObserverStub as TableEngineResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";

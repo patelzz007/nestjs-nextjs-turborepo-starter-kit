@@ -165,8 +165,10 @@ export interface AnalyticsRangeQuery {
 export function resolveAnalyticsRange(state: AnalyticsUrlState, nowMs: number, timeZone: string): ResolvedAnalyticsRange {
 	const today = LocalDateSchema.parse(localDateInTimeZone(nowMs, timeZone));
 	const custom = state.range === "custom" ? checkCustomRange(state.from, state.to) : undefined;
-	const preset: AnalyticsRangePreset = custom === undefined ? state.range : custom.ok ? "custom" : DEFAULT_ANALYTICS_RANGE_PRESET;
-	const days = custom?.ok === true ? custom.range : presetLocalDateRange(preset === "custom" ? DEFAULT_ANALYTICS_RANGE_PRESET : preset, today);
+	// A valid custom range is used as is; an invalid one falls back to the default preset.
+	const relative: RelativeAnalyticsRangePreset = state.range === "custom" ? DEFAULT_ANALYTICS_RANGE_PRESET : state.range;
+	const preset: AnalyticsRangePreset = custom?.ok === true ? "custom" : relative;
+	const days = custom?.ok === true ? custom.range : presetLocalDateRange(relative, today);
 	const fromMs = startOfLocalDateInTimeZone(days.fromDate, timeZone);
 	const toMs = startOfLocalDateInTimeZone(addLocalDays(days.toDate, 1), timeZone);
 	return { preset, days, fromMs, toMs, interval: state.interval ?? defaultAnalyticsInterval(fromMs, toMs), today, timeZone };

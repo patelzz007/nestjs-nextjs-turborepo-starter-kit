@@ -48,3 +48,18 @@ export function desktopMediaQueryList(query: string): MediaQueryList {
 export function installDesktopMatchMedia(): void {
 	globalThis.matchMedia = desktopMediaQueryList;
 }
+
+/** A `MediaQueryList` that matches whatever it is asked: a phone, a coarse pointer, reduced motion, a dark scheme. */
+class EveryQueryMediaQueryList extends DesktopMediaQueryList {
+	public override readonly matches: boolean = true;
+}
+
+/** A `MediaQueryList` for `query` that matches, so a component takes its other branch of every query. */
+export function everyQueryMediaQueryList(query: string): MediaQueryList {
+	return new EveryQueryMediaQueryList(query);
+}
+
+/** Installs {@link everyQueryMediaQueryList} as the global `matchMedia`. */
+export function installEveryQueryMatchMedia(): void {
+	globalThis.matchMedia = everyQueryMediaQueryList;
+}

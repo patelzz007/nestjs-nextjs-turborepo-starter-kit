@@ -85,6 +85,17 @@ describe("withSecurityHeaders: the anonymous device id (ADR 087)", () => {
 		expect(response.headers.get("x-middleware-request-cookie")).toContain(`flagDeviceId=${DEVICE}`);
 	});
 
+	it("adds the new device id after the cookies the request already carries", async () => {
+		const request = new NextRequest("https://app.example.com/", { headers: { cookie: "theme=dark" } });
+		const response = await withSecurityHeaders(request, (_request, next) => Promise.resolve(next()), {
+			apiBaseUrl: API,
+			development: false,
+			nonce: (): string => "n",
+			deviceId: (): string => DEVICE,
+		});
+		expect(response.headers.get("x-middleware-request-cookie")).toContain(`theme=dark; flagDeviceId=${DEVICE}`);
+	});
+
 	it("leaves a browser's existing device id alone", async () => {
 		const request = new NextRequest("https://app.example.com/", { headers: { cookie: `flagDeviceId=${DEVICE}` } });
 		const response = await withSecurityHeaders(request, (_request, next) => Promise.resolve(next()), { apiBaseUrl: API, development: false, nonce: (): string => "n" });

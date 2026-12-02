@@ -38,16 +38,15 @@ const SAME: AppVersionOrder = 0;
 const NEWER: AppVersionOrder = 1;
 
 interface ParsedAppVersion {
-	readonly core: readonly string[];
+	readonly core: readonly [major: string, minor: string, patch: string];
 	readonly prerelease: readonly string[];
 }
 
+/** The named groups of a version {@link AppVersionSchema} accepted (the pattern always has the three core parts). */
+const SemverGroupsSchema = z.object({ major: z.string(), minor: z.string(), patch: z.string(), prerelease: z.string().optional() });
+
 function parseAppVersion(version: string): ParsedAppVersion {
-	const groups = SEMVER_PATTERN.exec(AppVersionSchema.parse(version))?.groups;
-	const major: string = groups?.major ?? "";
-	const minor: string = groups?.minor ?? "";
-	const patch: string = groups?.patch ?? "";
-	const prerelease: string | undefined = groups?.prerelease;
+	const { major, minor, patch, prerelease } = SemverGroupsSchema.parse(SEMVER_PATTERN.exec(AppVersionSchema.parse(version))?.groups);
 	return { core: [major, minor, patch], prerelease: prerelease === undefined ? [] : prerelease.split(".") };
 }
 
@@ -86,9 +85,10 @@ function comparePrerelease(left: readonly string[], right: readonly string[]): A
 	if (left.length === 0 || right.length === 0) {
 		return orderOf(right.length - left.length);
 	}
-	const shared: number = Math.min(left.length, right.length);
-	for (let index = 0; index < shared; index += 1) {
-		const order: AppVersionOrder = comparePrereleaseIdentifiers(left.at(index) ?? "", right.at(index) ?? "");
+	for (const [index, leftIdentifier] of left.entries()) {
+		const rightIdentifier: string | undefined = right.at(index);
+		if (rightIdentifier === undefined) break;
+		const order: AppVersionOrder = comparePrereleaseIdentifiers(leftIdentifier, rightIdentifier);
 		if (order !== SAME) return order;
 	}
 	// Semver §11.4.4: a longer set of identifiers ranks higher when every shared one is equal.
@@ -105,8 +105,15 @@ function comparePrerelease(left: readonly string[], right: readonly string[]): A
 export function compareAppVersions(left: string, right: string): AppVersionOrder {
 	const parsedLeft: ParsedAppVersion = parseAppVersion(left);
 	const parsedRight: ParsedAppVersion = parseAppVersion(right);
-	for (let index = 0; index < parsedLeft.core.length; index += 1) {
-		const order: AppVersionOrder = compareNumericIdentifiers(parsedLeft.core.at(index) ?? "", parsedRight.core.at(index) ?? "");
+	const [leftMajor, leftMinor, leftPatch] = parsedLeft.core;
+	const [rightMajor, rightMinor, rightPatch] = parsedRight.core;
+	const corePairs: readonly (readonly [string, string])[] = [
+		[leftMajor, rightMajor],
+		[leftMinor, rightMinor],
+		[leftPatch, rightPatch],
+	];
+	for (const [leftPart, rightPart] of corePairs) {
+		const order: AppVersionOrder = compareNumericIdentifiers(leftPart, rightPart);
 		if (order !== SAME) return order;
 	}
 	return comparePrerelease(parsedLeft.prerelease, parsedRight.prerelease);

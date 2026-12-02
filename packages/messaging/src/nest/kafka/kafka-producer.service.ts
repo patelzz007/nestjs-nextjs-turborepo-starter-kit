@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import { Admin, ProduceAcks, Producer, compatibilityPartitioner, stringSerializers } from "@platformatic/kafka";
+import { CaughtValueSchema, caughtValueError, caughtValueMessage } from "@workspace/shared";
 
 import type { MessagingHealthIndicator } from "../../core/health";
 import {
@@ -232,7 +233,7 @@ export class KafkaProducerService implements OnModuleInit, OnApplicationShutdown
 				await this.attemptConnect(producer, admin);
 			} catch (error) {
 				this.failedConnectAttempts += 1;
-				this.lastConnectFailure = error instanceof Error ? error.message : String(error);
+				this.lastConnectFailure = caughtValueMessage(CaughtValueSchema.safeParse(error).data);
 				const retryInMs = kafkaConnectRetryDelayMs(this.options.kafkaConnectBackoff, this.failedConnectAttempts, Math.random);
 				this.logger.warn(JSON.stringify({ event: "kafka.connect_failed", attempt: this.failedConnectAttempts, retryInMs, error: this.lastConnectFailure }));
 				await waitOrAbort(retryInMs, signal);
@@ -302,7 +303,7 @@ export class KafkaProducerService implements OnModuleInit, OnApplicationShutdown
 				this.options.kafkaDeliveryTimeoutMs,
 			);
 		} catch (error) {
-			throw new KafkaPublishError(topic, validated.eventId, { cause: error instanceof Error ? error : new Error(String(error)) });
+			throw new KafkaPublishError(topic, validated.eventId, { cause: caughtValueError(CaughtValueSchema.safeParse(error).data) });
 		}
 	}
 
@@ -320,7 +321,7 @@ export class KafkaProducerService implements OnModuleInit, OnApplicationShutdown
 			await withKafkaDeadline(admin.listTopics(), "Kafka topic listing", KAFKA_HEALTH_PROBE_TIMEOUT_MS);
 			return { reachable: true };
 		} catch (error) {
-			return { reachable: false, reason: error instanceof Error ? error.message : String(error) };
+			return { reachable: false, reason: caughtValueMessage(CaughtValueSchema.safeParse(error).data) };
 		}
 	}
 }
@@ -329,11 +330,16 @@ export class KafkaProducerService implements OnModuleInit, OnApplicationShutdown
 export type KafkaPingResult = { readonly reachable: true } | { readonly reachable: false; readonly reason: string };
 
 /** Health: disabled → healthy (nothing to check); enabled → connected and the broker answers. */
+/** What the health check reads of the producer. */
+export type KafkaHealthSource = Pick<KafkaProducerService, "isEnabled" | "ping" | "getState">;
+
 @Injectable()
 export class KafkaHealthIndicator implements MessagingHealthIndicator {
 	private lastFailure: string | null = null;
 
-	public constructor(private readonly producer: KafkaProducerService) {}
+	// The explicit token, with a type-only parameter: Nest resolves the producer by class, and the indicator
+	// depends on the three calls it makes, not the whole service.
+	public constructor(@Inject(KafkaProducerService) private readonly producer: KafkaHealthSource) {}
 
 	public async isHealthy(): Promise<boolean> {
 		if (!this.producer.isEnabled()) {

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowUpIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
+import { requireMapValue } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Frame, FrameHeader, FramePanel, FrameTitle } from "@workspace/ui/components/frame";
 import { Kanban, KanbanBoard, KanbanColumn, KanbanColumnContent, KanbanItem, KanbanItemHandle, KanbanOverlay } from "@workspace/ui/components/kanban";
@@ -18,17 +19,20 @@ interface Feature {
 	votes: number;
 }
 
-const COLUMNS: Record<string, { title: string; color: string }> = {
-	planned: { title: "Planned", color: "bg-tone-blue" },
-	building: { title: "Building", color: "bg-tone-yellow" },
-	shipped: { title: "Shipped", color: "bg-tone-green" },
-};
+interface ColumnMeta {
+	readonly title: string;
+	readonly color: string;
+}
 
-function FeatureCard({
-	feature,
-	asHandle,
-	...props
-}: { feature: Feature; asHandle?: boolean } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
+/** Heading and dot colour per column; the board only ever holds these three. */
+const COLUMNS: ReadonlyMap<string, ColumnMeta> = new Map<string, ColumnMeta>([
+	["planned", { title: "Planned", color: "bg-tone-blue" }],
+	["building", { title: "Building", color: "bg-tone-yellow" }],
+	["shipped", { title: "Shipped", color: "bg-tone-green" }],
+]);
+
+/** A card that drags by its whole face. */
+function FeatureCard({ feature, ...props }: { feature: Feature } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
 	const content = (
 		<Frame variant="ghost" spacing="sm" className="p-0">
 			<FramePanel className="p-3">
@@ -50,7 +54,7 @@ function FeatureCard({
 
 	return (
 		<KanbanItem value={feature.id} {...props}>
-			{asHandle ? <KanbanItemHandle>{content}</KanbanItemHandle> : content}
+			<KanbanItemHandle>{content}</KanbanItemHandle>
 		</KanbanItem>
 	);
 }
@@ -115,12 +119,8 @@ export function Kanban5Example(): React.JSX.Element {
 	return (
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={itemId}>
 			<KanbanBoard className="grid grid-cols-3">
-				{Object.entries(columns).map(([colId, features]): React.JSX.Element | null => {
-					const col = COLUMNS[colId];
-					// Every board key is one of COLUMNS; an unknown one has nothing to render.
-					if (col === undefined) {
-						return null;
-					}
+				{Object.entries(columns).map(([colId, features]): React.JSX.Element => {
+					const col = requireMapValue(COLUMNS, colId, "column");
 					return (
 						<KanbanColumn key={colId} value={colId}>
 							<Frame spacing="sm" className="h-full">
@@ -133,7 +133,7 @@ export function Kanban5Example(): React.JSX.Element {
 								</FrameHeader>
 								<KanbanColumnContent value={colId} className="flex flex-col gap-2 p-0.5">
 									{features.map((feature) => (
-										<FeatureCard key={feature.id} feature={feature} asHandle />
+										<FeatureCard key={feature.id} feature={feature} />
 									))}
 								</KanbanColumnContent>
 							</Frame>

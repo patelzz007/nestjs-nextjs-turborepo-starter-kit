@@ -175,6 +175,7 @@ export function defineUrlState<TShape extends UrlStateShape>(shape: TShape, opti
 	}
 	const defaults: UrlState<TShape> = parsedDefaults.data;
 	const encodedDefaults: Readonly<Record<string, UrlParamValue>> = UrlParamRecordSchema.parse(defaults);
+	const objectSchemaOrDefaults = objectSchema.catch(defaults);
 
 	const parse = (source: UrlSearchSource): UrlState<TShape> => {
 		// Keep only the raw values their own schema accepts; every other field
@@ -187,8 +188,9 @@ export function defineUrlState<TShape extends UrlStateShape>(shape: TShape, opti
 				accepted.set(name, raw);
 			}
 		}
-		const parsed = objectSchema.safeParse(toObjectInput(accepted));
-		return parsed.success ? parsed.data : defaults;
+		// Each kept value passed its own schema and every other field takes its (checked) default, so the
+		// object parses; the catch keeps parse total should a field's schema not be deterministic.
+		return objectSchemaOrDefaults.parse(toObjectInput(accepted));
 	};
 
 	const serialize = (state: UrlState<TShape>, current?: UrlSearchSource): string => {

@@ -1,6 +1,6 @@
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import { CaughtValueSchema, epochMs, MS_PER_DAY } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, epochMs, MS_PER_DAY } from "@workspace/shared";
 
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
 import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
@@ -48,8 +48,9 @@ export class ReviewCustomerTiersHandler implements ICommandHandler<ReviewCustome
 					await this.evaluator.evaluate(command.actor, userId, "review");
 					reviewed += 1;
 				} catch (error) {
-					failures.push(error instanceof Error ? error : new Error(String(error)));
-					this.logger.error({ event: "tiers.review_failed", userId, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
+					const caught = CaughtValueSchema.safeParse(error).data;
+					failures.push(caughtValueError(caught));
+					this.logger.error({ event: "tiers.review_failed", userId, ...caughtErrorLogFields(caught) });
 				}
 			}
 		}

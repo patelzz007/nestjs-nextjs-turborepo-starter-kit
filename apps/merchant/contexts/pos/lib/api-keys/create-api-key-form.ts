@@ -53,19 +53,26 @@ export const CREATE_API_KEY_FIELD_ERRORS: FieldErrorMap<CreateApiKeyField> = {
 /** A new key gets the least privilege unless the merchant chooses otherwise. */
 export const DEFAULT_API_KEY_SCOPE_CHOICE: TenantApiKeyScope = DEFAULT_MERCHANT_API_KEY_SCOPE;
 
-/** What each scope lets a key do, in the order the form offers them. */
-export const API_KEY_SCOPE_OPTIONS: readonly { readonly scope: TenantApiKeyScope; readonly label: string; readonly description: string }[] = [
-	{ scope: TenantApiKeyScopeSchema.enum.POS, label: "POS terminal", description: "Only validates and confirms redemptions at the till." },
-	{
-		scope: TenantApiKeyScopeSchema.enum.INTEGRATION,
-		label: "Integration",
-		description: "Also reads rewards, redemption history and analytics — for back-office systems.",
-	},
-];
+interface ApiKeyScopeCopy {
+	readonly label: string;
+	readonly description: string;
+}
+
+/** What each scope lets a key do — one entry per shared scope, so a new scope cannot go unnamed. */
+const API_KEY_SCOPE_COPY: Readonly<Record<TenantApiKeyScope, ApiKeyScopeCopy>> = {
+	POS: { label: "POS terminal", description: "Only validates and confirms redemptions at the till." },
+	INTEGRATION: { label: "Integration", description: "Also reads rewards, redemption history and analytics — for back-office systems." },
+};
+
+/** What each scope lets a key do, in the order the form offers them (the shared schema's order). */
+export const API_KEY_SCOPE_OPTIONS: readonly ({ readonly scope: TenantApiKeyScope } & ApiKeyScopeCopy)[] = TenantApiKeyScopeSchema.options.map((scope) => ({
+	scope,
+	...API_KEY_SCOPE_COPY[scope],
+}));
 
 /** Display label of a key's scope (the list shows it next to each key). */
 export function apiKeyScopeLabel(scope: TenantApiKeyScope): string {
-	return API_KEY_SCOPE_OPTIONS.find((option) => option.scope === scope)?.label ?? scope;
+	return API_KEY_SCOPE_COPY[scope].label;
 }
 
 /** The key name is required in the form (the shared create schema's rule, made mandatory). */

@@ -70,7 +70,8 @@ export interface StubCall {
 /** What one call is answered with: a response, or no answer at all. */
 export type StubAnswer = StubResponse | StubUnreachable;
 
-export type StubHandler = (call: StubCall) => StubAnswer;
+/** A handler answers at once, or later (a promise: the request stays in flight until it settles). */
+export type StubHandler = (call: StubCall) => StubAnswer | Promise<StubAnswer>;
 
 /** A route whose answer depends on the request or on earlier calls. */
 export interface DynamicStubRoute {
@@ -82,6 +83,26 @@ export type StubRoute = StubResponse | StubUnreachable | DynamicStubRoute;
 
 export function dynamic(handle: StubHandler): DynamicStubRoute {
 	return { kind: "dynamic", handle };
+}
+
+/** A route held in flight until the test answers it: for what a screen shows while it waits. */
+export interface HeldStubRoute {
+	readonly route: DynamicStubRoute;
+	/** Answers every request held so far, and every later one at once. */
+	readonly answer: (answer: StubAnswer) => void;
+}
+
+export function held(): HeldStubRoute {
+	let settle: (answer: StubAnswer) => void = (): void => undefined;
+	const pending = new Promise<StubAnswer>((resolve: (answer: StubAnswer) => void): void => {
+		settle = resolve;
+	});
+	return {
+		route: dynamic(() => pending),
+		answer: (answer: StubAnswer): void => {
+			settle(answer);
+		},
+	};
 }
 
 export interface ApiStub {
@@ -127,11 +148,14 @@ export function stubApi(routes: Readonly<Record<string, StubRoute>>): ApiStub {
 		};
 		calls.push(call);
 		const route = routes[`${call.method} ${call.path}`] ?? routes[`${call.method} ${path}`];
-		const answer: StubAnswer = route === undefined ? fail(404, "NOT_FOUND", `No stub for ${call.method} ${call.path}`) : route.kind === "dynamic" ? route.handle(call) : route;
-		if (answer.kind === "unreachable") {
-			return Promise.reject(new TypeError(NETWORK_FAILURE_MESSAGE));
-		}
-		return Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } }));
+		const answer: StubAnswer | Promise<StubAnswer> =
+			route === undefined ? fail(404, "NOT_FOUND", `No stub for ${call.method} ${call.path}`) : route.kind === "dynamic" ? route.handle(call) : route;
+		return Promise.resolve(answer).then((settled: StubAnswer): Promise<Response> => {
+			if (settled.kind === "unreachable") {
+				return Promise.reject(new TypeError(NETWORK_FAILURE_MESSAGE));
+			}
+			return Promise.resolve(new Response(JSON.stringify(settled.body), { status: settled.status, headers: { "content-type": "application/json" } }));
+		});
 	});
 	globalThis.fetch = fetchStub;
 	return { calls, callsTo: (key: string): StubCall[] => calls.filter((call: StubCall): boolean => matchesRouteKey(call, key)) };

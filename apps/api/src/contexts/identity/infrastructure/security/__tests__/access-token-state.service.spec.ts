@@ -89,6 +89,18 @@ describe("AccessTokenStateService", () => {
 		await expect(service.assertTokenValid(userId, 3)).rejects.toBeInstanceOf(UnauthorizedException);
 	});
 
+	it("rejects an inactive account with ACCOUNT_IS_INACTIVE", async () => {
+		mocks.userFindUnique.mockResolvedValue({ ...accountState, isActive: false });
+
+		await expect(service.assertTokenValid(userId, 3)).rejects.toMatchObject({ response: { error: "ACCOUNT_IS_INACTIVE" } });
+	});
+
+	it("rejects a token of an account that no longer exists with USER_NOT_FOUND", async () => {
+		mocks.userFindUnique.mockResolvedValue(null);
+
+		await expect(service.assertTokenValid(userId, 3)).rejects.toMatchObject({ response: { error: "USER_NOT_FOUND" } });
+	});
+
 	describe("device session (sid) revocation — ADR 034", () => {
 		it("rejects a token whose device session was revoked with SESSION_REVOKED", async () => {
 			await expect(service.assertTokenValid(userId, 3, "session-revoked")).rejects.toMatchObject({ response: { error: "SESSION_REVOKED" } });

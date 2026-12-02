@@ -179,7 +179,7 @@ const laender: readonly CascaderNode[] = [
  * defaults. A real build translates those too; `Partial<CascaderLabels>` is
  * what lets a demo say so honestly instead of restating strings it never shows.
  */
-const labels: Partial<CascaderLabels> = {
+export const labels: Partial<CascaderLabels> = {
 	search: (parentLabel) => (parentLabel === undefined || parentLabel === "" ? "Land suchen..." : `${parentLabel} durchsuchen...`),
 	back: "Zurück",
 	empty: "Keine Ergebnisse gefunden.",

@@ -76,7 +76,8 @@ export function pivotColumns(pivot: DataTablePivot, aggregation: DataTablePivotA
 			id: quarter,
 			header: quarter,
 			size: 120,
-			accessorFn: (row: PivotRow): number => pivot.cell(row.region, quarter) ?? 0,
+			// An empty cell sorts as its `null`, below every figure, and draws as a dash.
+			accessorFn: (row: PivotRow): number | null => pivot.cell(row.region, quarter),
 			cell: ({ row }): string => formatPivotFigure(pivot.cell(row.original.region, quarter), aggregation),
 			meta: NUMERIC_COLUMN_META,
 		})),
@@ -84,7 +85,7 @@ export function pivotColumns(pivot: DataTablePivot, aggregation: DataTablePivotA
 			id: "total",
 			header: AGGREGATION_LABELS[aggregation],
 			size: 130,
-			accessorFn: (row: PivotRow): number => pivot.rowTotal(row.region) ?? 0,
+			accessorFn: (row: PivotRow): number | null => pivot.rowTotal(row.region),
 			cell: ({ row }): React.JSX.Element => <span className="font-medium">{formatPivotFigure(pivot.rowTotal(row.original.region), aggregation)}</span>,
 			meta: NUMERIC_COLUMN_META,
 		},

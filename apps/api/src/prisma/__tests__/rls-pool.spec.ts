@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { Pool, type PoolClient } from "pg";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { rlsStorage, systemRlsContext, userRlsContext } from "../rls-context";
-import { applyRlsSession, type RlsSessionConnection } from "../rls-pool";
+import { applyRlsSession, checkoutError, deliverCheckout, RlsPool, stampCheckout, type CheckedOutConnection, type RlsSessionConnection } from "../rls-pool";
 
 /** One statement the pool checkout sent: the SQL and its bind parameters. */
 interface SentQuery {
@@ -20,9 +21,113 @@ class RecordingClient implements RlsSessionConnection {
 
 	/** The value set for one `app.*` / `role` setting. */
 	public setting(name: string): string | undefined {
-		return this.sent.find((query: SentQuery): boolean => query.sql.includes(`'${name}'`))?.values.at(0);
+		const [value] = this.sent.find((query: SentQuery): boolean => query.sql.includes(`'${name}'`))?.values ?? [];
+		return value;
 	}
 }
+
+/** A checked-out connection whose stamping fails with `failure` (or succeeds), recording how it was given back. */
+class CheckedOutClient extends RecordingClient implements CheckedOutConnection {
+	public readonly releases: (boolean | Error | undefined)[] = [];
+
+	public constructor(private readonly failure: Error | string | null = null) {
+		super();
+	}
+
+	public override async query(sql: string, values: string[]): Promise<object> {
+		if (this.failure instanceof Error) {
+			throw this.failure;
+		}
+		if (this.failure !== null) {
+			return Promise.reject(new CheckoutRefusal(this.failure));
+		}
+		return super.query(sql, values);
+	}
+
+	public release(err?: Error | boolean): void {
+		this.releases.push(err);
+	}
+}
+
+/** A rejection value that is not an `Error` (a driver can reject with any object). */
+class CheckoutRefusal {
+	public constructor(public readonly reason: string) {}
+}
+
+describe("stampCheckout", () => {
+	it("hands back a connection switched to the runtime role", async () => {
+		const client = new CheckedOutClient();
+
+		await expect(stampCheckout(client)).resolves.toBe(client);
+		expect(client.setting("role")).toBe("app_runtime");
+		expect(client.releases).toEqual([]);
+	});
+
+	it("destroys a connection it cannot switch, keeping only the error's message", async () => {
+		const failing = new CheckedOutClient(new Error("permission denied to set role"));
+		const strange = new CheckedOutClient("no message");
+
+		await expect(stampCheckout(failing)).rejects.toThrow("permission denied to set role");
+		await expect(stampCheckout(strange)).rejects.toThrow("Failed to apply Postgres RLS session on pool checkout.");
+		expect(failing.releases).toEqual([true]);
+		expect(strange.releases).toEqual([true]);
+	});
+});
+
+describe("deliverCheckout", () => {
+	it("gives the callback the connection and a way to give it back", async () => {
+		const client = new CheckedOutClient();
+		const delivered = new Promise<CheckedOutClient | undefined>((resolve) => {
+			deliverCheckout(Promise.resolve(client), (err, checkedOut, done): void => {
+				done?.(false);
+				resolve(err === undefined ? checkedOut : undefined);
+			});
+		});
+
+		await expect(delivered).resolves.toBe(client);
+		expect(client.releases).toEqual([false]);
+	});
+
+	it("gives the callback the failure's message, or a generic one", async () => {
+		const failed = (ready: Promise<CheckedOutClient>): Promise<Error | undefined> =>
+			new Promise((resolve) => {
+				deliverCheckout(ready, (err): void => {
+					resolve(err);
+				});
+			});
+
+		await expect(failed(Promise.reject(new Error("too many clients")))).resolves.toEqual(new Error("too many clients"));
+		await expect(failed(Promise.reject(new CheckoutRefusal("no message")))).resolves.toEqual(new Error("Failed to check out a Postgres client."));
+	});
+});
+
+describe("checkoutError", () => {
+	it("keeps only the message of a thrown error", () => {
+		expect(checkoutError(new Error("boom"), "fallback")).toEqual(new Error("boom"));
+		expect(checkoutError(new CheckoutRefusal("x"), "fallback")).toEqual(new Error("fallback"));
+	});
+});
+
+describe("RlsPool", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it("checks out through the stamping path in both the promise and the callback form", async () => {
+		vi.spyOn(Pool.prototype, "connect").mockImplementation((): Promise<PoolClient> => Promise.reject(new Error("no database in a unit test")));
+		const pool = new RlsPool({ connectionString: "postgres://unit@localhost:1/none", max: 1, idleTimeoutMillis: 1, allowExitOnIdle: true });
+
+		await expect(pool.connect()).rejects.toThrow("no database in a unit test");
+		await expect(
+			new Promise<Error | undefined>((resolve) => {
+				pool.connect((err): void => {
+					resolve(err);
+				});
+			}),
+		).resolves.toEqual(new Error("no database in a unit test"));
+		await pool.end();
+	});
+});
 
 describe("applyRlsSession", () => {
 	it("switches to the restricted role and does not copy a bound user onto the connection", async () => {

@@ -72,6 +72,23 @@ describe("ImageSlotField", () => {
 		expect(onPick).toHaveBeenCalledWith(image);
 	});
 
+	it("opens the file picker from its button, and hands nothing on when the picker is cancelled", () => {
+		const { onPick } = renderField();
+		const click = vi.spyOn(fileInput(), "click");
+
+		fireEvent.click(screen.getByRole("button", { name: LABELS.upload }));
+		fireEvent.change(fileInput(), { target: { files: [] } });
+
+		expect(click).toHaveBeenCalledTimes(1);
+		expect(onPick).not.toHaveBeenCalled();
+	});
+
+	it("offers no Remove without a way to remove the image", () => {
+		renderField({ imageUrl: "https://cdn.example.com/a.png", onRemove: undefined });
+
+		expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
+	});
+
 	it("offers replace and remove when there is an image", () => {
 		const { onRemove } = renderField({ imageUrl: "https://cdn.example.com/a.png" });
 

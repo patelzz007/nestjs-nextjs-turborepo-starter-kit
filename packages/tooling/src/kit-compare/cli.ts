@@ -54,15 +54,16 @@ function filesOf(from: string): string[] {
 const compared: readonly string[] = [...new Set(PAIR.paths.flatMap((mapping) => filesOf(mapping.from)))];
 const reports: KitFileReport[] = compared
 	.filter((relative) => relative.startsWith(scope))
-	.flatMap((relative): KitFileReport[] => {
-		const copyPath = mapKitPath(relative, PAIR);
-		if (copyPath === null) {
-			return [];
-		}
-		const copyFile = path.join(otherRoot, copyPath);
-		const copy = existsSync(copyFile) ? readFileSync(copyFile, "utf8") : null;
-		return [{ path: relative, copyPath, status: compareKitFile(readFileSync(path.join(ROOT, relative), "utf8"), copy, PAIR) }];
-	});
+	// Every compared file came from one of the pair's mappings, so it always maps.
+	.flatMap((relative): KitFileReport[] =>
+		[mapKitPath(relative, PAIR)]
+			.filter((copyPath): copyPath is string => copyPath !== null)
+			.map((copyPath): KitFileReport => {
+				const copyFile = path.join(otherRoot, copyPath);
+				const copy = existsSync(copyFile) ? readFileSync(copyFile, "utf8") : null;
+				return { path: relative, copyPath, status: compareKitFile(readFileSync(path.join(ROOT, relative), "utf8"), copy, PAIR) };
+			}),
+	);
 
 const drift = kitDrift(reports);
 if (sync) {

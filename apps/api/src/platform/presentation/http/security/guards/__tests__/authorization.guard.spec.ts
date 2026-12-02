@@ -9,21 +9,28 @@ import { accessToken, createHttpContext, testRequest, type TestHttpRequest, type
 
 import {
 	AuthorizationException,
+	type AuthorizationAuditMetadata,
 	type AuthorizationKernelPort,
 	type RequestTenantContext,
 	type RequestTenantResolverPort,
 	type SuperAdminBypassAuditPort,
 } from "../../../../../../contexts/authorization/public-api";
 import { REQUIRED_PERMISSION_KEY, type RequiredPermission } from "../../decorators/route-requirements.metadata";
-import { self } from "../../decorators/permission-target";
+import { attributesFromBody, self } from "../../decorators/permission-target";
 import { AuthorizationGuard } from "../authorization.guard";
 import { RequestContextService, type RequestTenant } from "../../../../../infrastructure/context/request-context";
-import { MembershipInactiveError, TENANT_LIFECYCLE_ROUTE_KEY, TenantBannedError, TenantSuspendedError } from "../../../../../../contexts/tenancy/public-api";
+import {
+	MembershipInactiveError,
+	TENANT_LIFECYCLE_ROUTE_KEY,
+	TenantBannedError,
+	TenantRouteNotActiveError,
+	TenantSuspendedError,
+} from "../../../../../../contexts/tenancy/public-api";
 import { createTestPrisma } from "../../../../../../../e2e/support/test-service-graph";
 import type { SystemDatabaseContext } from "../../../../../../prisma/tenant-context";
 
 const mocks = vi.hoisted(() => ({
-	authorize: vi.fn<(request: AuthorizationRequest) => Promise<void>>(),
+	authorize: vi.fn<(request: AuthorizationRequest, metadata?: AuthorizationAuditMetadata) => Promise<void>>(),
 	explain: vi.fn(),
 	can: vi.fn(),
 	recordBypass: vi.fn(),
@@ -298,6 +305,45 @@ describe("AuthorizationGuard", () => {
 		expect(mocks.authorize).not.toHaveBeenCalled();
 		expect(mocks.recordBypass).toHaveBeenCalledWith("user-1", expect.stringContaining("Bypassed authorization for"));
 		expect(superAdmin.hasAdminAccess).toBe(true);
+	});
+
+	it("lets a SuperAdmin through an unprotected route without auditing a bypass", async () => {
+		const superAdmin = accessToken({ isSuperAdmin: true });
+
+		await expect(createGuard().canActivate(contextFor(superAdmin).context)).resolves.toBe(true);
+		expect(mocks.recordBypass).not.toHaveBeenCalled();
+		expect(superAdmin.hasAdminAccess).toBe(true);
+	});
+
+	it("rejects a member of a tenant that is not yet active on an ordinary route", async () => {
+		mocks.resolve.mockResolvedValue({
+			verified: { tenantId: "org-a" },
+			requested: { tenantId: "org-a" },
+			target: { tenantId: "org-a", lifecycleState: "PROVISIONING", membershipStatus: "ACTIVE" },
+		});
+
+		await expect(createGuard().canActivate(contextFor(accessToken()).context)).rejects.toBeInstanceOf(TenantRouteNotActiveError);
+	});
+
+	it("authorizes in the verified store, compares the requested store, and reads attributes from the body", async () => {
+		mocks.resolve.mockResolvedValue({
+			verified: { tenantId: "org-a", locationId: "store-1" },
+			requested: { tenantId: "org-a", locationId: "store-1" },
+			target: { tenantId: "org-a", lifecycleState: "ACTIVE", membershipStatus: "ACTIVE" },
+		});
+		const requirement: RequiredPermission = { action: "UPDATE", resource: "ORDER", attributes: attributesFromBody(["status"]) };
+		const request = testRequest({ user: accessToken(), headers: {}, body: { status: "PAID" } });
+
+		await createGuard().canActivate(createHttpContext(request, { [REQUIRED_PERMISSION_KEY]: [requirement] }));
+
+		const [[question, metadata] = []] = mocks.authorize.mock.calls;
+		expect(question).toEqual({
+			subject: { userId: "user-1", isSuperAdmin: false, tenantId: "org-a", locationId: "store-1" },
+			action: "UPDATE",
+			resource: "ORDER",
+			resourceAttributes: { status: "PAID", tenantId: "org-a", locationId: "store-1" },
+		});
+		expect(metadata?.userAgent).toBeUndefined();
 	});
 
 	it("computes hasAdminAccess from the kernel", async () => {

@@ -7,7 +7,7 @@ import { SessionRefreshUnavailableError } from "../errors";
 import { NO_HTTP_RESPONSE_STATUS, REQUEST_ABORTED_ERROR } from "../http";
 import { createApiRequestContext, fetchMutation, fetchQuery } from "../request";
 import { defineMutation, defineQuery } from "../router";
-import { ApiResponseContractError, MAX_RESPONSE_CONTRACT_ISSUES, parseResponseContract } from "../response-contract";
+import { ApiResponseContractError, MAX_RESPONSE_CONTRACT_ISSUES, parseResponseContract, parseResponseText } from "../response-contract";
 
 const BASE_URL = "http://api.test";
 const SOURCE = { method: "GET", url: `${BASE_URL}/api/v1/items/1`, status: 200 };
@@ -25,6 +25,13 @@ const createDef = defineMutation({ method: "POST", path: "/items", input: z.obje
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+});
+
+describe("parseResponseText", () => {
+	it("reads an empty body as null (a 204, or an endpoint that answers nothing), and refuses a body that is not JSON", () => {
+		expect(parseResponseText(z.null(), "", SOURCE)).toBeNull();
+		expect(() => parseResponseText(z.null(), "<html>", SOURCE)).toThrow(ApiResponseContractError);
+	});
 });
 
 describe("parseResponseContract", () => {

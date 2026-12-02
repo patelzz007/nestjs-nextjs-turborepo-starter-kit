@@ -62,16 +62,19 @@ interface ExportButtonProps {
 	readonly onExport: (result: ExportResult) => void;
 }
 
+/** The exported image's size: the ink's bounds plus the padding on both sides, or just the padding for a blank pad. */
+export function exportedSize(strokes: readonly SignaturePadStroke[]): { readonly width: number; readonly height: number } {
+	const bounds = getSignaturePadBounds(strokes);
+	return {
+		width: Math.ceil((bounds?.width ?? EMPTY_INK_SIZE) + PADDING * PADDED_SIDES),
+		height: Math.ceil((bounds?.height ?? EMPTY_INK_SIZE) + PADDING * PADDED_SIDES),
+	};
+}
+
 function ExportButton({ item, onExport }: ExportButtonProps): React.JSX.Element {
 	const handleSave = React.useCallback(
 		(value: string, strokes: SignaturePadStroke[]): void => {
-			const bounds = getSignaturePadBounds(strokes);
-			onExport({
-				...item,
-				value,
-				width: Math.ceil((bounds?.width ?? EMPTY_INK_SIZE) + PADDING * PADDED_SIDES),
-				height: Math.ceil((bounds?.height ?? EMPTY_INK_SIZE) + PADDING * PADDED_SIDES),
-			});
+			onExport({ ...item, value, ...exportedSize(strokes) });
 		},
 		[item, onExport],
 	);

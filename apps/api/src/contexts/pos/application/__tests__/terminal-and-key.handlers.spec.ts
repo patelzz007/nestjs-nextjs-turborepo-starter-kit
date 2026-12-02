@@ -23,7 +23,7 @@ import { IssueApiKeyHandler } from "../commands/issue-api-key/issue-api-key.hand
 import { IssuePairingCodeCommand } from "../commands/issue-pairing-code/issue-pairing-code.command";
 import { IssuePairingCodeHandler } from "../commands/issue-pairing-code/issue-pairing-code.handler";
 import { PairTerminalCommand } from "../commands/pair-terminal/pair-terminal.command";
-import { PairTerminalHandler } from "../commands/pair-terminal/pair-terminal.handler";
+import { PairTerminalHandler, TerminalStoreMissingError } from "../commands/pair-terminal/pair-terminal.handler";
 import { RegisterTerminalCommand } from "../commands/register-terminal/register-terminal.command";
 import { RegisterTerminalHandler } from "../commands/register-terminal/register-terminal.handler";
 import { RemoveTerminalCommand } from "../commands/remove-terminal/remove-terminal.command";
@@ -202,6 +202,15 @@ describe("terminal commands", () => {
 			]);
 		});
 
+		it("removes a till that was never paired, revoking nothing", async () => {
+			store.terminals.seed({ id: "terminal-1" });
+
+			await new RemoveTerminalHandler(store.uow, access, clock).execute(new RemoveTerminalCommand(member(), { tenantId: TENANT_ID, terminalRowId: "terminal-1" }));
+
+			expect(store.terminals.rows.get("terminal-1")?.deleted).toBe(true);
+			expect(store.audit.entries.at(0)?.metadata).toEqual({ terminalId: "terminal-1", revokedApiKeyId: null });
+		});
+
 		it("keeps an already revoked key's revocation as it was", async () => {
 			store.terminals.seed({ id: "terminal-1", apiKeyId: "key-1" });
 			store.apiKeys.seed("key-1", { revokedAt: epochMs(NOW - 5) });
@@ -288,6 +297,25 @@ describe("terminal commands", () => {
 
 			expect(store.apiKeys.rows.get("old-key")?.revokedAt).toBe(NOW);
 			expect(store.audit.entries.at(0)?.metadata).toMatchObject({ replacedApiKeyId: "old-key" });
+		});
+
+		it("re-pairing over a key already revoked leaves its revocation as it was", async () => {
+			store.apiKeys.seed("old-key", { revokedAt: epochMs(NOW - 5) });
+			pairable({ apiKeyId: "old-key" });
+
+			await new PairTerminalHandler(store.uow, credentials, new SequentialIds("key"), clock).execute(new PairTerminalCommand(anonymous(), { pairingCode: PAIRING_CODE }));
+
+			expect(store.apiKeys.rows.get("old-key")?.revokedAt).toBe(NOW - 5);
+		});
+
+		it("fails loudly, pairing nothing, when the till's store row is missing", async () => {
+			pairable();
+			store.posSettings.stores.delete(STORE_A);
+
+			await expect(
+				new PairTerminalHandler(store.uow, credentials, new SequentialIds("key"), clock).execute(new PairTerminalCommand(anonymous(), { pairingCode: PAIRING_CODE })),
+			).rejects.toThrow(new TerminalStoreMissingError("terminal-1", STORE_A));
+			expect(store.apiKeys.rows.size).toBe(0);
 		});
 
 		it("answers an unknown, expired and already-used code alike", async () => {

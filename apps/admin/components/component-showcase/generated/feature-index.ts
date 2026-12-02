@@ -975,6 +975,7 @@ export const SHOWCASE_FEATURE_INDEX: ReadonlyMap<string, readonly ShowcaseFeatur
 			{ id: "c-input-29", label: "Range", anchor: "range", part: null },
 			{ id: "c-input-30", label: "Pill Shape", anchor: "pill-shape", part: null },
 			{ id: "c-input-31", label: "Borderless", anchor: "borderless", part: null },
+			{ id: "c-input-32", label: "Floating Label", anchor: "floating-label", part: null },
 		],
 	],
 	[
@@ -1187,7 +1188,13 @@ export const SHOWCASE_FEATURE_INDEX: ReadonlyMap<string, readonly ShowcaseFeatur
 			{ id: "c-pagination-15", label: "Info & Per-Page", anchor: "info-per-page", part: null },
 		],
 	],
-	["password-input", [{ id: "c-password-input-1", label: "Overview", anchor: "overview", part: null }]],
+	[
+		"password-input",
+		[
+			{ id: "c-password-input-1", label: "Overview", anchor: "overview", part: null },
+			{ id: "c-password-input-2", label: "Floating Label", anchor: "floating-label", part: null },
+		],
+	],
 	["password-strength-meter", [{ id: "c-password-strength-meter-1", label: "Overview", anchor: "overview", part: null }]],
 	["pdf-viewer", [{ id: "c-pdf-viewer-1", label: "Overview", anchor: "overview", part: null }]],
 	[
@@ -1600,6 +1607,7 @@ export const SHOWCASE_FEATURE_INDEX: ReadonlyMap<string, readonly ShowcaseFeatur
 			{ id: "c-textarea-4", label: "With Description", anchor: "with-description", part: null },
 			{ id: "c-textarea-5", label: "Disabled", anchor: "disabled", part: null },
 			{ id: "c-textarea-6", label: "Auto-Resize Counter", anchor: "auto-resize-counter", part: null },
+			{ id: "c-textarea-7", label: "Floating Label", anchor: "floating-label", part: null },
 		],
 	],
 	[

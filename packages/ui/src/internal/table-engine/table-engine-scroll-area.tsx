@@ -10,6 +10,7 @@ import { DirectionProvider, useDirection } from "@base-ui/react/direction-provid
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 import { hasGlobalConstructor } from "@workspace/shared";
 import { useTableEngine, type TableEngineGridVisitor } from "./table-engine";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { cva } from "class-variance-authority";
 import * as React from "react";
@@ -215,8 +216,8 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 	const [isLayoutRtl, setIsLayoutRtl] = React.useState(false);
 
 	React.useLayoutEffect((): (() => void) | undefined => {
-		const container = containerRef.current;
-		if (container === null || !hasGlobalConstructor("MutationObserver")) {
+		const container = mountedElement(containerRef, "The scroll area container");
+		if (!hasGlobalConstructor("MutationObserver")) {
 			return undefined;
 		}
 		const readDirection = (): void => {
@@ -246,11 +247,9 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 		}
 	}, []);
 
+	// Run only from a frame the effect below schedules, and cancels on cleanup.
 	const syncCustomVerticalScrollbar = React.useCallback((): void => {
-		const viewport = viewportRef.current;
-		if (viewport === null) {
-			return;
-		}
+		const viewport = mountedElement(viewportRef, "The scroll area viewport");
 		const { header, horizontalScrollbar, table } = observedElementsRef.current;
 		const nextMetrics = usesCustomVerticalScrollbar
 			? computeTableEngineScrollbarMetrics({
@@ -274,12 +273,9 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 		setHasCustomVerticalOverflow(nextMetrics.hasVerticalOverflow);
 	}, [showHorizontal, usesCustomVerticalScrollbar]);
 
-	React.useEffect((): (() => void) | undefined => {
-		const container = containerRef.current;
-		const viewport = viewportRef.current;
-		if (container === null || viewport === null) {
-			return undefined;
-		}
+	React.useEffect((): (() => void) => {
+		const container = mountedElement(containerRef, "The scroll area container");
+		const viewport = mountedElement(viewportRef, "The scroll area viewport");
 
 		let frame = 0;
 		const scheduleSync = (): void => {
@@ -344,11 +340,9 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 		};
 	}, [clearDragState, syncCustomVerticalScrollbar, usesCustomVerticalScrollbar]);
 
+	// The thumb and its track exist only while the scroll area is mounted.
 	const handleThumbPointerDown = React.useCallback((event: React.PointerEvent<HTMLDivElement>): void => {
-		const viewport = viewportRef.current;
-		if (viewport === null) {
-			return;
-		}
+		const viewport = mountedElement(viewportRef, "The scroll area viewport");
 		event.preventDefault();
 		event.stopPropagation();
 		event.currentTarget.setPointerCapture(event.pointerId);
@@ -357,9 +351,9 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 	}, []);
 
 	const handleThumbPointerMove = React.useCallback((event: React.PointerEvent<HTMLDivElement>): void => {
-		const viewport = viewportRef.current;
+		const viewport = mountedElement(viewportRef, "The scroll area viewport");
 		const dragState = dragRef.current;
-		if (viewport === null || dragState?.pointerId !== event.pointerId) {
+		if (dragState?.pointerId !== event.pointerId) {
 			return;
 		}
 		const { thumbHeight, trackHeight } = metricsRef.current;
@@ -381,11 +375,9 @@ export const TableEngineScrollArea = React.forwardRef<HTMLDivElement, TableEngin
 		[clearDragState],
 	);
 
+	// The thumb stops its own presses, so every press that reaches the track landed on the track itself.
 	const handleTrackPointerDown = React.useCallback((event: React.PointerEvent<HTMLDivElement>): void => {
-		const viewport = viewportRef.current;
-		if (event.target !== event.currentTarget || viewport === null) {
-			return;
-		}
+		const viewport = mountedElement(viewportRef, "The scroll area viewport");
 		event.preventDefault();
 		event.stopPropagation();
 		const metrics = metricsRef.current;

@@ -13,11 +13,12 @@ export interface ResolvedCode extends PresentedClaim {
 }
 
 /**
- * How resolving the presented codes ended. `locked` and `not_found` are answered only AFTER the
+ * How resolving the presented codes ended: `resolved` names every presented code (so at least one;
+ * presenting none resolves nothing). `locked` and `not_found` are answered only AFTER the
  * transaction committed, so the unknown backup codes they counted stay counted.
  */
 export type CodeResolution =
-	| { readonly kind: "resolved"; readonly codes: readonly ResolvedCode[] }
+	| { readonly kind: "resolved"; readonly codes: readonly [ResolvedCode, ...ResolvedCode[]] }
 	| { readonly kind: "locked"; readonly lockedUntil: EpochMs }
 	| { readonly kind: "not_found" };
 
@@ -80,7 +81,8 @@ export class RedemptionCodeResolver {
 		if (lockedUntil !== null) {
 			return { kind: "locked", lockedUntil };
 		}
-		return resolved.length === codes.length ? { kind: "resolved", codes: resolved } : { kind: "not_found" };
+		const [first, ...rest] = resolved;
+		return first !== undefined && resolved.length === codes.length ? { kind: "resolved", codes: [first, ...rest] } : { kind: "not_found" };
 	}
 
 	private async recordUnknownBackupCodes(scope: PosScope, point: CheckoutPoint, unknownBackupCodes: number, now: EpochMs): Promise<EpochMs | null> {

@@ -8,7 +8,7 @@
 // Redis did (the local fallback takes the limit divided by the expected instances).
 
 import { Inject, Injectable, Logger, type CanActivate, type ExecutionContext } from "@nestjs/common";
-import type { RateLimitAllowance, TenantRateLimitPolicyName } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, type RateLimitAllowance, type TenantRateLimitPolicyName } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
@@ -91,7 +91,7 @@ export class TenantTrafficGuard implements CanActivate {
 		try {
 			return await this.overrides.allowanceFor(tenantId, policyName);
 		} catch (error) {
-			this.logger.warn({ event: "rate_limit.overrides_unavailable", policyName, tenantId, message: error instanceof Error ? error.message : "unknown failure" });
+			this.logger.warn({ event: "rate_limit.overrides_unavailable", policyName, tenantId, message: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 			return null;
 		}
 	}

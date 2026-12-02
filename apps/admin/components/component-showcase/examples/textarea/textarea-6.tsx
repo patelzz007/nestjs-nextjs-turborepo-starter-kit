@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { Field, FieldLabel } from "@workspace/ui/components/field";
 import { Textarea } from "@workspace/ui/components/textarea";
@@ -12,7 +12,6 @@ const NEAR_LIMIT_REMAINING = 20;
 
 export function Textarea6Example(): React.JSX.Element {
 	const [value, setValue] = useState("");
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
 
 	const handleChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
 		const newValue = e.target.value;
@@ -20,11 +19,10 @@ export function Textarea6Example(): React.JSX.Element {
 			setValue(newValue);
 		}
 
-		const textarea = textareaRef.current;
-		if (textarea) {
-			textarea.style.height = "auto";
-			textarea.style.height = `${String(textarea.scrollHeight)}px`;
-		}
+		/* The field that changed is the one to grow. */
+		const textarea = e.currentTarget;
+		textarea.style.height = "auto";
+		textarea.style.height = `${String(textarea.scrollHeight)}px`;
 	}, []);
 
 	const remaining = MAX_CHARS - value.length;
@@ -40,15 +38,7 @@ export function Textarea6Example(): React.JSX.Element {
 						{value.length}/{MAX_CHARS}
 					</span>
 				</div>
-				<Textarea
-					ref={textareaRef}
-					id="auto-resize-textarea"
-					value={value}
-					onChange={handleChange}
-					placeholder="Tell us about yourself..."
-					rows={2}
-					className="resize-none overflow-hidden"
-				/>
+				<Textarea id="auto-resize-textarea" value={value} onChange={handleChange} placeholder="Tell us about yourself..." rows={2} className="resize-none overflow-hidden" />
 			</Field>
 		</div>
 	);

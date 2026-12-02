@@ -76,7 +76,6 @@ export const CodeBlockLineRow = React.memo(function CodeBlockLineRow({
 	   and sends the action back to the row end. */
 	const inGutter = actionsSide === "gutter" && !foldRegion;
 	const lineNumber = line.number;
-	const regionStart = foldRegion?.start;
 
 	const handleClick = React.useCallback(
 		(event: React.MouseEvent<HTMLSpanElement>): void => {
@@ -102,12 +101,17 @@ export const CodeBlockLineRow = React.memo(function CodeBlockLineRow({
 	/* The row itself may be a selection target, and a fold is not a
 	   selection. The chip toggles the region by its SOURCE start, the same
 	   value the chevron uses (ReUI passed the displayed number here, which
-	   pointed at the wrong region whenever `startLine` was not 1). */
-	const handleToggleFold = React.useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			event.stopPropagation();
-			if (regionStart !== undefined) onToggleFold?.(regionStart);
-		},
+	   pointed at the wrong region whenever `startLine` was not 1). Only a fold
+	   start with a toggle handler has one; the chevron renders only then. */
+	const regionStart = foldRegion?.start;
+	const handleToggleFold = React.useMemo(
+		(): ((event: React.MouseEvent<HTMLButtonElement>) => void) | undefined =>
+			regionStart === undefined || onToggleFold === undefined
+				? undefined
+				: (event: React.MouseEvent<HTMLButtonElement>): void => {
+						event.stopPropagation();
+						onToggleFold(regionStart);
+					},
 		[onToggleFold, regionStart],
 	);
 
@@ -138,7 +142,7 @@ export const CodeBlockLineRow = React.memo(function CodeBlockLineRow({
 			 * which once rendered every gutter number as 1.
 			 */
 			style={rowStyle}>
-			{foldRegion && onToggleFold ? (
+			{handleToggleFold === undefined ? null : (
 				<button
 					type="button"
 					/* Inside a role="option" row a focusable descendant is invalid ARIA,
@@ -176,7 +180,7 @@ export const CodeBlockLineRow = React.memo(function CodeBlockLineRow({
 						<path d={folded ? "m9 18 6-6-6-6" : "m6 9 6 6 6-6"} />
 					</svg>
 				</button>
-			) : null}
+			)}
 			{actions && active ? (
 				<span
 					data-slot="code-block-line-actions"

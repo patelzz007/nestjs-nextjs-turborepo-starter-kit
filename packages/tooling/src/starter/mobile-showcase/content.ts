@@ -51,7 +51,8 @@ export function sectionsOf(markdown: string, file: string): MarkdownSection[] {
 		}
 		const heading = fence === null ? HEADING.exec(line)?.groups : undefined;
 		if (heading?.level === "##") {
-			sections.push({ title: heading.title ?? "", lines: [] });
+			// The heading pattern requires its title.
+			sections.push({ title: [heading.title].join(""), lines: [] });
 			continue;
 		}
 		const current = sections.at(-1);
@@ -75,7 +76,8 @@ export function listItemsOf(section: MarkdownSection, file: string): string[] {
 		if (item !== undefined) {
 			items.push(item.trim());
 		} else if (continuation !== undefined && items.length > 0) {
-			items.push(`${items.pop() ?? ""} ${continuation.trim()}`);
+			// There is an item to continue (checked just above).
+			items.push(`${[items.pop()].join("")} ${continuation.trim()}`);
 		} else if (line.trim() !== "") {
 			throw new Error(`${file}: "## ${section.title}" holds only "- " list items, found: ${line}`);
 		}
@@ -92,7 +94,7 @@ export function faqOf(section: MarkdownSection, file: string): ShowcaseFaqEntry[
 	for (const line of section.lines) {
 		const heading = HEADING.exec(line)?.groups;
 		if (heading?.level === "###") {
-			entries.push({ question: heading.title ?? "", lines: [] });
+			entries.push({ question: [heading.title].join(""), lines: [] });
 		} else if (entries.length > 0) {
 			entries.at(-1)?.lines.push(line);
 		} else if (line.trim() !== "") {
@@ -140,9 +142,10 @@ export function fencedBlocksOf(markdown: string, language: string): string[] {
 	for (const line of markdown.split("\n")) {
 		const match = FENCE.exec(line)?.groups;
 		if (open === null && match !== undefined) {
-			open = { marks: match.marks ?? "", lines: [] };
-			current = (match.info ?? "").trim();
-		} else if (open !== null && match !== undefined && (match.marks ?? "").startsWith(open.marks) && (match.info ?? "").trim() === "") {
+			// The fence pattern always captures its marks and its (possibly empty) info string.
+			open = { marks: [match.marks].join(""), lines: [] };
+			current = [match.info].join("").trim();
+		} else if (open !== null && match !== undefined && [match.marks].join("").startsWith(open.marks) && [match.info].join("").trim() === "") {
 			if (current === language) {
 				blocks.push(open.lines.join("\n").trim());
 			}

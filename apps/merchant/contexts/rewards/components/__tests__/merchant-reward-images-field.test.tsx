@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import type { ImageIntake } from "@workspace/client/lib/storage/image-intake";
 import type { RewardImageUploadInput, UploadedRewardImage } from "@/contexts/rewards/lib/use-upload-reward-image";
+import { z } from "zod";
 
 import { MerchantRewardImagesField, type SavedRewardImage } from "../merchant-reward-images-field";
 
@@ -186,6 +187,29 @@ describe("MerchantRewardImagesField", () => {
 		expect(onImagesChange).toHaveBeenLastCalledWith(["11111111-1111-4111-8111-111111111111"]);
 	});
 
+	it("swaps only the two photos it moves, leaving the rest in place", () => {
+		const third: SavedRewardImage = { fileId: "33333333-3333-4333-8333-333333333333", url: "https://cdn.example.com/c.webp", sources: [] };
+		const onImagesChange = renderField([...SAVED, third]);
+
+		fireEvent.click(screen.getByRole("button", { name: "Move photo 3 earlier" }));
+
+		expect(onImagesChange).toHaveBeenLastCalledWith(["11111111-1111-4111-8111-111111111111", third.fileId, "22222222-2222-4222-8222-222222222222"]);
+	});
+
+	it("shows the form's error on the field and ties it to the file input", () => {
+		render(
+			<UiKitTestProviders>
+				<MerchantRewardImagesField tenantSlug={TENANT_SLUG} initialImages={[]} onImagesChange={handleImagesChange} errorMessage="Add at least one photo." />
+			</UiKitTestProviders>,
+		);
+
+		const alert = screen.getByRole("alert");
+		expect(alert.textContent).toBe("Add at least one photo.");
+		const input = screen.getByLabelText("Photos");
+		expect(input.getAttribute("aria-invalid")).toBe("true");
+		expect(input.getAttribute("aria-describedby")).toBe(alert.id);
+	});
+
 	it("asks for a crop when the photo is not 16:9 — skipping it uploads nothing, using it uploads the crop", async () => {
 		// A 4:3 phone photo, read upright (ImageBitmap is only width, height and close).
 		const image: ImageBitmap = { width: 4032, height: 3024, close: vi.fn<() => void>() };
@@ -220,5 +244,82 @@ describe("MerchantRewardImagesField", () => {
 		expect(await screen.findByText("broken.webp: The image could not be checked.")).toBeDefined();
 		expect(tiles()).toHaveLength(0);
 		expect(onImagesChange).not.toHaveBeenCalled();
+	});
+
+	it("takes photos dropped on the drop zone, marking the zone while one is dragged over it", async () => {
+		takeRewardImage.mockImplementation((file: File) => Promise.resolve(prepared(file)));
+		mutateAsync.mockResolvedValue({ fileId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", url: "https://cdn.example.com/dropped.webp" });
+		const onImagesChange = renderField();
+		const zone = screen.getByRole("button", { name: /Add photos/u });
+
+		fireEvent.dragOver(zone);
+		expect(zone.getAttribute("data-dragging")).toBe("true");
+		fireEvent.dragLeave(zone);
+		expect(zone.hasAttribute("data-dragging")).toBe(false);
+
+		fireEvent.drop(zone, { dataTransfer: { files: [photo("dropped.jpg")] } });
+
+		await waitFor((): void => {
+			expect(onImagesChange).toHaveBeenLastCalledWith(["dddddddd-dddd-4ddd-8ddd-dddddddddddd"]);
+		});
+		expect(screen.getByRole("button", { name: /Add more photos/u })).toBeTruthy();
+	});
+
+	it("says the upload failed in general terms when the failure carries no message", async () => {
+		takeRewardImage.mockImplementation((file: File) => Promise.resolve(prepared(file)));
+		mutateAsync.mockImplementation(() => Promise.reject(z.custom<Error>(() => true).parse("network down")));
+		renderField();
+
+		pick(photo("broken.jpg"));
+
+		expect(await screen.findByText("broken.webp: The upload failed. Try again.")).toBeDefined();
+	});
+
+	it("ignores a drop that carries no files, and a pick of none", () => {
+		renderField();
+
+		fireEvent.drop(screen.getByRole("button", { name: /Add photos/u }), { dataTransfer: { files: [] } });
+		pick();
+		// An input whose file list is gone (null) picks nothing either.
+		fireEvent.change(screen.getByLabelText("Photos"), { target: { files: null } });
+
+		expect(takeRewardImage).not.toHaveBeenCalled();
+	});
+
+	it("moves a photo later, and opens the file picker from the zone", () => {
+		const onImagesChange = renderField(SAVED);
+		const input = screen.getByLabelText("Photos");
+		const click = vi.spyOn(input, "click");
+
+		fireEvent.click(screen.getByRole("button", { name: "Move photo 1 later" }));
+		expect(onImagesChange).toHaveBeenLastCalledWith(["22222222-2222-4222-8222-222222222222", "11111111-1111-4111-8111-111111111111"]);
+
+		fireEvent.click(screen.getByRole("button", { name: /Add more photos/u }));
+		expect(click).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes nothing while disabled, not even a drag", () => {
+		render(
+			<UiKitTestProviders>
+				<MerchantRewardImagesField tenantSlug={TENANT_SLUG} initialImages={[]} onImagesChange={handleImagesChange} disabled />
+			</UiKitTestProviders>,
+		);
+		const zone = screen.getByRole("button", { name: /Add photos/u });
+
+		fireEvent.dragOver(zone);
+
+		expect(zone.hasAttribute("data-dragging")).toBe(false);
+		expect(zone.hasAttribute("disabled")).toBe(true);
+	});
+
+	it("shows it is reading a photo while it is checked", async () => {
+		takeRewardImage.mockReturnValue(new Promise<ImageIntake>(() => undefined));
+		renderField();
+
+		pick(photo("slow.jpg"));
+
+		await waitFor((): void => {
+			expect(document.querySelector('[data-slot="reward-images-dropzone"] [data-slot="spinner"], [data-slot="reward-images-dropzone"] .animate-spin')).not.toBeNull();
+		});
 	});
 });

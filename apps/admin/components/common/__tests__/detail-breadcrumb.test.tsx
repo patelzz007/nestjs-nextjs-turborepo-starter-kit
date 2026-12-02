@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import { breadcrumbPageLabel } from "@workspace/ui/components/breadcrumb-context";
+import { UiKitLabelsProvider } from "@workspace/ui/components/ui-kit-labels-provider";
+import { readyUiKitLanguagePack } from "@workspace/ui/lib/labels/language-packs";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,5 +41,24 @@ describe("DetailBreadcrumb", () => {
 
 		rerender(<Page />);
 		expect(screen.getByRole("status", { name: "Page" }).textContent).toBe(routeLabel);
+	});
+
+	it("names the trail in English when no language is chosen above it", () => {
+		const trail = (): React.JSX.Element => (
+			<AdminBreadcrumbProvider pathname={PATH}>
+				<PageLabel />
+			</AdminBreadcrumbProvider>
+		);
+		render(trail(), { wrapper: UiKitTestProviders });
+		const english = screen.getByRole("status", { name: "Page" }).textContent;
+		cleanup();
+
+		const englishLabels = readyUiKitLanguagePack("en");
+		if (englishLabels === undefined) {
+			throw new Error("the English pack is always at hand");
+		}
+		render(<UiKitLabelsProvider labels={englishLabels}>{trail()}</UiKitLabelsProvider>);
+
+		expect(screen.getByRole("status", { name: "Page" }).textContent).toBe(english);
 	});
 });

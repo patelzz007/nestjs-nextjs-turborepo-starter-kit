@@ -109,6 +109,13 @@ afterEach((): void => {
 });
 
 describe("DashboardAnalyticsPageView", () => {
+	it("dims the previous range's numbers while the new range loads", () => {
+		mocks.dashboardQuery.mockReturnValue({ ...ready(), isFetching: true, isPlaceholderData: true });
+		renderView();
+
+		expect(document.querySelector('[aria-busy="true"]')?.className).toContain("opacity-60");
+	});
+
 	it("queries the last 30 UTC days and shows spending, rewards, charts and breakdowns", () => {
 		mocks.dashboardQuery.mockReturnValue(ready());
 		renderView();

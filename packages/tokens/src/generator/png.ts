@@ -8,6 +8,7 @@
 // compare them byte for byte.
 
 import { deflateFixed } from "./deflate";
+import { valueAt } from "./indexed";
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const BYTES_PER_PIXEL = 4;
@@ -47,7 +48,7 @@ const CRC_TABLE: Uint32Array = Uint32Array.from({ length: CRC_TABLE_SIZE }, (_en
 function crc32(bytes: Uint8Array): number {
 	let crc = CRC_INITIAL;
 	for (const byte of bytes) {
-		crc = (CRC_TABLE[(crc ^ byte) & BYTE_MASK] ?? 0) ^ (crc >>> BITS_PER_BYTE);
+		crc = valueAt(CRC_TABLE, (crc ^ byte) & BYTE_MASK) ^ (crc >>> BITS_PER_BYTE);
 	}
 	return (crc ^ CRC_INITIAL) >>> 0;
 }
@@ -61,7 +62,7 @@ function adler32(bytes: Uint8Array): number {
 	for (let start = 0; start < bytes.length; start += ADLER_BLOCK) {
 		const end = Math.min(start + ADLER_BLOCK, bytes.length);
 		for (let index = start; index < end; index += 1) {
-			low += bytes[index] ?? 0;
+			low += valueAt(bytes, index);
 			high += low;
 		}
 		low %= ADLER_MODULUS;

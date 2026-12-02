@@ -11,7 +11,6 @@ import { Button, buttonVariants } from "@workspace/ui/components/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { EntityAvatar } from "@workspace/ui/components/entity-avatar";
-import { Label } from "@workspace/ui/components/label";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -101,8 +100,16 @@ function RejectRewardDialog({ open, onOpenChange, isPending, onConfirm }: Reject
 					<DialogDescription>It goes back to the merchant as a draft. They are notified with your reason.</DialogDescription>
 				</DialogHeader>
 				<div className="space-y-2">
-					<Label htmlFor={reasonId}>Reason</Label>
-					<Textarea id={reasonId} value={reason} onChange={handleReasonChange} placeholder="Tell the merchant what to fix" rows={4} required aria-required="true" />
+					<Textarea
+						id={reasonId}
+						label="Reason"
+						value={reason}
+						onChange={handleReasonChange}
+						placeholder="Tell the merchant what to fix"
+						rows={4}
+						required
+						aria-required="true"
+					/>
 				</div>
 				<DialogFooter>
 					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>

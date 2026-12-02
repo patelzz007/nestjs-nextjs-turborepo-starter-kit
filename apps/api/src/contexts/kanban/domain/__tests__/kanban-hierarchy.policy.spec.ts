@@ -28,6 +28,15 @@ describe("assertParentFits", () => {
 			assertParentFits(STORY_ID, "STORY", STORY_ID, { id: STORY_ID, type: "FEATURE" });
 		}).toThrow(KanbanParentInvalidError);
 	});
+
+	it("tells an epic it has no parent level, and a lower item which level its parent must be", () => {
+		expect(() => {
+			assertParentFits(null, "EPIC", FEATURE_ID, { id: FEATURE_ID, type: "FEATURE" });
+		}).toThrow("This item has no parent level.");
+		expect(() => {
+			assertParentFits(null, "STORY", FEATURE_ID, null);
+		}).toThrow("Choose a live feature as the parent.");
+	});
 });
 
 describe("assertKanbanItemRules", () => {

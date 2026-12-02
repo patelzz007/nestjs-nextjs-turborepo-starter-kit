@@ -13,7 +13,8 @@ export interface GeoCascadeWhere {
 	readonly subregions?: (id: number) => Prisma.SubregionWhereInput;
 	readonly countries?: (id: number) => Prisma.CountryWhereInput;
 	readonly states?: (id: number) => Prisma.StateWhereInput;
-	readonly cities?: (id: number) => Prisma.CityWhereInput;
+	/** Every root reaches its cities, so this link is always there. */
+	readonly cities: (id: number) => Prisma.CityWhereInput;
 }
 
 export const GEO_CASCADE_WHERE: Readonly<Record<GeoParentKind, GeoCascadeWhere>> = {

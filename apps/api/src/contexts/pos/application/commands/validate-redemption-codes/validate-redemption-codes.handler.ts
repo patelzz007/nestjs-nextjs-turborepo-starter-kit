@@ -42,9 +42,6 @@ export class ValidateRedemptionCodesHandler implements ICommandHandler<ValidateR
 				return resolution;
 			}
 			const [resolved] = resolution.codes;
-			if (resolved === undefined) {
-				return { kind: "not_found" };
-			}
 			const { claim } = resolved;
 			await scope.rewardAudit.append({
 				tenantId: point.tenantId,

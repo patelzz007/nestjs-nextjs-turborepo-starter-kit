@@ -6,6 +6,7 @@ import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/f
 import { AuthorizationError } from "../../../../platform/application/errors/app-error";
 import { FileTooLargeError, FileUploadForbiddenError } from "../../domain/errors/files.errors";
 import { RequestFileUploadCommand } from "../commands/request-file-upload/request-file-upload.command";
+import { prepareFileUpload } from "../commands/request-file-upload/request-file-upload";
 import { RequestFileUploadHandler } from "../commands/request-file-upload/request-file-upload.handler";
 import type { FilesScope } from "../files-scope";
 import { FileCategoryAccessRegistry } from "../ports/file-category-access.port";
@@ -117,5 +118,36 @@ describe("RequestFileUploadHandler", () => {
 
 		await expect(handler.execute(new RequestFileUploadCommand(cleanupActor(), KYB_REQUEST))).rejects.toMatchObject({ code: "FILE_UPLOAD_FORBIDDEN" });
 		expect(files.added).toEqual([]);
+	});
+});
+
+describe("prepareFileUpload", () => {
+	const PRODUCT_ID = "44444444-4444-4444-8444-444444444444";
+
+	it("binds a product image to its product, and a personal file to no tenant", () => {
+		const prepared = prepareFileUpload(new FakeFileObjectStorage(), UPLOADER_ID, {
+			category: "PRODUCT_IMAGE",
+			productId: PRODUCT_ID,
+			fileName: "latte.png",
+			mimeType: "image/png",
+			sizeBytes: 10,
+			checksumSha256: CHECKSUM,
+		});
+
+		expect(prepared.file).toMatchObject({ category: "PRODUCT_IMAGE", productId: PRODUCT_ID, tenantId: null });
+	});
+
+	it("binds no product to any other category, even when the request names one", () => {
+		const prepared = prepareFileUpload(new FakeFileObjectStorage(), UPLOADER_ID, {
+			category: "USER_AVATAR",
+			userId: UPLOADER_ID,
+			productId: PRODUCT_ID,
+			fileName: "me.png",
+			mimeType: "image/png",
+			sizeBytes: 10,
+			checksumSha256: CHECKSUM,
+		});
+
+		expect(prepared.file).toMatchObject({ category: "USER_AVATAR", productId: null, tenantId: null });
 	});
 });

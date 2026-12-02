@@ -116,6 +116,18 @@ describe("reconcileAlerts", () => {
 		expect(changes.resolve).toEqual(["a-disk"]);
 	});
 
+	it("says a dependency is down without a reason when it gave none", () => {
+		const [down] = findBreaches({ ...NONE, dependencies: [{ dependency: "REDIS", configured: true, down: true, error: null }] }, SETTINGS, NOW);
+
+		expect(down?.message).toBe("REDIS is down");
+	});
+
+	it("starts the peak from the value when the open alert had none", () => {
+		expect(reconcileAlerts([{ id: "a", subjectKind: "SERVER", subjectId: "s1", rule: "CPU_HIGH", peakValue: null }], [breach("CPU_HIGH", 93)]).update).toEqual([
+			{ id: "a", lastValue: 93, peakValue: 93 },
+		]);
+	});
+
 	it("raises the peak when the value climbs, and keeps it for value-less rules", () => {
 		expect(reconcileAlerts([{ id: "a", subjectKind: "SERVER", subjectId: "s1", rule: "CPU_HIGH", peakValue: 91 }], [breach("CPU_HIGH", 99)]).update).toEqual([
 			{ id: "a", lastValue: 99, peakValue: 99 },

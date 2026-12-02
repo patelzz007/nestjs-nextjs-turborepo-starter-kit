@@ -30,7 +30,8 @@ function PricedDayButton({ children, modifiers, day, ...props }: React.Component
 	return (
 		<CalendarDayButton day={day} modifiers={modifiers} {...props}>
 			{children}
-			{modifiers.outside ? null : <span className={price < DEAL_PRICE_THRESHOLD ? "text-success" : undefined}>${String(price)}</span>}
+			{/* The calendar hides outside days, so every day drawn here is in the month and shows its price. */}
+			<span className={price < DEAL_PRICE_THRESHOLD ? "text-success" : undefined}>${String(price)}</span>
 		</CalendarDayButton>
 	);
 }

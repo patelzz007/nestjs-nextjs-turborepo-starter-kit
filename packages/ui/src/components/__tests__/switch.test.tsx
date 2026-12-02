@@ -23,6 +23,15 @@ describe("Switch", () => {
 		expect(ref.current?.dataset.slot).toBe("switch");
 	});
 
+	it("falls back to the default size for a null size, and marks loading and locked", (): void => {
+		const { container } = render(<Switch size={null} loading locked />);
+		const root = part(container, "switch");
+		expect(part(container, "switch-thumb")?.className).toContain("size-(--switch-thumb-size)");
+		expect(root?.getAttribute("data-loading")).toBe("");
+		expect(root?.getAttribute("data-locked")).toBe("");
+		expect(root?.hasAttribute("disabled")).toBe(true);
+	});
+
 	it("moves the thumb by the travel token and sizes it per size", (): void => {
 		const { container, rerender } = render(<Switch />);
 		expect(part(container, "switch-thumb")?.className).toContain("data-checked:translate-x-(--switch-thumb-travel)");

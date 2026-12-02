@@ -1,6 +1,6 @@
 import { Processor, InjectQueue, WorkerHost } from "@nestjs/bullmq";
-import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
-import { Job, Queue } from "bullmq";
+import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { Job } from "bullmq";
 
 import { EmptyQueuePayloadSchema, MessageEnvelopeSchema, type MessageEnvelope } from "@workspace/messaging";
 import { KafkaProducerNotConnectedError, KafkaProducerService, MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
@@ -8,9 +8,17 @@ import { QUEUE_NAMES, nowEpochMs, type KafkaTopic, type PlatformEventMessage } f
 
 import { TypedConfigService } from "../../../config/typed-config.service";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
+import type { MaintenanceSchedulerQueue } from "../jobs/maintenance-scheduler";
 import { MaintenanceSchedulerRegistry } from "../jobs/maintenance-scheduler.registry";
 import { OutboxDispatchRepository } from "./outbox-dispatch.repository";
-import { OutboxDispatcher, OutboxPublisherUnavailableError, type OutboxClock, type OutboxDispatchSummary, type OutboxPublisher } from "./outbox-dispatcher";
+import {
+	OutboxDispatcher,
+	OutboxPublisherUnavailableError,
+	type OutboxClock,
+	type OutboxDispatchStore,
+	type OutboxDispatchSummary,
+	type OutboxPublisher,
+} from "./outbox-dispatcher";
 import type { OutboxEmailRelaySummary } from "./outbox-email-relay";
 import { OutboxEmailRelayService } from "./outbox-email-relay.service";
 import { OUTBOX_PUBLISH_OPERATION } from "./outbox-operations";
@@ -46,7 +54,7 @@ export function toKafkaMessageEnvelope(message: PlatformEventMessage): MessageEn
  * keeps its attempts and stays PENDING.
  */
 export class KafkaOutboxPublisher implements OutboxPublisher {
-	public constructor(private readonly producer: KafkaProducerService) {}
+	public constructor(private readonly producer: Pick<KafkaProducerService, "publish">) {}
 
 	public async publish(topic: KafkaTopic, message: PlatformEventMessage, partitionKey: string | null): Promise<void> {
 		try {
@@ -64,9 +72,9 @@ export class KafkaOutboxPublisher implements OutboxPublisher {
 @Injectable()
 export class OutboxQueueScheduler implements OnModuleInit {
 	public constructor(
-		private readonly schedulers: MaintenanceSchedulerRegistry,
-		private readonly config: TypedConfigService,
-		@InjectQueue(QUEUE_NAMES.outboxPublish) private readonly outboxQueue: Queue,
+		@Inject(MaintenanceSchedulerRegistry) private readonly schedulers: Pick<MaintenanceSchedulerRegistry, "add">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useBullMq">,
+		@InjectQueue(QUEUE_NAMES.outboxPublish) private readonly outboxQueue: MaintenanceSchedulerQueue,
 	) {}
 
 	public onModuleInit(): void {
@@ -91,11 +99,12 @@ export class OutboxPublishProcessor extends WorkerHost {
 	private readonly dispatcher: OutboxDispatcher;
 
 	public constructor(
-		_outboxQueueScheduler: OutboxQueueScheduler,
-		private readonly config: TypedConfigService,
-		dispatchRepository: OutboxDispatchRepository,
-		private readonly kafkaProducer: KafkaProducerService,
-		private readonly emailRelay: OutboxEmailRelayService,
+		// Injected only so the sweep's schedule is registered before this worker starts.
+		@Inject(OutboxQueueScheduler) _outboxQueueScheduler: Pick<OutboxQueueScheduler, "onModuleInit">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useKafka">,
+		@Inject(OutboxDispatchRepository) dispatchRepository: OutboxDispatchStore,
+		@Inject(KafkaProducerService) private readonly kafkaProducer: Pick<KafkaProducerService, "isEnabled" | "publish">,
+		@Inject(OutboxEmailRelayService) private readonly emailRelay: Pick<OutboxEmailRelayService, "relayDue">,
 	) {
 		super();
 		this.dispatcher = new OutboxDispatcher(dispatchRepository, new KafkaOutboxPublisher(kafkaProducer), SYSTEM_CLOCK, this.logger);
@@ -108,7 +117,7 @@ export class OutboxPublishProcessor extends WorkerHost {
 	 * `outboxPublish` preset. Without Kafka, Kafka rows stay PENDING until it is
 	 * enabled; email request rows are relayed to the email queue either way (ADR 060).
 	 */
-	public async process(job: Job): Promise<OutboxSweepSummary> {
+	public async process(job: Pick<Job, "data">): Promise<OutboxSweepSummary> {
 		EmptyQueuePayloadSchema.parse(job.data);
 		const kafka =
 			this.config.useKafka && this.kafkaProducer.isEnabled()

@@ -60,6 +60,12 @@ export const TOGGLE_MARK_MS = { enter: 160, exit: 110 };
 /** One header control swapping for another (the menu button for a back button): a short, plain fade, in ms. */
 export const CONTROL_SWAP_MS = 180;
 
+/**
+ * A floating label rising onto a field's border, or settling back into the empty box (FloatingLabel): quick,
+ * as the web field's `transition` (150 ms), so it answers the tap at once. Reduce Motion moves it in place.
+ */
+export const FLOATING_LABEL_TIMING: WithTimingConfig = { duration: 150, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System };
+
 const { "ease-emphasized-enter": EMPHASIZED_ENTER, "ease-overlay-emphasized": OVERLAY_EMPHASIZED } = MOTION;
 
 /** The tokens' `ease-overlay-emphasized` (the web toast's curve: a fast start that glides to rest), as a Reanimated easing. */

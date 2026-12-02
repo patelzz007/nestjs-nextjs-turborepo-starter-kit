@@ -16,6 +16,7 @@ import { REPORT_FONT_FAMILIES } from "../src/contexts/reporting/infrastructure/r
 import { INSERT_REWARD_COVER_SQL, rewardCoverParams } from "./support/reward-image-fixture";
 import { createE2eApp, grantSeedUsersFullSession, grantTenantPermission, login, revokeTenantGrant, type InjectResponse, type LoginResult } from "./e2e-helpers";
 import { pdfTextRuns } from "./support/report-files";
+import { renewSeededTemporaryAccess } from "./support/seeded-temporary-access";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 
@@ -122,6 +123,8 @@ describe("Analytics exports (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
+		// The KL cashier's export reads analytics through the seed's 48-hour grant: in force from now.
+		await renewSeededTemporaryAccess(pool, Date.now());
 		// Full sessions for everyone the spec signs in as (a verified email, an MFA enrollment not yet due).
 		await grantSeedUsersFullSession(pool, [
 			"alice.johnson@example.com",

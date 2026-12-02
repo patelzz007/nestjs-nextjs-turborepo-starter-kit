@@ -8,13 +8,14 @@
 
 import { randomBytes } from "node:crypto";
 
-import { Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
-import { LoadTestOutcomeSchema, LoadTestProgressSchema, QUEUE_JOB_OPTIONS, QUEUE_NAMES, type LoadTestJob, CaughtValueSchema } from "@workspace/shared";
-import { createBullMqConnection } from "@workspace/messaging";
+import { OnQueueEvent, QueueEventsHost, QueueEventsListener } from "@nestjs/bullmq";
+import { Inject, Logger } from "@nestjs/common";
+import { LoadTestOutcomeSchema, LoadTestProgressSchema, QUEUE_JOB_OPTIONS, QUEUE_NAMES, type JsonValue, type LoadTestJob, CaughtValueSchema } from "@workspace/shared";
 import * as bcrypt from "bcrypt";
-import { QueueEvents, type Queue } from "bullmq";
+import type { JobProgress, Queue } from "bullmq";
 
 import type { LoadTestPasswordPort, LoadTestQueuePort } from "../../application/ports/load-test.ports";
+import { LOAD_TEST_RECORDER } from "../../application/ports/operations.tokens";
 import type { LoadTestRecorder } from "../../application/services/load-test-recorder";
 import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
 
@@ -65,48 +66,55 @@ export class RandomLoadTestPasswords implements LoadTestPasswordPort {
 	}
 }
 
-/** Listens to the runner's events and records them (ADAPTER from BullMQ events to the recorder). */
-export class LoadTestEventsListener implements OnModuleInit, OnApplicationShutdown {
+/** What the listener records: the load runner's lifecycle of one run. */
+export type LoadTestEventsRecorder = Pick<LoadTestRecorder, "started" | "progress" | "finished" | "failed">;
+
+/**
+ * Listens to the runner's events and records them (ADAPTER from BullMQ events to the recorder). The queue's
+ * `QueueEvents` connection is opened and closed by `@nestjs/bullmq` with the queue's own options (Redis and the
+ * shared `BULLMQ_PREFIX`), like every worker's.
+ */
+@QueueEventsListener(QUEUE_NAMES.operationsLoadTest)
+export class LoadTestEventsListener extends QueueEventsHost {
 	private readonly logger: Logger = new Logger(LoadTestEventsListener.name);
-	private events: QueueEvents | null = null;
 
-	public constructor(
-		private readonly recorder: LoadTestRecorder,
-		private readonly redisUrl: string,
-		private readonly prefix: string,
-	) {}
-
-	public onModuleInit(): void {
-		const events = new QueueEvents(QUEUE_NAMES.operationsLoadTest, { connection: createBullMqConnection(this.redisUrl), prefix: this.prefix });
-		events.on("active", ({ jobId }): void => {
-			this.handle(jobId, () => this.recorder.started(jobId));
-		});
-		events.on("progress", ({ jobId, data }): void => {
-			const progress = LoadTestProgressSchema.safeParse(data);
-			if (progress.success) {
-				this.handle(jobId, () => this.recorder.progress(jobId, progress.data));
-			}
-		});
-		events.on("completed", ({ jobId, returnvalue }): void => {
-			const outcome = LoadTestOutcomeSchema.safeParse(returnvalue);
-			this.handle(jobId, () =>
-				outcome.success ? this.recorder.finished(jobId, outcome.data) : this.recorder.failed(jobId, "The load runner returned an outcome this API does not understand"),
-			);
-		});
-		events.on("failed", ({ jobId, failedReason }): void => {
-			this.handle(jobId, () => this.recorder.failed(jobId, failedReason));
-		});
-		this.events = events;
+	public constructor(@Inject(LOAD_TEST_RECORDER) private readonly recorder: LoadTestEventsRecorder) {
+		super();
 	}
 
-	public async onApplicationShutdown(): Promise<void> {
-		await this.events?.close();
+	@OnQueueEvent("active")
+	public onActive({ jobId }: { readonly jobId: string }): Promise<void> {
+		return this.record(jobId, () => this.recorder.started(jobId));
+	}
+
+	@OnQueueEvent("progress")
+	public async onProgress({ jobId, data }: { readonly jobId: string; readonly data: JobProgress }): Promise<void> {
+		const progress = LoadTestProgressSchema.safeParse(data);
+		if (progress.success) {
+			await this.record(jobId, () => this.recorder.progress(jobId, progress.data));
+		}
+	}
+
+	/** BullMQ's `QueueEvents` JSON-parses the job's return value before emitting it (its typings say `string`). */
+	@OnQueueEvent("completed")
+	public onCompleted({ jobId, returnvalue }: { readonly jobId: string; readonly returnvalue: JsonValue }): Promise<void> {
+		const outcome = LoadTestOutcomeSchema.safeParse(returnvalue);
+		return this.record(jobId, () =>
+			outcome.success ? this.recorder.finished(jobId, outcome.data) : this.recorder.failed(jobId, "The load runner returned an outcome this API does not understand"),
+		);
+	}
+
+	@OnQueueEvent("failed")
+	public onFailed({ jobId, failedReason }: { readonly jobId: string; readonly failedReason: string }): Promise<void> {
+		return this.record(jobId, () => this.recorder.failed(jobId, failedReason));
 	}
 
 	/** Records one event; a failure is logged (the next event, or the outcome, records the run again). */
-	private handle(runId: string, work: () => Promise<void>): void {
-		work().catch((error: unknown): void => {
+	private async record(runId: string, work: () => Promise<void>): Promise<void> {
+		try {
+			await work();
+		} catch (error) {
 			this.logger.error({ event: "load_test.record_failed", runId, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
-		});
+		}
 	}
 }

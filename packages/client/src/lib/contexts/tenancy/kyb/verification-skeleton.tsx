@@ -46,7 +46,7 @@ export function MerchantKybVerificationSkeleton(): JSX.Element {
 			</div>
 			<div className="flex flex-col gap-4">
 				{placeholderKeys("input", LEADING_INPUT_FIELDS).map((key, index): JSX.Element => (
-					<InputFieldSkeleton key={key} labelWidth={LABEL_WIDTHS[index % LABEL_WIDTHS.length] ?? "w-32"} />
+					<InputFieldSkeleton key={key} labelWidth={LABEL_WIDTHS.slice(index % LABEL_WIDTHS.length, (index % LABEL_WIDTHS.length) + 1).join("")} />
 				))}
 				<div className="flex flex-col gap-2">
 					<Skeleton variant="text" className="h-3.5 w-32" />

@@ -140,6 +140,18 @@ describe("ClientMutationProcedure.useIdempotentMutation", () => {
 		});
 	});
 
+	it("calls straight through outside React: mutate, fetch and fetchOrThrow", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn<FetchImpl>(() => Promise.resolve(jsonResponse(201, { success: true, data: COMMENT, meta: META }))),
+		);
+		await expect(addComment.mutate({ ...PULL_REQUEST, body: "Thanks!" })).resolves.toMatchObject({ data: COMMENT });
+
+		stubFetch();
+		await expect(previewList.fetchOrThrow(undefined)).resolves.toMatchObject({ data: LIST });
+		await expect(previewList.fetch(undefined)).resolves.toMatchObject({ ok: true });
+	});
+
 	it("sends no key from a plain useMutation", async () => {
 		const fetchMock = vi.fn<FetchImpl>(() => Promise.resolve(jsonResponse(201, { success: true, data: COMMENT, meta: META })));
 		vi.stubGlobal("fetch", fetchMock);

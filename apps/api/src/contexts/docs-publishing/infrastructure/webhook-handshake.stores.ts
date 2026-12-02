@@ -38,7 +38,7 @@ function open(rootSecret: string, source: DocsSourceKind, stored: StoredHandshak
 	try {
 		const token = gcmDecrypt(handshakeKey(rootSecret), parseGcmEnvelope(stored.sealedToken), Buffer.from(source, "utf8")).toString("utf8");
 		return DocsWebhookHandshakeSchema.parse({ source, verificationToken: token, receivedAt: epochMs(stored.receivedAt) });
-	} catch (error: unknown) {
+	} catch (error) {
 		if (error instanceof GcmEnvelopeError) {
 			return null;
 		}
@@ -88,16 +88,20 @@ export class InMemoryWebhookHandshakeStore implements DocsWebhookHandshakeStoreP
 		private readonly clock: Clock,
 	) {}
 
+	// Run inside `then`: a failure rejects the returned promise, as the Redis store's does, instead of throwing at the call.
 	public put(source: DocsSourceKind, verificationToken: string): Promise<void> {
-		this.stored.set(source, seal(this.rootSecret, source, verificationToken, this.clock.now()));
-		return Promise.resolve();
+		return Promise.resolve().then((): void => {
+			this.stored.set(source, seal(this.rootSecret, source, verificationToken, this.clock.now()));
+		});
 	}
 
 	public find(source: DocsSourceKind): Promise<DocsWebhookHandshake | null> {
-		const stored = this.stored.get(source);
-		if (stored === undefined || this.clock.now() - stored.receivedAt >= HANDSHAKE_TTL_MS) {
-			return Promise.resolve(null);
-		}
-		return Promise.resolve(open(this.rootSecret, source, stored));
+		return Promise.resolve().then((): DocsWebhookHandshake | null => {
+			const stored = this.stored.get(source);
+			if (stored === undefined || this.clock.now() - stored.receivedAt >= HANDSHAKE_TTL_MS) {
+				return null;
+			}
+			return open(this.rootSecret, source, stored);
+		});
 	}
 }

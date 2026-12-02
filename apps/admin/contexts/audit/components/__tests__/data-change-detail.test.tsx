@@ -61,6 +61,15 @@ describe("DataChangeDetailView", () => {
 		expect(screen.getByRole("link", { name: "Back to audit log" }).getAttribute("href")).toBe("/audit-logs");
 	});
 
+	it("leaves out the request's other rows for a change no request or job is known for", () => {
+		detailQuery.mockReturnValue({ data: { data: { ...RECORD, correlationId: null } }, isLoading: false, isError: false });
+		render(<DataChangeDetailView id={CHANGE_ID} />);
+
+		expect(screen.getByRole("heading", { name: "Product" })).toBeTruthy();
+		expect(screen.queryByRole("heading", { name: "Database changes" })).toBeNull();
+		expect(changesQuery).not.toHaveBeenCalled();
+	});
+
 	it("shows the full-page skeleton while the change loads", () => {
 		detailQuery.mockReturnValue({ data: undefined, isLoading: true, isError: false });
 		render(<DataChangeDetailView id={CHANGE_ID} />, { wrapper: UiKitTestProviders });

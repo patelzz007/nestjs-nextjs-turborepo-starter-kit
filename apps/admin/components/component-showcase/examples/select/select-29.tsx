@@ -39,7 +39,8 @@ const members: readonly Member[] = [
 
 const DEFAULT_MEMBER = "sarah";
 
-function formatMember(value: string): React.ReactNode {
+/** The trigger's label for a value: its member, or the raw value when it names no member. */
+export function formatMember(value: string): React.ReactNode {
 	const member = members.find((item) => item.value === value);
 	if (member === undefined) {
 		return value;

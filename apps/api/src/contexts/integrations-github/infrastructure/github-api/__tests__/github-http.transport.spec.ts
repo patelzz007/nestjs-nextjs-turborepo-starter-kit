@@ -6,13 +6,20 @@ import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-en
 import { GITHUB_REST_API_VERSION } from "../github.constants";
 import {
 	contentTarget,
+	GITHUB_ACCOUNT_TARGET,
+	GITHUB_LINKED_ACCOUNT_TARGET,
+	GITHUB_SEARCH_TARGET,
 	GithubContentNotFoundError,
 	GithubLinkedTokenRejectedError,
 	GithubPullRequestNotFoundError,
+	GithubRepositoryFileNotFoundError,
 	GithubResponseError,
+	GithubWriteRejectedError,
 	pullRequestTarget,
+	repositoryFileTarget,
+	type GithubReadTarget,
 } from "../../../application/errors/github.errors";
-import { GithubHttpTransport, type GithubCredential, type GithubFetch } from "../github-http.transport";
+import { GithubHttpTransport, GLOBAL_GITHUB_FETCH, type GithubCredential, type GithubFetch } from "../github-http.transport";
 import { GraphqlErrorsWireSchema } from "../github.wire-schemas";
 
 const URL = "https://api.github.com/repos/octo-org/hello-world/pulls/42";
@@ -71,5 +78,73 @@ describe("GithubHttpTransport", () => {
 		await expect(transport(fetchGithub).graphql(LINKED, schema, "query { viewer { login } }", pullRequestTarget(PULL_REQUEST), {})).rejects.toBeInstanceOf(
 			GithubPullRequestNotFoundError,
 		);
+	});
+
+	it("answers 404 for a repository file the token cannot see", async () => {
+		const file = repositoryFileTarget({ owner: "octo-org", repository: "hello-world", ref: "main", path: "docs/a.png" });
+
+		await expect(transport(answering(404)).send(LINKED, URL, { method: "GET" }, file)).rejects.toBeInstanceOf(GithubRepositoryFileNotFoundError);
+	});
+
+	it("is unavailable when the request cannot be sent at all", async () => {
+		const refused = vi.fn<GithubFetch>(() => Promise.reject(new TypeError("fetch failed")));
+
+		await expect(transport(refused).send(LINKED, URL, { method: "GET" }, pullRequestTarget(PULL_REQUEST))).rejects.toMatchObject({ reason: "unreachable" });
+	});
+
+	it("says what GitHub answered when a body is not JSON", async () => {
+		const response = new Response("<html>", { status: 200 });
+
+		await expect(transport(answering(200)).parseBody(response, z.object({}), pullRequestTarget(PULL_REQUEST))).rejects.toBeInstanceOf(GithubResponseError);
+	});
+});
+
+describe("GithubHttpTransport's write refusals", () => {
+	beforeEach(() => {
+		vi.spyOn(Logger.prototype, "warn").mockImplementation((): void => undefined);
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	function refusing(status: number, body: string): GithubFetch {
+		return (): Promise<Response> => Promise.resolve(new Response(body, { status }));
+	}
+
+	/** A write GitHub answers with `status` and `body`. */
+	function writeAnswered(status: number, body: string, target: GithubReadTarget = pullRequestTarget(PULL_REQUEST)): Promise<Response> {
+		return transport(refusing(status, body)).post(LINKED, URL, {}, target, "Pull requests");
+	}
+
+	it("gives GitHub's own reasons for a refused write, joined, or its message, or the status when it says nothing readable", async () => {
+		const reasons = JSON.stringify({ message: "Validation Failed", errors: ["Review cannot be empty", { message: "Body is too long" }] });
+
+		await expect(writeAnswered(422, reasons)).rejects.toBeInstanceOf(GithubWriteRejectedError);
+		await expect(writeAnswered(422, reasons)).rejects.toMatchObject({ message: "GitHub refused this: Review cannot be empty Body is too long" });
+		await expect(writeAnswered(422, JSON.stringify({ message: "Can not approve your own pull request" }))).rejects.toMatchObject({
+			message: "GitHub refused this: Can not approve your own pull request",
+		});
+		await expect(writeAnswered(422, "{}")).rejects.toMatchObject({ message: "GitHub refused this: HTTP 422" });
+		await expect(writeAnswered(422, JSON.stringify({ message: 5 }))).rejects.toMatchObject({ message: "GitHub refused this: HTTP 422" });
+		await expect(writeAnswered(422, "<html>")).rejects.toMatchObject({ message: "GitHub refused this: HTTP 422" });
+	});
+
+	it("names the repository a forbidden write was aimed at, or 'this repository' when the target has none", async () => {
+		const missingAccess = (repository: string): string =>
+			`Your GitHub token can't write to ${repository}. Give it "Pull requests: Read and write" access to that repository on GitHub, then try again.`;
+
+		await expect(writeAnswered(403, "{}")).rejects.toMatchObject({ message: missingAccess("octo-org/hello-world") });
+		for (const target of [contentTarget("IC_abc"), GITHUB_ACCOUNT_TARGET, GITHUB_LINKED_ACCOUNT_TARGET, GITHUB_SEARCH_TARGET]) {
+			await expect(writeAnswered(403, "{}", target)).rejects.toMatchObject({ message: missingAccess("this repository") });
+		}
+	});
+});
+
+describe("GLOBAL_GITHUB_FETCH", () => {
+	it("is the runtime's own fetch", async () => {
+		const response = await GLOBAL_GITHUB_FETCH("data:text/plain,hello", {});
+
+		await expect(response.text()).resolves.toBe("hello");
 	});
 });

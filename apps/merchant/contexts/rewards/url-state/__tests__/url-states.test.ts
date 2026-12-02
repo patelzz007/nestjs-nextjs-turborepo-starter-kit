@@ -43,6 +43,13 @@ describe("REWARDS_URL_STATE", () => {
 		expect(RewardsRequestSchema.safeParse(input).success).toBe(true);
 	});
 
+	it("sends a chosen order, which the contract accepts", () => {
+		const input = toRewardsQuery(TEST_ORG_SLUG, STORE_A.id, REWARDS_URL_STATE.parse({ sort: "title" }), "live");
+
+		expect(input.sort).toBeDefined();
+		expect(RewardsRequestSchema.safeParse(input).success).toBe(true);
+	});
+
 	it("opens another tab on its first page", () => {
 		expect(rewardsTabPatch("drafts")).toEqual({ status: "drafts", page: 1, cursor: undefined });
 	});

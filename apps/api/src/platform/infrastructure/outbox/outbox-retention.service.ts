@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { nowEpochMs, purgeInBatches, type BatchedPurgePolicy, type BatchedPurgeResult } from "@workspace/shared";
 
 import { OUTBOX_DEAD_LETTER_RETENTION_MS, OUTBOX_PUBLISHED_RETENTION_MS, OUTBOX_PURGE_BATCH_SIZE, OUTBOX_PURGE_TIME_BUDGET_MS } from "./outbox-retention.constants";
@@ -36,7 +36,7 @@ export interface OutboxRetentionSummary {
 export class OutboxRetentionService {
 	private readonly logger: Logger = new Logger(OutboxRetentionService.name);
 
-	public constructor(private readonly rows: OutboxRetentionRepository) {}
+	public constructor(@Inject(OutboxRetentionRepository) private readonly rows: Pick<OutboxRetentionRepository, "deleteSettledBefore">) {}
 
 	public async purgeSettled(): Promise<OutboxRetentionSummary> {
 		const published = await this.purgeStatus("PUBLISHED", OUTBOX_PUBLISHED_RETENTION_MS);

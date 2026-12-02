@@ -7,6 +7,7 @@ import {
 	SHOWCASE_FAMILIES,
 	ShowcaseComponentKeySchema,
 	ShowcaseFamilyIdSchema,
+	showcaseNeighbours,
 } from "@/components/component-showcase/showcase-catalog";
 import { SHOWCASE_FAMILY_META } from "@/components/component-showcase/showcase-family-meta";
 
@@ -19,6 +20,18 @@ describe("component showcase catalog", () => {
 		const listed = SHOWCASE_FAMILIES.flatMap((family) => family.keys);
 		expect([...listed].sort()).toEqual([...ALL_KEYS].sort());
 		expect(new Set(listed).size).toBe(listed.length);
+	});
+
+	it("links each component to the one before and after it, with nothing before the first or after the last", () => {
+		const [first, second, third] = SHOWCASE_CATALOG_ORDER;
+		const last = SHOWCASE_CATALOG_ORDER.at(-1);
+		if (first === undefined || second === undefined || last === undefined) {
+			throw new Error("the catalog is empty");
+		}
+
+		expect(showcaseNeighbours(first.key)).toEqual({ previous: undefined, next: second });
+		expect(showcaseNeighbours(second.key)).toEqual({ previous: first, next: third });
+		expect(showcaseNeighbours(last.key).next).toBeUndefined();
 	});
 
 	it("shows the 106 low-level components the page promises", () => {

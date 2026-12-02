@@ -6,7 +6,7 @@
 // message (the standard error envelope, ADR 016); anything else is generic.
 
 import { ApiError, rateLimitMessage, SessionRefreshUnavailableError } from "@workspace/api-client";
-import { AuthErrorCodeSchema, type AuthErrorCode } from "@workspace/shared";
+import { AuthErrorCodeSchema, type AuthErrorCode, type CaughtValue } from "@workspace/shared";
 
 const AUTH_ERROR_MESSAGES: Readonly<Record<AuthErrorCode, string>> = {
 	INVALID_CREDENTIALS: "Incorrect email or password. Please try again.",
@@ -26,6 +26,20 @@ const AUTH_ERROR_MESSAGES: Readonly<Record<AuthErrorCode, string>> = {
 	ACCOUNT_DELETED: "This account has been deleted. Please contact support.",
 	SUPER_ADMIN_REQUIRED: "Super administrator access is required for this action.",
 };
+
+/**
+ * The Error a caught value is, or `null` for a rejection that carries none (which then reads as the generic message).
+ * Narrow the caught value at the `catch` first: `caughtError(CaughtValueSchema.safeParse(error).data)`.
+ */
+export function caughtError(caught: CaughtValue): Error | null {
+	return caught instanceof Error ? caught : null;
+}
+
+/** The first problem a failed form parse reports, for the field or banner under it; `fallback` for a failure that names none. */
+export function firstIssueMessage(issues: readonly { readonly message: string }[], fallback: string): string {
+	const [issue] = issues;
+	return issue?.message ?? fallback;
+}
 
 export const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 

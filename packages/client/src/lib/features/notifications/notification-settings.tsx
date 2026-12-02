@@ -140,10 +140,9 @@ function KindsCard({ preferences, labels }: { readonly preferences: Notification
 	const update = api.notifications.updatePreferences.useMutation(saved);
 	const { mutate } = update;
 	const handleChange = useCallback<ChangeChannels>(
+		// A kind with nothing switchable has its checkbox locked or disabled, so a change always names a channel.
 		(category, channels, enabled): void => {
-			if (channels.length > 0) {
-				mutate({ tenantId: preferences.tenantId, changes: channels.map((channel) => ({ category, channel, enabled })) });
-			}
+			mutate({ tenantId: preferences.tenantId, changes: channels.map((channel) => ({ category, channel, enabled })) });
 		},
 		[mutate, preferences.tenantId],
 	);
@@ -348,9 +347,8 @@ function ScheduleCard({ schedule, labels }: { readonly schedule: NotificationSch
 					)}
 				</p>
 				<div className="space-y-1.5">
-					<Label htmlFor="digest">{labels.digestLabel}</Label>
 					<Select<NotificationDigestFrequency> items={digestOptions} value={schedule.digestFrequency} onValueChange={handleDigest} disabled={update.isPending}>
-						<SelectTrigger id="digest" className="w-full">
+						<SelectTrigger id="digest" label={labels.digestLabel} className="w-full">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>

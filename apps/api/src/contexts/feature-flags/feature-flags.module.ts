@@ -101,7 +101,7 @@ import { FeatureFlagGuard } from "./presentation/http/require-feature-flag";
 		{
 			provide: SERVER_EXPOSURES,
 			inject: [EXPOSURE_RECORDER, CLOCK],
-			useFactory: (recorder: ExposureRecorder, clock: Clock): BufferedServerExposures => new BufferedServerExposures(recorder, () => clock.now()),
+			useFactory: (recorder: ExposureRecorder, clock: Clock): BufferedServerExposures => new BufferedServerExposures(recorder, clock),
 		},
 		{
 			provide: FLAG_EVALUATION,

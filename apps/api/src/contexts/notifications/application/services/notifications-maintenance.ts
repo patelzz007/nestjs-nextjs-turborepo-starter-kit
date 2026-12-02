@@ -81,12 +81,14 @@ export class NotificationsMaintenance {
 	private async sendDigests(actor: ActorContext, now: number): Promise<number> {
 		return this.uow.runSystemOperation(NOTIFICATIONS_MAINTENANCE_OPERATION, actor, async (scope) => {
 			const due = await scope.notificationStore.dueDigestDeliveries(now, MAINTENANCE_BATCH_SIZE);
-			const byUser = new Map<string, DueDigestDelivery[]>();
+			// Each person's group starts with their first due delivery, so a group is never empty.
+			const byUser = new Map<string, { readonly first: DueDigestDelivery; readonly deliveries: readonly DueDigestDelivery[] }>();
 			for (const delivery of due) {
-				byUser.set(delivery.userId, [...(byUser.get(delivery.userId) ?? []), delivery]);
+				const group = byUser.get(delivery.userId);
+				byUser.set(delivery.userId, group === undefined ? { first: delivery, deliveries: [delivery] } : { ...group, deliveries: [...group.deliveries, delivery] });
 			}
 			let sent = 0;
-			for (const [userId, deliveries] of byUser) {
+			for (const [userId, { first, deliveries }] of byUser) {
 				const items = deliveries.flatMap((delivery) => {
 					const rendering = notificationType(delivery.notification.typeKey).renderInApp(delivery.notification.payload, delivery.notification.locale, {
 						...this.renderContext,
@@ -94,8 +96,7 @@ export class NotificationsMaintenance {
 					});
 					return rendering === null ? [] : [{ title: rendering.title, body: rendering.body, link: rendering.link === null ? "" : this.absolute(rendering.link) }];
 				});
-				const [first] = deliveries;
-				if (first === undefined || items.length === 0) {
+				if (items.length === 0) {
 					continue;
 				}
 				const result = await scope.emailRequests.request(

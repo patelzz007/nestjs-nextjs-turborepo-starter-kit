@@ -99,7 +99,7 @@ export class IdempotencyInterceptor implements NestInterceptor<DataValue, DataVa
 			concatMap((outcome: IdempotencyBeginResult): Observable<DataValue> => {
 				if (outcome.kind === "replay") {
 					void reply.header(IDEMPOTENT_REPLAYED_HEADER, "true");
-					return of(this.restampMeta(outcome.responseBody));
+					return of(this.restampMeta(outcome.responseBody, request));
 				}
 				const lease: IdempotencyHeldLease = outcome.lease;
 				return next.handle().pipe(
@@ -195,12 +195,12 @@ export class IdempotencyInterceptor implements NestInterceptor<DataValue, DataVa
 	}
 
 	/** A replayed envelope carries THIS request's correlation id and timestamp, not the original's. */
-	private restampMeta(body: JsonValue): JsonValue {
+	private restampMeta(body: JsonValue, request: FastifyRequest): JsonValue {
 		const envelope = EnvelopeWithMetaSchema.safeParse(body);
-		const correlationId: string | undefined = this.requestContext.correlationId();
-		if (!envelope.success || correlationId === undefined) {
+		if (!envelope.success) {
 			return body;
 		}
+		const correlationId: string = this.requestContext.resolveCorrelationId(request.raw);
 		return JsonValueSchema.parse({ ...envelope.data, meta: { ...envelope.data.meta, correlationId, timestamp: nowEpochMs() } });
 	}
 }

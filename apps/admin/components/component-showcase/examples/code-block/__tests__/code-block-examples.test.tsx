@@ -7,6 +7,7 @@ import { FEATURE_EXAMPLES as CODE_BLOCK_EXAMPLES } from "@/components/component-
 import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
 import { CodeBlock1Example } from "@/components/component-showcase/examples/code-block/code-block-1";
 import { CodeBlock12Example } from "@/components/component-showcase/examples/code-block/code-block-12";
+import { CodeBlock13Example } from "@/components/component-showcase/examples/code-block/code-block-13";
 import { CodeBlock14Example } from "@/components/component-showcase/examples/code-block/code-block-14";
 import { CodeBlock22Example } from "@/components/component-showcase/examples/code-block/code-block-22";
 
@@ -65,6 +66,17 @@ describe("CodeBlock gallery example interactions", (): void => {
 		expect(screen.getByText("Change applied to the branch")).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 		expect(screen.getByText("Agent proposed this change")).toBeTruthy();
+	});
+
+	it("counts one match in the singular and several in the plural", (): void => {
+		render(<CodeBlock13Example />, { wrapper: UiKitTestProviders });
+		const search = screen.getByRole("searchbox", { name: "Search in file" });
+
+		fireEvent.change(search, { target: { value: "SeatLimitError" } });
+		expect(screen.getByText(/^1 match$/u)).toBeTruthy();
+
+		fireEvent.change(search, { target: { value: "workspaceId" } });
+		expect(screen.getByText(/^\d+ matches$/u)).toBeTruthy();
 	});
 
 	it("keeps the ask button disabled until a line is selected", (): void => {

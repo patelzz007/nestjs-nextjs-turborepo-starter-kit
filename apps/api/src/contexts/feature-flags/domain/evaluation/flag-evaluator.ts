@@ -110,6 +110,7 @@ export function evaluateFlag(key: FeatureFlagKey, index: CatalogIndex, asked: Ev
 	trace.push(step("OVERRIDE", "Flag overrides", false, null, null));
 
 	const revision = index.flagRevision(key);
+	const revisionNumber = revision?.number ?? null;
 	for (const rule of revision?.rules ?? []) {
 		const failed = firstFailedCondition(rule, subject, index);
 		if (failed !== null) {
@@ -123,11 +124,11 @@ export function evaluateFlag(key: FeatureFlagKey, index: CatalogIndex, asked: Ev
 		}
 		const on = share.kind === "IN";
 		trace.push(step("RULE", rule.name, true, null, on ? "Inside the share" : "Outside the share"));
-		return { result: { key, on, source: "RULE", revision: revision?.number ?? null, ruleId: rule.id }, trace };
+		return { result: { key, on, source: "RULE", revision: revisionNumber, ruleId: rule.id }, trace };
 	}
 
 	trace.push(step("DEFAULT", "Code default", true, null, definition.defaultOn ? "On" : "Off"));
-	return { result: { key, on: definition.defaultOn, source: "DEFAULT", revision: revision?.number ?? null, ruleId: null }, trace };
+	return { result: { key, on: definition.defaultOn, source: "DEFAULT", revision: revisionNumber, ruleId: null }, trace };
 }
 
 function valueOf(named: readonly { readonly name: string; readonly value: JsonObject }[], name: string): JsonObject | null {
@@ -140,6 +141,7 @@ export function evaluateConfig(key: DynamicConfigKey, index: CatalogIndex, subje
 	const revision = index.configRevision(key);
 	const trace: DecisionTraceStep[] = [];
 	const base = { key, revision: revision?.number ?? null, experimentId: null, variant: null };
+	const values = revision?.content.values ?? [];
 
 	const experiment = index.runningExperiment(key);
 	const unitId = unitIdOf(subject, definition.rolloutUnit);
@@ -169,7 +171,7 @@ export function evaluateConfig(key: DynamicConfigKey, index: CatalogIndex, subje
 			trace.push(step("RULE", rule.name, false, null, `A share needs the subject's ${definition.rolloutUnit.toLowerCase()}`));
 			continue;
 		}
-		const value = share.kind === "IN" ? valueOf(revision?.content.values ?? [], rule.valueName) : null;
+		const value = share.kind === "IN" ? valueOf(values, rule.valueName) : null;
 		trace.push(step("RULE", rule.name, true, null, value === null ? "Outside the share: the code default" : `Value ${rule.valueName}`));
 		return {
 			result: { ...base, valueName: value === null ? null : rule.valueName, value: value ?? definition.defaultValue, source: "RULE", ruleId: rule.id },

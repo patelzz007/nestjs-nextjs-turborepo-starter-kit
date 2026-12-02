@@ -68,6 +68,17 @@ describe("RedisBroadcastChannel", () => {
 		expect(subscriber.subscriptions).toEqual([]);
 	});
 
+	it("subscribes on an already connected subscriber without connecting it again", async () => {
+		subscriber.client.status = "ready";
+		const connect = vi.spyOn(subscriber.client, "connect");
+		const { channel } = setup(publisher, subscriber);
+
+		await channel.open();
+
+		expect(connect).not.toHaveBeenCalled();
+		expect(subscriber.subscriptions).toStrictEqual([CHANNEL]);
+	});
+
 	it("ignores other channels on the same connection", async () => {
 		const { channel, delivered } = setup(publisher, subscriber);
 		await channel.open();

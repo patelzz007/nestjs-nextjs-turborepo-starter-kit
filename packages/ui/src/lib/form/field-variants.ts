@@ -63,6 +63,128 @@ export const textareaVariants = cva(
 );
 
 /**
+ * A floating-label field (`FloatingLabelFrame`): the label rests inside the empty box, and rises onto the top
+ * border once the field has focus or a value. The outline is a `fieldset` whose `legend` (an invisible copy of
+ * the label) opens a gap in the top border exactly as wide as the raised label, so the label sits on the line
+ * over any surface — a page, a card, a dialog — with no fill to match.
+ *
+ * `floating-label-raised:` (styles/globals.css) is the field holding focus or a value. The frame carries the
+ * field's state; the control inside draws no border, ring or fill of its own (`floatingLabelControlClasses`).
+ */
+export const floatingLabelFrameVariants = cva("group/floating-label-field relative flex w-full min-w-0 flex-col rounded-md dark:bg-input/30", {
+	variants: {
+		/** The field's visual state, as the control's `state`. An error recolours the outline and the label. */
+		state: {
+			default: "",
+			loading: "pointer-events-none opacity-60",
+			disabled: "pointer-events-none cursor-not-allowed opacity-50",
+			error: "",
+		},
+	},
+	defaultVariants: {
+		state: "default",
+	},
+});
+
+/**
+ * The outline. It reaches half a raised label's height above the box (`-top-1.5`, half the legend's `h-3`), so
+ * the border runs through the raised label's middle. Focus thickens it to 2px and trims the padding by the
+ * extra pixel, so the gap stays exactly under the label.
+ */
+export const floatingLabelOutlineVariants = cva(
+	"pointer-events-none absolute inset-x-0 -top-1.5 bottom-0 m-0 min-w-0 rounded-md border border-input px-2 shadow-xs transition-colors group-focus-within/floating-label-field:border-2 group-focus-within/floating-label-field:border-ring group-focus-within/floating-label-field:px-1.75 group-has-[[aria-invalid=true]]/floating-label-field:border-destructive",
+	{
+		variants: {
+			state: {
+				default: "",
+				loading: "",
+				disabled: "",
+				error: "border-destructive group-focus-within/floating-label-field:border-destructive",
+			},
+		},
+		defaultVariants: {
+			state: "default",
+		},
+	},
+);
+
+/** The gap in the outline: an invisible copy of the raised label, as wide as it once raised and closed while the label rests. */
+export const floatingLabelLegendClasses =
+	"invisible float-none block h-3 w-auto max-w-0 overflow-hidden p-0 text-xs whitespace-nowrap transition-[max-width] floating-label-raised:max-w-full";
+
+/** The gap's text, padded like the label so the line stops a little short of it on both sides. */
+export const floatingLabelLegendTextClasses = "inline-block px-1";
+
+/**
+ * The label: in the box at the control's text size while the field is empty and unfocused, raised onto the
+ * outline at `text-xs` otherwise. It never takes the pointer, so a click on it lands on the control.
+ */
+export const floatingLabelTextVariants = cva(
+	"pointer-events-none absolute inset-x-2.25 truncate px-1 text-muted-foreground transition-[top,translate,font-size,color] group-focus-within/floating-label-field:text-ring group-has-[[aria-invalid=true]]/floating-label-field:text-destructive floating-label-raised:top-0 floating-label-raised:-translate-y-1/2 floating-label-raised:text-xs",
+	{
+		variants: {
+			/** Matches the control's text size, so the resting label reads as the text the field will hold. */
+			size: {
+				default: "text-base md:text-sm md:floating-label-raised:text-xs",
+				sm: "text-sm",
+				lg: "text-base md:text-sm md:floating-label-raised:text-xs",
+			},
+			/** A single line centres the resting label; several lines rest it on the first line. */
+			multiline: {
+				false: "top-1/2 -translate-y-1/2",
+				true: "top-2",
+			},
+			state: {
+				default: "",
+				loading: "",
+				disabled: "",
+				error: "text-destructive group-focus-within/floating-label-field:text-destructive",
+			},
+		},
+		defaultVariants: {
+			size: "default",
+			multiline: false,
+			state: "default",
+		},
+	},
+);
+
+/**
+ * The control inside a floating-label frame: no border, ring or fill of its own (the frame draws them), its text
+ * lined up under the resting label, and its placeholder shown only while it has focus — at rest the label is
+ * in its place. It fills the frame, so a height given to the frame (`className="h-11"`) is the control's.
+ */
+export const floatingLabelControlClasses =
+	"grow border-0 bg-transparent px-3.25 shadow-none ring-0 placeholder:text-transparent focus:placeholder:text-muted-foreground focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent";
+
+/**
+ * A trigger button inside a floating-label frame (a select's, a date picker's): no border, ring or fill of its
+ * own, filling the frame, its text lined up under the resting label. While the label rests, the trigger's text
+ * (`floatingLabelRestingHiddenClasses`) is hidden: the label is in its place.
+ */
+export const floatingLabelTriggerClasses =
+	"w-full grow border-0 bg-transparent ps-3.25 shadow-none ring-0 focus-visible:ring-0 aria-invalid:ring-0 dark:bg-transparent dark:hover:bg-transparent";
+
+/**
+ * An `InputGroup` inside a floating-label frame: its control's placeholder shows only while it has focus, and its
+ * text lines up under the resting label (a leading addon keeps the label raised, and the control's own inset).
+ */
+export const floatingLabelInputGroupClasses =
+	"grow *:data-[slot=input-group-addon]:data-[align=inline-start]:ps-3.25 *:data-[slot=input-group-control]:ps-3.25 *:data-[slot=input-group-control]:placeholder:text-transparent *:data-[slot=input-group-control]:focus:placeholder:text-muted-foreground";
+
+/** Hides a trigger's value text (its placeholder) while the floating label rests where that text would be. */
+export const floatingLabelRestingHiddenClasses = "floating-label-resting:invisible";
+
+/** The same for a select trigger, whose text is its `SelectValue` child. */
+export const floatingLabelSelectValueRestingClasses = "*:data-[slot=select-value]:floating-label-resting:invisible";
+
+/**
+ * A floating label needs the browser's `:placeholder-shown` to tell an empty field from a filled one, and a
+ * control has that state only with a placeholder. A control given no placeholder gets this blank one.
+ */
+export const FLOATING_LABEL_BLANK_PLACEHOLDER = " ";
+
+/**
  * The checkbox's box: solid primary with a tick while checked, solid primary with a dash while part-checked
  * (`data-indeterminate`), outlined while unchecked, and tinted with a lock while locked (`data-locked`, kept on by policy).
  */

@@ -22,6 +22,7 @@ import {
 	type VerifyLoginInput,
 } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { envelopeFixture, userFixture } from "../../../../../testing/auth-fixtures";
 import { ApiError } from "../../../../api/use-api";
@@ -193,6 +194,15 @@ describe("LoginForm password sign-in", () => {
 		expect(mocks.adminLogin).not.toHaveBeenCalled();
 	});
 
+	it("says the answer was unexpected when the server returns a shape no step knows", async () => {
+		mocks.login.mockResolvedValue({ ...successAnswer(), data: z.custom<LoginClientResponse>(() => true).parse({}) });
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+
+		submitCredentials();
+
+		expect(await screen.findByText("Unexpected login response. Please try again.")).toBeTruthy();
+	});
+
 	it("signs the user in with the response envelope's meta and navigates to the redirect", async () => {
 		const user = userFixture({ id: "user-42" });
 		mocks.login.mockResolvedValue(successAnswer(user));
@@ -317,13 +327,13 @@ describe("LoginForm two-factor step", () => {
 	});
 });
 
-describe("LoginForm backup-code path", () => {
-	async function reachBackupCodeStep(): Promise<HTMLInputElement> {
-		await reachTwoFactorStep();
-		fireEvent.click(screen.getByRole("button", { name: "Use a backup code instead" }));
-		return screen.getByLabelText<HTMLInputElement>("Backup code");
-	}
+async function reachBackupCodeStep(): Promise<HTMLInputElement> {
+	await reachTwoFactorStep();
+	fireEvent.click(screen.getByRole("button", { name: "Use a backup code instead" }));
+	return screen.getByLabelText<HTMLInputElement>("Backup code");
+}
 
+describe("LoginForm backup-code path", () => {
 	it("normalizes typed input: upper-cases, drops separators and ambiguous characters, stops at 16", async () => {
 		const backupInput = await reachBackupCodeStep();
 		const typed = "abcd-efgh 0O1IL 2345_6789-jkmn-pqrs";
@@ -432,6 +442,21 @@ describe("LoginForm restricted enrollment", () => {
 		expect(window.sessionStorage.getItem("auth:enrollment-message")).toBe("Verify your email to continue");
 	});
 
+	it("sends a restricted session on without signing a user in when the answer carries none", async () => {
+		mocks.login.mockResolvedValue(
+			envelopeFixture<LoginClientResponse>({ requiresEnrollment: true, enrollmentReason: "email_verification", message: "Verify your email to continue" }, LOGIN_META),
+		);
+		render(<LoginForm footer={<p>Need an account?</p>} />, { wrapper: UiKitTestProviders });
+		expect(screen.getByText("Need an account?")).toBeDefined();
+
+		submitCredentials();
+
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/dashboard/account");
+		});
+		expect(mocks.authLogin).not.toHaveBeenCalled();
+	});
+
 	it("routes a merchant to the tenant's account page and refreshes the router", async () => {
 		const user = userFixture();
 		mocks.merchantLogin.mockResolvedValue(
@@ -511,6 +536,21 @@ describe("LoginForm passkeys (ADR 080)", () => {
 		expect(mocks.authLogin).not.toHaveBeenCalled();
 	});
 
+	it("shows the API's catalog message when a passkey step fails on the server, or with something that isn't an Error", async () => {
+		mocks.browserSupportsWebAuthn.mockReturnValue(true);
+		mocks.loginPasskeyOptions.mockRejectedValueOnce(new ApiError({ message: "Server text", error: "INVALID_CREDENTIALS", statusCode: 401 }));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+		expect(await screen.findByRole("alert")).toBeTruthy();
+
+		cleanup();
+		mocks.loginPasskeyOptions.mockRejectedValueOnce(z.custom<Error>(() => true).parse("offline"));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		expect(mocks.loginPasskey).not.toHaveBeenCalled();
+	});
+
 	it("says so in plain words when the person closes the device's prompt, and signs nothing in", async () => {
 		mocks.browserSupportsWebAuthn.mockReturnValue(true);
 		mocks.loginPasskeyOptions.mockResolvedValue(passkeyOptionsAnswer());
@@ -552,5 +592,46 @@ describe("LoginForm passkeys (ADR 080)", () => {
 		await reachTwoFactorStep();
 
 		expect(screen.queryByRole("button", { name: "Use a passkey instead" })).toBeNull();
+	});
+});
+
+describe("LoginForm rejected codes", () => {
+	it("shows the API error of a rejected backup code", async () => {
+		const backupInput = await reachBackupCodeStep();
+		mocks.loginBackupCode.mockRejectedValue(new ApiError({ message: "Invalid backup code", statusCode: 401 }));
+
+		fireEvent.change(backupInput, { target: { value: "abcd-efgh-2345-6789" } });
+		fireEvent.click(screen.getByRole("button", { name: "Verify backup code" }));
+
+		expect(await screen.findByText("Invalid backup code")).toBeDefined();
+		expect(mocks.push).not.toHaveBeenCalled();
+	});
+
+	it("shows the API error of a rejected emailed code", async () => {
+		mocks.login.mockResolvedValue(
+			envelopeFixture<LoginClientResponse>({ requiresVerification: true, verificationId: VERIFICATION_ID, message: "Check your email" }, LOGIN_META),
+		);
+		mocks.verifyLogin.mockRejectedValue(new ApiError({ message: "That code has expired", statusCode: 400 }));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		submitCredentials();
+
+		fireEvent.change(await screen.findByLabelText("Verification code"), { target: { value: "654321" } });
+		fireEvent.click(screen.getByRole("button", { name: "Verify sign-in" }));
+
+		expect(await screen.findByText("That code has expired")).toBeDefined();
+	});
+});
+
+describe("LoginForm demo accounts", () => {
+	it("lists the demo accounts and signs in with the one picked", async () => {
+		mocks.login.mockResolvedValue(successAnswer());
+		render(<LoginForm demoAccounts={[{ label: "Member", email: EMAIL, password: PASSWORD }]} />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Member" }));
+
+		await waitFor((): void => {
+			expect(mocks.login).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL, password: PASSWORD }));
+		});
+		expect(screen.getByText("Demo Information")).toBeDefined();
 	});
 });

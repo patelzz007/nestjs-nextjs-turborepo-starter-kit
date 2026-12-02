@@ -75,13 +75,16 @@ export function Gantt3Example(): React.JSX.Element {
 	const [events, setEvents] = React.useState<readonly GanttEvent[]>(BARS);
 	const next = BACKLOG.find((item): boolean => !events.some((event): boolean => event.resourceId === item.id));
 	const position = next === undefined ? -1 : BACKLOG.indexOf(next);
+	// The button is off once the backlog is scheduled, so there is always a next item.
 	const schedule = React.useCallback((): void => {
-		if (next !== undefined) {
-			setEvents((current): readonly GanttEvent[] => [
-				...current,
-				sampleBar(next.id, next.title, BACKLOG_FIRST_OFFSET_DAYS + position * BACKLOG_STAGGER_DAYS, BACKLOG_BAR_DAYS, next.color),
-			]);
-		}
+		[next]
+			.filter((item) => item !== undefined)
+			.forEach((item): void => {
+				setEvents((current): readonly GanttEvent[] => [
+					...current,
+					sampleBar(item.id, item.title, BACKLOG_FIRST_OFFSET_DAYS + position * BACKLOG_STAGGER_DAYS, BACKLOG_BAR_DAYS, item.color),
+				]);
+			});
 	}, [next, position]);
 	const toolbar = <Button label="Schedule next" icon={PlusIcon} size="sm" variant="outline" onPress={schedule} disabled={next === undefined} />;
 	return <Gantt events={events} onEventsChange={setEvents} resources={RESOURCES} defaultScale="quarter" clock={SAMPLE_CLOCK} treeWidth="md" toolbarContent={toolbar} />;

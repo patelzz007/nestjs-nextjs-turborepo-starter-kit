@@ -13,15 +13,15 @@ export interface RoutedRequest {
 	readonly routeOptions: { readonly url?: string | undefined };
 }
 
-/** Matches the request target up to (not including) the query string or a fragment. */
-const PATH_OF_TARGET = /^(?<path>[^?#]*)/u;
+/** Matches the query string or fragment that ends a request target: from the first `?` or `#` to the end. */
+const QUERY_OR_FRAGMENT = /[?#].*/su;
 
 /**
  * The decoded path of a raw request target (no query, no fragment), or `null` when it can't be decoded
  * (a malformed `%` escape): callers must treat `null` as "could be anything" and fail closed.
  */
 export function decodedRequestPath(url: string): string | null {
-	const path = PATH_OF_TARGET.exec(url)?.groups?.path ?? "";
+	const path: string = url.replace(QUERY_OR_FRAGMENT, "");
 	try {
 		return decodeURIComponent(path);
 	} catch {

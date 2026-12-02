@@ -3,7 +3,6 @@
 import type { LocationDraft, TenantPrimaryLocationDraft } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import type { ChangeEvent, JSX, SyntheticEvent } from "react";
 import { useCallback } from "react";
@@ -79,16 +78,13 @@ function AdditionalStoreFields({ row, index, onFieldChange, onRemove }: Addition
 				</Button>
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor={nameFieldId}>Store name</Label>
-				<Input id={nameFieldId} value={row.draft.name} onChange={handleNameChange} required />
+				<Input id={nameFieldId} label="Store name" value={row.draft.name} onChange={handleNameChange} required />
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor={addressFieldId}>Address</Label>
-				<Textarea id={addressFieldId} value={row.draft.addressText} onChange={handleAddressChange} required rows={2} />
+				<Textarea id={addressFieldId} label="Address" value={row.draft.addressText} onChange={handleAddressChange} required rows={2} />
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor={phoneFieldId}>Contact phone (optional)</Label>
-				<Input id={phoneFieldId} value={row.draft.contactPhone ?? ""} onChange={handlePhoneChange} />
+				<Input id={phoneFieldId} label="Contact phone (optional)" value={row.draft.contactPhone ?? ""} onChange={handlePhoneChange} />
 			</div>
 		</div>
 	);
@@ -165,13 +161,19 @@ export function MerchantOnboardingStoresStep({
 					<p className="mt-1 text-sm text-muted-foreground">Every merchant needs at least one store. This location is activated immediately after onboarding.</p>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="primary-location-name">Store name</Label>
-					<Input id="primary-location-name" value={primaryLocation.name} onChange={handlePrimaryNameChange} required placeholder="Jonker Street Kitchen — Main" />
+					<Input
+						id="primary-location-name"
+						label="Store name"
+						value={primaryLocation.name}
+						onChange={handlePrimaryNameChange}
+						required
+						placeholder="Jonker Street Kitchen — Main"
+					/>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="primary-location-address">Store address</Label>
 					<Textarea
 						id="primary-location-address"
+						label="Store address"
 						value={primaryLocation.addressText}
 						onChange={handlePrimaryAddressChange}
 						required
@@ -180,8 +182,15 @@ export function MerchantOnboardingStoresStep({
 					/>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="primary-location-phone">Contact phone</Label>
-					<Input id="primary-location-phone" value={primaryLocation.contactPhone} onChange={handlePrimaryPhoneChange} required autoComplete="tel" placeholder="+60321456789" />
+					<Input
+						id="primary-location-phone"
+						label="Contact phone"
+						value={primaryLocation.contactPhone}
+						onChange={handlePrimaryPhoneChange}
+						required
+						autoComplete="tel"
+						placeholder="+60321456789"
+					/>
 				</div>
 			</div>
 

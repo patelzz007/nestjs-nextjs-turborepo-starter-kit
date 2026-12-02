@@ -33,6 +33,12 @@ describe("HeapGrowthDetector", () => {
 		expect(detector.bucketCount()).toBe(0);
 	});
 
+	it("has nothing to judge past warm-up when no sample arrived", () => {
+		const detector = new HeapGrowthDetector(CONFIG, STARTED_AT);
+
+		expect(detector.assess(JUDGED_FROM)).toStrictEqual({ status: "insufficient_data", buckets: 0, coveredMs: 0 });
+	});
+
 	it("needs the window covered before it judges a trend", () => {
 		const detector = new HeapGrowthDetector(CONFIG, STARTED_AT);
 		const last = feed(detector, JUDGED_FROM, 10 * MS_PER_MINUTE, (elapsed: number): number => mb(130 + elapsed / 1_000));

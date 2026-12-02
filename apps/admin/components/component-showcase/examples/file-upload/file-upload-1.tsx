@@ -15,11 +15,12 @@ export function FileUpload1Example(): React.JSX.Element {
 	const [{ files }, { removeFile, openFileDialog, getInputProps }] = useFileUpload(UPLOAD_OPTIONS);
 	const [currentFile] = files;
 
+	// Remove shows only once a file is attached; it takes that one file away.
 	const handleRemove = React.useCallback((): void => {
-		if (currentFile !== undefined) {
-			removeFile(currentFile.id);
+		for (const attached of files.slice(0, 1)) {
+			removeFile(attached.id);
 		}
-	}, [currentFile, removeFile]);
+	}, [files, removeFile]);
 
 	const previewUrl = currentFile?.preview;
 	const fileName = currentFile?.file.name;

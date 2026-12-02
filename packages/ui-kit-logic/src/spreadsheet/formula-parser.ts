@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 
-import { offsetSpreadsheetCellRef, parseSpreadsheetCellRef, spreadsheetColumnLetters, type SpreadsheetCellRef } from "./address";
+import { offsetSpreadsheetCellRef, spreadsheetCellRefOf, spreadsheetColumnLetters, type SpreadsheetCellRef } from "./address";
 
 /** A cell reference as written: where it points, and which parts are pinned with `$` (they do not move on fill). */
 export interface FormulaCellRef {
@@ -76,30 +76,30 @@ function tokenize(body: string): Token[] | null {
 		} else if (groups.string !== undefined) {
 			tokens.push({ kind: "string", value: groups.string.slice(1, -1).replaceAll('""', '"') });
 		} else if (groups.error !== undefined) {
-			const error = SpreadsheetFormulaErrorSchema.safeParse(groups.error);
-			if (!error.success) {
-				return null;
-			}
-			tokens.push({ kind: "error", error: error.data });
+			// The token pattern lists exactly the schema's errors.
+			tokens.push({ kind: "error", error: SpreadsheetFormulaErrorSchema.parse(groups.error) });
 		} else if (groups.ref !== undefined) {
 			tokens.push({ kind: "ref", text: groups.ref });
 		} else if (groups.name !== undefined) {
 			tokens.push({ kind: "name", text: groups.name });
-		} else if (groups.op !== undefined) {
-			tokens.push({ kind: "op", text: groups.op });
+		} else {
+			// The token pattern's last alternative: an operator.
+			tokens.push({ kind: "op", text: [groups.op].join("") });
 		}
 	}
 	return tokens;
 }
 
-/** `$B$2` → where it points and what is pinned; `null` for text that is not a reference. */
-function readCellRef(text: string): FormulaCellRef | null {
-	const groups = /^(?<colPin>\$?)(?<letters>[A-Za-z]+)(?<rowPin>\$?)(?<digits>[1-9]\d*)$/u.exec(text)?.groups;
-	if (groups === undefined) {
-		return null;
-	}
-	const ref = parseSpreadsheetCellRef(`${groups.letters ?? ""}${groups.digits ?? ""}`);
-	return ref === null ? null : { ref, absoluteColumn: groups.colPin === "$", absoluteRow: groups.rowPin === "$" };
+/** A reference's parts: the `$` pins, the column letters and the row digits. */
+const REF_PARTS = /^(?<colPin>\$?)(?<letters>[A-Za-z]+)(?<rowPin>\$?)(?<digits>[1-9]\d*)$/u;
+
+/**
+ * `$B$2` → where it points and what is pinned. Only a `ref` token's text reaches here, and the tokenizer matched it
+ * with this same shape, so every part is there.
+ */
+function readCellRef(text: string): FormulaCellRef {
+	const { colPin = "", letters = "", rowPin = "", digits = "" } = { ...REF_PARTS.exec(text)?.groups };
+	return { ref: spreadsheetCellRefOf(letters, digits), absoluteColumn: colPin === "$", absoluteRow: rowPin === "$" };
 }
 
 const COMPARISON_OPERATORS = new Set(["=", "<>", "<", "<=", ">", ">="]);
@@ -107,8 +107,9 @@ const ADDITIVE_OPERATORS = new Set(["+", "-"]);
 const MULTIPLICATIVE_OPERATORS = new Set(["*", "/"]);
 const BINARY_OPERATORS: readonly FormulaBinaryOperator[] = ["+", "-", "*", "/", "^", "&", "=", "<>", "<", "<=", ">", ">="];
 
-function toBinaryOperator(text: string): FormulaBinaryOperator | null {
-	return BINARY_OPERATORS.find((operator) => operator === text) ?? null;
+/** The binary operator `text` names when it is one of `operators` (this precedence level's), else `null`. */
+function toBinaryOperator(text: string | null, operators: ReadonlySet<string>): FormulaBinaryOperator | null {
+	return BINARY_OPERATORS.find((operator) => operator === text && operators.has(operator)) ?? null;
 }
 
 /** A recursive-descent reader over the tokens. Every method returns `null` on a syntax error. */
@@ -130,8 +131,7 @@ class FormulaReader {
 	private readLeftAssociative(operators: ReadonlySet<string>, readOperand: () => FormulaNode | null): FormulaNode | null {
 		let left = readOperand();
 		while (left !== null) {
-			const text = this.peekOp();
-			const operator = text === null || !operators.has(text) ? null : toBinaryOperator(text);
+			const operator = toBinaryOperator(this.peekOp(), operators);
 			if (operator === null) {
 				return left;
 			}
@@ -203,9 +203,6 @@ class FormulaReader {
 
 	private readReference(text: string): FormulaNode | null {
 		const start = readCellRef(text);
-		if (start === null) {
-			return null;
-		}
 		if (this.peekOp() !== ":") {
 			return { kind: "cell", cell: start };
 		}
@@ -370,7 +367,13 @@ function shiftNode(node: FormulaNode, rows: number, columns: number): FormulaNod
 			return { ...node, left: shiftNode(node.left, rows, columns), right: shiftNode(node.right, rows, columns) };
 		case "call":
 			return { ...node, args: node.args.map((arg) => shiftNode(arg, rows, columns)) };
-		default:
+		// Leaves hold no reference, so a move leaves them as they are.
+		case "number":
+		case "string":
+		case "boolean":
+		case "error":
+		case "name":
+		case "invalid":
 			return node;
 	}
 }

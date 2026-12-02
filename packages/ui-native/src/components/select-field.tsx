@@ -367,7 +367,8 @@ export interface SelectOptionSheetProps<TValue extends string> {
 	readonly searchable?: boolean | undefined;
 	/** The search text: the caller's display state, cleared when it opens the sheet. */
 	readonly query: string;
-	readonly onQueryChange: (query: string) => void;
+	/** Takes what is typed in the search box; a sheet without `searchable` has no box and needs none. */
+	readonly onQueryChange?: ((query: string) => void) | undefined;
 	readonly searchPlaceholder?: string | undefined;
 	/** Focus the search box as the sheet opens (a search-first picker). */
 	readonly autoFocusSearch?: boolean | undefined;

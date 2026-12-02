@@ -117,6 +117,18 @@ describe("broadcastComposerValuesOf", () => {
 		});
 	});
 
+	it("opens a broadcast without a store audience on the composer's own defaults, to all customers", () => {
+		const platform: BroadcastResponse = { ...SAVED, audience: { kind: "platform-users", surfaces: ["MERCHANT"], signedUpAfter: null, tenantStates: null } };
+		const defaults = emptyBroadcastComposerValues("2026-11-01");
+
+		expect(broadcastComposerValuesOf(platform, KL, "2026-11-01")).toMatchObject({
+			recipients: "all-customers",
+			customerIds: [],
+			claimedWithinDays: defaults.claimedWithinDays,
+			redeemed: defaults.redeemed,
+		});
+	});
+
 	it("opens a customer-local broadcast at its floating time", () => {
 		const local: BroadcastResponse = { ...SAVED, sendMode: "RECIPIENT_LOCAL_TIME", sendAt: null, localSendAt: epochMs(Date.UTC(2026, 10, 4, 18, 30)) };
 		expect(broadcastComposerValuesOf(local, KL, "2026-11-01")).toMatchObject({ timing: "recipient-local-time", sendDate: "2026-11-04", sendTime: "18:30" });

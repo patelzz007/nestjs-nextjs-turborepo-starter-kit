@@ -323,6 +323,25 @@ describe("MerchantApiKeysPageView totals and filters (server-side)", () => {
 		renderAsAdmin();
 		expect(screen.getByText("No API keys yet")).toBeTruthy();
 	});
+
+	it("says no key was revoked yet on the revoked view", () => {
+		window.history.replaceState(null, "", `${PATH}?status=revoked`);
+		serverHas({ revoked: [] });
+		renderAsAdmin();
+
+		expect(screen.getByText("No revoked keys")).toBeTruthy();
+		expect(screen.getByText("Keys you revoke stay listed here for your records.")).toBeTruthy();
+	});
+});
+
+describe("MerchantApiKeysPageView create, with no store", () => {
+	it("says a store is needed first when the member holds none and may not make a tenant-wide key", () => {
+		const noStores = tenantContextFixture({ locations: [], locationScopeType: "SELECTED", locationIds: [] });
+		contextQuery.mockReturnValue(contextQueryState(noStores));
+		renderAsAdmin();
+
+		expect(screen.getByText("No active store yet — add one under Settings › Locations first.")).toBeTruthy();
+	});
 });
 
 describe("MerchantApiKeysPageView create", () => {
@@ -426,8 +445,14 @@ describe("MerchantApiKeysPageView create", () => {
 		renderWithAuthorization(<MerchantApiKeysPageView tenantSlug={TEST_ORG_SLUG} />, { role: "MANAGER", tenantContext: twoStoreSeed(STORE_A.id) });
 
 		fireEvent.change(screen.getByLabelText("Terminal name"), { target: { value: "   " } });
+		const createButton = screen.getByRole("button", { name: "Create API key" });
+		const form = createButton.closest("form");
+		if (form !== null) {
+			fireEvent.submit(form);
+		}
 
-		expect(screen.getByRole("button", { name: "Create API key" }).hasAttribute("disabled")).toBe(true);
+		expect(createButton.hasAttribute("disabled")).toBe(true);
+		expect(createMutate).not.toHaveBeenCalled();
 	});
 });
 
@@ -454,6 +479,28 @@ describe("MerchantApiKeysPageView revoke", () => {
 		const dialog = await screen.findByRole("alertdialog");
 
 		expect(within(dialog).getByRole("alert").textContent).not.toBe("");
+	});
+
+	it("closes the dialog on cancel without revoking", async () => {
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Revoke Front counter" }));
+		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => {
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+		expect(revokeMutate).not.toHaveBeenCalled();
+	});
+
+	it("keeps the dialog open while the revoke is in flight", async () => {
+		revokeMutation.mockImplementation((): MutationState => ({ ...mutationState(revokeMutate), isPending: true }));
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Revoke Front counter" }));
+		fireEvent.keyDown(await screen.findByRole("alertdialog"), { key: "Escape" });
+
+		expect(screen.getByRole("alertdialog")).toBeTruthy();
 	});
 });
 

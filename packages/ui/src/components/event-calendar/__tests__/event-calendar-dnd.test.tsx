@@ -38,6 +38,8 @@ describe("pointer maths", () => {
 		expect(pointerToMinutes(rect, 340, 480, 960)).toBe(720);
 		expect(pointerToMinutes(rect, 10, 480, 960)).toBe(480);
 		expect(pointerToMinutes(rect, 9999, 480, 960)).toBe(960);
+		// An unlaid-out column (no height) reads one pixel as one minute.
+		expect(pointerToMinutes({ top: 100, height: 0 }, 130, 480, 960)).toBe(510);
 	});
 
 	it("counts calendar days in the display zone", (): void => {
@@ -74,6 +76,8 @@ describe("resizes", () => {
 		expect(iso(computeDayResize(ALL_DAY, "end", 2, UTC))).toEqual(["2026-03-16T00:00:00.000Z", "2026-03-20T00:00:00.000Z"]);
 		expect(iso(computeDayResize(ALL_DAY, "end", -5, UTC))).toEqual(["2026-03-16T00:00:00.000Z", "2026-03-17T00:00:00.000Z"]);
 		expect(iso(computeDayResize(ALL_DAY, "start", 4, UTC))).toEqual(["2026-03-17T00:00:00.000Z", "2026-03-18T00:00:00.000Z"]);
+		// Stretching the start earlier is never clamped.
+		expect(iso(computeDayResize(ALL_DAY, "start", -1, UTC))).toEqual(["2026-03-15T00:00:00.000Z", "2026-03-18T00:00:00.000Z"]);
 	});
 });
 

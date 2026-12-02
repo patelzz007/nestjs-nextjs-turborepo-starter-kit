@@ -12,6 +12,9 @@ function Harness(): React.JSX.Element {
 		<>
 			<input aria-label="Target" ref={inputRef} />
 			<textarea aria-label="Elsewhere" />
+			<select aria-label="Sort">
+				<option>Newest</option>
+			</select>
 		</>
 	);
 }
@@ -35,5 +38,15 @@ describe("useFocusShortcut", () => {
 		fireEvent.keyDown(window, { key: "/", metaKey: true });
 		fireEvent.keyDown(window, { key: "/", repeat: true });
 		expect(document.activeElement).toBe(elsewhere);
+	});
+
+	it("ignores the key on a select, which takes typed keys to pick an option", () => {
+		render(<Harness />);
+		const sort = screen.getByLabelText("Sort");
+		sort.focus();
+
+		fireEvent.keyDown(sort, { key: "/" });
+
+		expect(document.activeElement).toBe(sort);
 	});
 });

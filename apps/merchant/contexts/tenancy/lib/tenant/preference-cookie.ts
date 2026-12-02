@@ -51,6 +51,10 @@ export function clearPreferenceCookie(name: string): void {
 export function listCookieNamesWithPrefix(prefix: string): readonly string[] {
 	return document.cookie
 		.split(";")
-		.map((entry: string): string => entry.trim().split("=", 1).at(0) ?? "")
+		.map((entry: string): string => {
+			// `split` always yields at least one part, so the default only satisfies the type.
+			const [name = ""] = entry.trim().split("=", 1);
+			return name;
+		})
 		.filter((name: string): boolean => name.startsWith(prefix));
 }

@@ -345,7 +345,8 @@ interface CommitHistoryProps extends RepositoryProps {
 function CommitHistory({ repository, nowMs, onOpenCommit }: CommitHistoryProps): React.JSX.Element {
 	const [olderCursors, setOlderCursors] = React.useState<readonly string[]>([]);
 	const loadOlder = React.useCallback((cursor: string): void => {
-		setOlderCursors((current: readonly string[]): readonly string[] => (current.includes(cursor) ? current : [...current, cursor]));
+		// A cursor asked for twice (a double tap) is read once.
+		setOlderCursors((current: readonly string[]): readonly string[] => [...new Set([...current, cursor])]);
 	}, []);
 	const lastCursor = olderCursors.at(-1);
 	return (

@@ -7,6 +7,7 @@ import ArrowUpIcon from "lucide-react-native/icons/arrow-up";
 import * as React from "react";
 import { Text, View } from "react-native";
 
+import { lookupOr } from "../example-support";
 import { GRIP } from "./kanban-sample";
 
 interface Feature {
@@ -27,7 +28,12 @@ const STAGE_DOT_CLASSES: Readonly<Record<Stage, string>> = {
 	shipped: "size-2 rounded-full bg-tone-green",
 };
 
-const STAGES: Readonly<Record<string, { readonly title: string; readonly stage: Stage }>> = {
+interface StageMeta {
+	readonly title: string;
+	readonly stage: Stage;
+}
+
+const STAGES: Readonly<Record<string, StageMeta>> = {
 	planned: { title: "Planned", stage: "planned" },
 	building: { title: "Building", stage: "building" },
 	shipped: { title: "Shipped", stage: "shipped" },
@@ -92,7 +98,7 @@ export function Kanban5Example(): React.JSX.Element {
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={idOf}>
 			<KanbanBoard>
 				{Object.entries(columns).map(([column, features]: [string, Feature[]]): React.JSX.Element => {
-					const meta = STAGES[column] ?? { title: column, stage: "planned" };
+					const meta = lookupOr<StageMeta>(STAGES, column, { title: column, stage: "planned" });
 					return (
 						<KanbanColumn key={column} value={column} label={meta.title} className="w-64 border-0 bg-transparent p-0">
 							<Frame spacing="sm">

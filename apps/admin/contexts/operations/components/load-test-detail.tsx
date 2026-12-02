@@ -27,11 +27,6 @@ const PERCENT_DOMAIN: [number, number] = [0, 100];
 
 const LIVE_REFRESH_MS = 1_000;
 
-/** A count with no decimals. */
-function formatWholeNumber(value: number): string {
-	return value.toFixed(0);
-}
-
 function Stat({ label, value }: { readonly label: string; readonly value: string }): React.JSX.Element {
 	return (
 		<div>
@@ -68,7 +63,7 @@ function RunCharts({ detail }: { readonly detail: LoadTestRunDetail }): React.JS
 				<CardContent>
 					<MetricChart
 						title="Requests and errors per second"
-						format={formatWholeNumber}
+						format={formatCount}
 						rows={traffic}
 						series={[
 							{ key: "requests", label: "Requests", color: "chart-1" },

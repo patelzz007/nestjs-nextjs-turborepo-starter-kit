@@ -21,15 +21,9 @@ function UpdateRequiredScreen(): React.JSX.Element {
 	const minimumVersion = useMinimumVersion();
 	const storeUrl = Platform.select({ ios: env.iosStoreUrl, android: env.androidStoreUrl, default: null });
 	const [openFailed, setOpenFailed] = React.useState(false);
-
-	const openStore = React.useCallback((): void => {
-		if (storeUrl === null) {
-			return;
-		}
-		Linking.openURL(storeUrl).catch((): void => {
-			setOpenFailed(true);
-		});
-	}, [storeUrl]);
+	const failToOpen = React.useCallback((): void => {
+		setOpenFailed(true);
+	}, []);
 
 	return (
 		<Screen title="Update required">
@@ -42,11 +36,19 @@ function UpdateRequiredScreen(): React.JSX.Element {
 						: "Update the app from your device's app store."}
 				</MutedText>
 			) : (
-				<Button label="Open the store" onPress={openStore} />
+				<OpenStoreButton storeUrl={storeUrl} onFailed={failToOpen} />
 			)}
 			{openFailed ? <Alert tone="error" message="The store could not be opened. Update the app from your device's app store." /> : null}
 		</Screen>
 	);
+}
+
+/** Opens the app's store page; a store that cannot be opened is reported to the screen. */
+function OpenStoreButton({ storeUrl, onFailed }: { readonly storeUrl: string; readonly onFailed: () => void }): React.JSX.Element {
+	const openStore = React.useCallback((): void => {
+		Linking.openURL(storeUrl).catch(onFailed);
+	}, [onFailed, storeUrl]);
+	return <Button label="Open the store" onPress={openStore} />;
 }
 
 export default withRootGate(["update-required"], UpdateRequiredScreen);

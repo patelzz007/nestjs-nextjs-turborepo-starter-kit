@@ -25,10 +25,22 @@ const DATA = emojiPickerDataFromEmojibase({
 const CUSTOM = [{ id: "shipit", label: "ship it", src: "https://example.com/shipit.png", category: "team" }];
 const TEAM = [{ id: "team", label: "Team" }];
 
+/** The Modal holding an element: the system back is fired on it, as it does not bubble. */
+function modalAround<TElement extends { readonly parent: TElement | null; readonly type: string }>(element: TElement): TElement {
+	if (element.type === "Modal") {
+		return element;
+	}
+	if (element.parent === null) {
+		throw new Error("The element is not inside a Modal.");
+	}
+	return modalAround(element.parent);
+}
+
 describe("emojiPickerSectionsOf", () => {
 	it("orders frequently used, custom and Unicode sections, leaving out empty and excluded ones", () => {
 		const base = { data: DATA, customEmoji: CUSTOM, customCategories: TEAM, excludeCategories: [], labels: DEFAULT_EMOJI_PICKER_LABELS };
-		expect(emojiPickerSectionsOf({ ...base, frequent: ["👋"], customPosition: "end" }).map((section) => section.id)).toStrictEqual([
+		// A frequent pick the data no longer holds is left out of its section.
+		expect(emojiPickerSectionsOf({ ...base, frequent: ["👋", "🦄"], customPosition: "end" }).map((section) => section.id)).toStrictEqual([
 			"frequent",
 			"team",
 			"smileys",
@@ -126,5 +138,40 @@ describe("EmojiPicker", () => {
 	it("shows the picked emoji, named, on its button", async () => {
 		await render(<EmojiPicker label="Page icon" data={DATA} value="🏁" onSelect={jest.fn()} triggerSize="lg" />);
 		expect(screen.getByRole("button", { name: "Page icon: chequered flag" })).toHaveTextContent("🏁");
+	});
+
+	it("names a pick the data does not hold by its text, and stays shut while disabled", async () => {
+		await render(<EmojiPicker label="Page icon" data={DATA} value="🦄" onSelect={jest.fn()} disabled />);
+		expect(screen.getByRole("button", { name: "Page icon: 🦄" })).toBeDisabled();
+	});
+
+	it("starts with nothing picked under a large button, stays open after a pick when asked to, and closes from its sheet", async () => {
+		const onSelect = jest.fn();
+		await render(<EmojiPicker label="Reaction" data={DATA} onSelect={onSelect} keepOpen triggerSize="lg" testID="reaction" />);
+		await fireEvent.press(screen.getByRole("button", { name: "Reaction" }));
+		await fireEvent.press(screen.getByRole("button", { name: "grinning face" }));
+		expect(onSelect).toHaveBeenCalledTimes(1);
+		expect(screen.getByTestId("reaction-sheet")).toBeOnTheScreen();
+
+		await fireEvent(modalAround(screen.getByTestId("reaction-sheet")), "requestClose");
+		await act((): void => {
+			jest.advanceTimersByTime(SHEET_MOTION.exit.duration);
+		});
+		expect(screen.queryByTestId("reaction-sheet")).toBeNull();
+	});
+});
+
+describe("EmojiPickerPanel scrolling", () => {
+	it("follows the section in view as the grid scrolls", async () => {
+		await render(<EmojiPickerPanel data={DATA} onSelect={jest.fn()} testID="panel" />);
+		const grid = screen.getByTestId("panel-grid");
+
+		// Three sections of a heading (32 pt) and one row (44 pt) each: at 152 pt the Flags heading leads the view.
+		await fireEvent(grid, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 40 } } });
+		await fireEvent.scroll(grid, {
+			nativeEvent: { contentOffset: { x: 0, y: 152 }, contentSize: { width: 320, height: 228 }, layoutMeasurement: { width: 320, height: 40 } },
+		});
+
+		expect(screen.getByRole("tab", { name: "Flags" })).toBeSelected();
 	});
 });

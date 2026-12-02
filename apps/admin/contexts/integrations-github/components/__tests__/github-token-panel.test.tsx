@@ -27,21 +27,50 @@ const { account, link, unlink, toastSuccess } = vi.hoisted(() => {
 
 vi.mock("@workspace/ui/components/toast", () => ({ toastMessage: { success: toastSuccess, error: vi.fn() } }));
 
+/** Whether the account is still loading, or failed to load, instead of answering; and whether a link is on its way. */
+interface AccountLoadState {
+	pending: boolean;
+	error: Error | null;
+	linking: boolean;
+}
+
+/** The link and unlink failure handlers, as the panel last registered them. */
+interface FailureProbes {
+	link: ((error: Error) => void) | undefined;
+	unlink: ((error: Error) => void) | undefined;
+}
+
+const accountLoad = vi.hoisted((): AccountLoadState => ({ pending: false, error: null, linking: false }));
+const failures = vi.hoisted((): FailureProbes => ({ link: undefined, unlink: undefined }));
+
 vi.mock("@workspace/client/lib/contexts/identity", () => ({
 	useAuth: (): object => ({
 		api: {
 			githubPullRequests: {
-				account: { useQuery: (): object => ({ data: { success: true, data: account.current }, isError: false, error: null }) },
-				linkAccount: {
-					useMutation: (): object => ({
-						mutate: (input: LinkGithubAccountInput, options: LinkOptions): void => {
-							link(input);
-							void options.onSuccess();
-						},
-						isPending: false,
-					}),
+				account: {
+					useQuery: (): object =>
+						accountLoad.pending
+							? { data: undefined, isError: accountLoad.error !== null, error: accountLoad.error }
+							: { data: { success: true, data: account.current }, isError: false, error: null },
 				},
-				unlinkAccount: { useMutation: (): object => ({ mutateAsync: unlink, isPending: false }) },
+				linkAccount: {
+					useMutation: ({ onError }: { readonly onError: (error: Error) => void }): object => {
+						failures.link = onError;
+						return {
+							mutate: (input: LinkGithubAccountInput, options: LinkOptions): void => {
+								link(input);
+								void options.onSuccess();
+							},
+							isPending: accountLoad.linking,
+						};
+					},
+				},
+				unlinkAccount: {
+					useMutation: ({ onError }: { readonly onError: (error: Error) => void }): object => {
+						failures.unlink = onError;
+						return { mutateAsync: unlink, isPending: false };
+					},
+				},
 			},
 		},
 	}),
@@ -68,6 +97,9 @@ function renderPanel(initialAccount?: Envelope<GithubAccountStatus>): void {
 
 beforeEach(() => {
 	account.current = { status: "unlinked" };
+	accountLoad.pending = false;
+	accountLoad.error = null;
+	accountLoad.linking = false;
 	unlink.mockResolvedValue({});
 });
 
@@ -92,6 +124,13 @@ describe("GithubTokenPanel", () => {
 		expect(screen.getByText("Pull requests: Read and write")).toBeTruthy();
 		expect(screen.getByRole("link", { name: "Create a token on GitHub" }).getAttribute("href")).toBe(GITHUB_NEW_TOKEN_URL);
 		expect(screen.getByLabelText("Personal access token").getAttribute("type")).toBe("password");
+	});
+
+	it("says it is checking with GitHub, and takes no second press, while a token is linked", () => {
+		accountLoad.linking = true;
+		renderPanel();
+
+		expect(screen.getByRole("button", { name: "Checking with GitHub…" }).hasAttribute("disabled")).toBe(true);
 	});
 
 	it("refuses a token that is not fine-grained, in the shared schema's words, without calling the API", async () => {
@@ -154,5 +193,27 @@ describe("GithubTokenPanel", () => {
 
 		expect(screen.getByText("Needs a new token")).toBeTruthy();
 		expect(screen.getByText("GitHub no longer accepts the token of octocat. Link a new one to continue.")).toBeTruthy();
+	});
+
+	it("waits on a skeleton while the link loads, and says why it could not be read", () => {
+		accountLoad.pending = true;
+		renderPanel();
+		expect(screen.queryByRole("alert")).toBeNull();
+		cleanup();
+
+		accountLoad.error = new Error("Network down");
+		renderPanel();
+		expect(screen.getByRole("alert")).toBeTruthy();
+	});
+
+	it("says why a token was not linked or not removed", () => {
+		account.current = LINKED;
+		renderPanel();
+
+		failures.link?.(new Error("Bad token"));
+		failures.unlink?.(new Error("Gone"));
+
+		expect(failures.link).toBeDefined();
+		expect(failures.unlink).toBeDefined();
 	});
 });

@@ -51,4 +51,20 @@ describe("withLanHttpApi", () => {
 		expect(AndroidManifestModSchema.safeParse(config).success).toBe(true);
 		expect(withLanHttpApiDefault).toBe(withLanHttpApi);
 	});
+
+	it("allows cleartext traffic in the manifest prebuild hands it", async () => {
+		const RunnableManifestModSchema = z.object({
+			mods: z.object({ android: z.object({ manifest: z.function({ input: [z.looseObject({})], output: z.promise(z.looseObject({})) }) }) }),
+		});
+		const config = RunnableManifestModSchema.parse(withLanHttpApi({ name: "Starter", slug: "starter" }, { enabled: true }));
+
+		const result = await config.mods.android.manifest({
+			name: "Starter",
+			slug: "starter",
+			modResults: manifestWith({}),
+			modRequest: { platform: "android", modName: "manifest", projectRoot: "/project", platformProjectRoot: "/project/android", introspect: true },
+		});
+
+		expect(JSON.stringify(result)).toContain('"android:usesCleartextTraffic":"true"');
+	});
 });

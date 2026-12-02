@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { SessionAbilityProvider } from "@workspace/client/lib/contexts/authorization";
 import {
 	DEFAULT_TIER_RULES,
@@ -29,6 +29,24 @@ const { mocks } = vi.hoisted(() => ({
 	},
 }));
 
+/** The save handlers the settings form last registered. */
+interface SaveHandlers {
+	onSuccess: (() => Promise<void>) | undefined;
+	onError: ((error: Error) => void) | undefined;
+}
+
+const saveHandlers = vi.hoisted((): SaveHandlers => ({ onSuccess: undefined, onError: undefined }));
+const { toastSuccess, toastFailure } = vi.hoisted(() => ({
+	toastSuccess: vi.fn<(message: { readonly title: string }) => void>(),
+	toastFailure: vi.fn<(title: string, error: Error) => void>(),
+}));
+
+vi.mock("@workspace/ui/components/toast", async (importOriginal: () => Promise<object>) => ({
+	...(await importOriginal()),
+	toastMessage: { success: toastSuccess, error: vi.fn() },
+}));
+vi.mock("@/lib/api/mutation-error", () => ({ toastMutationError: toastFailure }));
+
 /** The signed-in staff member's capabilities, fed to the real session ability. */
 const permissions: { granted: readonly CapabilitySlug[] } = { granted: [] };
 
@@ -50,7 +68,13 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 			tiers: {
 				availability: { useQuery: mocks.availability },
 				settings: { useQuery: mocks.settings },
-				updateSettings: { useMutation: (): object => ({ mutate: mocks.updateSettings, isPending: false }) },
+				updateSettings: {
+					useMutation: (handlers: SaveHandlers): object => {
+						saveHandlers.onSuccess = handlers.onSuccess;
+						saveHandlers.onError = handlers.onError;
+						return { mutate: mocks.updateSettings, isPending: false };
+					},
+				},
 				userTier: { useQuery: mocks.userTier },
 				distribution: { useQuery: mocks.distribution },
 			},
@@ -102,10 +126,55 @@ describe("TierSettingsView", () => {
 		expect(mocks.updateSettings).toHaveBeenCalledWith({ ...DEFAULT_TIER_RULES, goldThreshold: 30, reason: "Gold was too easy in the pilot" });
 	});
 
+	it("says under a rule's box what is wrong with it", () => {
+		render(<TierSettingsView />, { wrapper: SettingsProviders });
+		const form = within(screen.getByRole("form", { name: "Change the tier rules" }));
+
+		fireEvent.change(form.getByLabelText("Gold at"), { target: { value: "1" } });
+		fireEvent.change(form.getByLabelText("Why (kept in the audit log)"), { target: { value: "Testing the rules" } });
+		fireEvent.click(form.getByRole("button", { name: "Save rules" }));
+
+		expect(form.getByLabelText("Gold at").getAttribute("aria-invalid")).toBe("true");
+		expect(form.getByText("Gold needs more redemptions than Silver")).toBeTruthy();
+		expect(mocks.updateSettings).not.toHaveBeenCalled();
+	});
+
 	it("says the rules are untouched before anyone changed them", () => {
 		mocks.settings.mockReturnValue({ data: { data: { ...DEFAULT_TIER_RULES, reason: null, updatedAt: null, updatedByName: null } } });
 		render(<TierSettingsView />, { wrapper: SettingsProviders });
 		expect(screen.getByText("The launch rules: nobody has changed them yet.")).toBeTruthy();
+	});
+
+	it("waits on a skeleton while the rules load", () => {
+		mocks.settings.mockReturnValue({ data: undefined });
+		const { container } = render(<TierSettingsView />, { wrapper: SettingsProviders });
+
+		expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+		expect(screen.queryByText("Rules")).toBeNull();
+	});
+
+	it("says when the rules last changed even without a name or a reason", () => {
+		mocks.settings.mockReturnValue({ data: { data: { ...SETTINGS, reason: null, updatedByName: null } } });
+		render(<TierSettingsView />, { wrapper: SettingsProviders });
+
+		// Only the date, which has a time ("17:00") but no " by …" and no ": reason".
+		expect(screen.getByText(/^Last changed \d{1,2} \w+ \d{4}, \d{2}:\d{2}$/u)).toBeTruthy();
+	});
+
+	it("says the rules were saved and clears the reason, or says why they were not", async () => {
+		render(<TierSettingsView />, { wrapper: SettingsProviders });
+		const reason = screen.getByLabelText("Why (kept in the audit log)");
+		fireEvent.change(reason, { target: { value: "Pilot feedback" } });
+
+		await act(async (): Promise<void> => {
+			await saveHandlers.onSuccess?.();
+		});
+		expect(toastSuccess).toHaveBeenCalledWith(expect.objectContaining({ title: "Tier rules saved" }));
+		expect(screen.getByLabelText("Why (kept in the audit log)")).toHaveProperty("value", "");
+
+		const error = new Error("Conflict");
+		saveHandlers.onError?.(error);
+		expect(toastFailure).toHaveBeenCalledWith("Could not save the tier rules", error);
 	});
 });
 
@@ -138,6 +207,30 @@ describe("UserTierCard", () => {
 
 		expect(container.textContent).toBe("");
 		expect(mocks.userTier).toHaveBeenCalledWith({ userId: "u-1" }, { enabled: false });
+	});
+
+	it("waits on a skeleton, then reads a customer never evaluated, with no hold, a pending demotion and no history", () => {
+		mocks.userTier.mockReturnValue({ data: undefined });
+		const { container, rerender } = render(<UserTierCard userId="u-1" />, { wrapper: UiKitTestProviders });
+		expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+
+		mocks.userTier.mockReturnValue({
+			data: {
+				data: {
+					...TIER,
+					tier: "BRONZE",
+					holdUntil: null,
+					evaluatedAt: null,
+					demotionWarning: { toTier: "BRONZE", dueAt: epochMs(NOW + 86_400_000), redemptionsToKeep: 2 },
+					history: [],
+				},
+			},
+		});
+		rerender(<UserTierCard userId="u-1" />);
+		expect(screen.getByText("Tier hold").nextElementSibling?.textContent).toBe("None");
+		expect(screen.getByText("Pending demotion").nextElementSibling?.textContent).toMatch(/^To Bronze on .+ unless they redeem 2 more$/u);
+		expect(screen.getByText("Last evaluated").nextElementSibling?.textContent).toBe("Never (Bronze)");
+		expect(screen.getByText("No changes yet.")).toBeTruthy();
 	});
 
 	it("words a change up or down", () => {
@@ -174,5 +267,31 @@ describe("TierDistributionPanel", () => {
 		mocks.distribution.mockReturnValue({ data: undefined, isError: false, refetch: vi.fn() });
 		const { container } = render(<TierDistributionPanel />, { wrapper: UiKitTestProviders });
 		expect(container.textContent).toBe("");
+	});
+
+	it("says the distribution could not be loaded, and retries it", () => {
+		const refetch = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+		mocks.distribution.mockReturnValue({ data: undefined, isError: true, refetch });
+		render(<TierDistributionPanel />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByText("Couldn't load the tier distribution.")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: /retry|try again/iu }));
+		expect(refetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps showing the last distribution through a background error, and says when there are no customers", () => {
+		mocks.distribution.mockReturnValue({ data: { data: { counts: { BRONZE: 0, SILVER: 0, GOLD: 0, DIAMOND: 0 }, total: 0 } }, isError: true, refetch: vi.fn() });
+		render(<TierDistributionPanel />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText("Couldn't load the tier distribution.")).toBeNull();
+		expect(screen.getByText("No customers yet.")).toBeTruthy();
+	});
+
+	it("waits while the distribution loads", () => {
+		mocks.distribution.mockReturnValue({ data: undefined, isError: false, refetch: vi.fn() });
+		render(<TierDistributionPanel />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText("No customers yet.")).toBeNull();
+		expect(screen.queryByRole("list", { name: "Customers by tier" })).toBeNull();
 	});
 });

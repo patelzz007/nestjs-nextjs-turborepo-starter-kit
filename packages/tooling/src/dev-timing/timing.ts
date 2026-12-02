@@ -30,11 +30,9 @@ export function median(values: readonly number[]): number | undefined {
 	}
 	const sorted = [...values].sort((left, right) => left - right);
 	const upperMiddle = Math.floor(sorted.length / HALVES);
-	const upper = sorted.at(upperMiddle) ?? Number.NaN;
-	if (sorted.length % HALVES === 1) {
-		return Math.round(upper);
-	}
-	const lower = sorted.at(upperMiddle - 1) ?? Number.NaN;
+	// The middle value, or the two around the middle for an even count (the list is not empty).
+	const isOdd = sorted.length % HALVES === 1;
+	const [lower = Number.NaN, upper = lower] = sorted.slice(isOdd ? upperMiddle : upperMiddle - 1, upperMiddle + 1);
 	return Math.round((lower + upper) / HALVES);
 }
 
@@ -67,5 +65,5 @@ export function summarizeRuns(runs: readonly (readonly Measurement[])[]): Measur
 			byKey.set(key, entry);
 		}
 	}
-	return [...byKey.values()].map(({ phase, target, values }) => ({ phase, target, medianMs: median(values) ?? Number.NaN, runs: values.length }));
+	return [...byKey.values()].map(({ phase, target, values }) => ({ phase, target, medianMs: Number(median(values)), runs: values.length }));
 }

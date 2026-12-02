@@ -4,19 +4,8 @@
 // commits a choice that started with a pointer press on the item.
 
 import { act, fireEvent, screen } from "@testing-library/react";
+import { ResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";
 import { vi } from "vitest";
-
-class ResizeObserverStub {
-	public observe(): void {
-		return;
-	}
-	public unobserve(): void {
-		return;
-	}
-	public disconnect(): void {
-		return;
-	}
-}
 
 /** Gives jsdom the ResizeObserver base-ui's popup needs. Undo with `vi.unstubAllGlobals()`. */
 export function stubResizeObserverForCalendarDropdowns(): void {

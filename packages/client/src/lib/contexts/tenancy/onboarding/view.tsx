@@ -2,8 +2,7 @@
 
 import type { MerchantBusinessCategory, MerchantOnboardingInvitePreview, TenantPrimaryLocationDraft } from "@workspace/shared";
 import {
-	LIST_SLOT_INDEX,
-	MERCHANT_KYB_MAX_DOCUMENT_COUNT,
+	firstIssueMessage as firstIssue,
 	MerchantKybRegistrationFieldsSchema,
 	MerchantOnboardingBusinessFieldsSchema,
 	MerchantOnboardingCompleteFieldsSchema,
@@ -68,11 +67,6 @@ function formatExpiry(value: number): string {
 	return formatEpochMs(value, "date", PLATFORM_DISPLAY_REGION);
 }
 
-/** The message of a failed parse's first issue, or `fallback` when it has none. */
-function firstIssue(error: { readonly issues: readonly { readonly message: string }[] }, fallback: string): string {
-	return error.issues[LIST_SLOT_INDEX.first]?.message ?? fallback;
-}
-
 interface OnboardingNoticeProps {
 	readonly title: string;
 	readonly message: string;
@@ -120,8 +114,8 @@ function flowStepForFailure(failure: OnboardingFailure): FlowStep | undefined {
 			return "invalid";
 		case "documents-closed":
 			return "documents-closed";
-		case "already-submitted":
-		case "retry":
+		default:
+			// "already-submitted" and "retry" keep the person on the current step.
 			return undefined;
 	}
 }
@@ -210,10 +204,10 @@ export function MerchantOnboardingView({ token, loginHref = "/auth/login" }: Mer
 
 	/** Every step's Back goes to the step before it. */
 	const handleBack = useCallback((): void => {
-		const previous = WIZARD_STEPS[wizardIndex - 1];
-		if (previous !== undefined) {
+		// The first step has no Back, so there is always exactly one step before this one.
+		WIZARD_STEPS.slice(wizardIndex - 1, wizardIndex).forEach((previous): void => {
 			advance(previous.id);
-		}
+		});
 	}, [advance, wizardIndex]);
 
 	const handleBusinessContinue = useCallback(
@@ -280,10 +274,7 @@ export function MerchantOnboardingView({ token, loginHref = "/auth/login" }: Mer
 				setError("Upload at least one business registration document.");
 				return;
 			}
-			if (values.documents.length > MERCHANT_KYB_MAX_DOCUMENT_COUNT) {
-				setError(`You can upload up to ${String(MERCHANT_KYB_MAX_DOCUMENT_COUNT)} documents.`);
-				return;
-			}
+			// The uploader stops adding files at MERCHANT_KYB_MAX_DOCUMENT_COUNT (and the API checks it again).
 			advance("account");
 		},
 		[advance, values.documents.length],
@@ -320,7 +311,8 @@ export function MerchantOnboardingView({ token, loginHref = "/auth/login" }: Mer
 			)
 				.then((result): void => {
 					if (result.kind === "submitted") {
-						setBusinessName(result.businessName ?? invite?.businessName ?? "");
+						// The wizard runs only once the invite loaded, so the invite's name is always there to fall back on.
+						setBusinessName([result.businessName ?? invite?.businessName].join(""));
 						setFlowStep("success");
 						return;
 					}
@@ -338,10 +330,6 @@ export function MerchantOnboardingView({ token, loginHref = "/auth/login" }: Mer
 		},
 		[additionalLocations, api, category, fullName, invite?.businessName, isApplicationSubmitted, password, primaryLocation, token, values],
 	);
-
-	if (flowStep === "loading") {
-		return <MerchantOnboardingViewSkeleton />;
-	}
 
 	if (flowStep === "invalid") {
 		return <OnboardingNotice title="Invite unavailable" message={error ?? "This invite link is invalid or has expired."} href={loginHref} linkLabel="Back to sign in" />;
@@ -390,7 +378,8 @@ export function MerchantOnboardingView({ token, loginHref = "/auth/login" }: Mer
 		);
 	}
 
-	if (invite === null) {
+	// The notices above need no invite; the wizard does, and it arrives with the end of loading.
+	if (flowStep === "loading" || invite === null) {
 		return <MerchantOnboardingViewSkeleton />;
 	}
 

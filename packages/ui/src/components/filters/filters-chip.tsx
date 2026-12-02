@@ -35,6 +35,7 @@ import {
 	filterValueItems,
 	isFilterDateValue,
 	type FilterCommitOptions,
+	type FilterEditor,
 	type FilterEditorProps,
 	type FilterField,
 	type FilterGroupNode,
@@ -256,6 +257,8 @@ interface FilterValueEditorProps {
 	readonly rule: FilterRule;
 	readonly field: FilterField;
 	readonly operator: FilterOperator;
+	/** The editor the popover resolved: it only opens when there is one. */
+	readonly editor: FilterEditor;
 	readonly onClose: () => void;
 }
 
@@ -264,11 +267,10 @@ interface FilterValueEditorProps {
  * own. Mounted only while its popover is open, so the draft starts from the
  * committed value every time, and a text filter dispatches once on commit.
  */
-function FilterValueEditor({ rule, field, operator, onClose }: FilterValueEditorProps): React.JSX.Element | null {
+function FilterValueEditor({ rule, field, operator, editor: Editor, onClose }: FilterValueEditorProps): React.JSX.Element {
 	const actions = useFilterActions();
 	const [draft, setDraft] = React.useState<FilterValue | undefined>(rule.value);
 	const options = useFilterOptions(field, true);
-	const Editor = React.useMemo(() => actions.resolveEditor(field, operator), [actions, field, operator]);
 	const { updateRule } = actions;
 	const ruleId = rule.id;
 
@@ -282,9 +284,6 @@ function FilterValueEditor({ rule, field, operator, onClose }: FilterValueEditor
 		[updateRule, ruleId, draft, onClose],
 	);
 
-	if (Editor === undefined) {
-		return null;
-	}
 	const editorProps: FilterEditorProps = {
 		field,
 		operator,
@@ -350,12 +349,13 @@ export const FilterValuePopover = React.forwardRef<HTMLDivElement, FilterValuePo
 		focusStore.set({ id: ruleId, segment: "value", autoOpen: false });
 	}, [setOpen, focusStore, ruleId]);
 
-	const hasEditor = operator !== undefined && actions.resolveEditor(field, operator) !== undefined;
+	const editor = operator === undefined ? undefined : actions.resolveEditor(field, operator);
+	const hasEditor = editor !== undefined;
 	return (
 		<Popover open={hasEditor ? open : false} onOpenChange={handleOpenChange}>
 			<PopoverTrigger render={trigger} disabled={actions.disabled || !hasEditor} {...filterReadOnlyProps(actions)} />
 			<PopoverContent ref={setPanelRef} align="start" initialFocus={initialFocus} className={cn("w-auto gap-0 p-0", className)}>
-				{operator === undefined ? null : <FilterValueEditor rule={rule} field={field} operator={operator} onClose={handleClose} />}
+				{operator === undefined || editor === undefined ? null : <FilterValueEditor rule={rule} field={field} operator={operator} editor={editor} onClose={handleClose} />}
 			</PopoverContent>
 		</Popover>
 	);

@@ -20,8 +20,7 @@ export function TimePicker12Example(): React.JSX.Element {
 	const handleSubmit = useCallback((event: React.SubmitEvent<HTMLFormElement>): void => {
 		event.preventDefault();
 		/* The picker submits `HH:mm` under its `name`, or "" while empty. */
-		const parsed = DeliveryFormSchema.safeParse(Object.fromEntries(new FormData(event.currentTarget)));
-		const time = parsed.success ? parsed.data.deliveryTime : "";
+		const time = DeliveryFormSchema.parse(Object.fromEntries(new FormData(event.currentTarget))).deliveryTime;
 		setInvalid(time === "");
 		setBooked(time === "" ? null : time);
 	}, []);

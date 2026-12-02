@@ -1,4 +1,4 @@
-import { CanActivate, type ExecutionContext, Injectable } from "@nestjs/common";
+import { CanActivate, type ExecutionContext, Inject, Injectable } from "@nestjs/common";
 import { APP_VERSION_HEADER, AppVersionSchema, AuthClientTypeSchema, compareAppVersions, type AppVersion, type AuthClientType } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
@@ -30,7 +30,7 @@ type AppVersionRejection = "missing" | "malformed" | "below_minimum";
  */
 @Injectable()
 export class MobileAppVersionGuard implements CanActivate {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "mobile">) {}
 
 	public canActivate(context: ExecutionContext): boolean {
 		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();

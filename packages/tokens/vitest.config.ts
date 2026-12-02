@@ -7,7 +7,11 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 98, statements: 98, functions: 99, branches: 83 },
+			// Every source file counts, loaded by a test or not; tests and test-only support (src/testing) are not source.
+			include: ["src/**/*.ts"],
+			exclude: ["**/__tests__/**", "src/testing/**"],
+			// 2026-11-23: 99.7% lines, 99.7% statements, 100% functions, 96.7% branches.
+			thresholds: { lines: 99, statements: 99, functions: 99, branches: 96 },
 		},
 		environment: "node",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

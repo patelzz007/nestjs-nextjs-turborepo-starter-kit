@@ -1,4 +1,4 @@
-import { contrastRatio, formatColor, hslToRgb, hsvToRgb, isInSrgb, oklchToRgb, parseColor, parseHex, rgbToHsl, rgbToHsv, rgbToOklch, toHex } from "../color";
+import { contrastRatio, formatColor, hslToRgb, hsvToRgb, isInSrgb, oklchToRgb, parseColor, parseHex, parseHexOr, rgbToHsl, rgbToHsv, rgbToOklch, toHex } from "../color";
 
 const BLUE = { r: 59, g: 130, b: 246, a: 1 };
 
@@ -10,6 +10,12 @@ describe("hex", () => {
 		expect(parseHex("#12")).toBeNull();
 		expect(toHex(BLUE)).toBe("#3b82f6");
 		expect(toHex({ ...BLUE, a: 0.5 })).toBe("#3b82f680");
+	});
+
+	it("reads hex, or stands the fallback in for text that is not", () => {
+		const black = { r: 0, g: 0, b: 0, a: 1 };
+		expect(parseHexOr("#3b82f6", black)).toStrictEqual(BLUE);
+		expect(parseHexOr("not a colour", black)).toBe(black);
 	});
 });
 
@@ -54,9 +60,42 @@ describe("parseColor and formatColor", () => {
 	});
 });
 
+describe("colour edges", () => {
+	it("reads a short hex with its alpha, and a percent alpha in any text form", () => {
+		expect(parseHex("#f008")?.a).toBeCloseTo(0.53, 2);
+		expect(parseColor("rgba(0, 0, 0, 50%)")?.a).toBe(0.5);
+		expect(parseColor("hsl(0 0% 0% / 25%)")?.a).toBe(0.25);
+	});
+
+	it("reads an OKLCH lightness written as a percent the same as a fraction", () => {
+		expect(parseColor("oklch(62% 0.19 260)")).toStrictEqual(parseColor("oklch(0.62 0.19 260)"));
+	});
+
+	it("gives black no saturation, keeps a near-black channel linear, and writes black back in every form", () => {
+		const black = { r: 0, g: 0, b: 0, a: 1 };
+		expect(rgbToHsv(black)).toStrictEqual({ h: 0, s: 0, v: 0, a: 1 });
+		expect(hslToRgb(0, 1, 0, 1)).toStrictEqual(black);
+		expect(oklchToRgb(rgbToOklch({ r: 1, g: 1, b: 1, a: 1 })).r).toBeCloseTo(1, 0);
+		expect(formatColor(black, "hsl")).toBe("hsl(0, 0%, 0%)");
+	});
+
+	it("puts the chroma in the right channel in each sixth of the hue wheel, and wraps a negative hue", () => {
+		const hues = [30, 90, 150, 210, 270, 330, -30].map((h: number): string => toHex(hsvToRgb({ h, s: 1, v: 1, a: 1 })));
+
+		expect(hues).toStrictEqual(["#ff8000", "#80ff00", "#00ff80", "#0080ff", "#8000ff", "#ff0080", "#ff0080"]);
+	});
+
+	it("reads a plain fractional alpha, and long hex with no alpha as opaque", () => {
+		expect(parseColor("rgba(0, 0, 0, 0.25)")?.a).toBe(0.25);
+		expect(parseColor("rgb(0 0 0 / 2)")?.a).toBe(1);
+		expect(parseHex("  #3B82F6  ")).toStrictEqual(BLUE);
+	});
+});
+
 describe("contrastRatio", () => {
 	it("is 21 for black on white and 1 for a colour on itself", () => {
 		expect(contrastRatio({ r: 0, g: 0, b: 0, a: 1 }, { r: 255, g: 255, b: 255, a: 1 })).toBeCloseTo(21, 1);
 		expect(contrastRatio(BLUE, BLUE)).toBe(1);
+		expect(contrastRatio({ r: 255, g: 255, b: 255, a: 1 }, { r: 0, g: 0, b: 0, a: 1 })).toBeCloseTo(21, 1);
 	});
 });

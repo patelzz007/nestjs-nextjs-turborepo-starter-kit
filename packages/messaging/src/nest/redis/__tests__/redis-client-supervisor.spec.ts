@@ -78,6 +78,24 @@ describe("RedisClientSupervisor", () => {
 		expect(log.lines.filter((line) => line.startsWith("ERROR"))).toEqual([]);
 	});
 
+	it("reports whether it has been asked to close", async () => {
+		const supervisor = new RedisClientSupervisor(new FakeClient(), "publisher", recordingLog());
+
+		expect(supervisor.isClosing).toBe(false);
+		await supervisor.close();
+		expect(supervisor.isClosing).toBe(true);
+	});
+
+	it("logs a QUIT on a connection that is already gone at debug, as nothing left to close", async () => {
+		const client = new FakeClient();
+		vi.spyOn(client, "quit").mockRejectedValue(new Error("Connection is closed."));
+		const log = recordingLog();
+
+		await new RedisClientSupervisor(client, "subscriber", log).close();
+
+		expect(log.lines).toEqual(["DEBUG Redis subscriber was already closed: Connection is closed."]);
+	});
+
 	it("does not quit a client that already ended", async () => {
 		const client = new FakeClient();
 		client.status = "end";
@@ -109,5 +127,14 @@ describe("RedisConnectionLifecycleService", () => {
 		await lifecycle.onApplicationShutdown();
 
 		expect(order).toEqual(["subscriber", "publisher"]);
+	});
+
+	it("supervises only the clients that exist (Redis is optional)", async () => {
+		const publisher = new Redis({ lazyConnect: true });
+		const quit = vi.spyOn(publisher, "quit").mockResolvedValue("OK");
+
+		await new RedisConnectionLifecycleService(publisher, null).onApplicationShutdown();
+
+		expect(quit).toHaveBeenCalledTimes(1);
 	});
 });

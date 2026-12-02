@@ -35,6 +35,7 @@ describe("RewardRulesValue", () => {
 
 	it("stores no JSON when only the minimum spend is set, and no rules at all as null", () => {
 		expect(RewardRulesValue.fromApi({ minSpendMyr: 5 }).storedRules()).toBeNull();
+		expect(RewardRulesValue.fromApi({ maxUsePerUser: undefined }).storedRules()).toBeNull();
 		expect(RewardRulesValue.none().toApi()).toBeNull();
 		expect(RewardRulesValue.none().maxUsePerUser()).toBeNull();
 	});

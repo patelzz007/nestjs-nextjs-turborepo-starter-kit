@@ -84,6 +84,18 @@ afterEach((): void => {
 	window.history.replaceState(null, "", "/");
 });
 
+describe("MyClaimsPageView, one page with a claim to show", () => {
+	it("links a pending claim to its QR, and draws no pager for a single page", () => {
+		const single = claimsPageEnvelope({ claims: [buildRewardClaimResponse({ rewardTitle: "Free scone", status: "PENDING" })], total: 1, limit: WALLET_CLAIMS_PAGE_SIZE });
+		answer(loaded(single), loaded(READY_COUNT));
+		window.history.replaceState(null, "", PATH);
+		render(<MyClaimsPageView initialPage={{ stateKey: "", data: single }} initialReadyCount={READY_COUNT} />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByRole("link", { name: "Show QR" })).toBeTruthy();
+		expect(screen.queryByRole("navigation", { name: "Wallet pages" })).toBeNull();
+	});
+});
+
 describe("MyClaimsPageView", () => {
 	it("shows the server's account-wide counts, not a count of the page on screen", () => {
 		renderAt("");
@@ -114,6 +126,16 @@ describe("MyClaimsPageView", () => {
 
 		await flushUrlUpdates();
 		expect(window.location.search).toBe(`?page=2&cursor=${NEXT_CURSOR}`);
+	});
+
+	it("pages back to the first page, dropping the cursor, and cannot go back from there", async () => {
+		renderAt(`?page=2&cursor=${NEXT_CURSOR}`);
+
+		fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+
+		await flushUrlUpdates();
+		expect(window.location.search).toBe("");
+		expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
 	});
 
 	it("shows a placeholder, never a guess, while a count is still loading", () => {

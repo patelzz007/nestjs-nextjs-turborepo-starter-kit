@@ -2,7 +2,6 @@
 
 import type { MerchantKybPendingDocument } from "./pending-document";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import * as React from "react";
 
@@ -92,9 +91,9 @@ export function MerchantKybBusinessFields({
 		<div className="space-y-4">
 			{showBusinessName ? (
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-business-name`}>Business name</Label>
 					<Input
 						id={`${idPrefix}-business-name`}
+						label="Business name"
 						value={values.businessName}
 						onChange={handleBusinessNameChange}
 						readOnly={isBusinessNameLocked}
@@ -111,9 +110,9 @@ export function MerchantKybBusinessFields({
 			) : null}
 			{showLegalName ? (
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-legal-name`}>Registered legal name</Label>
 					<Input
 						id={`${idPrefix}-legal-name`}
+						label="Registered legal name"
 						value={values.legalName}
 						onChange={handleLegalNameChange}
 						readOnly={readOnly}
@@ -127,9 +126,9 @@ export function MerchantKybBusinessFields({
 			) : null}
 			{showAddress ? (
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-address`}>Business address</Label>
 					<Textarea
 						id={`${idPrefix}-address`}
+						label="Business address"
 						value={values.addressText}
 						onChange={handleAddressChange}
 						readOnly={readOnly}
@@ -142,9 +141,9 @@ export function MerchantKybBusinessFields({
 			) : null}
 			{showContactPhone ? (
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-contact-phone`}>Contact phone</Label>
 					<Input
 						id={`${idPrefix}-contact-phone`}
+						label="Contact phone"
 						value={values.contactPhone}
 						onChange={handleContactPhoneChange}
 						readOnly={readOnly}
@@ -186,9 +185,9 @@ export function MerchantKybRegistrationFields({ values, onChange, idPrefix = "me
 		<div className="space-y-4">
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-registration-no`}>SSM / registration number</Label>
 					<Input
 						id={`${idPrefix}-registration-no`}
+						label="SSM / registration number"
 						value={values.registrationNo}
 						onChange={handleRegistrationNoChange}
 						readOnly={readOnly}
@@ -199,9 +198,9 @@ export function MerchantKybRegistrationFields({ values, onChange, idPrefix = "me
 					/>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor={`${idPrefix}-tax-id`}>Tax ID</Label>
 					<Input
 						id={`${idPrefix}-tax-id`}
+						label="Tax ID"
 						value={values.taxId}
 						onChange={handleTaxIdChange}
 						readOnly={readOnly}
@@ -213,9 +212,9 @@ export function MerchantKybRegistrationFields({ values, onChange, idPrefix = "me
 				</div>
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor={`${idPrefix}-document-type`}>Primary document type</Label>
 				<Input
 					id={`${idPrefix}-document-type`}
+					label="Primary document type"
 					value={values.documentType}
 					onChange={handleDocumentTypeChange}
 					readOnly={readOnly}

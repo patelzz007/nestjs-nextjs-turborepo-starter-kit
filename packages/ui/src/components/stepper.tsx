@@ -18,6 +18,7 @@
 //   `StepperContent`, or when the content is unmounted).
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
+import { mapValue } from "@workspace/shared";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
@@ -103,7 +104,8 @@ const Stepper = React.forwardRef<HTMLDivElement, StepperProps>(function Stepper(
 		return (): void => {
 			setMountedPanels((previous: ReadonlyMap<number, number>): ReadonlyMap<number, number> => {
 				const next = new Map(previous);
-				const remaining = (next.get(step) ?? PANEL_COUNT_STEP) - PANEL_COUNT_STEP;
+				// The step was counted when this content registered.
+				const remaining = mapValue(next, step, PANEL_COUNT_STEP) - PANEL_COUNT_STEP;
 				if (remaining > 0) {
 					next.set(step, remaining);
 				} else {

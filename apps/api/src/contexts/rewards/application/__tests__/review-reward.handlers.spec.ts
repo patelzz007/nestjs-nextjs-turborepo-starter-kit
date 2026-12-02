@@ -201,6 +201,19 @@ describe("RecordRewardReviewAuditHandler", () => {
 		]);
 	});
 
+	it("records an approval against the reviewer", async () => {
+		const { scope, uow, clock } = setup();
+		scope.rewards.seed(rewardState("PENDING_REVIEW", { referrer: null }));
+		await new ApproveRewardHandler(uow, clock, new RecordingMerchantDisplay()).execute(new ApproveRewardCommand(userActor(REVIEWER_ID), { rewardId: REWARD_ID }));
+		const handler = new RecordRewardReviewAuditHandler();
+		for (const event of scope.events.recorded()) {
+			if (handler.accepts(event)) {
+				await handler.handle(event, scope);
+			}
+		}
+		expect(scope.audit.entries).toEqual([{ tenantId: TENANT_ID, actorUserId: REVIEWER_ID, action: "reward.approved", metadata: { rewardId: REWARD_ID } }]);
+	});
+
 	it("records auto-publish without an actor and ignores other events", async () => {
 		const { scope, uow, clock } = setup();
 		scope.rewards.seed(rewardState("PENDING_REVIEW", { autoPublishAt: NOW, referrer: null }));

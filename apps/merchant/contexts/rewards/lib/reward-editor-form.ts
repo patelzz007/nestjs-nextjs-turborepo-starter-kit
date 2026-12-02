@@ -130,7 +130,9 @@ export function toRewardEditorInput(values: MerchantRewardFormValues): RewardEdi
 }
 
 /** The schema's nested free item, as the editor's two text boxes. */
-const FREE_ITEM_PATH_FIELDS: Readonly<Record<string, RewardEditorField>> = { name: "freeItemName", sku: "freeItemSku" };
+const FREE_ITEM_PATH_FIELDS: Readonly<Record<"name" | "sku", RewardEditorField>> = { name: "freeItemName", sku: "freeItemSku" };
+/** The free item's key an issue names; an issue about the free item as a whole lands on its name box. */
+const FreeItemPathKeySchema = z.enum(["name", "sku"]).catch("name");
 
 /** The editor field an issue's path names: its first key, or the free item's text box (`freeItem.name` → `freeItemName`). */
 function editorFieldOfPath(path: readonly PropertyKey[]): PropertyKey | undefined {
@@ -138,7 +140,7 @@ function editorFieldOfPath(path: readonly PropertyKey[]): PropertyKey | undefine
 	if (head !== "freeItem") {
 		return head;
 	}
-	return FREE_ITEM_PATH_FIELDS[String(child)] ?? "freeItemName";
+	return FREE_ITEM_PATH_FIELDS[FreeItemPathKeySchema.parse(child)];
 }
 
 /** The first message the shared schema has for each field, in the merchant's words; empty once the values are valid. */

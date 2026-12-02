@@ -4,6 +4,7 @@ import { MERCHANT_CAPABILITY_PERMISSION, merchantCapabilitiesOf, MerchantCapabil
 
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { MerchantAccessTarget } from "../../../../platform/application/ports/authorization.port";
+import type { MerchantTenantResolverPort } from "../../../../platform/application/ports/merchant-tenant-resolver.port";
 import { ACCESS_CONTROL, type AccessControlPort, type AccessDecision } from "../../../authorization/public-api";
 import { TenantAuditService } from "../audit/tenant-audit.adapter";
 import { TenantContextService } from "./tenant-context.service";
@@ -32,13 +33,18 @@ function knownCapability(capability: CapabilitySlug): MerchantCapability {
 }
 
 @Injectable()
-export class TenantRewardAuthService {
+export class TenantRewardAuthService implements MerchantTenantResolverPort {
 	public constructor(
-		private readonly tenantTx: TenantTransactionService,
-		private readonly tenantContext: TenantContextService,
+		@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation" | "withTenantTransaction">,
+		@Inject(TenantContextService) private readonly tenantContext: Pick<TenantContextService, "resolveBySlug">,
 		@Inject(ACCESS_CONTROL) private readonly accessControl: AccessControlPort,
-		private readonly audit: TenantAuditService,
+		@Inject(TenantAuditService) private readonly audit: Pick<TenantAuditService, "recordInTx">,
 	) {}
+
+	/** The tenant a member's slug names (the merchant-actor interceptor's lookup); 404/403 as {@link resolveTenantFromSlug}. */
+	public async tenantIdForMember(userId: string, tenantSlug: string): Promise<string> {
+		return (await this.resolveTenantFromSlug(userId, tenantSlug)).tenantId;
+	}
 
 	public async resolveTenantFromSlug(userId: string, tenantSlug: string): Promise<ResolvedTenantRewardContext> {
 		const resolved = await this.tenantContext.resolveBySlug(userId, tenantSlug);

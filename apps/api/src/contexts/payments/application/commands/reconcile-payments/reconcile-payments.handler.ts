@@ -7,7 +7,7 @@ import { ReconcilePaymentsCommand } from "./reconcile-payments.command";
 
 @CommandHandler(ReconcilePaymentsCommand)
 export class ReconcilePaymentsHandler implements ICommandHandler<ReconcilePaymentsCommand, ReconciliationRun> {
-	public constructor(@Inject(PAYMENTS_SERVICE) private readonly payments: PaymentsService) {}
+	public constructor(@Inject(PAYMENTS_SERVICE) private readonly payments: Pick<PaymentsService, "reconcile">) {}
 
 	public execute(command: ReconcilePaymentsCommand): Promise<ReconciliationRun> {
 		return this.payments.reconcile(command.actor);

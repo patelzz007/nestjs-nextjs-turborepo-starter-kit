@@ -36,13 +36,8 @@ function propertyName(property) {
 	if (property.type !== "Property" || property.computed) {
 		return null;
 	}
-	if (property.key.type === "Identifier") {
-		return property.key.name;
-	}
-	if (property.key.type === "Literal") {
-		return String(property.key.value);
-	}
-	return null;
+	// A non-computed property's key is a plain name or a literal (`ssr` or `"ssr"`); nothing else parses there.
+	return property.key.type === "Identifier" ? property.key.name : String(property.key.value);
 }
 
 function isBooleanLiteral(node, value) {

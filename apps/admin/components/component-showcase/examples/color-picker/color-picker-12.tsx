@@ -23,7 +23,7 @@ const PROPERTIES = [
 ];
 
 /* Hex and opacity apart, the way design tools print a color. */
-function InspectorValue(): React.JSX.Element | null {
+export function InspectorValue(): React.JSX.Element | null {
 	const { color } = useColorPicker();
 	if (!color) return null;
 	return (

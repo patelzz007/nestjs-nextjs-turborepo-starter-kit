@@ -1,4 +1,4 @@
-import type { KanbanTask } from "@workspace/shared";
+import { mapValue, type KanbanTask } from "@workspace/shared";
 import Link from "next/link";
 import * as React from "react";
 
@@ -17,10 +17,11 @@ export interface KanbanTaskListProps {
 
 /** The list view: one section per column, one compact row per item. */
 export function KanbanTaskList({ columns, tasksByColumn, taskHref }: KanbanTaskListProps): React.JSX.Element {
+	const tasksOfColumn = new Map(Object.entries(tasksByColumn));
 	return (
 		<div className="flex flex-col gap-6 p-4 lg:p-5">
 			{columns.map((column) => {
-				const tasks = tasksByColumn[column.id] ?? [];
+				const tasks = mapValue(tasksOfColumn, column.id, []);
 				return (
 					<section key={column.id} aria-label={column.title} className="flex flex-col gap-2">
 						<div className="flex items-baseline gap-2">

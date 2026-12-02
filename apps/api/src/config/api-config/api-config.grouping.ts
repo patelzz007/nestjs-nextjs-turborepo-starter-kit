@@ -1,11 +1,11 @@
 // config/api-config/api-config.grouping.ts — The flat environment grouped into `ApiConfig`.
 // Part of the API environment contract; `../api-config.schema.ts` is its public entry.
 
-import { DeploymentEnvironmentSchema, type GithubRepositoryParams, type NodeEnv, NodeEnvSchema, TenantIdSchema } from "@workspace/shared";
+import { DeploymentEnvironmentSchema, type NodeEnv, NodeEnvSchema, TenantIdSchema } from "@workspace/shared";
 import { toKafkaSecurityOptions } from "@workspace/messaging/kafka";
 
 import { resolveApiPublicUrl } from "../api-public-url";
-import { toGithubRepositoryParams, type StorageProviderSetting } from "../api-env.fields";
+import type { StorageProviderSetting } from "../api-env.fields";
 import {
 	DEFAULT_SMS_ALLOWED_COUNTRIES,
 	DEFAULT_STORAGE_DOWNLOAD_TTL_SECONDS,
@@ -20,6 +20,7 @@ import {
 	androidApkKeyHashOrigin,
 	configuredPrivateContainer,
 	configuredPublicContainer,
+	githubRepositoriesOf,
 	resolveWebAuthnRpId,
 	resolveApiDocsPolicy,
 	resolveLogLevel,
@@ -34,7 +35,7 @@ import type { ApiEnv } from "./api-env.input";
 // ── Grouping ───────────────────────────────────────────────────────────────
 
 /** Single mode with its tenant id (guaranteed by `checkApiEnvRules`), or multi mode with no fallback id. */
-export function resolveTenancy(env: ApiEnv): TenancyConfig {
+export function resolveTenancy(env: Pick<ApiEnv, "TENANCY_ENABLED" | "DEFAULT_TENANT_ID">): TenancyConfig {
 	if (env.TENANCY_ENABLED) {
 		return { mode: "multi" };
 	}
@@ -114,10 +115,7 @@ export function toApiConfig(env: ApiEnv): ApiConfig {
 		sessions: { locationProvider: env.SESSION_LOCATION_PROVIDER, locationTimeoutMs: env.SESSION_LOCATION_TIMEOUT_MS },
 		github: {
 			token: env.GITHUB_TOKEN ?? null,
-			repositories: (env.GITHUB_REPOSITORIES ?? []).flatMap((fullName: string): GithubRepositoryParams[] => {
-				const params = toGithubRepositoryParams(fullName);
-				return params === null ? [] : [params];
-			}),
+			repositories: githubRepositoriesOf(env.GITHUB_REPOSITORIES ?? []),
 			requestTimeoutMs: env.GITHUB_REQUEST_TIMEOUT_MS,
 			cacheTtlMs: env.GITHUB_CACHE_TTL_MS,
 			credentialEncryptionKeys: env.GITHUB_CREDENTIAL_ENCRYPTION_KEYS ?? null,

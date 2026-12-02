@@ -13,7 +13,7 @@ const MINUTES_PER_HOUR = 60;
 const LATEST_END = 23 * MINUTES_PER_HOUR + 45;
 
 /* Minutes since midnight, both ways, through the picker's own value format. */
-function toMinutes(value: string): number {
+export function toMinutes(value: string): number {
 	const time = parseTimeValue(value);
 	return time ? time.hour * MINUTES_PER_HOUR + time.minute : 0;
 }
@@ -27,13 +27,24 @@ function fromMinutes(minutes: number): string {
 }
 
 /* Plain text rather than Intl, so the server and the browser agree. */
-function formatDuration(minutes: number): string {
+export function formatDuration(minutes: number): string {
 	const hours = Math.floor(minutes / MINUTES_PER_HOUR);
 	const rest = minutes % MINUTES_PER_HOUR;
 	if (hours === 0) {
 		return `${String(rest)} min`;
 	}
 	return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
+}
+
+/**
+ * The end after the start moves from `previousStart` to `next`: it moves by the same amount, so the meeting keeps its
+ * length. After a Clear there is no old start to shift from, so the end is only pushed past the new start when it would
+ * otherwise sit before it. Never later than the last slot of the day.
+ */
+export function shiftedEnd(previousStart: string | null, next: string, end: string): string {
+	const shift = previousStart === null ? 0 : toMinutes(next) - toMinutes(previousStart);
+	const shifted = Math.max(toMinutes(end) + shift, toMinutes(next) + STEP);
+	return fromMinutes(Math.min(shifted, LATEST_END));
 }
 
 export function TimePicker8Example(): React.JSX.Element {
@@ -47,12 +58,7 @@ export function TimePicker8Example(): React.JSX.Element {
 			if (next === null || end === null) {
 				return;
 			}
-			/* The end moves by the same amount, so the meeting keeps its length.
-       After a Clear there is no old start to shift from, so the end is only
-       pushed past the new start when it would otherwise sit before it. */
-			const shift = start ? toMinutes(next) - toMinutes(start) : 0;
-			const shifted = Math.max(toMinutes(end) + shift, toMinutes(next) + STEP);
-			setEnd(fromMinutes(Math.min(shifted, LATEST_END)));
+			setEnd(shiftedEnd(start, next, end));
 		},
 		[end, start],
 	);

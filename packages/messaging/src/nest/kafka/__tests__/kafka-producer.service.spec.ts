@@ -21,6 +21,7 @@ import {
 	KafkaProducerNotConnectedError,
 	KafkaProducerService,
 	KafkaPublishError,
+	nestKafkaLogSink,
 } from "../kafka-producer.service";
 
 interface SentMessage {
@@ -389,6 +390,19 @@ describe("KafkaProducerService", () => {
 			);
 		});
 
+		it("routes the client's info and debug lines to the logger's log and debug levels", () => {
+			const logger = new Logger("kafka-test");
+			const log = vi.spyOn(logger, "log").mockImplementation(() => undefined);
+			const debug = vi.spyOn(logger, "debug").mockImplementation(() => undefined);
+			const sink = nestKafkaLogSink(logger);
+
+			sink.info("joined", { namespace: "producer", clientEvent: null, repeats: null });
+			sink.debug("fetch", { namespace: "producer", clientEvent: null, repeats: null });
+
+			expect(log).toHaveBeenCalledWith(JSON.stringify({ event: "kafka.client_log", namespace: "producer", clientEvent: null, message: "joined" }));
+			expect(debug).toHaveBeenCalledWith(JSON.stringify({ event: "kafka.client_log", namespace: "producer", clientEvent: null, message: "fetch" }));
+		});
+
 		it("logs a client error at error level instead of crashing on an unheard `error` event", async () => {
 			const error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
 			await connectedProducer();
@@ -500,6 +514,28 @@ describe("KafkaProducerService", () => {
 			await vi.advanceTimersByTimeAsync(DEFAULT_KAFKA_CONNECT_BACKOFF.maxDelayMs * 4);
 
 			expect(kafka.listTopicsCalls).toBe(callsAtShutdown);
+			expect(producer.getState()).toBe("disconnected");
+		});
+
+		it("shutdown during the first probe skips the producer handshake and never reports connected", async () => {
+			const log = vi.spyOn(Logger.prototype, "log").mockImplementation(() => undefined);
+			const producer = new KafkaProducerService(options(["localhost:9092"]));
+			producer.onModuleInit();
+
+			// The topic listing is already answering; shutdown lands before its answer is read.
+			await producer.onApplicationShutdown();
+
+			expect(kafka.listTopicsCalls).toBe(1);
+			expect(producer.getState()).toBe("disconnected");
+			expect(log.mock.calls.flat().join()).not.toContain("kafka.producer_connected");
+		});
+
+		it("shutdown before boot has no clients to close", async () => {
+			const producer = new KafkaProducerService(options(["localhost:9092"]));
+
+			await producer.onApplicationShutdown();
+
+			expect(kafka.closedClients).toBe(0);
 			expect(producer.getState()).toBe("disconnected");
 		});
 	});

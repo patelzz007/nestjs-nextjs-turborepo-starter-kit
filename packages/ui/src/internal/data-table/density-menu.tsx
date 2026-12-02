@@ -36,9 +36,11 @@ function densityLabel(density: DataTableDensity, labels: DataTableLabels): strin
 export const DensityMenu = React.memo(function DensityMenu({ density, onDensityChange, labels }: DensityMenuProps): React.JSX.Element {
 	const handleValueChange = React.useCallback(
 		(value: string): void => {
-			const next = DataTableDensitySchema.safeParse(value);
-			if (next.success) {
-				onDensityChange(next.data);
+			// The menu reports one of the densities it lists: find which.
+			for (const density of DataTableDensitySchema.options) {
+				if (density === value) {
+					onDensityChange(density);
+				}
 			}
 		},
 		[onDensityChange],

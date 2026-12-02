@@ -11,6 +11,7 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { BookOpenIcon, CalendarClockIcon, CheckIcon, CircleDashedIcon, EllipsisVerticalIcon, XIcon } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useId, useRef, useState } from "react";
+import { mapValue } from "@workspace/shared";
 
 /** Takes an element out of the tab order (it stays pointer-only). */
 const NOT_TABBABLE = -1;
@@ -51,6 +52,8 @@ interface StepPath {
 	readonly id: string;
 	readonly orderId: string;
 	readonly groupId: string;
+	/** The check's own name, the step row's label. */
+	readonly check: string;
 }
 
 const passed: Check = { status: "passed" };
@@ -101,7 +104,7 @@ function groupIdOf(orderId: string, group: string): string {
 
 function stepPathOf(orderId: string, check: string): StepPath {
 	const groupId = groupIdOf(orderId, MATCH_GROUP);
-	return { id: `${groupId}/${check}`, orderId, groupId };
+	return { id: `${groupId}/${check}`, orderId, groupId, check };
 }
 
 /** A failed check sends the order to review; a fully passed match makes it ready to pay. */
@@ -125,7 +128,7 @@ for (const { id, checks } of orders) {
 		stepPaths.push(path);
 		const check = checks[index];
 		items.set(path.id, {
-			name: match[index] ?? path.id,
+			name: path.check,
 			status: check?.status,
 			issues: check?.issues,
 			next: checks[index + STEP_INCREMENT]?.status,
@@ -138,13 +141,15 @@ for (const { id, checks } of orders) {
 }
 
 const LAST_POSITION = stepPaths.length - STEP_INCREMENT;
+/** Each step's path by its row id: the active step is always one of them. */
+const STEP_PATH_BY_ID: ReadonlyMap<string, StepPath> = new Map(stepPaths.map((path: StepPath): readonly [string, StepPath] => [path.id, path]));
 const INITIAL_PATH = stepPathOf("PO-2026-10021", "Document validation");
 
 function itemFor(itemId: string): Item {
 	return items.get(itemId) ?? { name: itemId };
 }
 
-function childrenOf(itemId: string): string[] {
+export function childrenOf(itemId: string): string[] {
 	return [...(itemFor(itemId).children ?? [])];
 }
 
@@ -336,20 +341,21 @@ export function Stepper20Example(): React.JSX.Element {
 	const prevRef = useRef<HTMLButtonElement>(null);
 	const nextRef = useRef<HTMLButtonElement>(null);
 	const position = stepPaths.findIndex((path: StepPath): boolean => path.id === active);
-	const activePath = stepPaths[position] ?? INITIAL_PATH;
+	const activePath = mapValue(STEP_PATH_BY_ID, active, INITIAL_PATH);
 
 	const goTo = useCallback(
 		(index: number): void => {
-			const path = stepPaths[index];
-			if (path === undefined) return;
-			setActive(path.id);
-			// Open the order and group above the step and give it the tree's tab
-			// stop, so Tab into the tree lands on the active step.
-			for (const folder of [path.orderId, path.groupId]) {
-				const instance = tree.getItemInstance(folder);
-				if (!instance.isExpanded()) instance.expand();
+			// Previous and Next disable at either end, so the slice always holds the one step to go to.
+			for (const path of stepPaths.slice(index, index + STEP_INCREMENT)) {
+				setActive(path.id);
+				// Open the order and group above the step and give it the tree's tab
+				// stop, so Tab into the tree lands on the active step.
+				for (const folder of [path.orderId, path.groupId]) {
+					const instance = tree.getItemInstance(folder);
+					if (!instance.isExpanded()) instance.expand();
+				}
+				tree.getItemInstance(path.id).setFocused();
 			}
-			tree.getItemInstance(path.id).setFocused();
 			// The pressed button disables itself at either end, so focus moves to
 			// its partner.
 			if (index === FIRST_POSITION) nextRef.current?.focus();
@@ -366,7 +372,7 @@ export function Stepper20Example(): React.JSX.Element {
 		goTo(position + STEP_INCREMENT);
 	}, [goTo, position]);
 
-	const steps = itemFor(activePath.groupId).children ?? [];
+	const steps = childrenOf(activePath.groupId);
 	const step = itemFor(active);
 
 	// 288px, not the design's 240px: 14px step labels need room for their

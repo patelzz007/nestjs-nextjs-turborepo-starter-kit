@@ -38,7 +38,9 @@ module.exports = {
 	// Coverage floors (enhancement 3.1): measured on 2026-11-03, set just below. Raise them as tests are
 	// added; never lower them. `pnpm test` measures (`jest --coverage`).
 	coverageReporters: ["text-summary"],
-	coverageThreshold: { global: { lines: 97, statements: 97, functions: 96, branches: 91 } },
+	// Every source file counts, loaded by a test or not; tests in `__tests__/` are not source.
+	collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/__tests__/**", "!src/**/*.d.ts"],
+	coverageThreshold: { global: { lines: 98, statements: 98, functions: 98, branches: 95 } },
 	preset: "jest-expo",
 	maxWorkers: MAX_WORKERS,
 	resolver: "<rootDir>/jest.resolver.cjs",
@@ -49,7 +51,8 @@ module.exports = {
 		"\\.css$": "<rootDir>/test/style-mock.cjs",
 	},
 	// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").
-	testMatch: ["<rootDir>/src/**/__tests__/**/*.test.{ts,tsx}"],
+	// The test helpers in `test/` are tested beside them too.
+	testMatch: ["<rootDir>/src/**/__tests__/**/*.test.{ts,tsx}", "<rootDir>/test/__tests__/**/*.test.{ts,tsx}"],
 	clearMocks: true,
 	restoreMocks: true,
 };

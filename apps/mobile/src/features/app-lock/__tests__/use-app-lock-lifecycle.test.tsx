@@ -29,7 +29,7 @@ interface Harness {
 	readonly clock: { now: number };
 }
 
-async function setup(lockEnabled: boolean, timeoutMs: 0 | 60_000 | 300_000 = 60_000): Promise<Harness> {
+async function setup(lockEnabled: boolean, timeoutMs: 0 | 60_000 | 300_000 = 60_000, clockSource: "test" | "system" = "test"): Promise<Harness> {
 	let listener: ((state: AppStateStatus) => void) | null = null;
 	jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler): EventSubscription => {
 		listener = handler;
@@ -50,7 +50,8 @@ async function setup(lockEnabled: boolean, timeoutMs: 0 | 60_000 | 300_000 = 60_
 		);
 	}
 	const now = (): number => clock.now;
-	const { result } = await renderHook(() => useAppLockLifecycle({ resetAppLock, now }), { wrapper: Wrapper });
+	const options = clockSource === "test" ? { resetAppLock, now } : { resetAppLock };
+	const { result } = await renderHook(() => useAppLockLifecycle(options), { wrapper: Wrapper });
 	const emit = (state: AppStateStatus): void => {
 		listener?.(state);
 	};
@@ -65,6 +66,33 @@ describe("useAppLockLifecycle (§11.2, §11.5)", () => {
 		});
 		harness.clock.now += 60_000;
 		await act((): void => {
+			harness.emit("active");
+		});
+
+		await waitFor(() => {
+			expect(harness.session.getState()).toEqual({ status: "locked" });
+		});
+	});
+
+	it("locks anyway when resetting a lock whose biometrics changed fails (fail closed)", async () => {
+		const harness = await setup(true, 0);
+		jest.mocked(LocalAuthentication.getEnrolledLevelAsync).mockResolvedValueOnce(LocalAuthentication.SecurityLevel.SECRET);
+		harness.resetAppLock.mockRejectedValueOnce(new Error("keychain unavailable"));
+		await act((): void => {
+			harness.emit("background");
+			harness.emit("active");
+		});
+
+		await waitFor(() => {
+			expect(harness.session.getState()).toEqual({ status: "locked" });
+		});
+		expect(harness.resetAppLock).toHaveBeenCalledTimes(1);
+	});
+
+	it("reads the system clock when none is given", async () => {
+		const harness = await setup(true, 0, "system");
+		await act((): void => {
+			harness.emit("background");
 			harness.emit("active");
 		});
 

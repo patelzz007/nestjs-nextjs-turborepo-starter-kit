@@ -8,7 +8,7 @@ import { getApiConfig } from "../src/config/api-config";
 import { TypedConfigService } from "../src/config/typed-config.service";
 import { IdempotencyLedgerService, type IdempotencyHeldLease } from "../src/platform/infrastructure/idempotency/idempotency-ledger.service";
 import { IdempotencyRecordRepository } from "../src/platform/infrastructure/idempotency/idempotency-record.repository";
-import { PostgresIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
+import { idempotencyLockPool, PostgresIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
 import { IDEMPOTENCY_IN_PROGRESS_LEASE_MS } from "../src/platform/infrastructure/idempotency/idempotency.constants";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
@@ -67,7 +67,7 @@ describe("Idempotency ledger fencing (integration)", () => {
 		prisma = new PrismaService(config);
 		prisma.onModuleInit();
 		await prisma.ensureConnected();
-		locks = new PostgresIdempotencyKeyLocks(config);
+		locks = new PostgresIdempotencyKeyLocks(idempotencyLockPool(config));
 		ledger = new IdempotencyLedgerService(new IdempotencyRecordRepository(new TenantTransactionService(prisma, new RequestContextService())), locks);
 		// Superuser pool — fixtures, verification and cleanup only (bypasses RLS).
 		verifier = new Pool({ connectionString: DATABASE_URL });

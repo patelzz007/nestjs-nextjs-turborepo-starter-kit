@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react-native
 import * as React from "react";
 import type { ViewInstance } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import { ColorPicker, ColorPickerAlpha, ColorPickerArea, ColorPickerField, ColorPickerHue, ColorPickerInput, ColorPickerSwatch, hueOf } from "../color-picker";
 
 const PRESETS: readonly string[] = ["#ef4444", "#3b82f6"];
@@ -39,8 +40,12 @@ describe("ColorPickerHue and ColorPickerAlpha", () => {
 		await render(<ColorPickerHue value="#ff0000" onChange={onChange} testID="hue" />);
 		const hue = screen.getByTestId("hue");
 		await fireEvent(hue, "layout", layoutOf(360, 24));
+		// A slider keeps its drag when a scroll view asks for the touch.
+		expect(answerToTerminationRequest(hue)).toBe(false);
 		await fireEvent(hue, "responderGrant", { nativeEvent: { locationX: 120, locationY: 12 } });
 		expect(onChange).toHaveBeenLastCalledWith("#00ff00");
+		await fireEvent(hue, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
+		expect(onChange).toHaveBeenCalledTimes(2);
 
 		await render(<ColorPickerAlpha value="#ff0000" onChange={onChange} testID="alpha" />);
 		const alpha = screen.getByTestId("alpha");
@@ -48,7 +53,7 @@ describe("ColorPickerHue and ColorPickerAlpha", () => {
 		await fireEvent(alpha, "responderGrant", { nativeEvent: { locationX: 50, locationY: 12 } });
 		expect(onChange).toHaveBeenLastCalledWith("#ff000080");
 		await fireEvent(alpha, "accessibilityAction", { nativeEvent: { actionName: "decrement" } });
-		expect(onChange).toHaveBeenCalledTimes(3);
+		expect(onChange).toHaveBeenCalledTimes(4);
 	});
 });
 

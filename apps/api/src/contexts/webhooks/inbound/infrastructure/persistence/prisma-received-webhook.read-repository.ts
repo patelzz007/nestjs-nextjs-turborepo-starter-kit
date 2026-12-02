@@ -5,7 +5,7 @@
 // alone) after the route's AUDIT_LOG check. One count + one page query per list request, whatever
 // the page size (no N+1).
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma, ReceivedWebhook as ReceivedWebhookRow } from "@prisma/client";
 import {
 	epochMs,
@@ -26,6 +26,7 @@ import { timestampIdKeyset, type ListKeyset } from "../../../../../platform/infr
 import { buildListOrder, type ListOrder, type SortColumns } from "../../../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaComparableFilter, toPrismaEqualityFilter } from "../../../../../platform/infrastructure/persistence/list-query/prisma-filter";
 import { PrismaReadExecutor } from "../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
+import type { RlsTransactionRunner } from "../../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
 import type { ReceivedWebhookReadPort } from "../../application/ports/received-webhook-read.port";
 import { WEBHOOKS_INBOUND_READ_OPERATION } from "../../application/ports/webhooks-inbound.tokens";
@@ -107,7 +108,7 @@ export function toReceivedWebhookDetail(row: ReceivedWebhookRow): ReceivedWebhoo
 export class PrismaReceivedWebhookReadRepository implements ReceivedWebhookReadPort {
 	private readonly reads: PrismaReadExecutor<Prisma.TransactionClient>;
 
-	public constructor(transactions: TenantTransactionService) {
+	public constructor(@Inject(TenantTransactionService) transactions: RlsTransactionRunner<Prisma.TransactionClient>) {
 		this.reads = new PrismaReadExecutor(transactions);
 	}
 

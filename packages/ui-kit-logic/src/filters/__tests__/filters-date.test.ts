@@ -66,4 +66,26 @@ describe("filters-date", () => {
 		expect(isFilterTime("23:59")).toBe(true);
 		expect(isFilterTime("24:00")).toBe(false);
 	});
+
+	it("resolves a value with neither a date nor a relative token, or with an impossible date, to nothing", (): void => {
+		expect(resolveFilterDate({}, NOW)).toBeNull();
+		expect(resolveFilterDate({ date: "2024-02-30" }, NOW)).toBeNull();
+		expect(formatFilterDate({ date: "2024-02-30" }, LABELS, NOW)).toBe("");
+	});
+
+	it("words an absolute date with its time of day", (): void => {
+		expect(formatFilterDate({ date: "2024-08-14", time: "09:30" }, LABELS, NOW, "yyyy-MM-dd")).toBe("2024-08-14 09:30");
+	});
+
+	it("reads 'this week' as the current one, and a last weekday as one strictly before today", (): void => {
+		expect(parseFilterDate("this week", NOW)).toEqual({ relative: { unit: "week", offset: 0 } });
+		expect(parseFilterDate("last month", NOW)).toEqual({ relative: { unit: "month", offset: -1 } });
+		// Today is Wednesday: last Friday is 9 August, last Monday 12 August.
+		expect(day(parseFilterDate("last friday", NOW))).toBe("2024-8-9");
+		expect(day(parseFilterDate("last monday", NOW))).toBe("2024-8-12");
+	});
+
+	it("refuses a count too large to be a date", (): void => {
+		expect(parseFilterDate("99999999 days ago", NOW)).toBeNull();
+	});
 });

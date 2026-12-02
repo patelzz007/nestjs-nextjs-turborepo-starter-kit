@@ -183,11 +183,17 @@ export class QueuesProbe implements DependencyProbe {
 
 // ── Kafka ───────────────────────────────────────────────────────────────────
 
+/** What the probe asks of the Kafka producer (`KafkaProducerService`). */
+export interface PingableProducer {
+	isEnabled(): boolean;
+	ping(): Promise<{ readonly reachable: true } | { readonly reachable: false; readonly reason: string }>;
+}
+
 export class KafkaProbe implements DependencyProbe {
 	public readonly dependency: OpsDependency = "KAFKA";
 
 	public constructor(
-		private readonly producer: { isEnabled(): boolean; ping(): Promise<{ readonly reachable: true } | { readonly reachable: false; readonly reason: string }> },
+		private readonly producer: PingableProducer,
 		private readonly brokers: number,
 	) {}
 
@@ -208,10 +214,21 @@ export class KafkaProbe implements DependencyProbe {
 
 // ── RabbitMQ ────────────────────────────────────────────────────────────────
 
+/** The part of a socket a probe uses: its lifecycle events, and closing it. */
+export interface ProbeSocket {
+	once(event: "connect" | "timeout", listener: () => void): void;
+	once(event: "error", listener: (error: Error) => void): void;
+	end(): void;
+	destroy(): void;
+}
+
+/** Opens a TCP connection (`net.connect`; a test passes a scripted socket). */
+export type TcpConnect = (options: { readonly host: string; readonly port: number; readonly timeout: number }) => ProbeSocket;
+
 /** Opens (and closes) a TCP connection to `host:port`. */
-export function tcpReachable(host: string, port: number): Promise<void> {
+export function tcpReachable(host: string, port: number, open: TcpConnect = netConnect): Promise<void> {
 	return new Promise((resolve, reject): void => {
-		const socket = netConnect({ host, port, timeout: PROBE_TIMEOUT_MS });
+		const socket = open({ host, port, timeout: PROBE_TIMEOUT_MS });
 		socket.once("connect", (): void => {
 			socket.end();
 			resolve();
@@ -252,14 +269,25 @@ export class RabbitMqProbe implements DependencyProbe {
 
 // ── Public endpoints ────────────────────────────────────────────────────────
 
+/** A TLS socket as the certificate check reads it. */
+export interface ProbeTlsSocket extends ProbeSocket {
+	getPeerCertificate(): Pick<PeerCertificate, "valid_to">;
+}
+
+/** Opens a TLS connection (`tls.connect`; a test passes a scripted socket), calling `onSecure` once the handshake is done. */
+export type TlsConnect = (
+	options: { readonly host: string; readonly port: number; readonly servername: string; readonly timeout: number },
+	onSecure: () => void,
+) => ProbeTlsSocket;
+
 /** Days until an `https` endpoint's certificate expires, or `null` for plain http. */
-export function tlsDaysLeft(url: URL, now: number = Date.now()): Promise<number | null> {
+export function tlsDaysLeft(url: URL, now: number = Date.now(), open: TlsConnect = tlsConnect): Promise<number | null> {
 	if (url.protocol !== "https:") {
 		return Promise.resolve(null);
 	}
 	return new Promise((resolve, reject): void => {
-		const socket = tlsConnect({ host: url.hostname, port: url.port === "" ? HTTPS_PORT : Number(url.port), servername: url.hostname, timeout: PROBE_TIMEOUT_MS }, (): void => {
-			const certificate: PeerCertificate = socket.getPeerCertificate();
+		const socket = open({ host: url.hostname, port: url.port === "" ? HTTPS_PORT : Number(url.port), servername: url.hostname, timeout: PROBE_TIMEOUT_MS }, (): void => {
+			const certificate = socket.getPeerCertificate();
 			socket.end();
 			const expiresAt: number = Date.parse(certificate.valid_to);
 			resolve(Number.isNaN(expiresAt) ? null : Math.floor((expiresAt - now) / MS_PER_DAY));
@@ -268,7 +296,9 @@ export function tlsDaysLeft(url: URL, now: number = Date.now()): Promise<number 
 			socket.destroy();
 			reject(new Error("TLS handshake timed out"));
 		});
-		socket.once("error", reject);
+		socket.once("error", (error: Error): void => {
+			reject(error);
+		});
 	});
 }
 

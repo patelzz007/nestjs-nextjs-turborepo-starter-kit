@@ -66,6 +66,36 @@ describe("FlagEvaluationService", () => {
 		expect((await stranger.service.bundle({ ...REQUEST, userId: null })).flags).toMatchObject([{ source: "DEFAULT" }]);
 	});
 
+	it("tells the app when the next scheduled rollout step changes its bundle", async () => {
+		const { service, catalog } = setup(true);
+		const nextStep = NOW + 60_000;
+		catalog.catalog = {
+			...catalog.catalog,
+			flagRevisions: [
+				{
+					key: "merchant-analytics",
+					number: 1,
+					rules: [
+						{
+							id: RULE,
+							name: "Ramp up",
+							conditions: [],
+							rollout: {
+								kind: "SCHEDULED",
+								steps: [
+									{ at: epochMs(NOW - 1), percentage: 10 },
+									{ at: epochMs(nextStep), percentage: 50 },
+								],
+							},
+						},
+					],
+				},
+			],
+		};
+
+		expect((await service.bundle(REQUEST)).nextChangeAt).toBe(nextStep);
+	});
+
 	it("looks up a person's facts only when a rule reads them", async () => {
 		const quiet = setup(true);
 		await quiet.service.bundle({ ...REQUEST, tenantId: null });
@@ -154,6 +184,24 @@ describe("ExposureIntakeService", () => {
 		expect(recorded.batches).toHaveLength(0);
 	});
 
+	it("attributes a config exposure to its config's rollout unit", async () => {
+		const config: Exposure = {
+			kind: "CONFIG",
+			key: "reward-claim-cta",
+			valueName: "bold",
+			source: "RULE",
+			revision: 1,
+			ruleId: null,
+			experimentId: null,
+			variant: null,
+			at: epochMs(NOW),
+		};
+		const { service, recorded } = intake(true);
+
+		expect(await service.intake({ userId: USER, deviceId: null }, { app: "web", exposures: [config] })).toStrictEqual({ accepted: 1, ignored: 0 });
+		expect(recorded.batches).toMatchObject([{ exposures: [{ kind: "CONFIG", subjectId: USER }] }]);
+	});
+
 	it("counts a tenant-unit exposure only for a store the person works at", async () => {
 		expect(await intake(true).service.intake({ userId: USER, deviceId: null }, { app: "merchant", tenantId: TENANT, exposures: [tenantFlag] })).toStrictEqual({
 			accepted: 1,
@@ -183,5 +231,13 @@ describe("SubjectFactsRegistry", () => {
 			permissions: [],
 			customerTier: "GOLD",
 		});
+	});
+
+	it("asks the first registered source that supplies a fact, skipping those that don't", async () => {
+		const registry = new SubjectFactsRegistry();
+		registry.register({ platformStaff: (): Promise<boolean> => Promise.resolve(false) });
+		registry.register({ worksAt: (): Promise<boolean> => Promise.resolve(true) });
+
+		expect(await registry.worksAt(USER, TENANT, LOCATION)).toBe(true);
 	});
 });

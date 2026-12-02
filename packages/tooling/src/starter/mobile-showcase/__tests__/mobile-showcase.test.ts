@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -6,8 +7,9 @@ import { describe, expect, it } from "vitest";
 
 import { settings } from "../../../shared/settings.ts";
 import { catalogGaps, cvaDefaultsOf, clipType, fileOfModule, inheritedFrom, kitPathOf, orderEntries } from "../api.ts";
-import { CODE_ROLES, encodeHighlighted, GITHUB_LIGHT_ROLES, loadHighlighter, highlightSource, rolePositionOf, TOKEN_SEPARATOR } from "../code.ts";
-import { faqOf, fencedBlocksOf, listItemsOf, parseDocs, parseOverview, sectionsOf } from "../content.ts";
+import { CODE_ROLES, encodeHighlighted, GITHUB_LIGHT_ROLES, loadHighlighter, highlightSource, readSnippets, rolePositionOf, TOKEN_SEPARATOR } from "../code.ts";
+import { DOCS_FILE, faqOf, fencedBlocksOf, listItemsOf, OVERVIEW_FILE, parseDocs, parseOverview, sectionsOf } from "../content.ts";
+import { formatFiles, renderShowcaseFiles, staleFiles } from "../generate.ts";
 import { componentSlugs, constantCaseOf, examplesOf, parseGuidelines, parseManifest, pascalCaseOf, readComponent, uniqueAnchors } from "../features.ts";
 import { checkShowcase, catalogGaps as appCatalogGaps, layoutOf, writeShowcase } from "../index.ts";
 import type { ApiEntry, ShowcaseAppLayout, ShowcaseCatalogComponent, ShowcaseLayout } from "../layout.ts";
@@ -160,6 +162,20 @@ describe("the code colouring", () => {
 		}
 		expect(rolePositionOf("#d73a49", "x")).toBe(CODE_ROLES.indexOf("keyword"));
 		expect(() => rolePositionOf("#123456", "x.tsx")).toThrow(/x\.tsx/u);
+		// A token Shiki left uncoloured names no role either.
+		expect(() => rolePositionOf(undefined, "y.tsx")).toThrow(/y\.tsx/u);
+	});
+
+	it("reads a component's snippets file, and refuses one of the wrong shape", () => {
+		const examples = mkdtempSync(path.join(tmpdir(), "showcase-snippets-"));
+		mkdirSync(path.join(examples, "button"));
+		writeFileSync(path.join(examples, "button", "snippets.json"), JSON.stringify([{ nope: true }]));
+		try {
+			expect(readSnippets(examples, "card")).toEqual([]);
+			expect(() => readSnippets(examples, "button")).toThrow(/^button\/snippets\.json: /u);
+		} finally {
+			rmSync(examples, { recursive: true, force: true });
+		}
 	});
 
 	it("colours a source and writes it compactly, refusing a source that holds the separator", async () => {
@@ -245,4 +261,39 @@ describe("the generator", () => {
 		},
 		GENERATOR_TIMEOUT_MS,
 	);
+
+	it(
+		"renders a component without docs and leaves the API out when not asked for it",
+		async () => {
+			const examples = mkdtempSync(path.join(APP_ROOT, ".showcase-examples-"));
+			try {
+				cpSync(path.join(APP_ROOT, LAYOUT.examplesDir, "button"), path.join(examples, "button"), { recursive: true });
+				rmSync(path.join(examples, "button", OVERVIEW_FILE), { force: true });
+				rmSync(path.join(examples, "button", DOCS_FILE), { force: true });
+				const files = await renderShowcaseFiles({ ...LAYOUT, examplesDir: path.relative(APP_ROOT, examples) }, [BUTTON], { api: false });
+				expect(files.has("components/button.tsx")).toBe(true);
+				expect(files.has("content/button.ts")).toBe(false);
+				expect([...files.keys()].filter((file) => file.startsWith("api/"))).toStrictEqual([]);
+			} finally {
+				rmSync(examples, { recursive: true, force: true });
+			}
+		},
+		GENERATOR_TIMEOUT_MS,
+	);
+
+	it("compares the committed files, skipping chosen folders, and finds none in a missing folder", () => {
+		const leftOver = staleFiles(LAYOUT, new Map(), ["api"]);
+		expect(leftOver.length).toBeGreaterThan(0);
+		expect(leftOver.filter((file) => file.startsWith("api/"))).toStrictEqual([]);
+		expect(staleFiles({ ...LAYOUT, generatedDir: ".no-such-folder" }, new Map())).toStrictEqual([]);
+	});
+
+	it("refuses to format for an app with no formatter config at or above it", () => {
+		const outside = mkdtempSync(path.join(tmpdir(), "showcase-outside-"));
+		try {
+			expect(() => formatFiles({ ...LAYOUT, appRoot: outside }, new Map())).toThrow(/^No \.oxfmtrc\.json at or above /u);
+		} finally {
+			rmSync(outside, { recursive: true, force: true });
+		}
+	});
 });

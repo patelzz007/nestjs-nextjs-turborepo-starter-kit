@@ -1,4 +1,6 @@
 import {
+	CaughtValueSchema,
+	caughtValueMessage,
 	KafkaTopicSchema,
 	PLATFORM_EVENT_TOPICS,
 	PlatformEventEnvelopeSchema,
@@ -251,7 +253,7 @@ export class OutboxDispatcher {
 			if (error instanceof OutboxPublisherUnavailableError) {
 				return { kind: "publisher_unavailable", error: error.message };
 			}
-			return this.handlePublishFailure(row, error instanceof Error ? error.message : String(error));
+			return this.handlePublishFailure(row, caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 
 		const publishedAt = this.clock.nowEpochMs();

@@ -20,6 +20,8 @@ const BYTE_MAX = 255;
 const DEGREES_PER_HALF_TURN = 180;
 
 const ChannelSchema = z.coerce.number();
+/** The three two-digit channels {@link HEX_PATTERN} captures. */
+const HexGroupsSchema = z.object({ red: z.string(), green: z.string(), blue: z.string() });
 
 function clampUnit(value: number): number {
 	return Math.min(1, Math.max(0, value));
@@ -50,6 +52,11 @@ function srgbChannelToLinear(byte: number): number {
 	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 }
 
+/** One `rr`/`gg`/`bb` pair of a hex colour as linear light. */
+function hexChannelToLinear(pair: string): number {
+	return srgbChannelToLinear(Number.parseInt(pair, HEX_RADIX));
+}
+
 /** Relative luminance (0–1) of an `oklch(L C h)` or `#rrggbb` colour. Throws on any other notation. */
 export function relativeLuminance(color: string): number {
 	const oklch = OKLCH_PATTERN.exec(color.trim());
@@ -58,16 +65,17 @@ export function relativeLuminance(color: string): number {
 	}
 	const hex = HEX_PATTERN.exec(color.trim());
 	if (hex !== null) {
-		const [red, green, blue] = [hex.groups?.red, hex.groups?.green, hex.groups?.blue].map((pair) => srgbChannelToLinear(Number.parseInt(pair ?? "", HEX_RADIX)));
-		return luminanceOfLinear(red ?? 0, green ?? 0, blue ?? 0);
+		const { red, green, blue } = HexGroupsSchema.parse(hex.groups);
+		return luminanceOfLinear(hexChannelToLinear(red), hexChannelToLinear(green), hexChannelToLinear(blue));
 	}
 	throw new Error(`Unsupported colour notation: ${color}`);
 }
 
 /** WCAG contrast ratio (1–21) between two colours. */
 export function contrastRatio(first: string, second: string): number {
-	const [lighter, darker] = [relativeLuminance(first), relativeLuminance(second)].sort((left, right) => right - left);
-	return ((lighter ?? 0) + LUMINANCE_FLARE) / ((darker ?? 0) + LUMINANCE_FLARE);
+	const firstLuminance = relativeLuminance(first);
+	const secondLuminance = relativeLuminance(second);
+	return (Math.max(firstLuminance, secondLuminance) + LUMINANCE_FLARE) / (Math.min(firstLuminance, secondLuminance) + LUMINANCE_FLARE);
 }
 
 /** The custom properties declared directly in `selector { … }` of a stylesheet, `var(--x)` references resolved against `fallback`. */
@@ -79,11 +87,10 @@ export function readCustomProperties(css: string, selector: string, fallback: Re
 	}
 	const properties = new Map(fallback);
 	for (const match of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/gu)) {
-		const [, name, rawValue] = match;
-		if (name !== undefined && rawValue !== undefined) {
-			const reference = /^var\((?<name>--[\w-]+)\)$/u.exec(rawValue.trim())?.groups?.name;
-			properties.set(name, reference !== undefined ? (properties.get(reference) ?? rawValue.trim()) : rawValue.trim());
-		}
+		// Both groups are required by the pattern, so a match always fills them.
+		const [, name = "", rawValue = ""] = match;
+		const reference = /^var\((?<name>--[\w-]+)\)$/u.exec(rawValue.trim())?.groups?.name;
+		properties.set(name, reference !== undefined ? (properties.get(reference) ?? rawValue.trim()) : rawValue.trim());
 	}
 	return properties;
 }

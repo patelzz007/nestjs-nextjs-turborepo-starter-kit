@@ -1,11 +1,18 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FAILED_TO_RUN, TOOLS, findTool, formatToolMenu, runTool, toolArguments } from "../tools.ts";
 import { packageManifest } from "../../testing/manifests.ts";
+
+/** The real `spawnSync`, wrapped so one test can answer a call itself. */
+vi.mock("node:child_process", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:child_process")>();
+	return { ...actual, spawnSync: vi.fn(actual.spawnSync) };
+});
 
 const EXIT_FROM_TOOL = 4;
 
@@ -91,5 +98,23 @@ describe("runTool", () => {
 
 	it("returns the tool's exit code", () => {
 		expect(runTool(repo, ["fail"], { tools: FIXTURE, print })).toBe(EXIT_FROM_TOOL);
+	});
+
+	it("says when a tool cannot be started, and fails a tool stopped by a signal", () => {
+		vi.mocked(spawnSync).mockReturnValueOnce({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: new Error("spawn sh ENOENT") });
+		expect(runTool(repo, ["fail"], { tools: FIXTURE, print })).toBe(FAILED_TO_RUN);
+		expect(printed).toContain("could not run fail: spawn sh ENOENT");
+
+		vi.mocked(spawnSync).mockReturnValueOnce({ pid: 1, output: [], stdout: "", stderr: "", status: null, signal: "SIGKILL" });
+		expect(runTool(repo, ["fail"], { tools: FIXTURE, print })).toBe(FAILED_TO_RUN);
+	});
+
+	it("prints the menu to standard output by default", () => {
+		const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+
+		expect(runTool(repo, ["--help"], { tools: FIXTURE })).toBe(0);
+
+		expect(write.mock.calls.at(0)?.at(0)).toContain("db:deploy");
+		write.mockRestore();
 	});
 });

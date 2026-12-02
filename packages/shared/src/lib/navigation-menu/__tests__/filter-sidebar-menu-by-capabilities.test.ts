@@ -93,6 +93,30 @@ describe("filterSidebarMenuData (raw)", () => {
 		expect(parent?.children?.map((child) => child.title)).toEqual(["All Users"]);
 	});
 
+	it("keeps a denied parent (no cascade) as the way to a child the user may see (spec 115)", () => {
+		const menu = rawMenu({
+			sections: [
+				{
+					title: "Users",
+					labelKey: "users",
+					items: [
+						{
+							title: "Users",
+							labelKey: "users",
+							url: "/users",
+							authorization: { permissions: [B] },
+							children: [{ title: "All Users", labelKey: "all-users", url: "/users/all", authorization: { permissions: [A] } }],
+						},
+					],
+				},
+			],
+		});
+
+		const parent = filterSidebarMenuData(menu, ONLY_A).sections[LIST_SLOT_INDEX.first]?.items[LIST_SLOT_INDEX.first];
+
+		expect(parent?.children?.map((child) => child.title)).toEqual(["All Users"]);
+	});
+
 	it("removes parents with no surviving children — never renders an empty parent (spec 22)", () => {
 		const menu = rawMenu({
 			sections: [

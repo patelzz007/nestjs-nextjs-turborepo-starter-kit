@@ -1,6 +1,8 @@
 import { exposureDedupeKey, EXPOSURE_BATCH_MAX } from "@workspace/shared";
 import type { OnApplicationShutdown } from "@nestjs/common";
+import { z } from "zod";
 
+import type { Clock } from "../../../../platform/application/clock.port";
 import { InFlightWork } from "../../../../platform/application/in-flight-work";
 import type { ExposureRecorder } from "../../application/ports/exposure-recorder.port";
 import type { ServerExposure, ServerExposures } from "../../application/ports/server-exposures.port";
@@ -10,7 +12,10 @@ export const SERVER_EXPOSURE_DEDUPE_MS = 3_600_000;
 /** Noted exposures are sent at least this often. */
 export const SERVER_EXPOSURE_FLUSH_MS = 10_000;
 /** Most decisions remembered for de-duplication; past it, the oldest are forgotten (and may be noted again). */
-const DEDUPE_MAX_ENTRIES = 50_000;
+export const SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES = 50_000;
+const DEDUPE_MAX_ENTRIES = SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES;
+/** A remembered decision's key. */
+const RememberedKeySchema = z.string();
 
 /**
  * Exposures of the API's own checks (a till's redemption, customer tiers, `@RequireFeatureFlag`): each new decision
@@ -26,7 +31,7 @@ export class BufferedServerExposures implements ServerExposures, OnApplicationSh
 
 	public constructor(
 		private readonly recorder: ExposureRecorder,
-		private readonly now: () => number,
+		private readonly clock: Clock,
 	) {
 		this.timer = setInterval((): void => {
 			void this.flushes.track(() => this.flush());
@@ -36,7 +41,7 @@ export class BufferedServerExposures implements ServerExposures, OnApplicationSh
 
 	public note(exposure: ServerExposure): void {
 		const key = `${exposure.subjectUnit}|${exposure.subjectId}|${exposureDedupeKey(exposure)}`;
-		const at = this.now();
+		const at = this.clock.now();
 		const last = this.seen.get(key);
 		if (last !== undefined && at - last < SERVER_EXPOSURE_DEDUPE_MS) {
 			return;
@@ -66,10 +71,9 @@ export class BufferedServerExposures implements ServerExposures, OnApplicationSh
 		this.seen.delete(key);
 		this.seen.set(key, at);
 		if (this.seen.size > DEDUPE_MAX_ENTRIES) {
-			const oldest = this.seen.keys().next();
-			if (oldest.done !== true) {
-				this.seen.delete(oldest.value);
-			}
+			// A Map iterates in insertion order (re-noting re-inserts), so its first key is the oldest decision; past the
+			// limit the map is never empty, so there always is one.
+			this.seen.delete(RememberedKeySchema.parse(this.seen.keys().next().value));
 		}
 	}
 }

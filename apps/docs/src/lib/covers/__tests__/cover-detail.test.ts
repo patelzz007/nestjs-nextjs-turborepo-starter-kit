@@ -120,6 +120,13 @@ describe("coverDetail", () => {
 		expect(coverDetail(guide(body))).toEqual({ kind: "code", language: "json", code: FOUR_LINES.join("\n") });
 	});
 
+	it("takes the longest code when none fills a card, keeping the first of the longest over a shorter later one", () => {
+		const threeLines = ["one();", "two();", "three();"];
+		const body = [fence("ts", ["a();", "b();"]), fence("json", threeLines), fence("ts", ["c();", "d();"])].join("\n\n");
+
+		expect(coverDetail(guide(body))).toEqual({ kind: "code", language: "json", code: threeLines.join("\n") });
+	});
+
 	it("gathers every shell command into one terminal", () => {
 		const body = [fence("bash", ["pnpm install", "pnpm setup"]), "Then:", fence("sh", ["pnpm dev", "pnpm test"])].join("\n\n");
 

@@ -8,7 +8,6 @@ import { formatDateTimeWithSeconds } from "@/lib/format/dates";
 import { MfaRecoveryStatusBadge } from "@/contexts/identity/components/security/mfa-recovery-status-badge";
 import { useSuperAdminStatus } from "@/lib/session/super-admin";
 import { Button } from "@workspace/ui/components/button";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
@@ -122,8 +121,14 @@ export const MfaRecoveryReviewPanel = React.forwardRef<HTMLDivElement, MfaRecove
 			{canReview ? (
 				<div className="space-y-3 border-t pt-4">
 					<div className="space-y-2">
-						<Label htmlFor={`review-notes-${request.id}`}>Review notes (optional)</Label>
-						<Textarea id={`review-notes-${request.id}`} value={notes} onChange={handleNotesChange} placeholder="Internal notes for the audit trail" rows={3} />
+						<Textarea
+							id={`review-notes-${request.id}`}
+							label="Review notes (optional)"
+							value={notes}
+							onChange={handleNotesChange}
+							placeholder="Internal notes for the audit trail"
+							rows={3}
+						/>
 					</div>
 					<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
 						<Button type="button" variant="outline" loading={reviewMutation.isPending} onClick={handleDeny}>

@@ -7,7 +7,9 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 90, statements: 88, functions: 84, branches: 74 },
+			// Every source file counts, the CDK app's entry point included.
+			include: ["lib/**/*.ts", "bin/**/*.ts"],
+			thresholds: { lines: 97, statements: 97, functions: 95, branches: 95 },
 		},
 		environment: "node",
 		// Tests live in a `__tests__/` folder (rules/11 → "Where tests live").

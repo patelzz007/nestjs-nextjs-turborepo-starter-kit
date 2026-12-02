@@ -1,9 +1,10 @@
 import type { DataValue } from "@workspace/shared";
 import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-library";
+import { Linking } from "react-native";
 
 import { dynamic, fail, ok, okPage, stubApi, UNREACHABLE, type StubAnswer } from "../../../../../test/api-stub";
-import { createTestRuntime, renderInApp } from "../../../../../test/app-harness";
-import { FAKE_DEVICE_TOKEN, permissionRequests, setNotificationPermission } from "../../../../../test/expo-notifications-fake";
+import { createTestRuntime, markerScreen, renderInApp } from "../../../../../test/app-harness";
+import { answerPermissionRequestWith, FAKE_DEVICE_TOKEN, permissionRequests, setNotificationPermission } from "../../../../../test/expo-notifications-fake";
 import { OFFLINE_STATE, ONLINE_STATE, setState as setNetworkState } from "../../../../../test/network-fake";
 import { testAccessToken } from "../../../../../test/jwt";
 import NotificationSettingsScreen from "../../../../app/(app)/settings/notification-settings";
@@ -144,6 +145,52 @@ describe("Notifications — the inbox", () => {
 		});
 	});
 
+	it("opens a read notice without marking it again, follows its link and its call to action, copies its code, then closes", async () => {
+		const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+		const richBody = {
+			type: "doc",
+			content: [
+				{ type: "codeBlock", attrs: { language: "text" }, content: [{ type: "text", text: "KOPI50" }] },
+				{ type: "callToAction", attrs: { label: "Order now", href: "https://kopi.example.com/order" } },
+			],
+		};
+		const api = stubApi({ ...INBOX_ROUTES, [INBOX]: okPage([notice({ readAt: CREATED_AT, link: "https://kopi.example.com/specials", richBody })]) });
+		await openInbox();
+
+		await fireEvent.press(screen.getByRole("button", { name: /^Weekend specials/u }));
+		const message = within(await screen.findByTestId("notification-message"));
+		await fireEvent.press(message.getByRole("button", { name: "Open link" }));
+		expect(openURL).toHaveBeenCalledWith("https://kopi.example.com/specials");
+		await fireEvent.press(message.getByRole("button", { name: "Order now" }));
+		expect(openURL).toHaveBeenLastCalledWith("https://kopi.example.com/order");
+		await fireEvent.press(message.getByRole("button", { name: "Copy code" }));
+		expect(await screen.findByText("Copied.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Close", includeHiddenElements: true }));
+
+		expect(api.callsTo("POST /notifications/read")).toHaveLength(0);
+	});
+
+	it("opens a plain notice from no named sender as its text alone", async () => {
+		stubApi({ ...INBOX_ROUTES, [INBOX]: okPage([notice({ readAt: CREATED_AT, richBody: null, senderName: null })]) });
+		await openInbox();
+
+		await fireEvent.press(screen.getByRole("button", { name: /^Weekend specials/u }));
+		const message = within(await screen.findByTestId("notification-message"));
+		expect(message.getByText("Half price lattes")).toBeOnTheScreen();
+		expect(message.queryByText("Kopi & Co")).toBeNull();
+	});
+
+	it("opens the notification settings from a notice's menu, and keeps the chosen filter when it is pressed again", async () => {
+		stubApi({ ...INBOX_ROUTES, "GET /notifications/preferences": ok(PREFERENCES) });
+		await openInbox();
+
+		await fireEvent.press(screen.getByRole("radio", { name: "All" }));
+		expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+		await chooseFromMenu("Weekend specials", "Notification settings");
+
+		expect(await screen.findByText("What reaches you")).toBeOnTheScreen();
+	});
+
 	it("shows a photo in the feed and the message, and opens the 4K original only when asked", async () => {
 		const photo = {
 			name: "cake.webp",
@@ -161,6 +208,32 @@ describe("Notifications — the inbox", () => {
 		await fireEvent.press(await screen.findByTestId("notification-message-attachment"));
 
 		expect(within(screen.getByTestId("image-viewer")).getByTestId("image-viewer-image")).toHaveProp("source", [expect.objectContaining({ uri: photo.url })]);
+
+		const openURL = jest.spyOn(Linking, "openURL").mockRejectedValueOnce(new Error("No browser"));
+		await fireEvent.press(screen.getByRole("button", { name: "Open in browser" }));
+		expect(openURL).toHaveBeenCalledWith(photo.url);
+
+		await fireEvent.press(screen.getByRole("button", { name: "Close image" }));
+		expect(screen.queryByTestId("image-viewer-image")).toBeNull();
+	});
+
+	it("opens a PDF from the message in the reader", async () => {
+		const statement = {
+			name: "statement.pdf",
+			mimeType: "application/pdf",
+			sizeBytes: 24_012,
+			width: null,
+			height: null,
+			url: "https://cdn.example.com/statement.pdf",
+			previewUrl: null,
+		};
+		stubApi({ ...INBOX_ROUTES, [INBOX]: okPage([notice({ attachment: statement })]) });
+		await renderSignedIn({ "settings/notifications": NotificationsScreen, "settings/pdf-viewer": markerScreen("pdf reader") }, "/settings/notifications");
+
+		await fireEvent.press(await screen.findByText("Weekend specials"));
+		await fireEvent.press(await screen.findByTestId("notification-message-attachment"));
+
+		expect(await screen.findByText("pdf reader")).toBeOnTheScreen();
 	});
 
 	it("lists a PDF by its name and size", async () => {
@@ -405,6 +478,31 @@ describe("Notifications — settings", () => {
 		expect(screen.queryByText("Turn on notifications on this phone first")).toBeNull();
 	});
 
+	it("takes a refusal at the phone's prompt as notifications off, and keeps the permission as it was when registering fails", async () => {
+		answerPermissionRequestWith("denied");
+		stubApi({ "GET /notifications/preferences": ok(PREFERENCES), "PUT /notifications/push-devices": fail(503, "SERVICE_UNAVAILABLE", "down") });
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Turn on notifications" }));
+
+		expect(await screen.findByRole("button", { name: "Open Settings" })).toBeOnTheScreen();
+		expect(permissionRequests()).toBe(1);
+	});
+
+	it("says this build cannot receive notifications when this phone could not be registered", async () => {
+		answerPermissionRequestWith("granted");
+		const api = stubApi({ "GET /notifications/preferences": ok(PREFERENCES), "PUT /notifications/push-devices": fail(503, "SERVICE_UNAVAILABLE", "down") });
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Turn on notifications" }));
+
+		await waitFor(() => {
+			expect(api.callsTo("PUT /notifications/push-devices")).toHaveLength(1);
+		});
+		expect(await screen.findByText("This build can't receive notifications yet.")).toBeOnTheScreen();
+		expect(screen.queryByText("This phone gets notifications.")).toBeNull();
+	});
+
 	it("points to the phone's settings once notifications were refused for good", async () => {
 		setNotificationPermission("denied", false);
 		stubApi({ "GET /notifications/preferences": ok(PREFERENCES) });
@@ -523,6 +621,85 @@ describe("Notifications — settings", () => {
 
 		expect(await screen.findByText("Leave Kopi & Co?")).toBeOnTheScreen();
 		expect(api.callsTo("POST /notifications/leave-tenant")).toHaveLength(0);
+	});
+
+	it("saves quiet hours and the digest from the schedule card", async () => {
+		const api = stubApi({ "GET /notifications/preferences": ok(PREFERENCES), "PATCH /notifications/preferences": ok(PREFERENCES) });
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		await fireEvent.press(await screen.findByRole("switch", { name: "Quiet hours" }));
+		await waitFor(() => {
+			expect(api.callsTo("PATCH /notifications/preferences").at(0)?.body).toContain('"quietHoursEnabled":true');
+		});
+		await fireEvent.press(screen.getByRole("radio", { name: "Daily" }));
+		await waitFor(() => {
+			expect(api.callsTo("PATCH /notifications/preferences").at(-1)?.body).toContain('"digestFrequency":"DAILY"');
+		});
+	});
+
+	it("gives and takes back consent to offers, from us and from a store", async () => {
+		const api = stubApi({ "GET /notifications/preferences": ok(PREFERENCES), "POST /notifications/consent": ok({ ok: true }) });
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		await fireEvent.press(await screen.findByRole("switch", { name: "News and offers from us" }));
+		await waitFor(() => {
+			expect(api.callsTo("POST /notifications/consent").at(0)?.body).toContain('"scope":"PLATFORM"');
+		});
+		await fireEvent.press(screen.getByRole("switch", { name: "Kopi & Co" }));
+		await waitFor(() => {
+			expect(api.callsTo("POST /notifications/consent").at(-1)?.body).toContain(`"tenantId":"${TENANT_ID}"`);
+		});
+	});
+
+	/** Asks to leave the store, then confirms in the dialog (its button is named like the one that asked). */
+	async function confirmLeaving(): Promise<void> {
+		await fireEvent.press(screen.getByRole("button", { name: "Leave store" }));
+		const [confirm] = (await screen.findAllByRole("button", { name: "Leave store" })).reverse();
+		if (confirm === undefined) {
+			throw new Error("No confirm button");
+		}
+		await fireEvent.press(confirm);
+	}
+
+	it("leaves a store once confirmed, keeps it when cancelled, and says when leaving failed", async () => {
+		let attempts = 0;
+		const api = stubApi({
+			"GET /notifications/preferences": ok(PREFERENCES),
+			"POST /notifications/leave-tenant": dynamic(() => {
+				attempts += 1;
+				return attempts === 1 ? fail(403, "FORBIDDEN", "Not now") : ok({ ok: true });
+			}),
+		});
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Leave store" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText("Leave Kopi & Co?")).toBeNull();
+		});
+
+		await confirmLeaving();
+		expect(await screen.findByText("Not saved. Check your connection and try again.")).toBeOnTheScreen();
+
+		await confirmLeaving();
+		expect(await screen.findByText("Saved.")).toBeOnTheScreen();
+		expect(api.callsTo("POST /notifications/leave-tenant")).toHaveLength(2);
+	});
+
+	it("says when no store is there to hear from, and offers a retry when the settings cannot be loaded", async () => {
+		let reads = 0;
+		stubApi({
+			"GET /notifications/preferences": dynamic(() => {
+				reads += 1;
+				return reads === 1 ? fail(403, "FORBIDDEN", "Not allowed") : ok({ ...PREFERENCES, tenants: [] });
+			}),
+		});
+		await renderSignedIn({ "settings/notification-settings": NotificationSettingsScreen }, "/settings/notification-settings");
+
+		expect(await screen.findByText("Your settings could not be loaded.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("You have not claimed from any store yet.")).toBeOnTheScreen();
 	});
 
 	it("shows a store you left as text, not as a switch", async () => {

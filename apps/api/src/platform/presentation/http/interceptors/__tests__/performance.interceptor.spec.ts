@@ -30,12 +30,12 @@ async function context(handler: () => string, headers: Record<string, string> = 
 	return new ExecutionContextHost([request], TestController, handler);
 }
 
-/** Runs one response through the interceptor, `LONG_MS` after the request began. */
-async function respond(executionContext: ExecutionContextHost): Promise<void> {
+/** Runs one response through the interceptor, `elapsedMs` (by default `LONG_MS`) after the request began. */
+async function respond(executionContext: ExecutionContextHost, elapsedMs: number = LONG_MS): Promise<void> {
 	const start = Date.now();
 	vi.spyOn(Date, "now")
 		.mockReturnValueOnce(start)
-		.mockReturnValue(start + LONG_MS);
+		.mockReturnValue(start + elapsedMs);
 	await lastValueFrom(new PerformanceInterceptor(new Reflector()).intercept(executionContext, { handle: (): Observable<string> => of("frame") }));
 }
 
@@ -50,6 +50,14 @@ describe("PerformanceInterceptor", () => {
 		await respond(await context(listRoute));
 
 		expect(warn).toHaveBeenCalledWith(`Slow request: POST /capture took ${String(LONG_MS)}ms`);
+	});
+
+	it("stays quiet about a request that finished within the threshold", async () => {
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((): void => undefined);
+
+		await respond(await context(listRoute), SLOW_REQUEST_THRESHOLD_MS);
+
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	it("never times an @Sse() stream: it stays open by design, so its length is not a slow response", async () => {

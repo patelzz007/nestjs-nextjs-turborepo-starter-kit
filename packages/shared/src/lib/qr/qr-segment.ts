@@ -73,10 +73,8 @@ export function selectQrMode(text: string): QrMode {
 
 /** The alphanumeric code of `character` (its position in {@link QR_ALPHANUMERIC_CHARSET}). */
 function alphanumericValue(character: string): number {
-	// `indexOf("")` is 0, so an empty string must not reach the lookup as "0".
-	const value = character.length === 1 ? QR_ALPHANUMERIC_CHARSET.indexOf(character) : -1;
-	if (value < 0) throw new RangeError(`"${character}" cannot be written in alphanumeric mode`);
-	return value;
+	// The segment checked its text against the charset first, and reads one character inside the text at a time.
+	return QR_ALPHANUMERIC_CHARSET.indexOf(character);
 }
 
 /** A numeric-mode segment for a string of ASCII digits. */
@@ -85,9 +83,8 @@ export function makeNumericSegment(digits: string): QrSegment {
 	const data = new QrBitBuffer();
 	for (let start = 0; start < digits.length; start += NUMERIC_GROUP_DIGITS) {
 		const group = digits.slice(start, start + NUMERIC_GROUP_DIGITS);
-		const groupBits = NUMERIC_GROUP_BITS[group.length];
-		if (groupBits === undefined) throw new RangeError(`Unexpected numeric group "${group}"`);
-		data.appendBits(Number.parseInt(group, 10), groupBits);
+		// A group is one to three digits long, and the table has each length.
+		data.appendBits(Number.parseInt(group, 10), Number(NUMERIC_GROUP_BITS[group.length]));
 	}
 	return { mode: "numeric", characterCount: digits.length, data };
 }

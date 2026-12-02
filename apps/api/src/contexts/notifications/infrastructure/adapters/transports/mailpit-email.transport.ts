@@ -112,8 +112,8 @@ export class MailpitEmailTransport extends EmailTransport implements OnApplicati
 /** Mailpit answers JSON, except for some proxy/transport errors — those carry no detail worth parsing. */
 function parseJsonBody(text: string): JsonValue | null {
 	try {
-		const parsed = JsonValueSchema.safeParse(JSON.parse(text));
-		return parsed.success ? parsed.data : null;
+		// Whatever JSON.parse accepts is a JSON value; only text that is not JSON falls to the catch.
+		return JsonValueSchema.parse(JSON.parse(text));
 	} catch {
 		return null;
 	}

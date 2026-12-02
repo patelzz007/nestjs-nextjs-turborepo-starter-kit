@@ -12,6 +12,8 @@
 
 import { DAY_MS, type MerchantBusinessCategory } from "@workspace/shared";
 
+import { itemAt } from "@workspace/ui-native/lib/array";
+
 import { DAY_PART_HOURS, DayPartSchema, weekdayOf, type DayPart } from "./activity-insights";
 
 /** A shop the sample customer visits. */
@@ -28,7 +30,7 @@ export interface SampleMerchant {
 }
 
 /** Most visited first: visits lean towards the top of the list. */
-export const SAMPLE_MERCHANTS: readonly SampleMerchant[] = [
+export const SAMPLE_MERCHANTS: readonly [SampleMerchant, ...SampleMerchant[]] = [
 	{
 		tenantId: "6f1c2a4e-3b7d-4e9a-8c21-5d4f7a9b0e13",
 		merchantName: "Kopi Kaki",
@@ -172,10 +174,9 @@ interface VisitDraft {
 
 function sampleVisitDraft(random: () => number): VisitDraft {
 	const merchantIndex = Math.min(SAMPLE_MERCHANTS.length - 1, Math.floor(random() ** SAMPLE_BEHAVIOUR.merchantSkew * SAMPLE_MERCHANTS.length));
-	const merchant = SAMPLE_MERCHANTS.at(merchantIndex) ?? SAMPLE_MERCHANTS.at(0);
-	if (merchant === undefined) {
-		throw new Error("The sample merchant list is empty");
-	}
+	// The index is clamped into the list, which is never empty (its type says so).
+	const [mostVisited] = SAMPLE_MERCHANTS;
+	const merchant = itemAt(SAMPLE_MERCHANTS, merchantIndex, mostVisited);
 	const spread = SAMPLE_BEHAVIOUR.billSpreadMin + random() * SAMPLE_BEHAVIOUR.billSpreadRange;
 	const billMinor = Math.round((merchant.typicalBillMinor * spread) / SAMPLE_BEHAVIOUR.billRoundingMinor) * SAMPLE_BEHAVIOUR.billRoundingMinor;
 	return { merchant, billMinor };
@@ -186,7 +187,8 @@ const MINUTES_PER_HOUR = 60;
 /** A time of day: a part of the day by the day's odds, then a minute within it. */
 function sampleMinuteOfDay(timing: () => number, weekend: boolean): number {
 	const odds = weekend ? SAMPLE_BEHAVIOUR.weekendDayPartOdds : SAMPLE_BEHAVIOUR.weekdayDayPartOdds;
-	const part: DayPart = DayPartSchema.options.at(bandOf(timing(), odds)) ?? "evening";
+	// `bandOf` answers an index into the odds, one per day part.
+	const part: DayPart = itemAt(DayPartSchema.options, bandOf(timing(), odds), "evening");
 	const hours = DAY_PART_HOURS[part];
 	const from = hours.fromHour * MINUTES_PER_HOUR;
 	return from + Math.floor(timing() * (hours.toHour * MINUTES_PER_HOUR - from));
@@ -201,17 +203,16 @@ export function sampleDay(startMs: number): SampleDay {
 	const drafts = [...Array<number>(bandOf(random(), weekend ? SAMPLE_BEHAVIOUR.weekendVisitOdds : SAMPLE_BEHAVIOUR.visitOdds)).keys()].map((): VisitDraft =>
 		sampleVisitDraft(random),
 	);
-	const claimed = drafts.map((): boolean => random() < SAMPLE_BEHAVIOUR.claimOdds);
-	const redeemed = claimed.map((isClaimed: boolean): boolean => isClaimed && random() < SAMPLE_BEHAVIOUR.redeemOdds);
+	// Every claim is drawn before any redemption, so a day's numbers stay what they have always been.
+	const claimed = drafts.map((draft: VisitDraft): VisitDraft & { readonly claimed: boolean } => ({ ...draft, claimed: random() < SAMPLE_BEHAVIOUR.claimOdds }));
+	const settled = claimed.map((draft: VisitDraft & { readonly claimed: boolean }): Omit<SampleVisit, "minuteOfDay"> => ({
+		...draft,
+		redeemed: draft.claimed && random() < SAMPLE_BEHAVIOUR.redeemOdds,
+	}));
 	const referralsSent = random() < SAMPLE_BEHAVIOUR.referralOdds ? 1 : 0;
 	const referralsCredited = referralsSent > 0 && random() < SAMPLE_BEHAVIOUR.creditOdds ? 1 : 0;
-	const visits = drafts
-		.map((draft: VisitDraft, index: number): SampleVisit => ({
-			...draft,
-			minuteOfDay: sampleMinuteOfDay(timing, weekend),
-			claimed: claimed.at(index) ?? false,
-			redeemed: redeemed.at(index) ?? false,
-		}))
+	const visits = settled
+		.map((draft: Omit<SampleVisit, "minuteOfDay">): SampleVisit => ({ ...draft, minuteOfDay: sampleMinuteOfDay(timing, weekend) }))
 		.sort((left: SampleVisit, right: SampleVisit): number => left.minuteOfDay - right.minuteOfDay);
 	return {
 		startMs,

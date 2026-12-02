@@ -9,7 +9,6 @@ import { useDynamicConfig } from "@workspace/client/lib/contexts/feature-flags";
 import type { RewardClaimCtaValue } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { useProgressRouter } from "@workspace/client/lib/navigation/use-progress-router";
 import * as React from "react";
@@ -199,8 +198,7 @@ export function RewardClaimFlow({ rewardId, onMessage, onClaimFailed, onHoldChan
 	return (
 		<div className="space-y-4">
 			<div className="space-y-2">
-				<Label htmlFor="claim-phone">Mobile number</Label>
-				<Input id="claim-phone" type="tel" placeholder="+60123456789" value={phone} onChange={handlePhoneChange} />
+				<Input id="claim-phone" label="Mobile number" type="tel" placeholder="+60123456789" value={phone} onChange={handlePhoneChange} />
 			</div>
 			{requiresOtp ? (
 				displayStep === "otp" ? (
@@ -210,8 +208,7 @@ export function RewardClaimFlow({ rewardId, onMessage, onClaimFailed, onHoldChan
 				) : (
 					<div className="space-y-2">
 						{holdExpiresAt === null ? null : <ClaimHoldCountdown holdExpiresAt={holdExpiresAt} onExpired={handleHoldExpired} />}
-						<Label htmlFor="claim-otp">6-digit OTP</Label>
-						<Input id="claim-otp" inputMode="numeric" maxLength={6} value={otp} onChange={handleOtpChange} />
+						<Input id="claim-otp" label="6-digit OTP" inputMode="numeric" maxLength={6} value={otp} onChange={handleOtpChange} />
 						<Button size={claimButton.size} className={claimButton.className} disabled={claimMutation.isPending} onClick={handleClaim}>
 							{claimMutation.isPending ? "Claiming…" : "Verify & claim"}
 						</Button>

@@ -11,9 +11,11 @@ import {
 	moveRow,
 	normalizeStepDepths,
 	templateFormValues,
+	toTaskEditFormValues,
 	type KanbanStepRowValues,
 	type KanbanTaskEditFormValues,
 } from "../kanban-task-form";
+import { CAROL, kanbanTaskDetail } from "@/testing/kanban-test-fixtures";
 import { STORY_ID, TODO_ID } from "./kanban-fixtures";
 
 const PERSON_ID = "0199d0c0-0000-7000-8000-000000000001";
@@ -86,6 +88,28 @@ describe("KanbanTaskFormSchema", () => {
 			storyPoints: 5,
 			progress: 40,
 		});
+	});
+
+	it("never sends a parent for an epic, the top of the hierarchy", () => {
+		const values = { ...emptyTaskFormValues({ columnId: TODO_ID, type: "EPIC", parentId: STORY_ID }), title: "Loyalty" };
+
+		expect(KanbanTaskFormSchema.parse(values)).toMatchObject({ type: "EPIC", parentId: null });
+	});
+
+	it("loads an unassigned item and its steps into the edit form, keeping who each step is for", () => {
+		const step = { id: "0199d0c0-0000-7000-8000-0000000007a1", title: "Draft", depth: 0, isDone: false };
+		const values = toTaskEditFormValues(
+			kanbanTaskDetail({
+				assignee: null,
+				stepItems: [
+					{ ...step, assignee: CAROL },
+					{ ...step, id: "0199d0c0-0000-7000-8000-0000000007a2", assignee: null },
+				],
+			}),
+		);
+
+		expect(values.assigneeId).toBe("");
+		expect(values.steps.map((row) => row.assigneeId)).toEqual([CAROL.id, ""]);
 	});
 
 	it("drops what the chosen type does not carry, and keeps a task's story", () => {

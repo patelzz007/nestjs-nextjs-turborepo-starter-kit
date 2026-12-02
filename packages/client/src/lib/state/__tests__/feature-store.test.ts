@@ -203,4 +203,11 @@ describe("parseStoredJson", () => {
 		expect(parseStoredJson("list", schema)).toBeNull();
 		expect(parseStoredJson('{"count":"3"}', schema)).toBeNull();
 	});
+
+	it("reads only bad JSON as nothing stored: a schema that throws is a bug, so its error surfaces", () => {
+		const throwing = z.string().transform((): string => {
+			throw new RangeError("schema bug");
+		});
+		expect(() => parseStoredJson('"text"', throwing)).toThrow("schema bug");
+	});
 });

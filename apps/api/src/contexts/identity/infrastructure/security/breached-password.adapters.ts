@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import type { PasswordBreachCheck } from "../../../../config/api-env.fields";
 import type { BreachedPasswordCheckPort, BreachedPasswordVerdict } from "../../application/ports/breached-password.port";
@@ -41,8 +42,8 @@ export class HibpBreachedPasswordCheck implements BreachedPasswordCheckPort {
 				return "unavailable";
 			}
 			return breachedIn(await response.text(), suffix) ? "breached" : "clear";
-		} catch (error: unknown) {
-			this.logger.warn({ event: "auth.password_breach_check.unavailable", reason: error instanceof Error ? error.message : "unknown error" });
+		} catch (error) {
+			this.logger.warn({ event: "auth.password_breach_check.unavailable", reason: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 			return "unavailable";
 		}
 	}

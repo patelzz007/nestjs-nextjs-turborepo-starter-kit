@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { SidebarTrigger } from "@workspace/ui/components/sidebar";
+import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { SidebarStoreProvider, useSidebarCommands, useSidebarExpandedItems, useSidebarIsOpen, useSidebarSearchQuery, pathnameOf } from "../facade";
+import { SidebarStoreProvider, useSidebarCommands, useSidebarExpandedItems, useSidebarIsOpen, useSidebarSearchQuery, useSidebarSectionOrder, pathnameOf } from "../facade";
+import { StoreBoundAppPanelShell } from "../store-bound-panel-shell";
 
 const STORAGE_KEY = "test-sidebar-state";
 const PATHNAME = "/dashboard/wallet";
@@ -40,6 +43,7 @@ beforeEach((): void => {
 afterEach((): void => {
 	cleanup();
 	window.localStorage.clear();
+	vi.unstubAllGlobals();
 });
 
 describe("sidebar facade", () => {
@@ -54,6 +58,25 @@ describe("sidebar facade", () => {
 		});
 
 		expect(result.current).toMatchObject({ isOpen: false, expandedItems: { rewards: false, wallet: true }, searchQuery: "rew" });
+	});
+
+	it("moves a section up or down in the reader's own order, and clears the search", () => {
+		const keys = ["main", "rewards", "settings"];
+		const { result } = renderHook(() => ({ order: useSidebarSectionOrder(), search: useSidebarSearchQuery(), commands: useSidebarCommands() }), { wrapper });
+		expect(result.current.order).toBeNull();
+
+		act(() => {
+			result.current.commands.moveSectionDown("main", keys);
+		});
+		expect(result.current.order).toEqual(["rewards", "main", "settings"]);
+
+		act(() => {
+			result.current.commands.moveSectionUp("settings", ["rewards", "main", "settings"]);
+			result.current.commands.setSearchQuery("rew");
+			result.current.commands.clearSearch();
+		});
+		expect(result.current.order).toEqual(["rewards", "settings", "main"]);
+		expect(result.current.search).toBe("");
 	});
 
 	it("keeps command identities stable across renders", () => {
@@ -214,5 +237,53 @@ describe("pathnameOf", () => {
 		expect(pathnameOf("/dashboard/wallet")).toBe("/dashboard/wallet");
 		expect(pathnameOf("/dashboard/wallet?tab=all")).toBe("/dashboard/wallet");
 		expect(pathnameOf("/dashboard/wallet#history")).toBe("/dashboard/wallet");
+	});
+});
+
+describe("StoreBoundAppPanelShell", () => {
+	function ShellWithProbe(): React.JSX.Element {
+		const isOpen = useSidebarIsOpen();
+		return (
+			<StoreBoundAppPanelShell
+				sidebar={<nav aria-label="Menu" />}
+				topbar={
+					<>
+						<SidebarTrigger />
+						<p>{isOpen ? "sidebar open" : "sidebar closed"}</p>
+					</>
+				}>
+				<p>page</p>
+			</StoreBoundAppPanelShell>
+		);
+	}
+
+	it("opens and closes the sidebar through the store", () => {
+		// A desktop-width screen (jsdom has no `matchMedia`): the shell's toggle collapses the side panel.
+		vi.stubGlobal("matchMedia", (media: string): Pick<MediaQueryList, "matches" | "media" | "addEventListener" | "removeEventListener"> => ({
+			matches: false,
+			media,
+			addEventListener: (): void => undefined,
+			removeEventListener: (): void => undefined,
+		}));
+		render(
+			<UiKitTestProviders>
+				<SidebarStoreProvider storageKey={STORAGE_KEY} devtoolsName="Sidebar · test">
+					<ShellWithProbe />
+				</SidebarStoreProvider>
+			</UiKitTestProviders>,
+		);
+		const toggle = (): HTMLElement => {
+			const [button] = screen.getAllByRole("button", { name: /sidebar/iu });
+			if (button === undefined) {
+				throw new Error("The shell has no sidebar toggle");
+			}
+			return button;
+		};
+
+		expect(screen.getByText("sidebar open")).toBeTruthy();
+		fireEvent.click(toggle());
+		expect(screen.getByText("sidebar closed")).toBeTruthy();
+		fireEvent.click(toggle());
+		expect(screen.getByText("sidebar open")).toBeTruthy();
 	});
 });

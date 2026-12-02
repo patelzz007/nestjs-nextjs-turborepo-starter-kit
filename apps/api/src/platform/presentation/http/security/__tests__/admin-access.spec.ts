@@ -65,6 +65,11 @@ describe("userHasElevatedAdminAccess", () => {
 	it("returns false for plain users", () => {
 		expect(userHasElevatedAdminAccess(plainUserToken)).toBe(false);
 	});
+
+	it("returns false with no user, or a refresh token", () => {
+		expect(userHasElevatedAdminAccess(undefined)).toBe(false);
+		expect(userHasElevatedAdminAccess(refreshToken)).toBe(false);
+	});
 });
 
 describe("requireAdminAccessToken", () => {

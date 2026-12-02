@@ -37,8 +37,8 @@ function parseDates(values: readonly string[]): Date[] {
 }
 
 /** The calendar's selection as `yyyy-MM-dd` strings, in date order without repeats (the strings sort as dates). */
-function toDateStrings(dates: readonly Date[] | undefined): readonly string[] {
-	return [...new Set((dates ?? []).map((date: Date): string => formatDateInputString(date)))].sort();
+function toDateStrings(dates: readonly Date[]): readonly string[] {
+	return [...new Set(dates.map((date: Date): string => formatDateInputString(date)))].sort();
 }
 
 export interface MultiDatePickerProps extends VariantProps<typeof inputVariants> {
@@ -150,7 +150,8 @@ const MultiDatePicker = React.forwardRef<HTMLButtonElement, MultiDatePickerProps
 	);
 
 	const handleSelect = React.useCallback(
-		(dates: Date[] | undefined): void => {
+		// The calendar's types allow no selection at all; in multiple mode it always reports a list (empty once cleared).
+		(dates: Date[] = []): void => {
 			const nextValue = toDateStrings(dates);
 			if (!isValueControlled) {
 				setValueState(nextValue);

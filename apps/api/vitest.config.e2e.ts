@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 
-import { e2eMaxWorkers } from "./e2e/support/e2e-worker-databases";
+import { e2eMaxWorkers } from "./e2e/support/e2e-worker-databases.ts";
 
 export default defineConfig({
 	test: {

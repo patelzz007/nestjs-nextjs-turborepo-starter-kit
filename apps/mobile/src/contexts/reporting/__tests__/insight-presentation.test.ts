@@ -161,6 +161,24 @@ describe("categoryItemsOf", () => {
 		expect(items).toHaveLength(dashboard.spendingByCategory.length);
 		expect(items.at(0)?.detail).toMatch(/^\d+(\.\d)?% · \d+ visits?$/u);
 	});
+
+	it("keys spend with no category as uncategorised, and shares nothing of a total of nothing", () => {
+		const dashboard = sampleActivityDashboard(activityRangeOf("last90Days", TODAY));
+		const [first] = dashboard.spendingByCategory;
+		if (first === undefined) {
+			throw new Error("The sample dashboard has no category spend");
+		}
+		const nothingSpent = {
+			...dashboard,
+			totals: { ...dashboard.totals, spentMinor: { ...dashboard.totals.spentMinor, value: 0 } },
+			spendingByCategory: [{ ...first, category: null }],
+		};
+
+		const [item] = categoryItemsOf(nothingSpent, FORMATTERS);
+
+		expect(item?.key).toBe("uncategorised");
+		expect(item?.detail).toMatch(/^0(\.0)?% · /u);
+	});
 });
 
 describe("highlightsOf", () => {

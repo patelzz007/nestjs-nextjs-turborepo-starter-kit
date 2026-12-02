@@ -142,7 +142,8 @@ function prune(): void {
 	const names = readdirSync(layout.releases)
 		.map((name) => path.join(layout.releases, name))
 		.sort((left, right) => statSync(right).mtimeMs - statSync(left).mtimeMs);
-	const protectedReleases = [layout.current, layout.lastGood].flatMap((link) => (existsSync(link) ? [readlinkSync(link)] : []));
+	// Pruning runs only after both links were pointed at the new release.
+	const protectedReleases = [layout.current, layout.lastGood].map((link) => readlinkSync(link));
 	for (const release of docsReleasesToPrune(names, protectedReleases)) {
 		rmSync(release, { recursive: true, force: true });
 	}
@@ -189,7 +190,9 @@ try {
 try {
 	await deploy();
 } catch (error) {
-	process.stderr.write(`${error instanceof Error ? error.message : "The deploy failed."}\n`);
+	// Everything above throws an Error; the gate imports nothing outside its installed folder, so it narrows here.
+	const [message = "The deploy failed."] = [error].filter((caught): caught is Error => caught instanceof Error).map((caught: Error): string => caught.message);
+	process.stderr.write(`${message}\n`);
 	process.exitCode = FAILED_EXIT_CODE;
 } finally {
 	rmSync(layout.lock, { recursive: true, force: true });

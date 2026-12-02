@@ -40,6 +40,13 @@ describe("threadDiff", () => {
 		expect(threaded.unplaced).toEqual([]);
 	});
 
+	it("ends on the threads when the diff's last line has one, and keys the lines after the last thread once", () => {
+		const last = thread("T_last", { line: 4 });
+
+		expect(shape(threadDiff(lines, [last]).segments).at(-1)).toBe("threads:T_last");
+		expect(threadDiff(lines, []).segments.map((segment: DiffSegment): string => segment.key)).toEqual(["lines:end"]);
+	});
+
 	it("keeps two threads on one line together", () => {
 		const threaded = threadDiff(lines, [thread("T_a"), thread("T_b")]);
 		expect(shape(threaded.segments)).toContain("threads:T_a,T_b");

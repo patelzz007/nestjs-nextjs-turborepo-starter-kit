@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { Editor } from "@tiptap/core";
-import { RichTextDocumentSchema } from "@workspace/shared";
+import { RichTextDocumentSchema, type RichTextJsonObject } from "@workspace/shared";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { broadcastEditorExtensions, isAllowedBroadcastLink } from "@workspace/ui/lib/rich-text/editor-extensions";
+import { broadcastEditorExtensions, isAllowedBroadcastLink, richTextToEditorContent } from "@workspace/ui/lib/rich-text/editor-extensions";
 
 let editor: Editor | undefined;
 
@@ -57,5 +57,25 @@ describe("isAllowedBroadcastLink", () => {
 		expect(isAllowedBroadcastLink("http://example.com")).toBe(false);
 		expect(isAllowedBroadcastLink("/relative")).toBe(false);
 		expect(isAllowedBroadcastLink("javascript:alert(1)")).toBe(false);
+	});
+
+	it("reads its own call-to-action and image HTML back (the clipboard carries HTML), not as a plain link", () => {
+		const source = newEditor("<p>x</p>");
+		source.chain().focus("end").insertCallToAction({ label: "See menu", href: "https://example.com/menu" }).run();
+		const html = `${source.getHTML()}<img data-file-id="file-1" alt="Logo">`;
+		source.destroy();
+		const nodes = newEditor(html).getJSON().content;
+		expect(nodes.map((node) => [node.type, node.attrs])).toEqual([
+			["paragraph", undefined],
+			["callToAction", { label: "See menu", href: "https://example.com/menu" }],
+			["image", { fileId: "file-1", alt: "Logo", src: null }],
+		]);
+	});
+
+	it("starts the editor from a stored document, copied key by key", () => {
+		const stored: RichTextJsonObject = { type: "doc", content: [{ type: "paragraph" }] };
+		const content = richTextToEditorContent(stored);
+		expect(content).toEqual(stored);
+		expect(content).not.toBe(stored);
 	});
 });

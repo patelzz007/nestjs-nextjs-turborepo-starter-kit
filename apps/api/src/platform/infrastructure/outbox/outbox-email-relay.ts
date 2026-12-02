@@ -1,4 +1,10 @@
-import { NOTIFICATION_EMAIL_OUTBOX_TOPIC, NotificationEmailRequestedEnvelopeSchema, type NotificationEmailRequestedPayload } from "@workspace/shared";
+import {
+	CaughtValueSchema,
+	caughtValueMessage,
+	NOTIFICATION_EMAIL_OUTBOX_TOPIC,
+	NotificationEmailRequestedEnvelopeSchema,
+	type NotificationEmailRequestedPayload,
+} from "@workspace/shared";
 
 import {
 	OUTBOX_DISPATCH_LIMITS,
@@ -68,7 +74,7 @@ type RowOutcome = { readonly kind: "handed_off" } | { readonly kind: "dead_lette
 export class OutboxEmailRelay {
 	public constructor(
 		private readonly store: OutboxEmailRelayStore,
-		private readonly routes: OutboxEmailRouteRegistry,
+		private readonly routes: Pick<OutboxEmailRouteRegistry, "current">,
 		private readonly clock: OutboxClock,
 		private readonly logger: OutboxLogSink,
 		private readonly policy: OutboxRetryPolicy = OUTBOX_RETRY_POLICY,
@@ -130,7 +136,7 @@ export class OutboxEmailRelay {
 		try {
 			await target.handOff(envelope.data.payload);
 		} catch (error) {
-			return this.handleFailure(row, error instanceof Error ? error.message : String(error));
+			return this.handleFailure(row, caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 		}
 		await this.store.markPublished([row.id], this.clock.nowEpochMs());
 		this.logger.log({ event: "outbox.email_handed_off", eventId: row.id, emailLogId: envelope.data.payload.emailLogId, attempt: row.attempts + 1 });

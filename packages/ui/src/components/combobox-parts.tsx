@@ -11,7 +11,7 @@ import { CheckIcon, ChevronDownIcon, PlusIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { useCallback, useMemo } from "react";
 
-import { CollectionEmptyAction, CollectionItemLabel, CollectionLoading, CollectionOverflowPill, useCappedChildren } from "./collection-shared";
+import { CollectionEmptyAction, CollectionItemLabel, CollectionLoading, CollectionOverflowPill, useCappedChildren, type CappedChild } from "./collection-shared";
 import { comboboxListMaxHeightStyle, extractStringChild, useComboboxContext, useComboboxLabels } from "./combobox-context";
 
 /** Static render elements — hoisted so every instance reuses one element instead of allocating per render. */
@@ -112,13 +112,20 @@ export interface ComboboxInputProps extends ComboboxPrimitive.Input.Props {
 	readonly placeholder?: string;
 	/** Validation override — falls back to Root `invalid`. */
 	readonly invalid?: boolean;
+	/**
+	 * A floating label on the field's outline: it rests inside the empty box (the placeholder hidden in its
+	 * place) and rises on focus or once the field shows a choice or a search. `className` then styles the box.
+	 */
+	readonly label?: React.ReactNode;
 }
 
 /** The search field. Typing filters the options; the arrow keys move the highlight while focus stays here. */
 export const ComboboxInput = React.forwardRef<HTMLInputElement, ComboboxInputProps>(function ComboboxInput(
-	{ className, children, disabled = false, invalid: invalidProp, showTrigger = true, showClear = false, placeholder, ...props },
+	{ className, children, disabled = false, invalid: invalidProp, showTrigger = true, showClear = false, placeholder, label, id, ...props },
 	ref,
 ): React.JSX.Element {
+	const generatedId = React.useId();
+	const inputId = label === undefined ? id : (id ?? generatedId);
 	const context = useComboboxContext();
 	const { size, loading, invalid: contextInvalid } = context;
 	const invalid = invalidProp ?? contextInvalid;
@@ -138,8 +145,12 @@ export const ComboboxInput = React.forwardRef<HTMLInputElement, ComboboxInputPro
 	);
 
 	return (
-		<InputGroup className={cn(comboboxInputGroupVariants({ size, state: fieldState }), className)}>
-			<ComboboxPrimitive.Input ref={setRefs} render={inputRender} {...props} />
+		<InputGroup
+			label={label}
+			htmlFor={inputId}
+			// With a label the frame draws the outline and the error, so the group takes only the size.
+			className={label === undefined ? cn(comboboxInputGroupVariants({ size, state: fieldState }), className) : cn("w-full", className)}>
+			<ComboboxPrimitive.Input ref={setRefs} id={inputId} render={inputRender} {...props} />
 			<InputGroupAddon align="inline-end">
 				{showTrigger ? (
 					<InputGroupButton
@@ -344,7 +355,8 @@ export const ComboboxChips = React.forwardRef<HTMLDivElement, ComboboxChipsProps
 	const maxChips = maxChipsProp ?? context.maxChips;
 
 	// Feature 9: cap the visible chips.
-	const { visibleChildren, hiddenCount } = useCappedChildren(children, maxChips);
+	// The search input sits among the chips but is not one: it always stays.
+	const { visibleChildren, hiddenCount } = useCappedChildren(children, maxChips, isChipsInput);
 
 	return (
 		<ComboboxPrimitive.Chips
@@ -433,6 +445,11 @@ export const ComboboxChipsInput = React.forwardRef<HTMLInputElement, ComboboxPri
 	);
 	return <ComboboxPrimitive.Input ref={setRefs} data-slot="combobox-chip-input" className={cn("min-w-16 flex-1 outline-none", className)} {...props} />;
 });
+
+/** Whether a child of `ComboboxChips` is its search input, which the chip cap leaves alone. */
+function isChipsInput(child: CappedChild): boolean {
+	return React.isValidElement(child) && child.type === ComboboxChipsInput;
+}
 
 // ── Create-new row (feature 2) ──────────────────────────────────────────────
 

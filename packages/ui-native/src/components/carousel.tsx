@@ -290,7 +290,8 @@ export const Carousel = React.memo(
 		const [pageWidth, setPageWidth] = React.useState(FIRST_INDEX);
 		// The person swiped or tapped: auto-play stops for good (display state only).
 		const [tookOver, setTookOver] = React.useState(false);
-		const slides = React.Children.toArray(children);
+		// Each slide is an element (React Native draws bare text only inside a Text), keyed by Children.toArray.
+		const slides = React.Children.toArray(children).filter((child): child is React.ReactElement => React.isValidElement(child));
 		const total = slides.length;
 		const vertical = orientation === "vertical";
 		const loops = (loop || autoPlayIntervalMs !== undefined) && total > POSITION_OFFSET && perView <= POSITION_OFFSET;
@@ -492,10 +493,10 @@ export const Carousel = React.memo(
 							{lastSlide}
 						</View>
 					) : null}
-					{slides.map((slide: React.ReactNode, slideIndex: number): React.JSX.Element => (
+					{slides.map((slide: React.ReactElement, slideIndex: number): React.JSX.Element => (
 						<View
-							// Children.toArray gives every slide a stable key; the position is its fallback.
-							key={React.isValidElement(slide) && slide.key !== null ? slide.key : slideIndex}
+							// Children.toArray gives every slide a stable key.
+							key={slide.key}
 							style={pageStyle}
 							accessibilityElementsHidden={!inView(slideIndex)}
 							importantForAccessibility={inView(slideIndex) ? "auto" : "no-hide-descendants"}>
@@ -528,9 +529,9 @@ export const Carousel = React.memo(
 						) : null}
 						{showIndicators ? (
 							<View className="flex-row items-center justify-center">
-								{slides.slice(FIRST_INDEX, lastStart + POSITION_OFFSET).map((slide: React.ReactNode, slideIndex: number): React.JSX.Element => (
+								{slides.slice(FIRST_INDEX, lastStart + POSITION_OFFSET).map((slide: React.ReactElement, slideIndex: number): React.JSX.Element => (
 									<CarouselDot
-										key={React.isValidElement(slide) && slide.key !== null ? slide.key : slideIndex}
+										key={slide.key}
 										slideIndex={slideIndex}
 										selected={slideIndex === index}
 										label={slideLabel(slideIndex + POSITION_OFFSET, total)}

@@ -38,8 +38,10 @@ export function medianMs(samples: readonly number[]): number {
 	}
 	const sorted = [...samples].sort((left, right) => left - right);
 	const middle = Math.floor(sorted.length / 2);
-	const upper = sorted.at(middle) ?? 0;
-	return sorted.length % 2 === 1 ? upper : ((sorted.at(middle - 1) ?? upper) + upper) / 2;
+	// The middle sample, or the two around the middle for an even count (there is at least one).
+	const isOdd = sorted.length % 2 === 1;
+	const [lower = 0, upper = lower] = sorted.slice(isOdd ? middle : middle - 1, middle + 1);
+	return (lower + upper) / 2;
 }
 
 /** `adb` arguments that stop the app's process, so the next launch is a cold start (its data is kept). */

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
 import type { UiKitLabels, UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
@@ -39,6 +39,32 @@ function UnlabelledLayout(): React.JSX.Element {
 		</AuthLayout>
 	);
 }
+
+describe("AuthLayout back button", () => {
+	it("calls onBack from both back buttons instead of linking", (): void => {
+		const onBack = vi.fn<() => void>();
+		render(
+			<AuthLayout brandName="Acme" tagline="Rewards" features={FEATURES} title="Sign in" subtitle="Welcome back" showBackButton backLabel="Back to site" onBack={onBack}>
+				<form aria-label="login" />
+			</AuthLayout>,
+			{ wrapper: UiKitTestProviders },
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Back to site" }));
+		fireEvent.click(screen.getByRole("button", { name: UI_KIT_LABELS_EN.authLayout.mobileBack }));
+		expect(onBack).toHaveBeenCalledTimes(2);
+		expect(screen.queryByRole("link", { name: "Back to site" })).toBeNull();
+	});
+
+	it("links back when no handler is given", (): void => {
+		render(
+			<AuthLayout brandName="Acme" tagline="Rewards" features={FEATURES} title="Sign in" subtitle="Welcome back" showBackButton backLabel="Back to site" backHref="/home">
+				<form aria-label="login" />
+			</AuthLayout>,
+			{ wrapper: UiKitTestProviders },
+		);
+		expect(screen.getByRole("link", { name: "Back to site" }).getAttribute("href")).toBe("/home");
+	});
+});
 
 describe("AuthLayout", () => {
 	it("uses the shared theme toggle, named from its labels", (): void => {

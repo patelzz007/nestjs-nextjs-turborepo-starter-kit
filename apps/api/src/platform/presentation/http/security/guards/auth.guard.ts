@@ -1,6 +1,6 @@
 import { CanActivate, type ExecutionContext, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { AUTH_COOKIE_NAMES, isBrowserClientType, type AccessTokenPayload, type AuthClientType } from "@workspace/shared";
+import { AUTH_COOKIE_NAMES, CaughtValueSchema, caughtValueError, isBrowserClientType, type AccessTokenPayload, type AuthClientType } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
@@ -161,7 +161,7 @@ export class AuthGuard implements CanActivate {
 			}
 			throw new DependencyUnavailableError({
 				message: "Session validation is temporarily unavailable. Please retry.",
-				...(error instanceof Error ? { cause: error } : {}),
+				cause: caughtValueError(CaughtValueSchema.safeParse(error).data),
 			});
 		}
 	}

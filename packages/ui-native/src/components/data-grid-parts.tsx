@@ -143,13 +143,13 @@ function applyHeaderAction<TData extends RowData>(column: DataGridColumn<TData>,
 			return;
 		case "moveStart":
 		case "moveEnd": {
-			const order = dataGridMovedColumnOrder(table, column.id, value === "moveStart" ? -1 : 1);
-			if (order !== null) {
-				table.setColumnOrder([...order]);
-			}
-			return;
+			// A move past either end is disabled in the menu, so a chosen move always has an order to take.
+			[dataGridMovedColumnOrder(table, column.id, value === "moveStart" ? -1 : 1)]
+				.filter((order): order is NonNullable<typeof order> => order !== null)
+				.forEach((order): void => {
+					table.setColumnOrder([...order]);
+				});
 		}
-		default:
 	}
 }
 

@@ -14,6 +14,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
 	AddGithubPullRequestCommentSchema,
+	CaughtValueSchema,
 	SubmitGithubPullRequestReviewSchema,
 	type GithubActor,
 	type GithubPullRequestParams,
@@ -33,7 +34,7 @@ import { TextField } from "@workspace/ui-native/components/text-field";
 import { TimelineRailItem } from "@workspace/ui-native/components/timeline-rail";
 import { FieldSurfaceProvider } from "@workspace/ui-native/lib/field-surface";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf, firstIssueMessage } from "../../../lib/error-messages";
 import { useIdempotencyKeys } from "../../../lib/idempotency-keys";
 import { useToast } from "../../../features/toast/facade";
 import { COMMENT_POSTED_MESSAGE, loginOf, OWN_PULL_REQUEST_REVIEW_NOTE, REVIEW_EVENT_OPTIONS, REVIEW_SUBMITTED_MESSAGE, type ReviewEventOption } from "./labels";
@@ -59,11 +60,8 @@ function AddPictureButton({ attach, testID }: AddPictureButtonProps): React.JSX.
 	);
 }
 
-/** The first message of a failed parse, for the field under it. */
-function firstIssue(result: { readonly success: false; readonly error: { readonly issues: readonly { readonly message: string }[] } }): string {
-	const [issue] = result.error.issues;
-	return issue?.message ?? "Check what you wrote.";
-}
+/** What the field says when a parse fails without naming a problem. */
+const CHECK_WHAT_YOU_WROTE = "Check what you wrote.";
 
 export interface CommentComposerProps {
 	readonly pullRequest: GithubPullRequestParams;
@@ -92,7 +90,7 @@ export function CommentComposer({ pullRequest, viewer, onReview }: CommentCompos
 	const submit = React.useCallback((): void => {
 		const parsed = AddGithubPullRequestCommentSchema.safeParse({ body });
 		if (!parsed.success) {
-			setFieldError(firstIssue(parsed));
+			setFieldError(firstIssueMessage(parsed.error.issues, CHECK_WHAT_YOU_WROTE));
 			return;
 		}
 		setRequestError(null);
@@ -106,7 +104,7 @@ export function CommentComposer({ pullRequest, viewer, onReview }: CommentCompos
 				await refreshPullRequest(queryClient, pullRequest);
 			})
 			.catch((error: unknown): void => {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			});
 	}, [addComment, body, keys, pullRequest, queryClient, toast]);
 
@@ -186,7 +184,7 @@ export function ReviewSheet({ pullRequest, visible, viewerDidAuthor, onClose }: 
 	const submit = React.useCallback((): void => {
 		const parsed = SubmitGithubPullRequestReviewSchema.safeParse({ event, body });
 		if (!parsed.success) {
-			setFieldError(firstIssue(parsed));
+			setFieldError(firstIssueMessage(parsed.error.issues, CHECK_WHAT_YOU_WROTE));
 			return;
 		}
 		setRequestError(null);
@@ -202,7 +200,7 @@ export function ReviewSheet({ pullRequest, visible, viewerDidAuthor, onClose }: 
 				await refreshPullRequest(queryClient, pullRequest);
 			})
 			.catch((error: unknown): void => {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			});
 	}, [body, event, keys, onClose, pullRequest, queryClient, submitReview, toast]);
 

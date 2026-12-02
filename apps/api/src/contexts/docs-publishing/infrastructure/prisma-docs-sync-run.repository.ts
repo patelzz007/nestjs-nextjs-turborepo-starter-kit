@@ -4,7 +4,7 @@
 // `DocsSyncRun` is bypass-only platform plumbing, reached through `docs_publishing.record` (the sync's reports,
 // the retention prune) and `docs_publishing.read` (the console, after its DOCS_SYNC check).
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { DocsSyncRun as DocsSyncRunRow, Prisma } from "@prisma/client";
 import {
 	DocsSyncHeldBackPageSchema,
@@ -27,7 +27,9 @@ import { timestampIdKeyset, type ListKeyset } from "../../../platform/infrastruc
 import { buildListOrder, type ListOrder, type SortColumns } from "../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaEqualityFilter } from "../../../platform/infrastructure/persistence/list-query/prisma-filter";
 import { PrismaReadExecutor } from "../../../platform/infrastructure/unit-of-work/prisma-read-executor";
+import type { SystemOperationRunner } from "../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
+import type { RlsTransactionRunner } from "../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import {
 	DOCS_PUBLISHING_READ_OPERATION,
 	DOCS_PUBLISHING_RECORD_OPERATION,
@@ -116,7 +118,7 @@ function rowOf(report: DocsSyncRunReport): Omit<Prisma.DocsSyncRunCreateInput, "
 export class PrismaDocsSyncRunRepository implements DocsSyncRunStorePort, DocsSyncRunReadPort {
 	private readonly reads: PrismaReadExecutor<Prisma.TransactionClient>;
 
-	public constructor(private readonly tenantTx: TenantTransactionService) {
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: SystemOperationRunner & RlsTransactionRunner<Prisma.TransactionClient>) {
 		this.reads = new PrismaReadExecutor(tenantTx);
 	}
 

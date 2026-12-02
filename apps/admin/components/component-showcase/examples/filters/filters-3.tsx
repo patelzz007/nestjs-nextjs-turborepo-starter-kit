@@ -100,7 +100,7 @@ interface BadgesOrStackProps {
 	readonly fallback: string;
 }
 
-function BadgesOrStack({ options, fallback }: BadgesOrStackProps): React.JSX.Element {
+export function BadgesOrStack({ options, fallback }: BadgesOrStackProps): React.JSX.Element {
 	if (options.length === 0) return <>{fallback}</>;
 	if (options.length > BADGE_LIMIT) return <StackedDots options={options} />;
 

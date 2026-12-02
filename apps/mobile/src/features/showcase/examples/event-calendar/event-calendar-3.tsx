@@ -48,22 +48,36 @@ interface Draft {
 	readonly tone: ToneChoice;
 }
 
-function toneOf(tone: EventCalendarTone | undefined): ToneChoice {
+export function toneOf(tone: EventCalendarTone | undefined): ToneChoice {
 	return TONES.find((option): boolean => option.value === tone)?.value ?? "blue";
 }
 
-function durationOf(event: CalendarEvent): Duration {
+export function durationOf(event: CalendarEvent): Duration {
 	const minutes = String(Math.round((event.end.getTime() - event.start.getTime()) / MS_PER_MINUTE));
 	return DURATIONS.find((option): boolean => option.value === minutes)?.value ?? "60";
 }
 
+/** A new event's form, before anything is typed. */
+function blankDraft(start: Date): Draft {
+	return { id: null, title: "", start, duration: "60", tone: "blue" };
+}
+
 // One form for both: a tap on a free day (or the toolbar) opens it blank; a tap on an event edits or deletes it.
+// The form keeps its last draft while it is closed, so it fades out showing what it held.
 export function EventCalendar3Example(): React.JSX.Element {
 	const [events, setEvents] = React.useState<readonly CalendarEvent[]>(EVENTS);
-	const [draft, setDraft] = React.useState<Draft | null>(null);
-	const openNew = React.useCallback((start: Date): void => {
-		setDraft({ id: null, title: "", start, duration: "60", tone: "blue" });
+	const [draft, setDraft] = React.useState<Draft>((): Draft => blankDraft(atHour(SAMPLE_WEEKDAY, DEFAULT_START_HOUR)));
+	const [open, setOpen] = React.useState(false);
+	const edit = React.useCallback((next: Draft): void => {
+		setDraft(next);
+		setOpen(true);
 	}, []);
+	const openNew = React.useCallback(
+		(start: Date): void => {
+			edit(blankDraft(start));
+		},
+		[edit],
+	);
 	const handleSlot = React.useCallback(
 		(slot: EventCalendarSlotDraft): void => {
 			openNew(slot.allDay ? new Date(slot.start.getFullYear(), slot.start.getMonth(), slot.start.getDate(), DEFAULT_START_HOUR) : slot.start);
@@ -73,22 +87,17 @@ export function EventCalendar3Example(): React.JSX.Element {
 	const handleToolbar = React.useCallback((): void => {
 		openNew(atHour(SAMPLE_WEEKDAY, DEFAULT_START_HOUR));
 	}, [openNew]);
-	const handleEvent = React.useCallback((occurrence: EventCalendarOccurrence): void => {
-		const { event } = occurrence;
-		setDraft({ id: event.id, title: event.title, start: event.start, duration: durationOf(event), tone: toneOf(event.color) });
-	}, []);
+	const handleEvent = React.useCallback(
+		(occurrence: EventCalendarOccurrence): void => {
+			const { event } = occurrence;
+			edit({ id: event.id, title: event.title, start: event.start, duration: durationOf(event), tone: toneOf(event.color) });
+		},
+		[edit],
+	);
 	const close = React.useCallback((): void => {
-		setDraft(null);
-	}, []);
-	const setOpen = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setDraft(null);
-		}
+		setOpen(false);
 	}, []);
 	const save = React.useCallback((): void => {
-		if (draft === null) {
-			return;
-		}
 		const event: CalendarEvent = {
 			id: draft.id ?? `event-${String(Date.now())}`,
 			title: draft.title.trim() === "" ? "Untitled" : draft.title.trim(),
@@ -97,36 +106,35 @@ export function EventCalendar3Example(): React.JSX.Element {
 			color: draft.tone,
 		};
 		setEvents((current): readonly CalendarEvent[] => (draft.id === null ? [...current, event] : current.map((item): CalendarEvent => (item.id === draft.id ? event : item))));
-		setDraft(null);
+		setOpen(false);
 	}, [draft]);
+	// Only an event already saved offers Delete.
 	const remove = React.useCallback((): void => {
-		if (draft !== null && draft.id !== null) {
-			setEvents((current): readonly CalendarEvent[] => current.filter((item): boolean => item.id !== draft.id));
-		}
-		setDraft(null);
-	}, [draft]);
+		setEvents((current): readonly CalendarEvent[] => current.filter((item): boolean => item.id !== draft.id));
+		setOpen(false);
+	}, [draft.id]);
 	const setTitle = React.useCallback((title: string): void => {
-		setDraft((current): Draft | null => (current === null ? null : { ...current, title }));
+		setDraft((current): Draft => ({ ...current, title }));
 	}, []);
 	const setDuration = React.useCallback((duration: Duration): void => {
-		setDraft((current): Draft | null => (current === null ? null : { ...current, duration }));
+		setDraft((current): Draft => ({ ...current, duration }));
 	}, []);
 	const setTone = React.useCallback((tone: ToneChoice): void => {
-		setDraft((current): Draft | null => (current === null ? null : { ...current, tone }));
+		setDraft((current): Draft => ({ ...current, tone }));
 	}, []);
 	const toolbar = <Button label="New" icon={PlusIcon} size="sm" variant="outline" onPress={handleToolbar} />;
 	return (
 		<>
 			<EventCalendar events={events} defaultView="month" clock={SAMPLE_CLOCK} onSlotPress={handleSlot} onEventPress={handleEvent} toolbarContent={toolbar} />
-			<Dialog open={draft !== null} onOpenChange={setOpen} showCloseButton>
+			<Dialog open={open} onOpenChange={setOpen} showCloseButton>
 				<DialogHeader>
-					<DialogTitle>{draft?.id === null ? "New event" : "Edit event"}</DialogTitle>
+					<DialogTitle>{draft.id === null ? "New event" : "Edit event"}</DialogTitle>
 				</DialogHeader>
-				<TextField label="Title" value={draft?.title ?? ""} onChange={setTitle} />
-				<SegmentedControl label="Length" options={DURATIONS} value={draft?.duration ?? "60"} onChange={setDuration} />
-				<SegmentedControl label="Colour" options={TONES} value={draft?.tone ?? "blue"} onChange={setTone} />
+				<TextField label="Title" value={draft.title} onChange={setTitle} />
+				<SegmentedControl label="Length" options={DURATIONS} value={draft.duration} onChange={setDuration} />
+				<SegmentedControl label="Colour" options={TONES} value={draft.tone} onChange={setTone} />
 				<DialogFooter layout="row">
-					{draft?.id === null ? (
+					{draft.id === null ? (
 						<Button label="Cancel" variant="outline" onPress={close} className="flex-1" />
 					) : (
 						<Button label="Delete" variant="destructive" onPress={remove} className="flex-1" />

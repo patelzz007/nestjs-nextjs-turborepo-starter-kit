@@ -7,9 +7,14 @@ import { ColorPicker } from "@workspace/ui/components/color-picker";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Field, FieldDescription, FieldLabel } from "@workspace/ui/components/field";
 
+/** The overlay's paint: the picked colour, or nothing at all while it is empty. */
+export function overlayStyleFor(overlay: string | null): React.CSSProperties {
+	return { background: overlay ?? "transparent" };
+}
+
 export function ColorPicker4Example(): React.JSX.Element {
 	const [overlay, setOverlay] = useState<string | null>("rgb(15 23 42 / 0.55)");
-	const overlayStyle = useMemo((): React.CSSProperties => ({ background: overlay ?? "transparent" }), [overlay]);
+	const overlayStyle = useMemo((): React.CSSProperties => overlayStyleFor(overlay), [overlay]);
 
 	return (
 		<Card className="w-full max-w-sm overflow-hidden pt-0">

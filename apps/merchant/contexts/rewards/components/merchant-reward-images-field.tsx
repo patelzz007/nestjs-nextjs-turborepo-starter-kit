@@ -229,10 +229,13 @@ export function MerchantRewardImagesField({ tenantSlug, initialImages, onImagesC
 	);
 
 	const finishCrop = React.useCallback((): void => {
-		currentCrop?.image.close();
-		if (currentCrop !== null) {
-			URL.revokeObjectURL(currentCrop.previewUrl);
-		}
+		// Only the open crop dialog finishes a crop, so there is always one; the filter only satisfies the type.
+		[currentCrop]
+			.filter((crop) => crop !== null)
+			.forEach((crop) => {
+				crop.image.close();
+				URL.revokeObjectURL(crop.previewUrl);
+			});
 		setCropQueue(([, ...rest]) => rest);
 	}, [currentCrop]);
 
@@ -245,14 +248,11 @@ export function MerchantRewardImagesField({ tenantSlug, initialImages, onImagesC
 	);
 
 	const handleMove = React.useCallback((index: number, offset: number): void => {
+		// A photo offers a move only towards a neighbour, so it trades places with the one beside it.
 		setItems((current) => {
-			const target = index + offset;
-			const moving = current.at(index);
-			const other = current.at(target);
-			if (moving === undefined || other === undefined || target < 0) {
-				return current;
-			}
-			return current.map((item, position) => (position === index ? other : position === target ? moving : item));
+			const next = [...current];
+			next.splice(index + offset, 0, ...next.splice(index, 1));
+			return next;
 		});
 	}, []);
 

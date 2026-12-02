@@ -50,14 +50,14 @@ export class BootstrapSendsNoEmailError extends Error {
 }
 
 /** Refuses to build email machinery: the bootstrap transaction never requests an email. */
-class NoBootstrapEmails {
+export class NoBootstrapEmails {
 	public create(): NotificationsTransactionalPorts {
 		throw new BootstrapSendsNoEmailError();
 	}
 }
 
 /** A command-line process has no in-process subscribers; what must be durable is in the outbox already. */
-class NoAfterCommitSubscribers implements AfterCommitPublisher {
+export class NoAfterCommitSubscribers implements AfterCommitPublisher {
 	public publish(_event: DomainEvent): Promise<void> {
 		return Promise.resolve();
 	}
@@ -100,18 +100,35 @@ export function createSuperAdminBootstrap(config: TypedConfigService, prisma: Pr
 	};
 }
 
+/** The configuration the bootstrap runs with and its database client (not yet connected: Prisma connects on the first query). */
+export interface BootstrapConnection {
+	readonly config: TypedConfigService;
+	readonly prisma: PrismaService;
+}
+
+/** The API's own configuration from the process environment (`DATABASE_URL`, hashing cost, …) and a client for that database. */
+export function connectWithApiConfig(): BootstrapConnection {
+	const config = new TypedConfigService(getApiConfig());
+	return { config, prisma: new PrismaService(config) };
+}
+
 /**
- * Operational entry point: connects with the API's own configuration (`DATABASE_URL`, hashing cost,
- * …), runs the command, and always closes the connection. Returns the exit code.
+ * Operational entry point: connects (with the API's own configuration unless `connect` says otherwise) only
+ * once the arguments and the password are valid, runs the command, and always closes the connection.
+ * Returns the exit code.
  */
-export async function runSuperAdminBootstrap(argv: readonly string[], streams: BootstrapStreams, log: (line: string) => void): Promise<number> {
-	let prisma: PrismaService | undefined;
+export async function runSuperAdminBootstrap(
+	argv: readonly string[],
+	streams: BootstrapStreams,
+	log: (line: string) => void,
+	connect: () => BootstrapConnection = connectWithApiConfig,
+): Promise<number> {
+	let connection: BootstrapConnection | undefined;
 	const command = new SuperAdminBootstrapCommand({
 		createPasswordReader: (source: PasswordSource): PasswordReader => createPasswordReader(source, streams),
 		bootstrap: async (input: BootstrapSuperAdminInput): Promise<BootstrapOutcome> => {
-			const config = new TypedConfigService(getApiConfig());
-			prisma = new PrismaService(config);
-			return createSuperAdminBootstrap(config, prisma).bootstrap(input);
+			connection = connect();
+			return createSuperAdminBootstrap(connection.config, connection.prisma).bootstrap(input);
 		},
 		loginUrl: (): string => new TypedConfigService(getApiConfig()).clientApps.adminUrl,
 		log,
@@ -119,6 +136,6 @@ export async function runSuperAdminBootstrap(argv: readonly string[], streams: B
 	try {
 		return await command.execute(argv);
 	} finally {
-		await prisma?.$disconnect();
+		await connection?.prisma.$disconnect();
 	}
 }

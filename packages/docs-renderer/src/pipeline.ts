@@ -76,6 +76,8 @@ export async function createMarkdownRenderer(roots: ContentRoots): Promise<Markd
 	return async (markdown: string, filePath: string): Promise<RenderedMarkdown> => {
 		const file = new VFile({ value: markdown, path: filePath });
 		const output = await processor.process(file);
-		return { html: String(output), headings: output.data.headings ?? [] };
+		// rehypeHeadingIds always records the list (empty without headings); the type cannot know a plugin ran.
+		const { headings = [] } = output.data;
+		return { html: String(output), headings };
 	};
 }

@@ -76,10 +76,11 @@ export function isReplacedCover(before: string | null, after: string | null): bo
 	return before !== null && after !== null && before.startsWith(REPLACED_COVER_PREFIX) && OWN_COVER_PATTERN.test(after);
 }
 
-const ENTITIES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&nbsp;": " " };
+/** In decoding order: `&amp;` last, so `&amp;lt;` decodes to the text `&lt;`, not to `<`. */
+const ENTITIES: Readonly<Record<string, string>> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&nbsp;": " ", "&amp;": "&" };
 
 export function decodeEntities(text: string): string {
-	return text.replace(/&(?:amp|lt|gt|quot|#39|#x27|nbsp);/g, (entity) => ENTITIES[entity] ?? entity);
+	return Object.entries(ENTITIES).reduce((decoded, [entity, character]) => decoded.replaceAll(entity, character), text);
 }
 
 function textOf(html: string): string {
@@ -97,7 +98,7 @@ function attribute(tag: string, name: string): string | null {
 export function snapshotOf(html: string): PageSnapshot {
 	const title = /<title>(?<text>[\s\S]*?)<\/title>/.exec(html)?.groups?.text ?? "";
 	const h1 = /<h1\b[^>]*>(?<text>[\s\S]*?)<\/h1>/.exec(html)?.groups?.text ?? "";
-	const headingIds = [...html.matchAll(/<h[234]\b[^>]*\sid="(?<id>[^"]*)"/g)].map((match) => decodeEntities(match.groups?.id ?? ""));
+	const headingIds = [...html.matchAll(/<h[234]\b[^>]*\sid="(?<id>[^"]*)"/g)].map((match) => decodeEntities([match.groups?.id].join("")));
 	const [canonicalTag = ""] = /<link\b[^>]*rel="canonical"[^>]*>/.exec(html) ?? [];
 	const [ogImageTag = ""] = /<meta\b[^>]*property="og:image"[^>]*>/.exec(html) ?? [];
 	return { title: textOf(title), h1: textOf(h1), headingIds, canonical: attribute(canonicalTag, "href"), ogImage: attribute(ogImageTag, "content") };

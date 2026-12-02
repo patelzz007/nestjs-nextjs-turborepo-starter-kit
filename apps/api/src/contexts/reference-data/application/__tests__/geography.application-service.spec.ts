@@ -1,6 +1,11 @@
 import {
 	CityListQuerySchema,
+	CountryListQuerySchema,
+	GeoAutocompleteQuerySchema,
+	GeoExportQuerySchema,
 	RegionListQuerySchema,
+	StateListQuerySchema,
+	SubregionListQuerySchema,
 	epochMs,
 	type CreateCityInput,
 	type CreateCountryInput,
@@ -200,6 +205,18 @@ describe("GeographyApplicationService", () => {
 			await expect(service.createCity(SUPERADMIN, cityInput(404, 999))).rejects.toMatchObject({ message: "stateId does not reference an existing state" });
 			await expect(service.createCity(SUPERADMIN, cityInput(stateId, 999))).rejects.toMatchObject({ message: "countryId does not reference an existing country" });
 		});
+
+		it("create a country, a state under it and a city under both once every parent is live", async () => {
+			const regionId = geography.seed("region", { name: "Asia" });
+
+			const country = await service.createCountry(SUPERADMIN, countryInput({ regionId }));
+			const state = await service.createState(SUPERADMIN, stateInput(country.id));
+			const city = await service.createCity(SUPERADMIN, cityInput(state.id, country.id));
+
+			expect(country).toMatchObject({ name: "Malaysia", regionId });
+			expect(state).toMatchObject({ name: "Selangor", countryId: country.id });
+			expect(city).toMatchObject({ name: "Klang", stateId: state.id, countryId: country.id });
+		});
 	});
 
 	describe("deletes", () => {
@@ -301,6 +318,13 @@ describe("GeographyApplicationService", () => {
 			expect(audit.recorded).toEqual([result]);
 		});
 
+		it("with upsert but no valid row, reads no natural key and writes nothing", async () => {
+			const result = await service.importData(SUPERADMIN, { entity: "region", upsert: true, data: [{ name: "" }] });
+
+			expect(result).toMatchObject({ created: 0, updated: 0, skipped: 1 });
+			expect(geography.calls).not.toContain("liveNamedRows:region");
+		});
+
 		it("without upsert, never reads the live natural keys and inserts duplicates", async () => {
 			geography.seed("region", { name: "Asia" });
 
@@ -355,6 +379,16 @@ describe("GeographyApplicationService", () => {
 			await service.listCities(API_KEY, CityListQuerySchema.parse({}));
 
 			expect(reads.actors).toEqual([SUPERADMIN, API_KEY]);
+		});
+
+		it("answer the read port's lists, suggestions and export as they are", async () => {
+			await expect(service.autocomplete(SUPERADMIN, GeoAutocompleteQuerySchema.parse({ q: "kla" }))).resolves.toEqual([]);
+			await expect(service.exportData(SUPERADMIN, GeoExportQuerySchema.parse({}))).resolves.toEqual([]);
+			await expect(service.listSubregions(SUPERADMIN, SubregionListQuerySchema.parse({}))).resolves.toMatchObject({ items: [], total: 0 });
+			await expect(service.listCountries(SUPERADMIN, CountryListQuerySchema.parse({}))).resolves.toMatchObject({ items: [], total: 0 });
+			await expect(service.listStates(SUPERADMIN, StateListQuerySchema.parse({}))).resolves.toMatchObject({ items: [], total: 0 });
+
+			expect(reads.actors).toEqual([SUPERADMIN, SUPERADMIN, SUPERADMIN, SUPERADMIN, SUPERADMIN]);
 		});
 
 		it.each<["region" | "subregion" | "country" | "state" | "city", string]>([

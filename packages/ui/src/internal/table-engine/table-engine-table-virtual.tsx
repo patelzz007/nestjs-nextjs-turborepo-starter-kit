@@ -14,7 +14,7 @@
 // which the repo's lint gate rejects.
 // ============================================================
 
-import type { RuntimeValue } from "@workspace/shared";
+import { itemAt, type RuntimeValue } from "@workspace/shared";
 import {
 	useTableEngine,
 	useTableEngineAtom,
@@ -387,11 +387,8 @@ export function isTableEngineTableColumnVirtualizable<TData extends RowData>(
 	layout: TableEngineResolvedTableLayout,
 	mergedHeaderGroups: readonly TableEngineTableMergedHeaderGroup<TData>[],
 ): boolean {
-	if (!enabled || layout.width === "auto" || mergedHeaderGroups.length !== SINGLE_COLUMN_SPAN) {
-		return false;
-	}
 	const [headerGroup] = mergedHeaderGroups;
-	if (headerGroup === undefined) {
+	if (!enabled || layout.width === "auto" || mergedHeaderGroups.length !== SINGLE_COLUMN_SPAN || headerGroup === undefined) {
 		return false;
 	}
 	return headerGroup.headers.every((header) => header.colSpan <= SINGLE_COLUMN_SPAN) && headerGroup.coveredHeaders.size === 0;
@@ -540,21 +537,23 @@ function isBodyFrozen<TData extends RowData>(table: TableEngineCoreTable<TData>)
 const PINNED_PLACEHOLDER_CLASSES =
 	"data-pinned:isolate data-pinned:bg-[color:var(--table-engine-surface,var(--table-engine-card-surface,var(--background)))] [&[data-pinned=end][data-last-col=end]]:shadow-[inset_calc(1px*var(--table-engine-dir,1))_0_0_0_var(--border)] [&[data-pinned=start][data-last-col=start]]:shadow-[inset_calc(-1px*var(--table-engine-dir,1))_0_0_0_var(--border)]";
 
-function placeholderLastCol<TData extends RowData>(column: TableEngineColumn<TData>): "start" | "end" | undefined {
-	const isPinned = column.getIsPinned();
-	if (isPinned === "start" && column.getIsLastColumn("start")) {
-		return "start";
-	}
-	if (isPinned === "end" && column.getIsFirstColumn("end")) {
-		return "end";
-	}
-	return undefined;
+type TableEngineTablePinnedSide = "start" | "end";
+
+/** The edge a pinned block's innermost column draws its divider on: the last start column, the first end column. */
+function placeholderLastCol<TData extends RowData>(column: TableEngineColumn<TData>, side: TableEngineTablePinnedSide): TableEngineTablePinnedSide | undefined {
+	const innermost = side === "start" ? column.getIsLastColumn("start") : column.getIsFirstColumn("end");
+	return innermost ? side : undefined;
+}
+
+interface TableEngineTableVirtualPinnedPlaceholderCellProps<TData extends RowData> {
+	readonly column: TableEngineColumn<TData>;
+	/** The block the column is drawn in: the row lays start and end columns out from their own lists. */
+	readonly side: TableEngineTablePinnedSide;
 }
 
 /** A pinned column's cell in a spacer or status row: keeps the sticky surface continuous. */
-function TableEngineTableVirtualPinnedPlaceholderCell<TData extends RowData>({ column }: { readonly column: TableEngineColumn<TData> }): React.JSX.Element {
+function TableEngineTableVirtualPinnedPlaceholderCell<TData extends RowData>({ column, side }: TableEngineTableVirtualPinnedPlaceholderCellProps<TData>): React.JSX.Element {
 	const { tableLayout } = useTableEngine().props;
-	const isPinned = column.getIsPinned();
 	const pinnable = tableLayout.columnsPinnable && column.getCanPin();
 	const style: React.CSSProperties = {
 		...(pinnable ? getPinningStyles(column) : undefined),
@@ -564,8 +563,8 @@ function TableEngineTableVirtualPinnedPlaceholderCell<TData extends RowData>({ c
 		<td
 			aria-hidden="true"
 			style={style}
-			data-pinned={isPinned === false ? undefined : isPinned}
-			data-last-col={placeholderLastCol(column)}
+			data-pinned={side}
+			data-last-col={placeholderLastCol(column, side)}
 			className={cn("p-0", tableLayout.cellBorder ? "border-e" : undefined, pinnable ? PINNED_PLACEHOLDER_CLASSES : undefined)}
 		/>
 	);
@@ -589,32 +588,28 @@ function TableEngineTableVirtualUtilityRow<TData extends RowData>({
 }: TableEngineTableVirtualUtilityRowProps<TData>): React.JSX.Element {
 	const { tableLayout } = useTableEngine().props;
 	const hasRightPinnedColumns = hasTableEngineTableRightPinnedColumns(table);
-	const renderPlaceholder = (column: TableEngineColumn<TData>): React.JSX.Element => <TableEngineTableVirtualPinnedPlaceholderCell column={column} key={column.id} />;
+	const renderStartPlaceholder = (column: TableEngineColumn<TData>): React.JSX.Element => (
+		<TableEngineTableVirtualPinnedPlaceholderCell column={column} side="start" key={column.id} />
+	);
+	const renderEndPlaceholder = (column: TableEngineColumn<TData>): React.JSX.Element => (
+		<TableEngineTableVirtualPinnedPlaceholderCell column={column} side="end" key={column.id} />
+	);
 	return (
 		<tr aria-hidden={ariaHidden ? true : undefined}>
-			{table.getStartVisibleLeafColumns().map(renderPlaceholder)}
+			{table.getStartVisibleLeafColumns().map(renderStartPlaceholder)}
 			<td colSpan={Math.max(table.getCenterVisibleLeafColumns().length, 1)} className={centerCellClassName} style={centerCellStyle}>
 				{children}
 			</td>
 			{tableLayout.columnsResizable && hasRightPinnedColumns ? <TableEngineTableFillBodyCell /> : null}
-			{table.getEndVisibleLeafColumns().map(renderPlaceholder)}
+			{table.getEndVisibleLeafColumns().map(renderEndPlaceholder)}
 			{tableLayout.columnsResizable && !hasRightPinnedColumns ? <TableEngineTableFillBodyCell /> : null}
 		</tr>
 	);
 }
 
-/** Stands in for the rows outside the window, so the scroll height stays exact. */
-function TableEngineTableVirtualSpacer<TData extends RowData>({
-	table,
-	height,
-}: {
-	readonly table: TableEngineCoreTable<TData>;
-	readonly height: number;
-}): React.JSX.Element | null {
+/** Stands in for the rows outside the window, so the scroll height stays exact. Rendered only for a positive height. */
+function TableEngineTableVirtualSpacer<TData extends RowData>({ table, height }: { readonly table: TableEngineCoreTable<TData>; readonly height: number }): React.JSX.Element {
 	const style = React.useMemo((): React.CSSProperties => ({ height, padding: 0 }), [height]);
-	if (height <= 0) {
-		return null;
-	}
 	return <TableEngineTableVirtualUtilityRow table={table} ariaHidden centerCellClassName="p-0" centerCellStyle={style} />;
 }
 
@@ -729,10 +724,12 @@ function TableEngineTableVirtualBody<TData extends RowData>({
 
 	const top = topRows.map((row, index) => renderVirtualRow({ row, centerColumnWindow, pinnedBoundary: index === lastTopIndex && hasMiddleSection ? "top" : undefined }));
 	const center = isVirtualizationEnabled
-		? virtualItems.flatMap((virtualRow) => {
-				const row = centerRows.at(virtualRow.index);
-				return row === undefined ? [] : [renderVirtualRow({ row, rowRef: measureRowRef, rowIndex: virtualRow.index, centerColumnWindow })];
-			})
+		? // The virtualizer counts `centerRows`, so each item's slice holds exactly its row.
+			virtualItems.flatMap((virtualRow) =>
+				centerRows
+					.slice(virtualRow.index, virtualRow.index + 1)
+					.map((row) => renderVirtualRow({ row, rowRef: measureRowRef, rowIndex: virtualRow.index, centerColumnWindow })),
+			)
 		: centerRows.map((row, rowIndex) => renderVirtualRow({ row, rowIndex, centerColumnWindow }));
 	const bottom = bottomRows.map((row, index) =>
 		renderVirtualRow({ row, centerColumnWindow, pinnedBoundary: index === 0 && (topRows.length > 0 || hasMiddleSection) ? "bottom" : undefined }),
@@ -887,16 +884,12 @@ function TableEngineTableVirtualInner<TData extends RowData>({ table, virtualPro
 		[customGetScrollElement, viewportElements],
 	);
 
-	const resolveItemKey = React.useCallback(
-		(index: number): string | number => {
-			const row = centerRows.at(index);
-			if (row === undefined) {
-				return index;
-			}
-			return customGetItemKey === undefined ? row.id : customGetItemKey(index, row.original);
-		},
+	// The virtualizer only asks for indices below its count (`centerRows.length`); the index stands in otherwise.
+	const rowKeys = React.useMemo(
+		(): readonly (string | number)[] => centerRows.map((row, index): string | number => (customGetItemKey === undefined ? row.id : customGetItemKey(index, row.original))),
 		[centerRows, customGetItemKey],
 	);
+	const resolveItemKey = React.useCallback((index: number): string | number => itemAt(rowKeys, index, index), [rowKeys]);
 
 	const resolveEstimateSize = React.useCallback(
 		(index: number): number => {
@@ -926,8 +919,12 @@ function TableEngineTableVirtualInner<TData extends RowData>({ table, virtualPro
 		[viewportElements.containerElement],
 	);
 
-	const resolveColumnKey = React.useCallback((index: number): string | number => centerVisibleColumns.at(index)?.id ?? index, [centerVisibleColumns]);
-	const resolveColumnEstimateSize = React.useCallback((index: number): number => centerVisibleColumns.at(index)?.getSize() ?? 0, [centerVisibleColumns]);
+	// Read per index below the column count. Sizes are re-read every render (a handful of columns): `getSize()`
+	// follows the sizing state, which the column list's identity does not.
+	const columnKeys = React.useMemo((): readonly string[] => centerVisibleColumns.map((column): string => column.id), [centerVisibleColumns]);
+	const columnSizes = centerVisibleColumns.map((column): number => column.getSize());
+	const resolveColumnKey = React.useCallback((index: number): string | number => itemAt<string | number>(columnKeys, index, index), [columnKeys]);
+	const resolveColumnEstimateSize = React.useCallback((index: number): number => itemAt(columnSizes, index, 0), [columnSizes]);
 
 	const columnVirtualizerInput = React.useMemo(
 		(): TableEngineVirtualizerInput<HTMLTableCellElement> => ({

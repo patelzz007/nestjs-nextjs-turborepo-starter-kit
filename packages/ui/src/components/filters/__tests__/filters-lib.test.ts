@@ -12,8 +12,9 @@ import {
 	filterFilterOptions,
 	findFilterSchemaIssues,
 	foldFilterText,
+	findFilterFieldByPath,
+	findLiveFilterField,
 	formatFilterPath,
-	getCachedFilterIndex,
 	getFilterChildren,
 	getFilterField,
 	getFilterFieldChain,
@@ -86,14 +87,49 @@ describe("filters-lib: paths and index", () => {
 	it("reuses an index whose signature matches", (): void => {
 		const first = buildFilterIndex(FIELDS);
 		expect(buildFilterIndex([...FIELDS], first)).toBe(first);
-		expect(getCachedFilterIndex([...FIELDS])).toBe(getCachedFilterIndex([...FIELDS]));
 		expect(computeFilterSchemaSignature([STATUS])).not.toBe(computeFilterSchemaSignature([{ ...STATUS, options: [{ value: "open", label: "Open", exclusive: true }] }]));
+	});
+
+	it("signs editors, operators and counts by shape", (): void => {
+		const InlineEditor = (): null => null;
+		const variants: readonly FilterField[] = [
+			LAST,
+			{ ...LAST, editor: "text" },
+			{ ...LAST, editor: InlineEditor },
+			{ ...LAST, operators: IS },
+			{ ...LAST, operators: (): readonly FilterOperator[] => IS },
+			{ ...LAST, count: 3 },
+		];
+		const signatures = variants.map((field: FilterField): string => computeFilterSchemaSignature([field]));
+		expect(new Set(signatures).size).toBe(variants.length);
+		expect(computeFilterSchemaSignature([{ ...LAST, editor: (): null => null }])).toBe(computeFilterSchemaSignature([{ ...LAST, editor: InlineEditor }]));
+	});
+
+	it("has no children under an unknown path, and an empty query keeps the level", (): void => {
+		const index = buildFilterIndex(FIELDS);
+		expect(getFilterChildren(index, ["missing"])).toEqual([]);
+		expect(filterFilterLevel(FIELDS, "")).toBe(FIELDS);
+	});
+
+	it("finds a field in the current schema by its id path", (): void => {
+		expect(findFilterFieldByPath(FIELDS, ["name", "last"])).toBe(LAST);
+		expect(findFilterFieldByPath(FIELDS, ["name"])).toBe(NAME);
+		expect(findFilterFieldByPath(FIELDS, ["name", "middle"])).toBeUndefined();
+		expect(findFilterFieldByPath(FIELDS, ["first"])).toBeUndefined();
+		expect(findFilterFieldByPath(FIELDS, [])).toBeUndefined();
+	});
+
+	it("reads the live field at a path, falling back to the caller's copy", (): void => {
+		expect(findLiveFilterField(FIELDS, ["name", "last"], NAME)).toBe(LAST);
+		expect(findLiveFilterField(FIELDS, ["gone"], NAME)).toBe(NAME);
 	});
 
 	it("tells branches, selectable and pickable fields apart", (): void => {
 		expect(isFilterBranch(NAME)).toBe(true);
 		expect(isFilterFieldSelectable(NAME)).toBe(false);
 		expect(isFilterFieldSelectable({ ...NAME, selectable: true })).toBe(true);
+		expect(isFilterFieldSelectable({ ...LAST, disabled: true })).toBe(false);
+		expect(isFilterFieldSelectable(LAST)).toBe(true);
 		expect(isFilterFieldPickable({ ...NAME, selectable: true })).toBe(false);
 		expect(isFilterFieldPickable({ ...LAST, disabled: true })).toBe(false);
 		expect(getFilterFieldCount(NAME)).toBe(2);

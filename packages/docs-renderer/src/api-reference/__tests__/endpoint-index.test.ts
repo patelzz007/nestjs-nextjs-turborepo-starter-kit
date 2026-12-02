@@ -73,6 +73,14 @@ describe("endpoint index", () => {
 		expect(endpointAuth(accessWith({}))).toBe("session");
 	});
 
+	it("should list an operation no controller claims with no rules at all", () => {
+		const ghost = OpenApiDocumentSchema.parse({ paths: { "/x": { get: { operationId: "Ghost_get", tags: ["Redemptions"], responses: {} } } } });
+
+		expect(buildEndpointIndex(ghost, new Map())).toEqual([
+			expect.objectContaining({ auth: "unknown", superAdminOnly: false, permissions: [], rateLimits: [], summary: "", deprecated: false }),
+		]);
+	});
+
 	it("should refuse an operation whose tag has no reference page", () => {
 		const orphan = OpenApiDocumentSchema.parse({ paths: { "/x": { get: { operationId: "X_get", tags: ["NoSuchTag"], responses: {} } } } });
 		expect(() => buildEndpointIndex(orphan, new Map())).toThrow(/NoSuchTag/);

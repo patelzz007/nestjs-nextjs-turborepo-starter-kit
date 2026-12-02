@@ -65,6 +65,18 @@ describe("BoundedTtlCache", () => {
 		});
 	});
 
+	it("stores nothing without a positive lifetime, and counts the entries that expired but were not swept yet", () => {
+		const forever = new BoundedTtlCache<string, string>({ maxEntries: 5 });
+		expect(forever.set("a", "alpha")).toBe(false);
+		expect(forever.set("a", "alpha", 0)).toBe(false);
+
+		const cache = new BoundedTtlCache<string, string>({ maxEntries: 5, defaultTtlMs: 100 });
+		cache.set("a", "alpha", undefined, 0);
+		expect(cache.has("a", 50)).toBe(true);
+		expect(cache.has("missing")).toBe(false);
+		expect(cache.getDiagnostics(500)).toMatchObject({ entries: 1, expiredEntries: 1 });
+	});
+
 	it("deleteMany removes multiple keys", () => {
 		const cache = new BoundedTtlCache<string, string>({ maxEntries: 5, defaultTtlMs: 1000 });
 		cache.set("a", "1", 1000, 0);

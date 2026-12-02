@@ -11,11 +11,14 @@
 //
 // Import it as a namespace: `import * as CommandPrimitive from "@workspace/ui/components/command-primitive"`.
 
+import { itemAt } from "@workspace/shared";
 import * as React from "react";
 
 import { defaultCommandFilter, type CommandFilter } from "@workspace/ui/lib/command/command-filter";
 import { createCommandStore, type CommandStore } from "@workspace/ui/lib/command/command-store";
+import { requireDataAttribute } from "@workspace/ui/lib/core/data-attribute";
 import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 
 /** Dispatched on the highlighted option when Enter is pressed; the option runs its `onSelect`. */
 const ITEM_SELECT_EVENT = "command-item-select";
@@ -45,15 +48,16 @@ function useCommandContext(part: string): CommandContextValue {
 	return context;
 }
 
-function enabledItems(root: HTMLElement | null): readonly HTMLElement[] {
-	return root === null ? [] : Array.from(root.querySelectorAll<HTMLElement>(ITEM_SELECTOR));
+function enabledItems(root: HTMLElement): readonly HTMLElement[] {
+	return Array.from(root.querySelectorAll<HTMLElement>(ITEM_SELECTOR));
 }
 
+/** An item's value, from the `data-value` its own render writes (after the caller's props, so it is always there). */
 function itemValue(element: HTMLElement): string {
-	return element.getAttribute("data-value") ?? "";
+	return requireDataAttribute(element, "value");
 }
 
-function findItem(root: HTMLElement | null, value: string): HTMLElement | undefined {
+function findItem(root: HTMLElement, value: string): HTMLElement | undefined {
 	return enabledItems(root).find((element: HTMLElement): boolean => itemValue(element) === value);
 }
 
@@ -136,10 +140,11 @@ export const Root = React.forwardRef<HTMLDivElement, RootProps>(function Command
 	React.useLayoutEffect((): void => {
 		const searchChanged = previousSearch.current !== search;
 		previousSearch.current = search;
-		if (!searchChanged && findItem(rootRef.current, store.getSelectedValue()) !== undefined) {
+		const root = mountedElement(rootRef, "The command root");
+		if (!searchChanged && findItem(root, store.getSelectedValue()) !== undefined) {
 			return;
 		}
-		const first = enabledItems(rootRef.current).at(0);
+		const first = enabledItems(root).at(0);
 		const next = first === undefined ? "" : itemValue(first);
 		if (next !== store.getSelectedValue()) {
 			select(next);
@@ -147,13 +152,14 @@ export const Root = React.forwardRef<HTMLDivElement, RootProps>(function Command
 	}, [search, version, select, store]);
 
 	React.useEffect((): void => {
-		findItem(rootRef.current, selectedValue)?.scrollIntoView({ block: "nearest" });
+		findItem(mountedElement(rootRef, "The command root"), selectedValue)?.scrollIntoView({ block: "nearest" });
 	}, [selectedValue]);
 
 	const move = React.useCallback(
 		(step: number, edge?: "first" | "last"): void => {
-			const items = enabledItems(rootRef.current);
-			if (items.length === 0) {
+			const items = enabledItems(mountedElement(rootRef, "The command root"));
+			const [firstItem] = items;
+			if (firstItem === undefined) {
 				return;
 			}
 			const lastIndex = items.length - 1;
@@ -170,10 +176,8 @@ export const Root = React.forwardRef<HTMLDivElement, RootProps>(function Command
 			} else {
 				nextIndex = Math.min(Math.max(currentIndex + step, 0), lastIndex);
 			}
-			const target = items.at(nextIndex);
-			if (target !== undefined) {
-				select(itemValue(target));
-			}
+			// `nextIndex` is always one of the items: the first stands in only to type the read.
+			select(itemValue(itemAt(items, nextIndex, firstItem)));
 		},
 		[loop, select, store],
 	);
@@ -197,7 +201,7 @@ export const Root = React.forwardRef<HTMLDivElement, RootProps>(function Command
 				event.preventDefault();
 				move(0, "last");
 			} else if (event.key === "Enter") {
-				const target = findItem(rootRef.current, store.getSelectedValue());
+				const target = findItem(mountedElement(rootRef, "The command root"), store.getSelectedValue());
 				if (target !== undefined) {
 					event.preventDefault();
 					target.dispatchEvent(new Event(ITEM_SELECT_EVENT));
@@ -432,10 +436,9 @@ export const Item = React.forwardRef<HTMLDivElement, ItemProps>(function Command
 		(): boolean => false,
 	);
 
+	// Enter reaches enabled items only (the root finds its target among them), so a disabled item never gets here.
 	const runSelect = React.useEffectEvent((): void => {
-		if (!disabled) {
-			onSelect?.(value);
-		}
+		onSelect?.(value);
 	});
 	React.useEffect((): (() => void) | undefined => {
 		const element = ownRef.current;
@@ -494,8 +497,8 @@ export const Item = React.forwardRef<HTMLDivElement, ItemProps>(function Command
 			aria-disabled={disabled ? true : undefined}
 			data-selected={selected ? "true" : undefined}
 			data-disabled={disabled ? "true" : undefined}
-			data-value={value}
 			{...props}
+			data-value={value}
 			onClick={handleClick}
 			onMouseDown={handleMouseDown}
 			onPointerMove={handlePointerMove}>

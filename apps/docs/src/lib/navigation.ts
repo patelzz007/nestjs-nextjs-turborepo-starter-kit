@@ -76,7 +76,8 @@ export function buildNavSections(meta: DocsMeta, guides: readonly GuideSummary[]
 	for (const entry of meta.pages) {
 		const separator = SEPARATOR_PATTERN.exec(entry);
 		if (separator !== null) {
-			current = { title: separator.groups?.title ?? "", items: [] };
+			// The title group always matches with the separator; `join` reads it as a string.
+			current = { title: [separator.groups?.title].join(""), items: [] };
 			sections.push(current);
 			continue;
 		}

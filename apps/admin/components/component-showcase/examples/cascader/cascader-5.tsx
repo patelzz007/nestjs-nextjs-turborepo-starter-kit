@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useCallback, useState } from "react";
+import { requireMapValue } from "@workspace/shared";
 import { Badge, type BadgeProps } from "@workspace/ui/components/badge";
 import { Cascader, CascaderContent, CascaderEmpty, CascaderList, CascaderPanel, CascaderStatus, CascaderTrigger } from "@workspace/ui/components/cascader/cascader";
 import { CascaderItems } from "@workspace/ui/components/cascader/cascader-item";
@@ -104,7 +105,12 @@ function MemberAvatar({
 	);
 }
 
-const teams: readonly CascaderNode<Member>[] = [
+/** A team always lists its people: the people are what gets assigned. */
+interface Team extends CascaderNode<Member> {
+	readonly children: readonly CascaderNode<Member>[];
+}
+
+const teams: readonly Team[] = [
 	{
 		value: "engineering",
 		label: "Engineering",
@@ -289,10 +295,10 @@ const teams: readonly CascaderNode<Member>[] = [
  * payload-free `CascaderNodeBase`, so the typed member is read back through
  * this map rather than cast at the call site.
  */
-const membersByValue = new Map(teams.flatMap((team) => team.children ?? []).map((member): [string, CascaderNode<Member>] => [member.value, member]));
+const membersByValue = new Map(teams.flatMap((team) => team.children).map((member): [string, CascaderNode<Member>] => [member.value, member]));
 
 /** A team row keeps a plain label; a member row gets a face, a presence dot and a role chip. */
-function renderMemberLabel(node: CascaderNode<Member>, state: CascaderItemState<CascaderNode<Member>>): React.ReactNode {
+export function renderMemberLabel(node: CascaderNode<Member>, state: CascaderItemState<CascaderNode<Member>>): React.ReactNode {
 	if (state.branch) {
 		return <span className="w-full truncate text-start font-medium">{node.label}</span>;
 	}
@@ -321,10 +327,11 @@ function renderAssignee(selected: readonly CascaderNodeBase[]): React.ReactNode 
 	if (node === undefined) {
 		return <span className="truncate text-muted-foreground">Assign to someone</span>;
 	}
-	const member = membersByValue.get(node.value);
+	// Only people are leaves, so whoever is picked is in the lookup.
+	const member = requireMapValue(membersByValue, node.value, "member");
 	return (
 		<>
-			{member === undefined ? null : <MemberAvatar member={member} className="size-5" fallbackClassName="text-xs" />}
+			<MemberAvatar member={member} className="size-5" fallbackClassName="text-xs" />
 			<span className="truncate">{node.label}</span>
 		</>
 	);

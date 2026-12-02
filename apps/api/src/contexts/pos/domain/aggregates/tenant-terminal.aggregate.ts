@@ -39,6 +39,12 @@ export interface NewTerminal {
 	readonly pairingCode: IssuedPairingCode;
 }
 
+/** How a terminal registered in this unit of work came to be: who registered it and the first code they issued. */
+export interface TerminalRegistration {
+	readonly createdByUserId: string;
+	readonly firstCode: IssuedPairingCode;
+}
+
 /** What this unit of work changed, written by the repository. */
 export type TerminalChange =
 	| { readonly kind: "pairing_code_issued"; readonly code: IssuedPairingCode }
@@ -54,8 +60,8 @@ export class TenantTerminal {
 
 	private constructor(
 		private state: TenantTerminalState,
-		/** Who registered it; known only for a terminal registered in this unit of work. */
-		private readonly registeredByUserId: string | null,
+		/** Its registration; known only for a terminal registered in this unit of work. */
+		private readonly registered: TerminalRegistration | null,
 	) {}
 
 	public static register(terminal: NewTerminal): TenantTerminal {
@@ -70,7 +76,7 @@ export class TenantTerminal {
 				pairingCode: terminal.pairingCode,
 				pairedAt: null,
 			},
-			terminal.createdByUserId,
+			{ createdByUserId: terminal.createdByUserId, firstCode: terminal.pairingCode },
 		);
 	}
 
@@ -86,9 +92,9 @@ export class TenantTerminal {
 		return this.state.locationId;
 	}
 
-	/** The registering member of a terminal created in this unit of work; null for a loaded one. */
-	public get registrant(): string | null {
-		return this.registeredByUserId;
+	/** The registration of a terminal created in this unit of work (its registrant and first code); null for a loaded one. */
+	public get registration(): TerminalRegistration | null {
+		return this.registered;
 	}
 
 	public get pendingChange(): TerminalChange | null {

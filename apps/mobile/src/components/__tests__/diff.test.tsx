@@ -31,6 +31,22 @@ describe("DiffView", () => {
 		expect(screen.getByText("    const b = 2;", { includeHiddenElements: true })).toBeOnTheScreen();
 	});
 
+	it("reads a line out without a number when the diff gives it none", async () => {
+		await render(
+			<DiffView
+				lines={[
+					{ key: "a", kind: "addition", oldNumber: null, newNumber: null, text: "added" },
+					{ key: "d", kind: "deletion", oldNumber: null, newNumber: null, text: "deleted" },
+					{ key: "c", kind: "context", oldNumber: null, newNumber: null, text: "kept" },
+				]}
+			/>,
+		);
+
+		expect(screen.getByLabelText("Added line : added")).toBeOnTheScreen();
+		expect(screen.getByLabelText("Deleted line : deleted")).toBeOnTheScreen();
+		expect(screen.getByLabelText("Line : kept")).toBeOnTheScreen();
+	});
+
 	it("leaves the gutter empty on the side a line does not exist", async () => {
 		await render(<DiffView lines={LINES} />);
 

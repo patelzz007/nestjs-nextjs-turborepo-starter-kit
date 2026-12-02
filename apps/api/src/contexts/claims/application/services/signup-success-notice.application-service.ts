@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -107,7 +108,7 @@ export class SignupSuccessNoticeApplicationService {
 				try {
 					delivered += (await this.deliver(actor, owed.signupReferralId)) === "delivered" ? 1 : 0;
 				} catch (error) {
-					const failure = error instanceof Error ? error : new Error(String(error));
+					const failure: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 					failures.push(failure);
 					this.logger.error({ event: "signup_referral.notification_failed", signupReferralId: owed.signupReferralId, ...caughtErrorLogFields(failure) });
 				}

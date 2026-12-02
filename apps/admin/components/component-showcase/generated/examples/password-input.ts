@@ -5,12 +5,16 @@
 import type { ShowcaseFeatureExample, ShowcaseGuidelineExample } from "@/components/component-showcase/showcase-feature";
 
 import { PasswordInput1Example } from "@/components/component-showcase/examples/password-input/password-input-1";
+import { PasswordInput2Example } from "@/components/component-showcase/examples/password-input/password-input-2";
 import { PasswordInputDo1Example } from "@/components/component-showcase/examples/password-input/password-input-do-1";
 import { PasswordInputDont1Example } from "@/components/component-showcase/examples/password-input/password-input-dont-1";
 import { PasswordInputDo2Example } from "@/components/component-showcase/examples/password-input/password-input-do-2";
 import { PasswordInputDont2Example } from "@/components/component-showcase/examples/password-input/password-input-dont-2";
 
-export const FEATURE_EXAMPLES: readonly ShowcaseFeatureExample[] = [{ id: "c-password-input-1", label: "Overview", anchor: "overview", component: PasswordInput1Example }];
+export const FEATURE_EXAMPLES: readonly ShowcaseFeatureExample[] = [
+	{ id: "c-password-input-1", label: "Overview", anchor: "overview", component: PasswordInput1Example },
+	{ id: "c-password-input-2", label: "Floating Label", anchor: "floating-label", component: PasswordInput2Example },
+];
 
 export const GUIDELINE_EXAMPLES: readonly ShowcaseGuidelineExample[] = [
 	{ file: "password-input-do-1", component: PasswordInputDo1Example },

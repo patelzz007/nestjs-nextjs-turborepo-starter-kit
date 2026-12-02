@@ -22,6 +22,14 @@ const EXPECTED: Readonly<Record<KybDocumentScanStatus, { readonly label: string;
 	SCAN_FAILED: { label: "Scan failed – re-upload", accessible: false },
 };
 
+describe("MerchantKybStoredDocumentList layout", () => {
+	it("adds the caller's classes to its own spacing", () => {
+		const { container } = render(<MerchantKybStoredDocumentList documents={[documentWith("CLEAN")]} onView={vi.fn()} onDownload={vi.fn()} className="mt-4" />);
+
+		expect(container.querySelector("ul")?.className).toBe("space-y-2 mt-4");
+	});
+});
+
 describe("KYB document scan status", () => {
 	it.each(KybDocumentScanStatusSchema.options)("%s has a label and an access rule", (status: KybDocumentScanStatus) => {
 		expect(formatKybScanStatus(status)).toBe(EXPECTED[status].label);

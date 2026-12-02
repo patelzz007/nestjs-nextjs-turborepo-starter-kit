@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { GithubRepositoryParams } from "@workspace/shared";
 
 import type { LinkedGithubCredential } from "../../application/ports/github-credentials.port";
@@ -9,7 +9,7 @@ import { linkedTransportCredential } from "./linked-credential";
 /** Repository webhooks on GitHub, with the caller's token ("Webhooks: Read and write"). */
 @Injectable()
 export class GithubWebhooksAdapter implements GithubWebhooksPort {
-	public constructor(private readonly client: GithubWebhooksClient) {}
+	public constructor(@Inject(GithubWebhooksClient) private readonly client: Pick<GithubWebhooksClient, "canSee" | "createHook" | "deleteHook">) {}
 
 	public canSee(linked: LinkedGithubCredential, repository: GithubRepositoryParams): Promise<boolean> {
 		return this.client.canSee(linkedTransportCredential(linked), repository);

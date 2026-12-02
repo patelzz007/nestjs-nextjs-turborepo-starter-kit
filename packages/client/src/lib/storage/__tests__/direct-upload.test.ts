@@ -46,6 +46,21 @@ describe("uploadFileWithTicket", () => {
 		await expect(upload).rejects.toMatchObject({ kind: "unreachable" });
 	});
 
+	it("names a generic network error when fetch rejects with something that isn't an Error", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockRejectedValue("offline"));
+
+		await expect(uploadFileWithTicket(postTicket(), pdf())).rejects.toThrow("(network error)");
+	});
+
+	it("posts only the file for a ticket without fields, and names the status of a rejection without a body", async () => {
+		const fetchMock = vi.fn<FetchImpl>().mockResolvedValue(new Response(null, { status: 403 }));
+		vi.stubGlobal("fetch", fetchMock);
+
+		await expect(uploadFileWithTicket({ ...postTicket(), fields: undefined }, pdf())).rejects.toThrow("Object storage rejected the upload (HTTP 403)");
+		const body = fetchMock.mock.calls[LIST_SLOT_INDEX.first]?.[LIST_SLOT_INDEX.second]?.body;
+		expect(body instanceof FormData ? [...body.keys()] : []).toEqual(["file"]);
+	});
+
 	it("reports a storage rejection with its status", async () => {
 		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(new Response("policy expired", { status: 403 })));
 

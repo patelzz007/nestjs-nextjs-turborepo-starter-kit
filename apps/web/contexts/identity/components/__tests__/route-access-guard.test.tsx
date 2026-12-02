@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, render, renderHook, screen } from "@testing-library/react";
-import { PERMISSION } from "@workspace/shared";
+import { epochMs, FeatureFlagBundleSchema, PERMISSION, type FeatureFlagBundle } from "@workspace/shared";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useCanAccessWebPath, WebRouteAccessGuard } from "@/contexts/identity/components/route-access-guard";
 import { WebSessionTestProvider, type WebSessionState } from "@/contexts/identity/components/web-authorization-provider";
+import { WEB_ACTIVITY_FEATURE } from "@/lib/feature-flags";
 import type { WebRouteAccessRule } from "@/lib/navigation/route-access";
 import { ROUTES } from "@/lib/routes";
 import { GUEST_SESSION_STATE, signedInSession } from "@/testing/session";
@@ -19,20 +20,34 @@ vi.mock("next/navigation", () => ({
 }));
 
 const ORDERS_PATH = "/dashboard/orders";
+const FLAGGED_PATH = "/dashboard/activity";
 
 const RULES: readonly WebRouteAccessRule[] = [
 	{ pattern: ROUTES.dashboard.wallet, audience: "signed-in" },
 	{ pattern: ORDERS_PATH, audience: "signed-in", authorization: { permissions: [PERMISSION.ORDER.LIST] } },
+	{ pattern: FLAGGED_PATH, audience: "signed-in", featureFlag: WEB_ACTIVITY_FEATURE },
 ];
+
+/** A bundle that turns the web activity page on or off. */
+function activityBundle(on: boolean): FeatureFlagBundle {
+	return FeatureFlagBundleSchema.parse({
+		version: 3,
+		app: "web",
+		evaluatedAt: epochMs(1_800_000_000_000),
+		nextChangeAt: null,
+		flags: [{ key: WEB_ACTIVITY_FEATURE, on, source: "KILL_SWITCH", revision: null, ruleId: null }],
+		configs: [],
+	});
+}
 
 afterEach(() => {
 	cleanup();
 });
 
-function renderGuard(pathname: string, session: WebSessionState): void {
+function renderGuard(pathname: string, session: WebSessionState, featureFlags: FeatureFlagBundle | null = null): void {
 	pathnameMock.mockReturnValue(pathname);
 	render(
-		<WebSessionTestProvider session={session}>
+		<WebSessionTestProvider session={session} featureFlags={featureFlags}>
 			<WebRouteAccessGuard rules={RULES}>
 				<div>page-content</div>
 			</WebRouteAccessGuard>
@@ -45,6 +60,14 @@ describe("WebRouteAccessGuard", () => {
 		renderGuard(ROUTES.dashboard.wallet, signedInSession());
 
 		expect(screen.getByText("page-content")).toBeDefined();
+	});
+
+	it("renders a flagged page while its flag is on, and says it isn't available yet once it is off", () => {
+		renderGuard(FLAGGED_PATH, signedInSession(), activityBundle(true));
+		expect(screen.getByText("page-content")).toBeDefined();
+		cleanup();
+		renderGuard(FLAGGED_PATH, signedInSession(), activityBundle(false));
+		expect(screen.getByText("Not available yet")).toBeDefined();
 	});
 
 	it("renders URLs without a rule untouched (the not-found page handles them)", () => {

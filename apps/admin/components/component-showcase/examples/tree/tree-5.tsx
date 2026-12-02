@@ -69,6 +69,11 @@ function getFileIcon(type?: FileItem["type"], isExpanded?: boolean): React.JSX.E
 }
 
 /** The sample data for an id. Every id the tree asks for comes from `items` itself, so a miss is a typo in the data. */
+/** The ids under an item; none for a leaf. */
+export function childrenOf(itemId: string): string[] {
+	return lookupItem(itemId).children ?? [];
+}
+
 function lookupItem(itemId: string): FileItem {
 	const item = items[itemId];
 	if (item === undefined) {
@@ -90,7 +95,7 @@ export function Tree5Example(): React.JSX.Element {
 		isItemFolder: (item) => (item.getItemData().children?.length ?? 0) > 0,
 		dataLoader: {
 			getItem: lookupItem,
-			getChildren: (itemId) => lookupItem(itemId).children ?? [],
+			getChildren: childrenOf,
 		},
 		features: [syncDataLoaderFeature, hotkeysCoreFeature],
 	});

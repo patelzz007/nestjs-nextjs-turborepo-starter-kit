@@ -19,6 +19,8 @@ export interface RolePickerProps {
 	readonly excludedRoleIds: ReadonlySet<string>;
 	/** Whether the session may list roles (`role.list`); without it no search runs. */
 	readonly enabled: boolean;
+	/** A floating label on the picker's outline, in place of a separate `<label>`. */
+	readonly label?: string | undefined;
 }
 
 /**
@@ -34,7 +36,7 @@ export function assignableRoleOptions(roles: readonly Pick<RoleListItem, "id" | 
  * `ROLE_PICKER_RESULT_LIMIT` matches per query). The chosen role's name is kept when the next search no
  * longer matches it, so the closed picker always shows a name, never an id.
  */
-export function RolePicker({ id, value, onChange, excludedRoleIds, enabled }: RolePickerProps): React.JSX.Element {
+export function RolePicker({ id, value, onChange, excludedRoleIds, enabled, label }: RolePickerProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [search, setSearch] = React.useState<string>("");
 	const [chosenLabel, setChosenLabel] = React.useState<string | undefined>(undefined);
@@ -58,6 +60,7 @@ export function RolePicker({ id, value, onChange, excludedRoleIds, enabled }: Ro
 	return (
 		<SearchableEntityPicker
 			id={id}
+			label={label}
 			value={value}
 			onChange={handleChange}
 			options={options}

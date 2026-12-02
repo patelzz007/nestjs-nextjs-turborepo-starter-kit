@@ -1,11 +1,14 @@
-import { assertNever, type GithubAccountStatus } from "@workspace/shared";
+import type { GithubAccountStatus } from "@workspace/shared";
 
 import { formatDateTime } from "@/lib/format/dates";
 
 export const TOKEN_LINKED_MESSAGE = "GitHub token linked.";
 export const TOKEN_UNLINKED_MESSAGE = "GitHub token removed.";
 
-/** What the page says about the caller's link: off, not linked, linked (and until when), or rejected by GitHub. */
+/**
+ * What the page says about the caller's link: off, not linked, linked (and until when), or rejected by GitHub. Every
+ * status returns, so a new one fails to compile here (the declared `string` return) until it has its words.
+ */
 export function githubTokenSummary(status: GithubAccountStatus): string {
 	switch (status.status) {
 		case "off":
@@ -19,7 +22,5 @@ export function githubTokenSummary(status: GithubAccountStatus): string {
 			return status.tokenExpiresAt === null
 				? `Linked as ${status.login} since ${formatDateTime(status.linkedAt)}. The token does not expire.`
 				: `Linked as ${status.login}. The token expires ${formatDateTime(status.tokenExpiresAt)}.`;
-		default:
-			return assertNever(status, "GitHub account status");
 	}
 }

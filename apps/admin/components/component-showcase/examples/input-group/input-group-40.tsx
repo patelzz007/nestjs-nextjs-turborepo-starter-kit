@@ -12,16 +12,23 @@ const DEFAULT_VISIBILITY = "Private";
 
 const VISIBILITY_OPTIONS: readonly string[] = [DEFAULT_VISIBILITY, "Team", "Public"];
 
+interface ChoiceMenuItemProps {
+	readonly choice: string;
+	readonly onChoose: (choice: string) => void;
+	readonly children: React.ReactNode;
+}
+
+/** A menu row that reports its own choice, so the menu binds one stable handler. */
+function ChoiceMenuItem({ choice, onChoose, children }: ChoiceMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(choice);
+	}, [choice, onChoose]);
+
+	return <DropdownMenuItem onClick={handleClick}>{children}</DropdownMenuItem>;
+}
+
 export function InputGroup40Example(): React.JSX.Element {
 	const [visibility, setVisibility] = useState(DEFAULT_VISIBILITY);
-
-	// Each menu item carries its option in `data-value`, so one handler serves them all.
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { value } = event.currentTarget.dataset;
-		if (value !== undefined) {
-			setVisibility(value);
-		}
-	}, []);
 
 	return (
 		<Field className="max-w-sm">
@@ -41,9 +48,9 @@ export function InputGroup40Example(): React.JSX.Element {
 						<DropdownMenuContent align="end" className="w-28">
 							<DropdownMenuGroup>
 								{VISIBILITY_OPTIONS.map((item) => (
-									<DropdownMenuItem key={item} data-value={item} onClick={handleSelect}>
+									<ChoiceMenuItem key={item} choice={item} onChoose={setVisibility}>
 										{item}
-									</DropdownMenuItem>
+									</ChoiceMenuItem>
 								))}
 							</DropdownMenuGroup>
 						</DropdownMenuContent>

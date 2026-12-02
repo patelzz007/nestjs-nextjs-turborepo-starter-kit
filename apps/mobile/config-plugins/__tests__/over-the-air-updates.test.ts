@@ -25,6 +25,7 @@ describe("overTheAirUpdates", () => {
 
 	it("is off without a project, leaving the app on the JavaScript it was built with", () => {
 		expect(overTheAirUpdates(undefined, { router: {} })).toStrictEqual({ runtimeVersion: { policy: "fingerprint" }, updates: { enabled: false }, extra: { router: {} } });
+		expect(overTheAirUpdates(undefined, undefined)).toStrictEqual({ runtimeVersion: { policy: "fingerprint" }, updates: { enabled: false } });
 	});
 });
 

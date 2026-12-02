@@ -44,7 +44,7 @@ export class Membership extends AggregateRoot<TenantsDomainEvent> {
 		const role = MembershipRoleSchema.safeParse(state.role);
 		const status = MembershipStatusSchema.safeParse(state.status);
 		if (!role.success || !status.success) {
-			throw new CorruptAggregateStateError("tenant", state.id);
+			throw new CorruptAggregateStateError("membership", state.id);
 		}
 		return new Membership(state.id, state.tenantId, state.userId, role.data, status.data, state.displayName, LocationScope.fromRows(state.scopeRows));
 	}

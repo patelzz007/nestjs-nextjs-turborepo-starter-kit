@@ -24,7 +24,6 @@ import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Card } from "@workspace/ui/components/card";
 import { DatePicker } from "@workspace/ui/components/date-picker";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, type SelectOption } from "@workspace/ui/components/select";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -32,6 +31,7 @@ import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels
 import Link from "next/link";
 import { useProgressRouter } from "@workspace/client/lib/navigation/use-progress-router";
 import * as React from "react";
+import { z } from "zod";
 import { appRoute } from "@workspace/client/lib/navigation/app-route";
 
 const ROLE_CHANGE_LABELS: UiKitLabelsOverride<"alertDialog"> = { confirm: "Change role", loading: "Changing…" };
@@ -120,7 +120,8 @@ function MemberRoleCard({ tenantSlug, member, roles, locations }: MemberRoleCard
 	const { api } = useAuth();
 	const queryClient = useQueryClient();
 	const [roleId, setRoleId] = React.useState<string>(member.roleId);
-	const [confirming, setConfirming] = React.useState<boolean>(false);
+	/** The role the confirmation dialog is asking about (`null` while it is closed). */
+	const [confirming, setConfirming] = React.useState<TenantRoleResponse | null>(null);
 	const options: readonly SelectOption<string>[] = roles.map((role) => ({ value: role.id, label: role.name }));
 	const chosen = roles.find((role) => role.id === roleId);
 	const storesLabel =
@@ -128,8 +129,7 @@ function MemberRoleCard({ tenantSlug, member, roles, locations }: MemberRoleCard
 
 	const changeMutation = api.tenantAccess.changeMemberRole.useMutation({
 		onSuccess: async (): Promise<void> => {
-			setConfirming(false);
-			toastMessage.success({ title: `Role changed to ${chosen?.name ?? "the new role"}` });
+			setConfirming(null);
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: apiRouter.tenantAccess.roles.scopeKey({ tenantSlug }) }),
 				queryClient.invalidateQueries({ queryKey: apiRouter.tenants.listMembers.scopeKey({ tenantSlug }) }),
@@ -138,20 +138,38 @@ function MemberRoleCard({ tenantSlug, member, roles, locations }: MemberRoleCard
 	});
 
 	const handleRoleChange = React.useCallback((value: string | null): void => {
-		if (value !== null) {
-			setRoleId(value);
+		// A cleared select (null) joins to "", which names no role: nothing to change to.
+		setRoleId([value].join(""));
+	}, []);
+	// Offered only for a listed role other than the member's own.
+	const openConfirm = React.useMemo((): (() => void) | undefined => {
+		if (chosen === undefined || chosen.id === member.roleId) {
+			return undefined;
 		}
+		return (): void => {
+			changeMutation.reset();
+			setConfirming(chosen);
+		};
+	}, [changeMutation, chosen, member.roleId]);
+	// The dialog has no trigger of its own ("Change role" opens it), so it only ever reports closing.
+	const handleDialogClose = React.useCallback((): void => {
+		setConfirming(null);
 	}, []);
-	const openConfirm = React.useCallback((): void => {
-		changeMutation.reset();
-		setConfirming(true);
-	}, [changeMutation]);
-	const handleDialogChange = React.useCallback((open: boolean): void => {
-		setConfirming(open);
-	}, []);
-	const confirm = React.useCallback((): void => {
-		changeMutation.mutate({ tenantSlug, membershipId: member.membershipId, roleId });
-	}, [changeMutation, member.membershipId, roleId, tenantSlug]);
+	const confirm = React.useMemo((): (() => void) | undefined => {
+		if (confirming === null) {
+			return undefined;
+		}
+		return (): void => {
+			changeMutation.mutate(
+				{ tenantSlug, membershipId: member.membershipId, roleId: confirming.id },
+				{
+					onSuccess: (): void => {
+						toastMessage.success({ title: `Role changed to ${confirming.name}` });
+					},
+				},
+			);
+		};
+	}, [changeMutation, confirming, member.membershipId, tenantSlug]);
 
 	return (
 		<Card className="gap-4 p-6">
@@ -162,9 +180,8 @@ function MemberRoleCard({ tenantSlug, member, roles, locations }: MemberRoleCard
 			<p className="text-sm text-muted-foreground">Stores: {storesLabel}</p>
 			<div className="flex flex-wrap items-end gap-3">
 				<div className="w-full max-w-xs space-y-2">
-					<Label htmlFor="member-role">Change role to</Label>
 					<Select items={options} value={roleId} onValueChange={handleRoleChange} disabled={changeMutation.isPending}>
-						<SelectTrigger id="member-role">
+						<SelectTrigger id="member-role" label="Change role to">
 							<SelectValue placeholder="Choose a role" />
 						</SelectTrigger>
 						<SelectContent>
@@ -176,14 +193,19 @@ function MemberRoleCard({ tenantSlug, member, roles, locations }: MemberRoleCard
 						</SelectContent>
 					</Select>
 				</div>
-				<Button type="button" variant="outline" onClick={openConfirm} disabled={roleId === member.roleId}>
+				<Button type="button" variant="outline" onClick={openConfirm} disabled={openConfirm === undefined}>
 					Change role
 				</Button>
 			</div>
-			<AlertDialog open={confirming} onOpenChange={handleDialogChange}>
-				<AlertDialogContent align="start" actionOrder="cancel-first" labels={ROLE_CHANGE_LABELS} confirmLoading={changeMutation.isPending} onConfirm={confirm}>
+			<AlertDialog open={confirming !== null} onOpenChange={handleDialogClose}>
+				<AlertDialogContent
+					align="start"
+					actionOrder="cancel-first"
+					labels={ROLE_CHANGE_LABELS}
+					confirmLoading={changeMutation.isPending}
+					{...(confirm === undefined ? {} : { onConfirm: confirm })}>
 					<AlertDialogTitle>
-						Make {member.fullName} a {chosen?.name ?? "new role"}?
+						Make {member.fullName} a {confirming?.name}?
 					</AlertDialogTitle>
 					<AlertDialogDescription>Their permissions change at once. Extra permissions they were given stay until they end.</AlertDialogDescription>
 					<InlineError error={changeMutation.error} />
@@ -220,10 +242,9 @@ function MemberGrantsCard({ tenantSlug, member, locations, timeZone }: MemberGra
 		},
 	});
 
-	const handleDialogChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setToRevoke(null);
-		}
+	// The dialog has no trigger of its own ("Take back" on a row opens it), so it only ever reports closing.
+	const handleDialogClose = React.useCallback((): void => {
+		setToRevoke(null);
 	}, []);
 	const askRevoke = React.useCallback(
 		(grant: TenantGrantResponse): void => {
@@ -232,10 +253,13 @@ function MemberGrantsCard({ tenantSlug, member, locations, timeZone }: MemberGra
 		},
 		[revokeMutation],
 	);
-	const confirmRevoke = React.useCallback((): void => {
-		if (toRevoke !== null) {
-			revokeMutation.mutate({ tenantSlug, grantId: toRevoke.id });
+	const confirmRevoke = React.useMemo((): (() => void) | undefined => {
+		if (toRevoke === null) {
+			return undefined;
 		}
+		return (): void => {
+			revokeMutation.mutate({ tenantSlug, grantId: toRevoke.id });
+		};
 	}, [revokeMutation, tenantSlug, toRevoke]);
 
 	return (
@@ -256,8 +280,13 @@ function MemberGrantsCard({ tenantSlug, member, locations, timeZone }: MemberGra
 				</ul>
 			)}
 			<GiveGrantForm tenantSlug={tenantSlug} membershipId={member.membershipId} locations={locations} timeZone={timeZone} onGiven={refresh} />
-			<AlertDialog open={toRevoke !== null} onOpenChange={handleDialogChange}>
-				<AlertDialogContent align="start" actionOrder="cancel-first" labels={REVOKE_LABELS} confirmLoading={revokeMutation.isPending} onConfirm={confirmRevoke}>
+			<AlertDialog open={toRevoke !== null} onOpenChange={handleDialogClose}>
+				<AlertDialogContent
+					align="start"
+					actionOrder="cancel-first"
+					labels={REVOKE_LABELS}
+					confirmLoading={revokeMutation.isPending}
+					{...(confirmRevoke === undefined ? {} : { onConfirm: confirmRevoke })}>
 					<AlertDialogTitle>Take back “{toRevoke === null ? "" : permissionLabel(toRevoke.permission)}”?</AlertDialogTitle>
 					<AlertDialogDescription>{member.fullName} loses it at once. Their role is not affected.</AlertDialogDescription>
 					<InlineError error={revokeMutation.error} />
@@ -337,16 +366,16 @@ function GiveGrantForm({ tenantSlug, membershipId, locations, timeZone, onGiven 
 	});
 
 	const handlePermission = React.useCallback((value: string | null): void => {
-		setPermission(value ?? "");
+		// A cleared select (null) joins to "" — no permission picked.
+		setPermission([value].join(""));
 	}, []);
 	const handleStore = React.useCallback((value: string | null): void => {
-		setStore(value ?? EVERY_STORE);
+		// A cleared select (null) means every store again.
+		setStore(z.string().catch(EVERY_STORE).parse(value));
 	}, []);
 	const handleDuration = React.useCallback((value: string | null): void => {
-		const parsed = AccessDurationSchema.safeParse(value);
-		if (parsed.success) {
-			setDuration(parsed.data);
-		}
+		// The select offers only the schema's values; anything else keeps the current choice.
+		setDuration((current) => AccessDurationSchema.catch(current).parse(value));
 	}, []);
 
 	const handleSubmit = React.useCallback(
@@ -379,9 +408,8 @@ function GiveGrantForm({ tenantSlug, membershipId, locations, timeZone, onGiven 
 			<h3 className="text-sm font-semibold text-foreground">Give a permission</h3>
 			<div className="grid gap-4 sm:grid-cols-3">
 				<div className="space-y-2">
-					<Label htmlFor="grant-permission">Permission</Label>
 					<Select items={PERMISSION_OPTIONS} value={permission === "" ? null : permission} onValueChange={handlePermission} disabled={grantMutation.isPending}>
-						<SelectTrigger id="grant-permission">
+						<SelectTrigger id="grant-permission" label="Permission">
 							<SelectValue placeholder="Choose a permission" />
 						</SelectTrigger>
 						<SelectContent>
@@ -399,9 +427,8 @@ function GiveGrantForm({ tenantSlug, membershipId, locations, timeZone, onGiven 
 					</Select>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="grant-store">Where</Label>
 					<Select items={storeOptions} value={store} onValueChange={handleStore} disabled={grantMutation.isPending}>
-						<SelectTrigger id="grant-store">
+						<SelectTrigger id="grant-store" label="Where">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -414,9 +441,8 @@ function GiveGrantForm({ tenantSlug, membershipId, locations, timeZone, onGiven 
 					</Select>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="grant-duration">For how long</Label>
 					<Select items={ACCESS_DURATION_OPTIONS} value={duration} onValueChange={handleDuration} disabled={grantMutation.isPending}>
-						<SelectTrigger id="grant-duration">
+						<SelectTrigger id="grant-duration" label="For how long">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -431,8 +457,7 @@ function GiveGrantForm({ tenantSlug, membershipId, locations, timeZone, onGiven 
 			</div>
 			{duration === "custom" ? (
 				<div className="max-w-xs space-y-2">
-					<Label htmlFor="grant-until">Last day</Label>
-					<DatePicker id="grant-until" value={untilDate} onValueChange={setUntilDate} placeholder="Pick a date" disabled={grantMutation.isPending} />
+					<DatePicker id="grant-until" label="Last day" value={untilDate} onValueChange={setUntilDate} placeholder="Pick a date" disabled={grantMutation.isPending} />
 				</div>
 			) : null}
 			{error === null ? null : (

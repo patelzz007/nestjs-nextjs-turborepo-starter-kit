@@ -129,6 +129,18 @@ describe("On this page", () => {
 		expect(screen.getByRole("button", { name: "Link copied" })).toBeTruthy();
 	});
 
+	it("should copy the page's own link before any section is reached", async () => {
+		stubLayout();
+		const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+		await renderWithRouter(<ArticlePage page={guidePage({ html: headingsHtml() })} />);
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+			await Promise.resolve();
+		});
+		expect(writeText.mock.lastCall?.at(0)).not.toContain("#");
+	});
+
 	it("should open the timeline in a sheet from the phone bar, and close it when an entry is picked", async () => {
 		stubLayout();
 		await renderWithRouter(<ArticlePage page={guidePage({ html: headingsHtml() })} />);

@@ -3,7 +3,21 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Autocomplete, AutocompleteContent, AutocompleteEmpty, AutocompleteInput, AutocompleteItem, AutocompleteList } from "../autocomplete";
+import {
+	Autocomplete,
+	AutocompleteArrow,
+	AutocompleteCollection,
+	AutocompleteContent,
+	AutocompleteEmpty,
+	AutocompleteGroup,
+	AutocompleteGroupLabel,
+	AutocompleteInput,
+	AutocompleteItem,
+	AutocompleteList,
+	AutocompleteSeparator,
+	AutocompleteStatus,
+	AutocompleteValue,
+} from "../autocomplete";
 import { UiKitTestProviders } from "../../testing/ui-kit-test-providers";
 
 /** jsdom has no ResizeObserver; base-ui's popup and scroll area expect one. */
@@ -48,6 +62,36 @@ function Fixture({ value, onValueChange, disabled, invalid, loading, inputRef, c
 				<AutocompleteList>{renderFruit}</AutocompleteList>
 			</AutocompleteContent>
 		</Autocomplete>
+	);
+}
+
+interface ProduceGroup {
+	readonly value: string;
+	readonly items: readonly string[];
+}
+
+const GROUPS: readonly ProduceGroup[] = [
+	{ value: "Fruit", items: ["Apple", "Pear"] },
+	{ value: "Veg", items: ["Kale"] },
+];
+
+function renderRowItem(item: string): React.JSX.Element {
+	return (
+		<AutocompleteItem key={item} value={item}>
+			{item}
+		</AutocompleteItem>
+	);
+}
+
+function renderGroup(group: ProduceGroup, index: number): React.JSX.Element {
+	return (
+		<React.Fragment key={group.value}>
+			{index > 0 ? <AutocompleteSeparator /> : null}
+			<AutocompleteGroup items={group.items}>
+				<AutocompleteGroupLabel>{group.value}</AutocompleteGroupLabel>
+				<AutocompleteCollection>{renderRowItem}</AutocompleteCollection>
+			</AutocompleteGroup>
+		</React.Fragment>
 	);
 }
 
@@ -110,6 +154,37 @@ describe("Autocomplete", () => {
 		rerender(<Fixture loading />);
 		expect(screen.getByRole("combobox").dataset.loading).toBe("");
 		expect(screen.getByRole("combobox").className).toContain("opacity-60");
+	});
+
+	it("draws grouped suggestions with labels, a separator, a status, a value readout and a backdrop", async (): Promise<void> => {
+		render(
+			<Autocomplete items={GROUPS}>
+				<AutocompleteInput aria-label="Produce" showTrigger />
+				<AutocompleteValue />
+				<AutocompleteContent showBackdrop>
+					<AutocompleteStatus>Two groups</AutocompleteStatus>
+					<AutocompleteArrow />
+					<AutocompleteList>{renderGroup}</AutocompleteList>
+				</AutocompleteContent>
+			</Autocomplete>,
+			{ wrapper: UiKitTestProviders },
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Show suggestions" }));
+		await screen.findAllByRole("option", { hidden: true });
+		expect(document.querySelectorAll("[data-slot=autocomplete-group-label]")).toHaveLength(GROUPS.length);
+		expect(document.querySelector("[data-slot=autocomplete-separator]")).not.toBeNull();
+		expect(document.querySelector("[data-slot=autocomplete-backdrop]")).not.toBeNull();
+		expect(document.querySelector("[data-slot=autocomplete-status]")).not.toBeNull();
+	});
+
+	it("leaves no room at the input's end without a trigger or clear button", (): void => {
+		render(
+			<Autocomplete items={FRUITS}>
+				<AutocompleteInput aria-label="Plain" />
+			</Autocomplete>,
+			{ wrapper: UiKitTestProviders },
+		);
+		expect(screen.getByRole("combobox", { name: "Plain" }).className).not.toContain("pe-8");
 	});
 
 	it("forwards the input ref and merges className", (): void => {

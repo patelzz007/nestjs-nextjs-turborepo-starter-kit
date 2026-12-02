@@ -62,4 +62,12 @@ describe("resetTabStack", () => {
 		resetTabStack(atFirst.navigator, "home");
 		expect(atFirst.dispatched).toStrictEqual([]);
 	});
+
+	it("sends nothing while the tab navigator has no state yet", () => {
+		const dispatch = jest.fn();
+
+		resetTabStack({ getState: (): NavigationState | undefined => undefined, dispatch }, "settings");
+
+		expect(dispatch).not.toHaveBeenCalled();
+	});
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { itemAt } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -38,8 +39,9 @@ import {
 	computeFilterSchemaSignature,
 	createFilterIdFactory,
 	DEFAULT_FILTER_MAX_PATH_SEGMENTS,
+	buildFilterIndex,
 	findFilterSchemaIssues,
-	getCachedFilterIndex,
+	findLiveFilterField,
 	formatFilterPath,
 	getFilterField,
 	warnFilterOnce,
@@ -61,6 +63,7 @@ import {
 	moveFilterNode,
 	moveFilterNodeTo,
 	removeFilterNode,
+	requireFilterChildLocation,
 	setFilterCombinator,
 	toggleFilterCombinator,
 	unwrapFilterGroup,
@@ -79,6 +82,7 @@ import type {
 	FilterEditorRegistry,
 	FilterEmptyStateContext,
 	FilterField,
+	FilterIndex,
 	FilterLabels,
 	FilterOperator,
 	FilterQuery,
@@ -238,13 +242,19 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 	const resolutionStore = React.useMemo(createFilterResolutionStore, []);
 
 	// `fields` is an inline literal at most call sites: the cheap signature runs
-	// every render, and the index memoizes on it.
+	// every render, and THIS root's index is rebuilt only when it changes. Never
+	// shared between roots: an index holds its roots' field objects, callbacks
+	// and all, and another root's equal-shaped schema carries its own.
 	const signature = computeFilterSchemaSignature(fields);
 	const fieldsRef = React.useRef(fields);
 	React.useEffect((): void => {
 		fieldsRef.current = fields;
 	});
-	const index = getCachedFilterIndex(fields, signature);
+	const [schemaIndex, setSchemaIndex] = React.useState((): FilterIndex => buildFilterIndex(fields, null, signature));
+	const index = buildFilterIndex(fields, schemaIndex, signature);
+	if (index !== schemaIndex) {
+		setSchemaIndex(index);
+	}
 	const operatorCatalog = React.useMemo(() => createFilterOperators(operatorLabels), [operatorLabels]);
 	const editors = React.useMemo(
 		(): FilterEditorRegistry => (editorsOverride === undefined ? DEFAULT_FILTER_EDITORS : { ...DEFAULT_FILTER_EDITORS, ...editorsOverride }),
@@ -261,6 +271,12 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 	React.useEffect((): void => {
 		latest.current = { index, labels, resolveOperators, query, onQueryChange, onBeforeQueryChange, disabled, readOnly };
 	});
+
+	const liveField = React.useCallback((field: FilterField): FilterField => {
+		const entry = latest.current.index.all.find((candidate: { readonly field: FilterField }): boolean => candidate.field === field);
+		// The index only changes with the schema's shape, so a path it holds is always in the live schema too.
+		return entry === undefined ? field : findLiveFilterField(fieldsRef.current, entry.path, field);
+	}, []);
 
 	const announce = React.useCallback((message: string): void => {
 		if (message === "") {
@@ -389,10 +405,8 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 	/** Says where a node LANDED: focus stays on the handle, so nothing else reports it. */
 	const announceReorder = React.useCallback(
 		(next: FilterQuery, id: string, fromParentId: string | null): void => {
-			const found = findFilterNode(next, id);
-			if (found?.parent == null) {
-				return;
-			}
+			// Only called once a move LANDED, and a move that lands has placed the node in a group.
+			const found = requireFilterChildLocation(next, id);
 			const currentLabels = latest.current.labels;
 			const label = isFilterRule(found.node)
 				? formatFilterPath(latest.current.index, found.node.path, currentLabels.pathSeparator)
@@ -514,15 +528,13 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 				updateRule(ready.ruleId, { path: ready.path, operator: ready.operator ?? "", value: ready.value });
 				return;
 			}
-			if (locked()) {
-				return;
-			}
+			// No lock check: only `dispatchDraft` commits, and it refuses every non-close action on a locked bar.
 			const id = nextId();
 			// Empty on purpose: the chip renders "Select condition" and opens its menu.
 			addRule(createFilterRule({ id, path: ready.path, operator: "" }));
 			focusStore.set({ id, segment: "operator", autoOpen: true });
 		},
-		[updateRule, locked, nextId, addRule, focusStore],
+		[updateRule, nextId, addRule, focusStore],
 	);
 
 	// A draft is a MUTATION in progress, so it locks with the rest, except `close`.
@@ -599,6 +611,7 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 			resolveOperators,
 			resolveEditor,
 			resolution: resolutionStore,
+			liveField,
 			addRule,
 			addGroup,
 			updateRule,
@@ -639,6 +652,7 @@ export const Filters = React.forwardRef<HTMLDivElement, FiltersProps>(function F
 			resolveOperators,
 			resolveEditor,
 			resolutionStore,
+			liveField,
 			addRule,
 			addGroup,
 			updateRule,
@@ -729,29 +743,23 @@ export const FiltersRow = React.forwardRef<HTMLDivElement, FiltersRowProps>(func
 
 	const handleKeyDown = React.useCallback(
 		(event: React.KeyboardEvent<HTMLDivElement>): void => {
-			if (!(event.target instanceof HTMLElement)) {
+			const chips = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(CHIP_SELECTOR));
+			// Only a chip's own root roves: a key pressed inside a segment or an open popover belongs to it.
+			const target = chips.find((chip: HTMLElement): boolean => chip === event.target);
+			// A replacement chip (`renderChip`) that leaves out `data-rule-id` cannot be moved or removed from here.
+			const ruleId = target?.dataset.ruleId;
+			if (target === undefined || ruleId === undefined) {
 				return;
 			}
-			const target = event.target.closest<HTMLElement>(CHIP_SELECTOR);
-			// A key pressed inside a segment or an open popover belongs to it.
-			if (target === null || event.target !== target) {
-				return;
-			}
-			const chips = Array.from(toolbarRef.current?.querySelectorAll<HTMLElement>(CHIP_SELECTOR) ?? []);
 			const position = chips.indexOf(target);
-			const ruleId = target.dataset.ruleId;
-			if (position === -1 || ruleId === undefined) {
-				return;
-			}
 			const rtl = getComputedStyle(target).direction === "rtl";
 			const forward = rtl ? "ArrowLeft" : "ArrowRight";
 			const backward = rtl ? "ArrowRight" : "ArrowLeft";
 			const focusAt = (next: number): void => {
-				const chip = chips[Math.max(0, Math.min(next, chips.length - 1))];
-				if (chip !== undefined) {
-					event.preventDefault();
-					chip.focus();
-				}
+				// `chips` holds `target`, so the clamped slot always exists.
+				const chip = itemAt(chips, Math.max(0, Math.min(next, chips.length - 1)), target);
+				event.preventDefault();
+				chip.focus();
 			};
 			if (event.altKey && (event.key === forward || event.key === backward)) {
 				event.preventDefault();

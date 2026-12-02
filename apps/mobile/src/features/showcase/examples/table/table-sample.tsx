@@ -4,10 +4,12 @@ import { Avatar } from "@workspace/ui-native/components/avatar";
 import * as React from "react";
 import { Text, View } from "react-native";
 
+import { lookupOr } from "../example-support";
+
 const PORTRAIT = "?w=96&h=96&dpr=2&q=80";
 
 /** Portraits by person (images.unsplash.com), the same as the web examples'. */
-export const PORTRAITS: Readonly<Record<string, string>> = {
+const PORTRAITS: Readonly<Record<string, string>> = {
 	"Sarah Chen": `https://images.unsplash.com/photo-1494790108377-be9c29b29330${PORTRAIT}`,
 	"Marcus Johnson": `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde${PORTRAIT}`,
 	"Emily Park": `https://images.unsplash.com/photo-1438761681033-6461ffad8d80${PORTRAIT}`,
@@ -15,11 +17,16 @@ export const PORTRAITS: Readonly<Record<string, string>> = {
 	"Sofia Davis": `https://images.unsplash.com/photo-1519699047748-de8e457a634e${PORTRAIT}`,
 };
 
+/** A person's portrait, or none for a person the sample has no photo of (the avatar shows their initials). */
+export function portraitOf(name: string): string | null {
+	return lookupOr<string | null>(PORTRAITS, name, null);
+}
+
 /** A person in a cell: their avatar, name and a second line (an email, a handle). */
 export function PersonCell({ name, line }: { readonly name: string; readonly line: string }): React.JSX.Element {
 	return (
 		<View className="flex-row items-center gap-3">
-			<Avatar name={name} imageUrl={PORTRAITS[name] ?? null} size="sm" />
+			<Avatar name={name} imageUrl={portraitOf(name)} size="sm" />
 			<View className="shrink">
 				<Text numberOfLines={1} className="text-label font-sans-medium text-foreground">
 					{name}

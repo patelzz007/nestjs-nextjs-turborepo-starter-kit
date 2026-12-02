@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { MAX_ATTEMPTS, MIN_REQUEST_INTERVAL_MS, NotionClient, NotionRequestError, type NotionClientEnvironment } from "../notion-client.ts";
+import { LIVE_NOTION_ENVIRONMENT, MAX_ATTEMPTS, MIN_REQUEST_INTERVAL_MS, NotionClient, NotionRequestError, type NotionClientEnvironment } from "../notion-client.ts";
 import { apiPage, block } from "./notion-fixtures.ts";
 
 type Responder = (url: string, init: RequestInit | undefined) => Response;
@@ -98,6 +98,50 @@ describe("NotionClient.request", () => {
 
 		expect(sleeps.at(-1)).toBeGreaterThan(0);
 		expect(sleeps.at(-1)).toBeLessThanOrEqual(MIN_REQUEST_INTERVAL_MS);
+	});
+});
+
+describe("NotionClient.sendForm", () => {
+	it("posts the form with the token, and names a refusal", async () => {
+		const fetch = vi.fn<Responder>(() => json({ code: "validation_error", message: "Too big." }, 400));
+		const { client } = setup(fetch);
+		const form = new FormData();
+
+		await expect(client.sendForm("/file_uploads/u1/send", form)).rejects.toThrow("Notion answered 400: validation_error: Too big.");
+		expect(fetch).toHaveBeenCalledWith("https://api.notion.com/v1/file_uploads/u1/send", expect.objectContaining({ method: "POST", body: form }));
+	});
+});
+
+describe("LIVE_NOTION_ENVIRONMENT", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+
+	it("fetches through the global fetch", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(json({ ok: true }));
+		vi.stubGlobal("fetch", fetch);
+
+		await LIVE_NOTION_ENVIRONMENT.fetch("https://api.notion.com/v1/ping");
+
+		expect(fetch).toHaveBeenCalledWith("https://api.notion.com/v1/ping", undefined);
+	});
+
+	it("sleeps on a timer, and reads the real clock and randomness", async () => {
+		vi.useFakeTimers({ now: 1234 });
+		const slept = vi.fn<() => void>();
+
+		const sleeping = LIVE_NOTION_ENVIRONMENT.sleep(50).then(slept);
+		await vi.advanceTimersByTimeAsync(49);
+		expect(slept).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		await sleeping;
+
+		expect(slept).toHaveBeenCalledOnce();
+		expect(LIVE_NOTION_ENVIRONMENT.now()).toBe(1284);
+		const random = LIVE_NOTION_ENVIRONMENT.random();
+		expect(random).toBeGreaterThanOrEqual(0);
+		expect(random).toBeLessThan(1);
 	});
 });
 

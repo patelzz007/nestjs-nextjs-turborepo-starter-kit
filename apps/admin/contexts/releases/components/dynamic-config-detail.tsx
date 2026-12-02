@@ -84,12 +84,10 @@ function ConfigDetailLoaded({ config, revisions }: { readonly config: DynamicCon
 	const isOwnPending = pending !== null && pending.authorUserId !== null && pending.authorUserId === user?.id;
 	const { mutateAsync: decideRevision } = decide;
 	const decidePending = React.useCallback(
-		async (approve: boolean, reason: string): Promise<void> => {
-			if (pending !== null) {
-				await decideRevision({ key: config.key, number: pending.number, decision: approve ? "APPROVE" : "REJECT", reason });
-			}
+		async (number: number, approve: boolean, reason: string): Promise<void> => {
+			await decideRevision({ key: config.key, number, decision: approve ? "APPROVE" : "REJECT", reason });
 		},
-		[config.key, decideRevision, pending],
+		[config.key, decideRevision],
 	);
 	const [firstApp = "api"] = config.apps;
 	const runCheck = React.useCallback(

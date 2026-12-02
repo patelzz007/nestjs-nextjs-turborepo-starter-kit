@@ -14,7 +14,6 @@ import {
 	compareToPlan,
 	DAYS_PER_WEEK,
 	FRACTION_EPSILON,
-	getBaselineVariance,
 	getDayKey,
 	getLaneKey,
 	MIN_PACK_SLOT,
@@ -415,7 +414,7 @@ export function lowestFreeLane(segments: readonly GanttSegment[], startMs: numbe
 		const segmentStart = segment.occurrence.start.getTime();
 		const segmentEnd = Math.max(segment.occurrence.end.getTime(), segmentStart + padMs);
 		if (segmentStart < to && segmentEnd > startMs) {
-			busy.add(segment.column ?? 0);
+			busy.add(Number(segment.column)); // packed segments always carry their lane
 		}
 	}
 	let lane = 0;
@@ -581,10 +580,11 @@ export function buildRowBars(input: RowBarsInput): RowBarsResult {
 			})),
 			{ mode, preferredLanes: input.previousLanes },
 		);
+		// Packed segments always carry their lane.
 		for (const segment of segments) {
-			lanes.set(getLaneKey(segment.occurrence), { lane: segment.column ?? 0, startMs: segment.occurrence.start.getTime(), endMs: segment.occurrence.end.getTime() });
+			lanes.set(getLaneKey(segment.occurrence), { lane: Number(segment.column), startMs: segment.occurrence.start.getTime(), endMs: segment.occurrence.end.getTime() });
 		}
-		const laneCount = segments.reduce((max: number, segment: GanttSegment): number => Math.max(max, (segment.column ?? 0) + 1), 1);
+		const laneCount = segments.reduce((max: number, segment: GanttSegment): number => Math.max(max, Number(segment.column) + 1), 1);
 		const baselines = resolveRowBaselines(plansByResource.get(row.resource.id) ?? [], segments, mode, laneCount, rangeStartMs, totalMin);
 		const summary = row.isGroup && segments.length === 0 && input.summaryBars ? resolveSummary(row, envelopes, input, totalMin) : null;
 		const rowBaseline = input.baselineBars ? resolveRowLevelBaseline(row, latestEndByResource, input.descendantIds, rangeStartMs, rangeEndMs, totalMin) : null;
@@ -616,7 +616,8 @@ function resolveRowBaselines(
 	rangeStartMs: number,
 	totalMin: number,
 ): RowBaseline[] {
-	const laneByEvent = new Map(segments.map((segment: GanttSegment): [string, number] => [segment.occurrence.eventId, segment.column ?? 0]));
+	// Packed segments always carry their lane.
+	const laneByEvent = new Map(segments.map((segment: GanttSegment): [string, number] => [segment.occurrence.eventId, Number(segment.column)]));
 	return plans.flatMap(({ event, baseline }: { readonly event: GanttEvent; readonly baseline: GanttBaseline }): RowBaseline[] => {
 		// an ORPHAN plan (its bar slipped out of range) takes the lowest FREE lane, or is omitted
 		let lane = laneByEvent.get(event.id);
@@ -638,7 +639,7 @@ function resolveRowBaselines(
 				startMin: clampedMinutes(baseline.start.getTime(), rangeStartMs, totalMin),
 				endMin: clampedMinutes(baseline.end.getTime(), rangeStartMs, totalMin),
 				lane,
-				variance: getBaselineVariance(event) ?? "on-time",
+				variance: compareToPlan(event.end.getTime(), baseline.end.getTime()),
 			},
 		];
 	});
@@ -695,9 +696,10 @@ function resolveExtent(segments: readonly GanttSegment[], summary: RowSummary | 
 	}
 	let from = Number.POSITIVE_INFINITY;
 	let to = Number.NEGATIVE_INFINITY;
+	// Row segments are laid out with their minutes on the range.
 	for (const segment of segments) {
-		from = Math.min(from, (segment.startMin ?? 0) / totalMin);
-		to = Math.max(to, (segment.endMin ?? 0) / totalMin);
+		from = Math.min(from, Number(segment.startMin) / totalMin);
+		to = Math.max(to, Number(segment.endMin) / totalMin);
 	}
 	return {
 		from,
@@ -784,9 +786,10 @@ export function buildDependencyEdges(input: DependencyEdgesInput): DependencyEdg
 			if (occurrence.isRecurring || bars === undefined) {
 				continue;
 			}
-			const y = topRem + laneTopRem(bars.laneOffsetRem, segment.column ?? 0, geometry.laneHeightRem, geometry.laneGapRem) + geometry.laneHeightRem / 2;
-			const startX = ((segment.startMin ?? 0) / totalMin) * input.trackRemWidth;
-			anchors.set(occurrence.eventId, { endX: ((segment.endMin ?? 0) / totalMin) * input.trackRemWidth, y });
+			// A laid-out bar always carries its lane and its minutes on the range.
+			const y = topRem + laneTopRem(bars.laneOffsetRem, Number(segment.column), geometry.laneHeightRem, geometry.laneGapRem) + geometry.laneHeightRem / 2;
+			const startX = (Number(segment.startMin) / totalMin) * input.trackRemWidth;
+			anchors.set(occurrence.eventId, { endX: (Number(segment.endMin) / totalMin) * input.trackRemWidth, y });
 			const dependencies = occurrence.event.dependencies ?? [];
 			if (dependencies.length > 0) {
 				pending.push({ id: occurrence.eventId, dependencies, startX, y });
@@ -841,6 +844,23 @@ export function resolveLabelPlacement(input: {
 	return input.from >= LABEL_FLIP_START ? "before" : "inside";
 }
 
+/** A segment's window (minutes from the range start) and lane; a segment not packed onto a row sits at the start, lane 0. */
+export function segmentPlacement(segment: GanttSegment): { readonly startMin: number; readonly endMin: number; readonly lane: number } {
+	return { startMin: segment.startMin ?? 0, endMin: segment.endMin ?? 0, lane: segment.column ?? 0 };
+}
+
+/** The lane the occurrence `occurrenceKey` sits on among `segments`; 0 when it is not among them. */
+export function laneOfOccurrence(segments: readonly GanttSegment[], occurrenceKey: string): number {
+	const found = segments.find((segment: GanttSegment): boolean => segment.occurrence.key === occurrenceKey);
+	return found === undefined ? 0 : segmentPlacement(found).lane;
+}
+
+/** A row's height and bar band (rem); a row with no bars built for it takes the minimum row height for both. */
+export function rowBarMetrics(bars: ReadonlyMap<string, TimelineRowBars>, resourceId: string, minRowRem: number): { readonly heightRem: number; readonly bandRem: number } {
+	const rowBars = bars.get(resourceId);
+	return rowBars === undefined ? { heightRem: minRowRem, bandRem: minRowRem } : { heightRem: rowBars.heightRem, bandRem: rowBars.bandRem };
+}
+
 /** Cumulative row tops (rem), plus the total as the last entry. */
 export function computeRowOffsets(heightsRem: readonly number[]): number[] {
 	const offsets: number[] = [0];
@@ -867,7 +887,8 @@ export function computeRowWindow(offsets: readonly number[], scrollTopRem: numbe
 	);
 	const bottom = scrollTopRem + viewportRem;
 	let lastVisible = firstVisible;
-	while (lastVisible < rowCount && (offsets.at(lastVisible) ?? bottom) < bottom) {
+	// `lastVisible` stays below the row count, so it always has an offset.
+	while (lastVisible < rowCount && Number(offsets.at(lastVisible)) < bottom) {
 		lastVisible += 1;
 	}
 	return { start: Math.max(firstVisible - overscan, 0), end: Math.min(lastVisible + overscan, rowCount) };

@@ -35,11 +35,14 @@ SplashScreen.preventAutoHideAsync().catch((): void => {
 	// Already prevented (fast refresh in development).
 });
 
+/** Where crash reporting says it could not start: the console, the one place left to say it. */
+export function warnCrashReportingProblem(message: string, error: Error | null): void {
+	console.warn(message, error);
+}
+
 // Crash reporting starts first, so even a failure while the app starts is reported (enhancement 6.2).
 // Development builds collect nothing.
-void startCrashReporting(!__DEV__, (message: string, error: Error): void => {
-	console.warn(message, error);
-});
+void startCrashReporting(!__DEV__, warnCrashReportingProblem);
 
 /**
  * A screen that throws while rendering shows the crash screen instead of a blank app (Expo Router's boundary).

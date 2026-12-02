@@ -17,7 +17,6 @@ import {
 	type OpsInstanceLive,
 	type OpsServerLive,
 } from "@workspace/shared";
-import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import type { RedisNamespace } from "../../../../platform/infrastructure/redis/redis-namespace";
@@ -55,9 +54,21 @@ function parseJson<Schema extends z.ZodType>(schema: Schema, raw: string | null 
 	}
 }
 
+/** The Redis commands the store sends (ioredis's `Redis` has them all; a test passes a map-backed stand-in). */
+export interface OpsLiveRedis {
+	set(key: string, value: string, expiry: "PX", milliseconds: number): Promise<"OK">;
+	set(key: string, value: string, expiry: "PX", milliseconds: number, condition: "NX"): Promise<"OK" | null>;
+	mget(...keys: string[]): Promise<(string | null)[]>;
+	hset(key: string, field: string, value: string): Promise<number>;
+	hdel(key: string, ...fields: string[]): Promise<number>;
+	hgetall(key: string): Promise<Record<string, string>>;
+	get(key: string): Promise<string | null>;
+	getdel(key: string): Promise<string | null>;
+}
+
 export class RedisOpsLiveStore implements OpsLiveStore {
 	public constructor(
-		private readonly redis: Pick<Redis, "set" | "mget" | "hset" | "hdel" | "hgetall" | "get" | "del" | "getdel">,
+		private readonly redis: OpsLiveRedis,
 		private readonly namespace: RedisNamespace,
 	) {}
 

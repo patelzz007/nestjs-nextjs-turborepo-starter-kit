@@ -61,8 +61,16 @@ export interface MfaRecoveryReviewer {
  * ({@link MfaRecoveryRequest.concurrencyToken}) and writes its audit row in the same transaction. At
  * most one open (PENDING or APPROVED) request per user, serialized by a per-user advisory lock.
  */
+/** A completion made in this unit of work: the repository clears the second factor, attributed to `reviewerId`. */
+export interface MfaRecoveryCompletion {
+	readonly completedAt: EpochMs;
+	readonly reviewerId: string;
+}
+
 export class MfaRecoveryRequest extends AggregateRoot<IdentityEvent> {
 	private readonly audits: MfaRecoveryAuditEntry[] = [];
+	private reviewedAtNow: EpochMs | null = null;
+	private completionNow: MfaRecoveryCompletion | null = null;
 
 	private constructor(
 		private state: MfaRecoveryRequestState,
@@ -139,6 +147,16 @@ export class MfaRecoveryRequest extends AggregateRoot<IdentityEvent> {
 		return this.audits;
 	}
 
+	/** When this unit of work reviewed the pending request (approved or denied), or `null` when it did not. */
+	public get reviewedInThisUnit(): EpochMs | null {
+		return this.reviewedAtNow;
+	}
+
+	/** The completion this unit of work made (when, and the approving reviewer it is attributed to), or `null`. */
+	public get completedInThisUnit(): MfaRecoveryCompletion | null {
+		return this.completionNow;
+	}
+
 	/**
 	 * A SuperAdmin approves (MFA is cleared after `recoveryDelayMs`) or denies. The requester may never
 	 * review their own request, and only an active SuperAdmin may review at all.
@@ -166,6 +184,7 @@ export class MfaRecoveryRequest extends AggregateRoot<IdentityEvent> {
 			scheduledUnlockAt: decision === "APPROVED" ? epochMs(now + input.recoveryDelayMs) : null,
 			notes: input.notes ?? this.state.notes,
 		};
+		this.reviewedAtNow = now;
 		this.audits.push({
 			action: decision === "APPROVED" ? MfaRecoveryAuditAction.APPROVED : MfaRecoveryAuditAction.DENIED,
 			actorUserId: reviewer.userId,
@@ -186,14 +205,13 @@ export class MfaRecoveryRequest extends AggregateRoot<IdentityEvent> {
 	 * `false` when it is not (or no longer) due.
 	 */
 	public complete(origin: AuditOrigin, now: EpochMs): boolean {
-		if (!this.isDueAt(now)) {
+		// Only an unreviewed (pending) request has no reviewer: `rehydrate` refuses an APPROVED one without, and `decide` sets it.
+		const reviewerId: string | null = this.state.reviewedBy;
+		if (reviewerId === null || !this.isDueAt(now)) {
 			return false;
 		}
-		const reviewerId: string | null = this.state.reviewedBy;
-		if (reviewerId === null) {
-			throw new CorruptAggregateStateError("mfa_recovery_request", null, `request ${this.state.id} is APPROVED but has no reviewer`);
-		}
 		this.state = { ...this.state, status: "COMPLETED", completedAt: now };
+		this.completionNow = { completedAt: now, reviewerId };
 		this.audits.push({ action: MfaRecoveryAuditAction.COMPLETED, actorUserId: reviewerId, fromStatus: "APPROVED", toStatus: "COMPLETED", origin });
 		this.record(new UserCredentialsChanged(this.state.userId, "mfa_recovery_completed", now));
 		return true;

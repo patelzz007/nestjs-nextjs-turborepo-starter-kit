@@ -1,7 +1,13 @@
-import { FileCategory, FileStatus, FileVisibility, type StoredFile } from "@prisma/client";
+import { FileCategory, FileStatus, FileVariantKind, FileVisibility, type FileVariant, type StoredFile } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { inferStorageProviderFromContainer, legacyBucketFieldsFromLocator, locatorFromStoredFile, toStorageObjectLocator } from "../storage-locator.util";
+import {
+	inferStorageProviderFromContainer,
+	legacyBucketFieldsFromLocator,
+	locatorFromFileVariant,
+	locatorFromStoredFile,
+	toStorageObjectLocator,
+} from "../storage-locator.util";
 import { LIVE_ROW_FIELDS } from "../../../persistence/__tests__/base-row-fields";
 
 function storedFile(overrides: Partial<StoredFile>): StoredFile {
@@ -105,5 +111,48 @@ describe("storage-locator.util", () => {
 			path: "staging/b.pdf",
 			revision: "legacy-gen",
 		});
+	});
+});
+
+describe("locatorFromFileVariant", () => {
+	function variant(overrides: Partial<FileVariant>): FileVariant {
+		return {
+			...LIVE_ROW_FIELDS,
+			id: "variant-1",
+			fileId: "file-1",
+			kind: FileVariantKind.THUMBNAIL,
+			mimeType: "image/webp",
+			sizeBytes: 512,
+			storageProvider: null,
+			storageContainer: null,
+			objectRevision: null,
+			storageBucket: "dashboard",
+			storagePath: "products/p-1/thumbnail/file-1.webp",
+			publicPath: null,
+			objectGeneration: null,
+			width: 160,
+			height: 160,
+			createdAt: 0n,
+			updatedAt: 0n,
+			...overrides,
+		};
+	}
+
+	it("reads the neutral columns first, like a stored file", () => {
+		expect(locatorFromFileVariant(variant({ storageProvider: "s3", storageContainer: "public-origin", objectRevision: "rev-2", objectGeneration: "gen-1" }), "s3")).toEqual({
+			provider: "s3",
+			container: "public-origin",
+			path: "products/p-1/thumbnail/file-1.webp",
+			revision: "rev-2",
+		});
+	});
+
+	it("falls back to the legacy bucket and generation, then to no revision", () => {
+		expect(locatorFromFileVariant(variant({ objectGeneration: "gen-1" }), "s3")).toMatchObject({ container: "dashboard", revision: "gen-1" });
+		expect(locatorFromFileVariant(variant({ storageBucket: "local-public-bucket" }), "local")).toMatchObject({ provider: "local", revision: null });
+	});
+
+	it("refuses a rendition stored on another provider than the active one", () => {
+		expect(() => locatorFromFileVariant(variant({}), "firebase")).toThrow('Variant variant-1 is stored on provider "s3" but active provider is "firebase"');
 	});
 });

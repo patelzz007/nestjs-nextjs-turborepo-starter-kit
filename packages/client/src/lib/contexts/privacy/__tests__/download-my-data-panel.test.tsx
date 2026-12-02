@@ -59,6 +59,22 @@ describe("DownloadMyDataPanel", () => {
 		expect(toastMessage.success).toHaveBeenCalled();
 	});
 
+	it("stays silent for a cancelled download, and says so plainly for a failure that isn't the API's", async () => {
+		mocks.download.mockRejectedValueOnce(new ApiDownloadError({ code: "ABORTED", statusCode: 0, message: "aborted" }));
+		renderPanel();
+		fireEvent.click(screen.getByRole("button", { name: "Download my data" }));
+		await waitFor((): void => {
+			expect(screen.getByRole("button", { name: "Download my data" })).toHaveProperty("disabled", false);
+		});
+		expect(toastMessage.error).not.toHaveBeenCalled();
+
+		mocks.download.mockRejectedValueOnce(new Error("disk full"));
+		fireEvent.click(screen.getByRole("button", { name: "Download my data" }));
+		await waitFor((): void => {
+			expect(toastMessage.error).toHaveBeenCalledWith({ title: "Download failed", description: "Your data could not be downloaded. Try again." });
+		});
+	});
+
 	it("says how long until the next export when today's is used", async () => {
 		mocks.download.mockRejectedValue(
 			new ApiDownloadError({ code: "RATE_LIMITED", statusCode: HTTP_TOO_MANY_REQUESTS, message: "Too many requests", retryAfterSeconds: TWENTY_THREE_HOURS_S }),
@@ -100,5 +116,6 @@ describe("describeDataExportFailure", () => {
 		expect(describeDataExportFailure(failure("NETWORK_ERROR"))?.description).toBe("Check your connection and try again.");
 		expect(describeDataExportFailure(failure("RATE_LIMITED"))?.description).toBe("You can download it once a day. Try again tomorrow.");
 		expect(describeDataExportFailure(failure("INTERNAL_ERROR", "corr-1"))?.description).toBe("Something went wrong (reference corr-1)");
+		expect(describeDataExportFailure(failure("INTERNAL_ERROR"))?.description).toBe("Something went wrong");
 	});
 });

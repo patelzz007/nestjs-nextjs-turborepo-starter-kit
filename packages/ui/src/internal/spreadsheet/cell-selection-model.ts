@@ -1,7 +1,7 @@
 // The cell selection's model (enhancement 8.1: split from cell-selection.tsx): its constants and types, the selection and step arithmetic, the paste
 // and clear details, and the key and jump helpers.
 
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import {
 	TABLE_ENGINE_PINNED_CELL_Z_INDEX,
 	type TableEngineCell,
@@ -118,6 +118,97 @@ export interface TableEngineClipboardWrite {
 // ── Clipboard text: pure ───────────────────────────────────────────────────
 
 /** The ids of the data rows the body currently renders, in DOM order. */
+/**
+ * The element of the container-focus model: the grid's table (it carries role="grid", so DOM focus and
+ * aria-activedescendant live on it), or the body viewport itself where no table is drawn.
+ */
+export function findTableEngineFocusTarget(viewport: HTMLElement): HTMLElement {
+	return viewport.querySelector<HTMLElement>(GRID_TABLE_SELECTOR) ?? viewport;
+}
+
+/** Points `focusTarget`'s aria-activedescendant at `cell`, or clears it when there is no cell or the cell has no id. */
+export function pointTableEngineActiveDescendant(focusTarget: HTMLElement, cell: Element | null): void {
+	if (cell !== null && cell.id !== "") {
+		focusTarget.setAttribute("aria-activedescendant", cell.id);
+	} else {
+		focusTarget.removeAttribute("aria-activedescendant");
+	}
+}
+
+/**
+ * Runs `callback` on the next frame of `ownerWindow` while `viewport` is still on the page (a grid that left before
+ * the frame ran has nothing to focus or scroll); at once where there is no window (a document without a view).
+ */
+export function onNextTableEngineFrame(ownerWindow: Window | null, viewport: HTMLElement, callback: () => void): void {
+	if (ownerWindow === null) {
+		callback();
+		return;
+	}
+	ownerWindow.requestAnimationFrame((): void => {
+		if (viewport.isConnected) {
+			callback();
+		}
+	});
+}
+
+/**
+ * Runs `attempt` now and, while it reports `false` (not done yet), again every `delayMs`, at most `retries` more times.
+ * Each scheduled timer goes to `track`, so the owner can cancel a pending retry when it detaches.
+ */
+export function retryTableEngineAttempt(attempt: () => boolean, retries: number, delayMs: number, track: (timer: ReturnType<typeof setTimeout>) => void): void {
+	if (attempt() || retries <= 0) {
+		return;
+	}
+	track(
+		setTimeout((): void => {
+			retryTableEngineAttempt(attempt, retries - 1, delayMs, track);
+		}, delayMs),
+	);
+}
+
+/** One viewport's worth of data rows for PageUp/PageDown, less one row of overlap; a fixed count where nothing is measured. */
+export function getTableEnginePageJumpSize(viewport: HTMLElement): number {
+	const row = viewport.querySelector(ROW_SELECTOR);
+	const scroller = findTableEngineScroller(viewport) ?? viewport;
+	const rowHeight = row === null ? 0 : row.getBoundingClientRect().height;
+	const viewHeight = scroller.clientHeight === 0 ? viewport.clientHeight : scroller.clientHeight;
+	if (rowHeight === 0 || viewHeight === 0) {
+		return PAGE_JUMP_FALLBACK_ROWS;
+	}
+	return Math.max(1, Math.floor(viewHeight / rowHeight) - 1);
+}
+
+/**
+ * The rows appended after the data rows (the add-row affordance, a draft row), walked backwards from the end of the
+ * body to the last data row. Hidden rows (a virtualizer's spacers) are skipped.
+ */
+export function getTableEngineAppendedRows(viewport: HTMLElement): Element[] {
+	const appended: Element[] = [];
+	let rowElement = viewport.querySelector("tbody > :last-child");
+	while (rowElement !== null && !rowElement.hasAttribute("data-row-id")) {
+		if (!rowElement.hasAttribute("aria-hidden")) {
+			appended.unshift(rowElement);
+		}
+		rowElement = rowElement.previousElementSibling;
+	}
+	return appended;
+}
+
+/** Focuses the first enabled control of `row`; `true` only when it really took focus (a control may refuse it). */
+export function focusFirstTableEngineControl(row: Element | undefined): boolean {
+	const focusable = row?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? null;
+	if (focusable === null) {
+		return false;
+	}
+	focusable.focus();
+	return focusable.ownerDocument.activeElement === focusable;
+}
+
+/** An element's attribute as text, empty when the element has none. */
+export function readTableEngineAttribute(element: Element, name: string): string {
+	return element.getAttribute(name) ?? "";
+}
+
 export function getTableEngineDomRowIds(viewport: HTMLElement): string[] {
 	const ids: string[] = [];
 	for (const rowElement of viewport.querySelectorAll(ROW_SELECTOR)) {
@@ -137,6 +228,38 @@ export function findTableEngineRowElement(viewport: HTMLElement, rowId: string):
 		}
 	}
 	return null;
+}
+
+/**
+ * Where a rendered cell sits: its element, its row's place among the rendered rows and its own place among the
+ * row's cells. Something drawn over the cell (the in-cell editor) is out of place once any of the three changes.
+ */
+export interface TableEngineCellPlace {
+	readonly cell: HTMLTableCellElement;
+	readonly rowIndex: number;
+	readonly columnIndex: number;
+}
+
+/** The place of a cell as the body renders it now; `null` when the row or the cell is not rendered. */
+export function readTableEngineCellPlace(viewport: HTMLElement, rowId: string, columnId: string): TableEngineCellPlace | null {
+	const rowElement = findTableEngineRowElement(viewport, rowId);
+	if (rowElement === null) {
+		return null;
+	}
+	const cells = [...rowElement.querySelectorAll<HTMLTableCellElement>("td[data-col-id]")];
+	const cell = cells.find((cellElement) => cellElement.getAttribute("data-col-id") === columnId);
+	if (cell === undefined) {
+		return null;
+	}
+	return { cell, rowIndex: getTableEngineDomRowIds(viewport).indexOf(rowId), columnIndex: cells.indexOf(cell) };
+}
+
+/**
+ * Whether a cell is still where it was: the same element in the same row and column place. A cell that was never
+ * placed, or is no longer rendered, is not.
+ */
+export function isSameTableEngineCellPlace(before: TableEngineCellPlace | null, after: TableEngineCellPlace | null): boolean {
+	return before !== null && after !== null && after.cell === before.cell && after.rowIndex === before.rowIndex && after.columnIndex === before.columnIndex;
 }
 
 /** The rendered `<td>` of a cell. */
@@ -225,19 +348,18 @@ export function boundContains(bound: CellSelectionBounds, rowIndex: number, colu
  */
 export function getTableEngineActiveBound<TData extends RowData>(table: TableEngineCoreTable<TData>): CellSelectionBounds | null {
 	const bounds = table.getCellSelectionBounds();
-	if (bounds.length === 0) {
+	const newest = bounds.at(-1);
+	if (newest === undefined) {
 		return null;
 	}
+	// The newest range's anchor is the focused cell; one on a row that no longer exists focuses nothing.
 	const focused = table.getFocusedCell();
-	if (focused !== undefined) {
-		const rowIndex = focused.row.getDisplayIndex();
-		const columnIndex = getTableEngineDisplayOrderedColumns(table).findIndex((column) => column.id === focused.column.id);
-		const containing = bounds.find((bound) => boundContains(bound, rowIndex, columnIndex));
-		if (containing !== undefined) {
-			return containing;
-		}
+	if (focused === undefined) {
+		return newest;
 	}
-	return bounds.at(-1) ?? null;
+	const rowIndex = focused.row.getDisplayIndex();
+	const columnIndex = getTableEngineDisplayOrderedColumns(table).findIndex((column) => column.id === focused.column.id);
+	return bounds.find((bound) => boundContains(bound, rowIndex, columnIndex)) ?? newest;
 }
 
 /** The step outcome: the target cell, the grid boundary, or `null` when the position is not resolvable here. */
@@ -287,9 +409,10 @@ export function getTableEngineActiveCorner<TData extends RowData>(table: TableEn
 	const allColumns = getTableEngineDisplayOrderedColumns(table);
 	const rowIndex = focused.row.getDisplayIndex();
 	const columnIndex = allColumns.findIndex((column) => column.id === focused.column.id);
+	// A bound's indices are positions in these same lists, so the focused cell only stands in for a list that changed.
 	return {
-		rowId: rows.at(rowIndex === bound.minRowIndex ? bound.maxRowIndex : bound.minRowIndex)?.id ?? focused.row.id,
-		columnId: allColumns.at(columnIndex === bound.minColumnIndex ? bound.maxColumnIndex : bound.minColumnIndex)?.id ?? focused.column.id,
+		rowId: itemAt(rows, rowIndex === bound.minRowIndex ? bound.maxRowIndex : bound.minRowIndex, focused.row).id,
+		columnId: itemAt(allColumns, columnIndex === bound.minColumnIndex ? bound.maxColumnIndex : bound.minColumnIndex, focused.column).id,
 	};
 }
 
@@ -470,7 +593,10 @@ export function buildTableEnginePasteDetails<TData extends RowData>(
 			regionColumns += 1;
 		}
 	});
-	if (regionColumns === 0) {
+	// The target columns run in display order from the region's left edge, so the first one is inside the region
+	// unless the region holds no selectable column at all.
+	const firstColumn = targetColumns.at(LIST_SLOT_INDEX.first);
+	if (firstColumn === undefined || firstColumn.displayIndex > bound.maxColumnIndex) {
 		return null;
 	}
 
@@ -496,7 +622,8 @@ export function buildTableEnginePasteDetails<TData extends RowData>(
 	targetRows.forEach(({ row }, rowOffset): void => {
 		const cells = row.getAllCellsByColumnId();
 		writtenColumns.forEach(({ column }, columnOffset): void => {
-			const raw = tiled.at(rowOffset)?.at(columnOffset) ?? "";
+			// The tiled block is exactly rowCount × columnCount, so every offset here holds text.
+			const raw = itemAt(itemAt(tiled, rowOffset, []), columnOffset, "");
 			const cellEdit = getTableEngineWritableCellEdit(column, row.original);
 			if (cellEdit === null) {
 				rejected.push({ rowId: row.id, columnId: column.id, raw, reason: "readonly" });
@@ -511,16 +638,18 @@ export function buildTableEnginePasteDetails<TData extends RowData>(
 		});
 	});
 
-	const firstColumn = writtenColumns.at(LIST_SLOT_INDEX.first);
-	const lastColumn = writtenColumns.at(-1);
-	if ((changes.length === 0 && rejected.length === 0) || firstColumn === undefined || lastColumn === undefined) {
+	// Every target row × written column lands in `changes` or `rejected`, so the batch is empty exactly when no row
+	// of the region can be shown. The written columns start at `firstColumn` and hold at least one column.
+	const lastRow = targetRows.at(-1);
+	if (lastRow === undefined) {
 		return null;
 	}
+	const lastColumn = itemAt(writtenColumns, -1, firstColumn);
 	return {
 		details: { source: "paste", changes, rejected },
 		target: {
 			startRowIndex,
-			endRowIndex: targetRows.at(-1)?.displayIndex ?? startRowIndex,
+			endRowIndex: lastRow.displayIndex,
 			rowCount: targetRows.length,
 			startColumnIndex: firstColumn.displayIndex,
 			endColumnIndex: lastColumn.displayIndex,

@@ -72,11 +72,8 @@ function isOptionList(result: readonly FilterOption[] | FilterLoadResult): resul
  * The joined path of a field, from the schema index. Keyed by PATH, not field
  * identity, so labels survive a schema rebuild; an unknown field uses its id.
  */
-function filterFieldKey(field: FilterField | undefined, index: FilterIndex | undefined): string | null {
-	if (field === undefined) {
-		return null;
-	}
-	const entry = index?.all.find((candidate: { readonly field: FilterField }): boolean => candidate.field === field);
+function filterFieldKey(field: FilterField, index: FilterIndex): string {
+	const entry = index.all.find((candidate: { readonly field: FilterField }): boolean => candidate.field === field);
 	return entry === undefined ? `#${field.id}` : joinFilterPath(entry.path);
 }
 
@@ -94,7 +91,7 @@ export function useFilterOptions(field: FilterField | undefined, enabled: boolea
 	// Read directly, so this degrades outside a `Filters` root instead of throwing.
 	const actionsContext = useOptionalFilterActions();
 	const shared: FilterResolutionStore | null = actionsContext?.resolution ?? null;
-	const sharedKey = filterFieldKey(field, actionsContext?.index);
+	const sharedKey = field === undefined || actionsContext === null ? null : filterFieldKey(field, actionsContext.index);
 
 	// Re-render when a label lands ANYWHERE under this root, not just here.
 	React.useSyncExternalStore(shared?.subscribe ?? emptySubscribe, shared?.getVersion ?? zeroVersion, shared?.getVersion ?? zeroVersion);
@@ -102,6 +99,7 @@ export function useFilterOptions(field: FilterField | undefined, enabled: boolea
 	const staticOptions = field?.options;
 	const loadOptions = field?.loadOptions;
 	const isAsync = loadOptions !== undefined;
+	const liveField = actionsContext?.liveField;
 
 	React.useEffect((): void => {
 		if (shared === null || sharedKey === null) {
@@ -120,6 +118,8 @@ export function useFilterOptions(field: FilterField | undefined, enabled: boolea
 			if (loadOptions === undefined) {
 				return;
 			}
+			// The consumer's CURRENT loader: the indexed field can hold an older closure (another org, another scope).
+			const load = (field === undefined || liveField === undefined ? undefined : liveField(field).loadOptions) ?? loadOptions;
 			abortRef.current?.abort();
 			const controller = new AbortController();
 			abortRef.current = controller;
@@ -127,7 +127,7 @@ export function useFilterOptions(field: FilterField | undefined, enabled: boolea
 			const id = requestId.current;
 			setState((previous: OptionsInternalState): OptionsInternalState => ({ ...previous, loading: true, error: false, items: append ? previous.items : [] }));
 			try {
-				const result = await loadOptions(nextQuery, { signal: controller.signal, cursor });
+				const result = await load(nextQuery, { signal: controller.signal, cursor });
 				// A superseded request must not write; the id, not the abort, decides.
 				if (id !== requestId.current) {
 					return;
@@ -140,14 +140,16 @@ export function useFilterOptions(field: FilterField | undefined, enabled: boolea
 					hasMore: normalized.hasMore ?? normalized.nextCursor !== undefined,
 					cursor: normalized.nextCursor,
 				}));
-			} catch (error: unknown) {
-				if (id !== requestId.current || (error instanceof Error && error.name === "AbortError")) {
+			} catch {
+				// Only OUR abort (a newer request, or unmounting) is silent. A loader that aborts on its own (its own
+				// timeout or controller) failed, and must say so with a retry rather than spin forever.
+				if (id !== requestId.current || controller.signal.aborted) {
 					return;
 				}
 				setState((previous: OptionsInternalState): OptionsInternalState => ({ ...previous, loading: false, error: true, hasMore: false }));
 			}
 		},
-		[loadOptions],
+		[loadOptions, field, liveField],
 	);
 
 	React.useEffect((): (() => void) | undefined => {
@@ -235,17 +237,23 @@ export function filterOptionValues(value: FilterValue | undefined): readonly str
  * an id asked, so only a REJECTED resolve lets a later mount retry.
  */
 export function useFilterValueResolution(field: FilterField | undefined, values: readonly string[]): void {
+	// Outside a bar there is no shared store to fill, so nothing is resolved.
 	const actionsContext = useOptionalFilterActions();
-	const shared = actionsContext?.resolution ?? null;
-	const sharedKey = filterFieldKey(field, actionsContext?.index);
-	const resolveValues = field?.resolveValues;
 	const staticOptions = field?.options;
 	const valuesKey = values.join(VALUE_KEY_SEPARATOR);
 
 	React.useEffect((): void => {
-		if (resolveValues === undefined || shared === null || sharedKey === null || valuesKey === "") {
+		if (actionsContext === null || field === undefined || valuesKey === "") {
 			return;
 		}
+		// The consumer's CURRENT resolver, as for `loadOptions`. The schema signature counts whether a field has one,
+		// so the live field and the indexed one always agree on that.
+		const resolve = actionsContext.liveField(field).resolveValues;
+		if (resolve === undefined) {
+			return;
+		}
+		const shared = actionsContext.resolution;
+		const sharedKey = filterFieldKey(field, actionsContext.index);
 		const missing = valuesKey
 			.split(VALUE_KEY_SEPARATOR)
 			.filter(
@@ -256,7 +264,7 @@ export function useFilterValueResolution(field: FilterField | undefined, values:
 			return;
 		}
 		// No unmount guard: the store outlives the component.
-		Promise.resolve(resolveValues(wanted)).then(
+		Promise.resolve(resolve(wanted)).then(
 			(options: readonly FilterOption[]): void => {
 				shared.set(sharedKey, options);
 			},
@@ -264,7 +272,7 @@ export function useFilterValueResolution(field: FilterField | undefined, values:
 				shared.release(sharedKey, wanted);
 			},
 		);
-	}, [resolveValues, shared, sharedKey, valuesKey, staticOptions]);
+	}, [actionsContext, field, valuesKey, staticOptions]);
 }
 
 /**
@@ -392,13 +400,12 @@ function useCommitDraft(commit: FilterEditorProps["commit"]): () => void {
 	}, [commit]);
 }
 
-/** A typed number, or undefined for an empty or unparseable box. */
+/**
+ * A typed number, or undefined for an empty box. Only `type="number"` inputs feed this, and their value is always a
+ * finite number or "" (the browser sanitises anything else, an out-of-range `1e999` included, to "").
+ */
 function parseNumberInput(raw: string): number | undefined {
-	if (raw.trim() === "") {
-		return undefined;
-	}
-	const parsed = Number(raw);
-	return Number.isFinite(parsed) ? parsed : undefined;
+	return raw.trim() === "" ? undefined : Number(raw);
 }
 
 function numberText(item: FilterValueItem | FilterValue | undefined): string {

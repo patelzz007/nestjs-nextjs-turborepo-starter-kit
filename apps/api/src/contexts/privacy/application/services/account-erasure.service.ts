@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import { ACCOUNT_ERASURE_GRACE_DAYS, epochMs, type AccountErasureResponse } from "@workspace/shared";
+import { ACCOUNT_ERASURE_GRACE_DAYS, CaughtValueSchema, caughtValueMessage, epochMs, type AccountErasureResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -121,7 +121,7 @@ export class AccountErasureService {
 				completed += 1;
 			} catch (error) {
 				failed += 1;
-				this.logger.error({ event: "privacy.erasure.failed", erasureId: request.id, message: error instanceof Error ? error.message : "Unknown failure" });
+				this.logger.error({ event: "privacy.erasure.failed", erasureId: request.id, message: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 			}
 		}
 		return { completed, failed, blocked };

@@ -208,13 +208,20 @@ export class InMemoryNotificationStore implements NotificationStore {
 		return Promise.resolve(this.broadcasts.get(broadcastId) ?? null);
 	}
 
+	/** QUEUED deliveries whose job was lost (the Prisma store finds them by an old `updatedAt`). */
+	public readonly stuckQueuedIds = new Set<string>();
+
 	public dueDeliveries(
 		now: number,
 		limit: number,
 	): Promise<readonly { readonly id: string; readonly channel: NotificationChannel; readonly status: NotificationDeliveryStatus }[]> {
 		return Promise.resolve(
 			this.deliveries
-				.filter((row): boolean => (row.channel === "PUSH" || row.channel === "SMS") && row.status === "HELD" && (row.heldUntil ?? Number.MAX_SAFE_INTEGER) <= now)
+				.filter(
+					(row): boolean =>
+						(row.channel === "PUSH" || row.channel === "SMS") &&
+						((row.status === "HELD" && (row.heldUntil ?? Number.MAX_SAFE_INTEGER) <= now) || (row.status === "QUEUED" && this.stuckQueuedIds.has(row.id))),
+				)
 				.slice(0, limit)
 				.map((row) => ({ id: row.id, channel: row.channel, status: row.status })),
 		);

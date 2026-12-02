@@ -163,6 +163,21 @@ describe("ReconnectingEventStream", () => {
 		expect(scheduler.pending).toHaveLength(0);
 	});
 
+	it("cancels a reconnect already scheduled when stopped, and ignores a late error of a closed source", async () => {
+		const { stream, sources, scheduler } = harness(["ok"]);
+		stream.start();
+		const first = sources[LIST_SLOT_INDEX.first];
+		first?.emit("error", EVENT_SOURCE_CLOSED);
+		await settle();
+		expect(scheduler.pending).toHaveLength(1);
+
+		stream.stop();
+		first?.emit("error", EVENT_SOURCE_CLOSED);
+
+		expect(scheduler.pending).toHaveLength(0);
+		expect(sources).toHaveLength(1);
+	});
+
 	it("never reconnects after stop()", async () => {
 		const { stream, sources, scheduler } = harness(["ok"]);
 		stream.start();
@@ -172,5 +187,49 @@ describe("ReconnectingEventStream", () => {
 
 		expect(scheduler.pending).toHaveLength(0);
 		expect(sources).toHaveLength(1);
+	});
+
+	it("ignores an error a detached source still fires, and a reconnect timer that lands after stop", async () => {
+		let fireError: Listener = (): void => undefined;
+		const sticky: EventSourceLike = {
+			readyState: EVENT_SOURCE_CLOSED,
+			addEventListener: (type: "open" | "message" | "error", listener: Listener): void => {
+				if (type === "error") fireError = listener;
+			},
+			// A source that keeps calling its listeners after removal (the guard is for such a browser).
+			removeEventListener: (): void => undefined,
+			close: (): void => undefined,
+		};
+		const timers: (() => void)[] = [];
+		const states: LiveState[] = [];
+		const openSource = vi.fn<() => EventSourceLike>().mockReturnValue(sticky);
+		const stream = new ReconnectingEventStream({
+			openSource,
+			refreshSession: (): Promise<RefreshResult> => Promise.resolve("ok"),
+			// A scheduler that cannot cancel: the timer still fires after stop().
+			scheduler: {
+				schedule: (callback: () => void): number => timers.push(callback),
+				cancel: (): void => undefined,
+			},
+			backoff: { initialDelayMs: 1, maxDelayMs: 1 },
+			onMessage: (): void => undefined,
+			onStateChange: (state: LiveState): void => {
+				states.push(state);
+			},
+		});
+
+		stream.start();
+		fireError();
+		fireError();
+		await vi.waitFor(() => {
+			expect(timers).toHaveLength(1);
+		});
+		stream.stop();
+		timers.forEach((timer: () => void) => {
+			timer();
+		});
+
+		expect(openSource).toHaveBeenCalledTimes(1);
+		expect(states).toEqual(["connecting", "connecting"]);
 	});
 });

@@ -27,7 +27,7 @@ export default defineConfig({
 				"src/router.tsx",
 				"src/**/__tests__/**",
 			],
-			thresholds: { lines: 96, statements: 96, functions: 96, branches: 85 },
+			thresholds: { lines: 97, statements: 97, functions: 97, branches: 95 },
 		},
 		// Pure modules run in node; component and DOM tests opt into jsdom with `// @vitest-environment jsdom`.
 		environment: "node",

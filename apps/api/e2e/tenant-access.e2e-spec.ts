@@ -19,6 +19,7 @@ import { REWARD_SEED_IDS } from "../prisma/seed/rewards";
 import { TENANT_SEED_IDS, TENANT_SEED_SLUGS } from "../prisma/seed/tenants";
 import { getApiConfig } from "../src/config/api-config";
 import { createE2eApp, login, mutationHeaders, parseSuccessEnvelope, type InjectResponse, type LoginResult } from "./e2e-helpers";
+import { renewSeededTemporaryAccess } from "./support/seeded-temporary-access";
 
 /**
  * ADR 067, end to end — the API routes a tenant administers its own access with, and the same rules
@@ -236,6 +237,7 @@ describe("The access model in Postgres (RLS as app_runtime, ADR 067)", () => {
 		pool = new Pool({ connectionString: DATABASE_URL });
 		const result = await pool.query<{ userId: string }>(`SELECT "userId" FROM public."Membership" WHERE id = $1`, [TENANT_SEED_IDS.klCashierMembership]);
 		cashierUserId = result.rows[LIST_SLOT_INDEX.first]?.userId ?? "";
+		await renewSeededTemporaryAccess(pool, Date.now());
 	});
 
 	afterAll(async () => {

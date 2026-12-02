@@ -6,7 +6,7 @@
 // off" endpoint (the web offers none either), so an enabled 2FA shows as on.
 
 import { useForm } from "@tanstack/react-form";
-import { ChangePasswordSchema, type ChangePasswordInput } from "@workspace/shared";
+import { CaughtValueSchema, ChangePasswordSchema, type ChangePasswordInput } from "@workspace/shared";
 import SmartphoneIcon from "lucide-react-native/icons/smartphone";
 import { useRouter } from "expo-router";
 import * as React from "react";
@@ -26,7 +26,7 @@ import { backupCodesNotice, PasskeysSection, SignOutEverywhere } from "../../../
 import { useSessionCommands } from "../../../features/session/facade";
 import { useToast } from "../../../features/toast/facade";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { ROUTES } from "../../../runtime/routes";
 import { useReadyRuntime } from "../../../runtime/runtime-context";
@@ -104,7 +104,7 @@ function ChangePasswordForm(): React.JSX.Element {
 			try {
 				await changePassword.mutateAsync(ChangePasswordSchema.parse(value));
 			} catch (error) {
-				toast.error(errorMessageOf(error instanceof Error ? error : null));
+				toast.error(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 				return;
 			}
 			// Success signs every device out, this one included: the sign-in screen says why (SIGNED_OUT_NOTICES.passwordChanged).

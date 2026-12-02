@@ -30,7 +30,7 @@ export function SignedInDevicesSkeleton({ rows = SIGNED_IN_DEVICES_SKELETON_ROWS
 					<Skeleton className="size-10 rounded-lg" />
 					<div className="flex min-w-0 flex-1 flex-col gap-2.5">
 						<div className="flex flex-wrap items-center gap-2">
-							<Skeleton variant="text" className={cn("h-4", LABEL_WIDTHS[index % LABEL_WIDTHS.length] ?? "w-40")} />
+							<Skeleton variant="text" className={cn("h-4", LABEL_WIDTHS.slice(index % LABEL_WIDTHS.length, (index % LABEL_WIDTHS.length) + 1).join(""))} />
 							<Skeleton className="h-5 w-16 rounded-full" />
 						</div>
 						<Skeleton variant="text" className="h-3.5 w-48 max-w-full" />

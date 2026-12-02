@@ -21,6 +21,7 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { cva } from "class-variance-authority";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import * as React from "react";
+import { flushSync } from "react-dom";
 
 /* -------------------------------------------------------------------------- */
 /*                                  Separator                                 */
@@ -232,7 +233,7 @@ const CascaderInput = React.forwardRef<HTMLInputElement, CascaderInputProps>(fun
 	{ className, showBack = true, placeholder, onKeyDown, disabled, "aria-describedby": ariaDescribedBy, ...props },
 	ref,
 ): React.JSX.Element {
-	const { labels, popLevel, mode, size, getHighlighted, isBranch, isDisabled, navigate, index, toggleExpanded, inline, invalid, baseId, searchScope } = useCascaderActions();
+	const { labels, popLevel, mode, size, getHighlighted, isBranch, isDisabled, navigate, toggleExpanded, inline, invalid, baseId, searchScope } = useCascaderActions();
 	const direction = useDirection();
 	const { currentParent, query, path, expanded, renderedItems, treeRows } = useCascaderState();
 
@@ -266,25 +267,22 @@ const CascaderInput = React.forwardRef<HTMLInputElement, CascaderInputProps>(fun
 	/**
 	 * Moves the highlight to `targetIndex` in `treeRows`. Base UI has no
 	 * imperative setter, so the move is arrow presses, sound only because its
-	 * list navigation fires `onItemHighlighted` SYNCHRONOUSLY per keydown.
+	 * list navigation fires `onItemHighlighted` SYNCHRONOUSLY per keydown. Each
+	 * press is COMMITTED before the next (`flushSync`): inside this key handler
+	 * React batches the highlight, so a second press computed its move from the
+	 * stale row and stopped one row short of a parent two rows up. Every row is
+	 * an item (disabled ones too), so each press moves exactly one row; the row
+	 * count still bounds the walk.
 	 */
 	const moveHighlightTo = React.useCallback(
 		(field: HTMLInputElement, targetIndex: number): void => {
 			let current = highlightedTreeRow(treeRows, getHighlighted());
-			let remaining = treeRows.length;
-			while (remaining > 0) {
-				remaining -= 1;
-				if (current === -1 || current === targetIndex) {
-					return;
-				}
+			for (let remaining = treeRows.length; remaining > 0 && current !== targetIndex; remaining -= 1) {
 				const key = current > targetIndex ? "ArrowUp" : "ArrowDown";
-				field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
-				const next = highlightedTreeRow(treeRows, getHighlighted());
-				const progressed = key === "ArrowUp" ? next < current && next >= targetIndex : next > current && next <= targetIndex;
-				if (next === -1 || !progressed) {
-					return;
-				}
-				current = next;
+				flushSync((): void => {
+					field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+				});
+				current = highlightedTreeRow(treeRows, getHighlighted());
 			}
 		},
 		[treeRows, getHighlighted],
@@ -332,18 +330,19 @@ const CascaderInput = React.forwardRef<HTMLInputElement, CascaderInputProps>(fun
 				return;
 			}
 
-			const parentValue = index.parentOf.get(row.node.value) ?? null;
-			if (parentValue === null) {
+			// A root row has no parent to step to.
+			if (row.depth === 0) {
 				return;
 			}
-			const parentIndex = treeRows.findIndex((entry: CascaderFlatNode): boolean => entry.node.value === parentValue);
-			if (parentIndex < 0) {
-				return;
-			}
+			// Flattening writes a parent before its children, so the parent is the nearest earlier row one level up.
+			const parentIndex = treeRows
+				.slice(0, rowIndex)
+				.map((entry: CascaderFlatNode): number => entry.depth)
+				.lastIndexOf(row.depth - 1);
 			event.preventDefault();
 			moveHighlightTo(field, parentIndex);
 		},
-		[treeRows, getHighlighted, navigate, moveHighlightTo, isDisabled, expanded, toggleExpanded, index],
+		[treeRows, getHighlighted, navigate, moveHighlightTo, isDisabled, expanded, toggleExpanded],
 	);
 
 	const handleKeyDown = React.useCallback(
@@ -475,7 +474,8 @@ const CascaderValue = React.forwardRef<HTMLSpanElement, CascaderValueProps>(func
 	} else if (display === "count" || (multiple && selectedValues.length > 1)) {
 		content = labels.selectedCount(selectedValues.length);
 	} else {
-		const leaf = path.at(-1) ?? selected.at(0);
+		// Exactly one value reaches here, and `path` already falls back to its node, so the path's tail is the leaf.
+		const leaf = path.at(-1);
 		const segments: CascaderPathSegment[] = display === "leaf" && leaf !== undefined ? [{ type: "node", node: leaf }] : collapseCascaderPath(path, { maxSegments, collapse });
 		content = (
 			<>

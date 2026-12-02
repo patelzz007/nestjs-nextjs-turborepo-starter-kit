@@ -65,4 +65,11 @@ describe("remarkPdfEmbed", () => {
 		expect(embed?.type === "html" ? embed.value : "").toBe(pdfEmbedHtml("/files/pdf-viewer-sample.pdf", "Sample.pdf"));
 		expect(code?.type).toBe("code");
 	});
+
+	it("names a pdf fence without a title after its file", () => {
+		const tree = rootOf([{ type: "code", lang: PDF_FENCE_LANGUAGE, meta: null, value: "/files/report.pdf" }]);
+		remarkPdfEmbed()(tree);
+		const [embed] = tree.children;
+		expect(embed?.type === "html" ? embed.value : "").toBe(pdfEmbedHtml("/files/report.pdf", null));
+	});
 });

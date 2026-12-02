@@ -40,6 +40,13 @@ describe("Calendar", () => {
 		expect(onChange).toHaveBeenCalledWith(["2026-11-04"]);
 	});
 
+	it("adds any number of days in multiple mode without a cap", async () => {
+		const onChange = jest.fn();
+		await render(<Calendar {...BOUNDS} mode="multiple" value={["2026-11-03", "2026-11-04"]} onChange={onChange} />);
+		await fireEvent.press(screen.getByTestId("day-2026-11-20"));
+		expect(onChange).toHaveBeenCalledWith(["2026-11-03", "2026-11-04", "2026-11-20"]);
+	});
+
 	it("ends a range, and starts again when the range would cross a ruled out day", async () => {
 		const onChange = jest.fn();
 		await render(<Calendar {...BOUNDS} mode="range" value={{ from: "2026-11-16", to: null }} onChange={onChange} isUnavailable={isSunday} />);

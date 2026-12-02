@@ -12,7 +12,7 @@
 import * as React from "react";
 import type { TextInputInstance } from "react-native";
 
-import { Field } from "./field";
+import { Field, type FieldLabelPlacement } from "./field";
 import { Input, type InputProps, type InputSize, type InputVariant } from "./input";
 import { PasswordInput } from "./password-input";
 import { Textarea } from "./textarea";
@@ -56,13 +56,27 @@ export interface TextFieldProps extends PassThroughInputProps {
 	readonly size?: InputSize | undefined;
 	/** Extra classes for the field's container, merged last. */
 	readonly className?: string | undefined;
-	/** Set on the `TextInput`; the eye button gets `<testID>-visibility`. */
+	/** Set on the `TextInput`; the eye button gets `<testID>-visibility`, the floating label `<testID>-label`. */
 	readonly testID?: string | undefined;
+	/** `floating` (default): the label rests inside the empty box and rises onto its border on focus or once there is a value. `above`: over the box. */
+	readonly labelPlacement?: FieldLabelPlacement | undefined;
 }
 
 export const TextField = React.memo(
 	React.forwardRef<TextInputInstance, TextFieldProps>(function TextField(
-		{ label, error, hint, multiline = false, secureTextEntry = false, disabled = false, loading = false, editable = true, className, ...inputProps },
+		{
+			label,
+			error,
+			hint,
+			multiline = false,
+			secureTextEntry = false,
+			disabled = false,
+			loading = false,
+			editable = true,
+			labelPlacement = "floating",
+			className,
+			...inputProps
+		},
 		ref,
 	): React.JSX.Element {
 		const lowerCaseLabel = label.toLowerCase();
@@ -74,7 +88,7 @@ export const TextField = React.memo(
 			return multiline ? <Textarea ref={ref} {...inputProps} /> : <Input ref={ref} {...inputProps} />;
 		};
 		return (
-			<Field label={label} hint={hint} error={error} disabled={isDisabled} loading={loading} className={className}>
+			<Field label={label} labelPlacement={labelPlacement} hint={hint} error={error} disabled={isDisabled} loading={loading} className={className}>
 				{control()}
 			</Field>
 		);

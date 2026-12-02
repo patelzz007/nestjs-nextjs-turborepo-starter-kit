@@ -54,6 +54,27 @@ describe("AuthShell", () => {
 		expect(screen.queryByTestId("shell-build")).toBeNull();
 	});
 
+	it("needs no test id, compact or not, with its build lines", async () => {
+		const lines = ["Development build", "Built today"];
+		const view = await render(
+			inFrame(
+				<AuthShell brandName="Starter" tagline="Sign in to pick up where you left off." buildLines={lines}>
+					<Text>sign-in form</Text>
+				</AuthShell>,
+			),
+		);
+		expect(screen.getByText("Built today")).toBeOnTheScreen();
+
+		await view.rerender(
+			inFrame(
+				<AuthShell brandName="Starter" tagline="Sign in to pick up where you left off." compact>
+					<Text>sign-in form</Text>
+				</AuthShell>,
+			),
+		);
+		expect(screen.getByText("sign-in form")).toBeOnTheScreen();
+	});
+
 	it("folds the brand into one compact row while the keyboard is open", async () => {
 		await render(
 			inFrame(

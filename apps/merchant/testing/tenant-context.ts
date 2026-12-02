@@ -81,6 +81,9 @@ export function tenantContextFixture({ locations, locationScopeType = "ALL_LOCAT
 export interface ContextQueryState {
 	readonly data: Envelope<TenantContextResponse> | undefined;
 	readonly isLoading: boolean;
+	/** A first load still running (the membership reads it); left out, the query counts as settled. */
+	readonly isPending?: boolean;
+	readonly fetchStatus?: "fetching" | "paused" | "idle";
 }
 
 /** What a mocked `api.tenants.context.useQuery` returns: loaded with `context`, or still loading. */

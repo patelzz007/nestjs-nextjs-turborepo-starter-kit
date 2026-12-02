@@ -2,8 +2,14 @@ import { fail, stubApi } from "../../../test/api-stub";
 import { createTestRuntime, TEST_API_URL, TEST_RAW_ENV, testRuntimeInputs } from "../../../test/app-harness";
 import { testAccessToken } from "../../../test/jwt";
 import { memorySecureStore } from "../../../test/secure-store-memory";
+import { InvalidApiClientConfigError } from "@workspace/api-client";
+
+import * as Api from "../../lib/api";
 import { InvalidAppVersionError } from "../../lib/app-version";
 import { createAppRuntime, startAppRuntime } from "../app-runtime";
+import { waitFor } from "@testing-library/react-native";
+
+import { preferencesActions } from "../../features/preferences/actions";
 import { DEFAULT_PREFERENCES } from "../../features/preferences/state";
 import { sessionActions } from "../../features/session/actions";
 
@@ -98,6 +104,58 @@ describe("createAppRuntime", () => {
 		expect(runtime.sessionStore.getState()).toEqual({ status: "upgradeRequired", minimumVersion: "9.0.0" });
 	});
 
+	it("warns when a preference could not be saved, keeping it until the app restarts", async () => {
+		const inputs = testRuntimeInputs({ savePreferences: (): Promise<void> => Promise.reject(new Error("Disk full")) });
+		const runtime = createAppRuntime(inputs);
+		if (runtime.kind !== "ready") {
+			throw new Error("Expected a ready runtime");
+		}
+
+		runtime.preferencesStore.dispatch(preferencesActions.themeChanged("dark"));
+
+		await waitFor(() => {
+			expect(inputs.reportWarning).toHaveBeenCalledWith("A preference could not be saved; it applies until the app restarts.", expect.any(Error));
+		});
+		expect(runtime.preferencesStore.getState().theme).toBe("dark");
+	});
+
+	it("keeps the session as it is when saved tokens carry no scope it can read", async () => {
+		const runtime = createTestRuntime({}, { status: "signedIn", session: { scope: "full" } });
+
+		await runtime.tokenProvider.saveTokens({ accessToken: "not-a-jwt", refreshToken: "refresh-1" });
+
+		expect(runtime.sessionStore.getState()).toEqual({ status: "signedIn", session: { scope: "full" } });
+	});
+
+	it("starts signed out, its session expired, and drops the tokens when the saved access token cannot be read", async () => {
+		const runtime = createTestRuntime({ readFlagDeviceId: (): Promise<string | null> => Promise.resolve(null) });
+		await runtime.tokenProvider.saveTokens({ accessToken: "not-a-jwt", refreshToken: "refresh-1" });
+
+		await startAppRuntime(runtime, () => Promise.resolve(DEFAULT_PREFERENCES));
+
+		expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "sessionExpired" });
+		expect(await runtime.tokenProvider.getAccessToken()).toBeNull();
+	});
+
+	it("stops at an API client the configuration cannot build, saying which variable to set", () => {
+		jest.spyOn(Api, "createMobileApiClient").mockImplementation((): Api.MobileApiClient => {
+			throw new InvalidApiClientConfigError([{ path: "baseUrl", message: "Invalid URL" }]);
+		});
+
+		expect(createAppRuntime(testRuntimeInputs())).toMatchObject({
+			kind: "configError",
+			issue: { subject: "API client", message: "Invalid API client config — baseUrl: Invalid URL", example: "EXPO_PUBLIC_API_URL=https://api.example.com" },
+		});
+	});
+
+	it("rethrows a failure building the API client that is not a configuration problem", () => {
+		jest.spyOn(Api, "createMobileApiClient").mockImplementation((): Api.MobileApiClient => {
+			throw new RangeError("bug");
+		});
+
+		expect(() => createAppRuntime(testRuntimeInputs())).toThrow(RangeError);
+	});
+
 	it("resetAppLock turns the lock off, forgets the fingerprint and drops the tokens", async () => {
 		const runtime = createTestRuntime();
 		runtime.preferencesStore.dispatch({ type: "[ Preferences ] App Lock Turned On" });
@@ -125,6 +183,15 @@ describe("startAppRuntime (§9.4)", () => {
 
 		expect(order).toEqual(["theme:starting"]);
 		expect(applyTheme).toHaveBeenCalledWith("dark");
+		expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "none" });
+	});
+
+	it("starts without a flag device id when none was saved yet", async () => {
+		const runtime = createTestRuntime({ readFlagDeviceId: (): Promise<string | null> => Promise.resolve(null) });
+
+		await startAppRuntime(runtime, () => Promise.resolve(DEFAULT_PREFERENCES));
+
+		expect(runtime.flagDeviceId.headers()).toEqual({});
 		expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "none" });
 	});
 

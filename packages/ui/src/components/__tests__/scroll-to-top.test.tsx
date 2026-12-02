@@ -44,6 +44,21 @@ describe("ScrollToTop", () => {
 
 		expect(screen.getByRole("button").dataset.visible).toBe("");
 		expect(onVisibleChange).toHaveBeenLastCalledWith(true);
+
+		// Further down, still past the threshold: nothing new to report.
+		Object.defineProperty(scroller, "scrollTop", { value: 300, configurable: true });
+		fireEvent.scroll(scroller);
+		expect(onVisibleChange).toHaveBeenCalledTimes(2);
+	});
+
+	it("follows the window when no element scrolls", (): void => {
+		const onVisibleChange = vi.fn();
+		render(<ScrollToTop threshold={100} onVisibleChange={onVisibleChange} />, { wrapper: UiKitTestProviders });
+		vi.spyOn(window, "scrollY", "get").mockReturnValue(250);
+
+		fireEvent.scroll(window);
+
+		expect(onVisibleChange).toHaveBeenLastCalledWith(true);
 	});
 
 	it("lets a parent control visibility", (): void => {

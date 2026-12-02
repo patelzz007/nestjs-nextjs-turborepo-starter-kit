@@ -32,9 +32,11 @@ import {
 	withChannel,
 	wrapHue,
 	type ColorPickerChannel,
+	type ColorPickerColor,
 	type ColorPickerColorSpace,
 	type ColorPickerFormat,
 } from "@workspace/ui/lib/color/color-space";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { CheckIcon, CopyIcon, PipetteIcon } from "lucide-react";
 import * as React from "react";
@@ -165,12 +167,11 @@ const ColorPickerSlider = React.forwardRef<HTMLDivElement, ColorPickerSliderProp
 		},
 		[channel, emit, getColor, max, precision, space],
 	);
+	/* The thumb is this slider's own, so it is there for every drag. */
+	const thumbRef = React.useRef<HTMLDivElement | null>(null);
 	const { dragging, handlers } = useColorPickerDrag(context, (event: React.PointerEvent<HTMLElement>, element: HTMLElement): void => {
-		const thumb = element.lastElementChild;
-		let inset = 0;
-		if (thumb instanceof HTMLElement) {
-			inset = isVertical ? thumb.offsetHeight : thumb.offsetWidth;
-		}
+		const thumb = mountedElement(thumbRef, "The colour slider thumb");
+		const inset = isVertical ? thumb.offsetHeight : thumb.offsetWidth;
 		const { x, y } = pointerRatio(event, element, inset);
 		set((isVertical ? 1 - y : x) * max);
 	});
@@ -229,7 +230,7 @@ const ColorPickerSlider = React.forwardRef<HTMLDivElement, ColorPickerSliderProp
 			onKeyDown={handleKeyDown}
 			{...handlers}
 			{...props}>
-			<div data-slot="color-picker-slider-thumb" className={COLOR_PICKER_THUMB_CLASS} style={thumbStyle} />
+			<div ref={thumbRef} data-slot="color-picker-slider-thumb" className={COLOR_PICKER_THUMB_CLASS} style={thumbStyle} />
 		</div>
 	);
 });
@@ -275,19 +276,19 @@ const ColorPickerWheel = React.forwardRef<HTMLDivElement, ColorPickerWheelProps>
 	});
 	const { onPointerDown: startDrag } = handlers;
 	/* Only the ring starts a drag. The thumb rides the ring's middle, so the hole's edge is that radius times two, less the outer radius. */
+	/* The thumb is this wheel's own, so it is there for every press. */
+	const thumbRef = React.useRef<HTMLDivElement | null>(null);
 	const handlePointerDown = React.useCallback(
 		(event: React.PointerEvent<HTMLElement>): void => {
 			const rect = event.currentTarget.getBoundingClientRect();
-			const thumb = event.currentTarget.querySelector("[data-slot=color-picker-wheel-thumb]")?.getBoundingClientRect();
-			if (thumb !== undefined) {
-				const centerX = rect.left + rect.width / 2;
-				const centerY = rect.top + rect.height / 2;
-				const middle = Math.hypot(thumb.left + thumb.width / 2 - centerX, thumb.top + thumb.height / 2 - centerY);
-				const inner = 2 * middle - rect.width / 2;
-				const distance = Math.hypot(event.clientX - centerX, event.clientY - centerY);
-				if (distance < inner - WHEEL_HOLE_SLACK_PX) {
-					return;
-				}
+			const thumb = mountedElement(thumbRef, "The colour wheel thumb").getBoundingClientRect();
+			const centerX = rect.left + rect.width / 2;
+			const centerY = rect.top + rect.height / 2;
+			const middle = Math.hypot(thumb.left + thumb.width / 2 - centerX, thumb.top + thumb.height / 2 - centerY);
+			const inner = 2 * middle - rect.width / 2;
+			const distance = Math.hypot(event.clientX - centerX, event.clientY - centerY);
+			if (distance < inner - WHEEL_HOLE_SLACK_PX) {
+				return;
 			}
 			startDrag(event);
 		},
@@ -342,7 +343,7 @@ const ColorPickerWheel = React.forwardRef<HTMLDivElement, ColorPickerWheelProps>
 				{...handlers}
 				onPointerDown={handlePointerDown}>
 				<div className={WHEEL_RING_CLASS} style={WHEEL_RING_STYLE} />
-				<div data-slot="color-picker-wheel-thumb" className={COLOR_PICKER_THUMB_CLASS} style={thumbStyle} />
+				<div ref={thumbRef} data-slot="color-picker-wheel-thumb" className={COLOR_PICKER_THUMB_CLASS} style={thumbStyle} />
 			</div>
 			{children === undefined ? null : (
 				<div className="absolute inset-[calc(50%-(50%-var(--color-picker-wheel-thickness))*0.7071+var(--spacing)*1.5)] flex items-center justify-center">{children}</div>
@@ -361,7 +362,8 @@ interface EyeDropperInstance {
 	readonly open: () => Promise<EyeDropperResult>;
 }
 
-type EyeDropperConstructor = new () => EyeDropperInstance;
+/** The browser's `EyeDropper` (or a stand-in with the same shape). */
+export type EyeDropperConstructor = new () => EyeDropperInstance;
 
 /** The browser's EyeDropper constructor, checked structurally (it is a callable) before use. */
 const EyeDropperConstructorSchema = z.custom<EyeDropperConstructor>((value): boolean => z.function().safeParse(value).success);
@@ -385,6 +387,22 @@ function hasEyeDropperOnServer(): boolean {
 	return false;
 }
 
+/**
+ * Samples a colour from the screen with `EyeDropper`: the colour picked, or `null` when the sampler was cancelled
+ * (Escape rejects it with an AbortError) or sampled something unreadable. Any other failure is rethrown.
+ */
+export async function sampleScreenColor(EyeDropper: EyeDropperConstructor): Promise<ColorPickerColor | null> {
+	try {
+		const result = EyeDropperResultSchema.parse(await new EyeDropper().open());
+		return parseColor(result.sRGBHex);
+	} catch (error: unknown) {
+		if (!(error instanceof DOMException)) {
+			throw error;
+		}
+		return null;
+	}
+}
+
 export type ColorPickerActionProps = Omit<React.ComponentProps<typeof Button>, "ref">;
 
 /**
@@ -401,17 +419,9 @@ const ColorPickerEyeDropper = React.forwardRef<HTMLElement, ColorPickerActionPro
 	const { change, getColor } = context;
 	const pick = React.useCallback(
 		async (EyeDropper: EyeDropperConstructor): Promise<void> => {
-			try {
-				const result = EyeDropperResultSchema.parse(await new EyeDropper().open());
-				const picked = parseColor(result.sRGBHex);
-				if (picked !== null) {
-					change({ ...picked, alpha: getColor().alpha });
-				}
-			} catch (error: unknown) {
-				/* Escape cancels the sampler with an AbortError: nothing was picked. */
-				if (!(error instanceof DOMException)) {
-					throw error;
-				}
+			const picked = await sampleScreenColor(EyeDropper);
+			if (picked !== null) {
+				change({ ...picked, alpha: getColor().alpha });
 			}
 		},
 		[change, getColor],

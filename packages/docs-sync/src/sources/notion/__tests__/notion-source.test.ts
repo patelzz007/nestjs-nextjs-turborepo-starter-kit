@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DownloadEnvironment } from "../../../locked-download.ts";
 import { describeDocsSource } from "../../__tests__/source-contract.ts";
 import { LIVE_NOTION_ENVIRONMENT, NotionClient } from "../notion-client.ts";
-import { documentMetaOf, NotionSource } from "../notion-source.ts";
+import { documentMetaOf, NotionSource, treeRowOf } from "../notion-source.ts";
 import { NotionPageSchema } from "../notion-schemas.ts";
 import { apiFolder, apiPage, block, FOLDER_ID, PAGE_ID, text } from "./notion-fixtures.ts";
 
@@ -141,6 +141,13 @@ describe("documentMetaOf", () => {
 			editedAt: Date.parse("2026-11-07T10:00:00.000Z"),
 		});
 		expect(documentMetaOf(page, "docs").lastUpdated).toBeNull();
+	});
+
+	it("leaves every property a page does not have empty, for the publishing rules to ask about", () => {
+		const bare = { ...parse(), properties: {} };
+
+		expect(documentMetaOf(bare, "docs")).toMatchObject({ title: "", slug: null, description: null, section: null, order: null, author: null, tags: [], category: null });
+		expect(treeRowOf(bare)).toEqual({ id: PAGE_ID, kind: "page", title: "", ownSlug: null, parentIds: [] });
 	});
 
 	it("reads a post's date", () => {

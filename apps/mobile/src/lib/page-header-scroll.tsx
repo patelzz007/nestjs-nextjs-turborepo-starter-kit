@@ -95,13 +95,20 @@ export function usePageHeaderScrollHandler(): ReturnType<typeof useAnimatedScrol
 		}, [focused, position, scroll]),
 	);
 
-	return useAnimatedScrollHandler({
-		onScroll: (event: ScrollEvent): void => {
-			const y = headerScrollPositionOf(event.contentOffset.y);
-			position.set(y);
-			if (scroll !== null && focused.get()) {
-				scroll.scrollY.set(y);
-			}
-		},
-	});
+	return useAnimatedScrollHandler({ onScroll: pageScrollFollower(position, focused, scroll) });
+}
+
+/**
+ * The scroll handler's body (a worklet, run on the UI thread): keeps the screen's own position, and hands it to the header
+ * while the screen is focused inside the shell.
+ */
+export function pageScrollFollower(position: SharedValue<number>, focused: SharedValue<boolean>, scroll: PageHeaderScroll | null): (event: ScrollEvent) => void {
+	return (event: ScrollEvent): void => {
+		"worklet";
+		const y = headerScrollPositionOf(event.contentOffset.y);
+		position.set(y);
+		if (scroll !== null && focused.get()) {
+			scroll.scrollY.set(y);
+		}
+	};
 }

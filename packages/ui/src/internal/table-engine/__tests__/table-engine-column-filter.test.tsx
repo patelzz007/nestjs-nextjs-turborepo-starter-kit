@@ -63,6 +63,32 @@ function openFilter(): void {
 	});
 }
 
+function RoleIcon({ className }: { readonly className?: string }): React.JSX.Element {
+	return <svg data-testid="role-icon" className={className} />;
+}
+
+describe("TableEngineColumnFilter icons, uncounted options and many picks", () => {
+	it("draws an option's icon, no count for an option no row has, and a count badge past two picks", (): void => {
+		const options: readonly TableEngineColumnFilterOption[] = [...ROLE_OPTIONS, { label: "Intern", value: "Intern", icon: RoleIcon }];
+		const tables: TableEngineTableInstance<TableEngineTestPerson>[] = [];
+		render(
+			<TableEngineTestHarness columns={FILTER_COLUMNS}>
+				{(table) => {
+					tables.push(table);
+					const column = table.getAllLeafColumns().find((candidate) => candidate.id === "role");
+					return <TableEngineColumnFilter column={column} title="Role" options={options} />;
+				}}
+			</TableEngineTestHarness>,
+		);
+		openFilter();
+		expect(screen.getByRole("button", { name: "Intern" }).querySelector('[data-testid="role-icon"]')).not.toBeNull();
+		act((): void => {
+			tables.at(-1)?.getColumn("role")?.setFilterValue(["Engineer", "Designer", "Manager"]);
+		});
+		expect(screen.getAllByText("3 selected").length).toBeGreaterThan(0);
+	});
+});
+
 describe("TableEngineColumnFilter", () => {
 	it("lists every option with its faceted count", (): void => {
 		renderFilter();

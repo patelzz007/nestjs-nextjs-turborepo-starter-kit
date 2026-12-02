@@ -102,5 +102,6 @@ describe("rollUpDependencyPoints", () => {
 		});
 
 		expect(rollUpDependencyPoints([point(100, 4), point(0, 9), point(100, null)], HOUR)).toMatchObject({ upPercent: 200 / 3, connectionsUsed: 9, latencyMsAvg: null });
+		expect(rollUpDependencyPoints([point(100, null)], HOUR)).toMatchObject({ connectionsUsed: null });
 	});
 });

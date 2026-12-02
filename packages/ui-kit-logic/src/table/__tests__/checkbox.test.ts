@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 
-import { resolveDataTableCheckboxConfig } from "../checkbox";
+import { includesExportFormat, resolveDataTableCheckboxConfig } from "../checkbox";
 import type { DataTableLabels } from "../labels";
 
 const labels: DataTableLabels = {
@@ -112,6 +112,25 @@ describe("resolveDataTableCheckboxConfig", () => {
 		expect(resolved.bulkActions).toHaveLength(0);
 		expect(resolved.exportable).toBe(false);
 		expect(resolved.exportFormats).toEqual([]);
+	});
+
+	it("hands the selected rows to onDeleteAll, and knows which export formats are on", async () => {
+		const deleted: DemoRow[] = [];
+		const resolved = resolveDataTableCheckboxConfig<DemoRow, null>({
+			checkbox: {
+				onDeleteAll: (rows): void => {
+					deleted.push(...rows);
+				},
+				export: ["csv"],
+			},
+			labels,
+			deleteSelectedIcon: null,
+		});
+		const [deleteAction] = resolved.bulkActions;
+		await deleteAction?.onClick([{ id: 1, name: "One" }], { selectAllPages: false, totalMatchingRows: 1 });
+		expect(deleted).toHaveLength(1);
+		expect(includesExportFormat(resolved.exportFormats, "csv")).toBe(true);
+		expect(includesExportFormat(resolved.exportFormats, "json")).toBe(false);
 	});
 
 	it("adds delete action and export formats from checkbox config", () => {

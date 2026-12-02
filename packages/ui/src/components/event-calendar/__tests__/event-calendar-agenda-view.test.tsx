@@ -4,8 +4,9 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EventCalendarAgendaView } from "../event-calendar-agenda-view";
-import { CalendarHarness, ResizeObserverStub } from "@workspace/ui/testing/event-calendar-test-harness";
-import type { EventCalendarOccurrence } from "../event-calendar-types";
+import { CalendarHarness, ResizeObserverStub, TEST_EVENTS, type TestEventData } from "@workspace/ui/testing/event-calendar-test-harness";
+import { parseISO } from "date-fns";
+import type { CalendarEvent, EventCalendarOccurrence } from "../event-calendar-types";
 
 beforeEach((): void => {
 	vi.stubGlobal("ResizeObserver", ResizeObserverStub);
@@ -23,6 +24,31 @@ function renderDetails(occurrence: EventCalendarOccurrence): React.ReactNode {
 function renderEmpty(): React.ReactNode {
 	return <p>Nothing planned</p>;
 }
+
+describe("EventCalendarAgendaView today and stray keys", () => {
+	it("marks today's group, and leaves keys pressed off a row or with Alt alone", (): void => {
+		const today: CalendarEvent<TestEventData> = {
+			id: "today",
+			title: "Today's call",
+			start: parseISO("2026-03-15T11:00:00Z"),
+			end: parseISO("2026-03-15T11:30:00Z"),
+			data: { owner: "ana" },
+		};
+		render(
+			<CalendarHarness view="agenda" events={[today, ...TEST_EVENTS]}>
+				<EventCalendarAgendaView />
+			</CalendarHarness>,
+		);
+		const group = screen.getByRole("group", { name: /^Sunday, March 15, 2026/ });
+		expect(group.dataset.today).toBe("");
+		const row = within(group).getByRole("button", { name: /^Today's call/ });
+		row.focus();
+		fireEvent.keyDown(row, { key: "ArrowDown", altKey: true });
+		expect(document.activeElement).toBe(row);
+		fireEvent.keyDown(group, { key: "ArrowDown" });
+		expect(document.activeElement).toBe(row);
+	});
+});
 
 describe("EventCalendarAgendaView", () => {
 	it("groups events per day under headings with per-day time text", (): void => {

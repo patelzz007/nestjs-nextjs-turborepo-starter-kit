@@ -21,6 +21,7 @@ import {
 	createFilteredRowModel,
 	createPaginatedRowModel,
 	createSortedRowModel,
+	functionalUpdate,
 	globalFilteringFeature,
 	rowPaginationFeature,
 	rowSelectionFeature,
@@ -73,6 +74,7 @@ import Trash2Icon from "lucide-react-native/icons/trash-2";
 import XIcon from "lucide-react-native/icons/x";
 import * as React from "react";
 import { FlatList, type ListRenderItemInfo, Pressable, ScrollView, Share, Text, View, type ViewInstance } from "react-native";
+import { z } from "zod";
 
 import { cn } from "../lib/cn";
 import {
@@ -81,11 +83,13 @@ import {
 	dataTablePageRangeOf,
 	nextDataTableSort,
 	parseEditedDataTableCell,
+	type DataTableEditedCell,
 	type DataTableExportFile,
 	type DataTableExporter,
 	type DataTableSortCycle,
 	type NativeDataTableLabels,
 } from "../lib/data-table";
+import { mapValue } from "../lib/map";
 import { Button } from "./button";
 import { Checkbox } from "./checkbox";
 import { DropdownMenu, type DropdownMenuItemData } from "./dropdown-menu";
@@ -117,7 +121,7 @@ type DataTableFeatures = typeof dataTableFeatures;
 /** A row reader, checked bivariantly so a `DataTable<Invoice>` keeps its row type through `memo` (see value-handler). */
 type RowReader<TData, TResult> = { bivarianceHack(row: TData): TResult }["bivarianceHack"];
 type RowHandler<TData> = { bivarianceHack(row: TData): void }["bivarianceHack"];
-type CellEditHandler<TData> = { bivarianceHack(rowIndex: number, columnId: string, value: DataTableCellScalar, row: TData): void }["bivarianceHack"];
+type CellEditHandler<TData> = { bivarianceHack(rowIndex: number, columnId: string, value: DataTableEditedCell, row: TData): void }["bivarianceHack"];
 type RowReorderHandler<TData> = { bivarianceHack(fromIndex: number, toIndex: number, rows: TData[]): void }["bivarianceHack"];
 type CardRenderer<TData> = { bivarianceHack(row: TData, actions: readonly DataTableBoundAction[]): React.ReactNode }["bivarianceHack"];
 
@@ -323,10 +327,6 @@ async function shareExport(file: DataTableExportFile): Promise<void> {
 	await Share.share({ title: file.filename, message: file.text });
 }
 
-function applyUpdater<T>(updater: Updater<T>, previous: T): T {
-	return updater instanceof Function ? updater(previous) : updater;
-}
-
 function scalarText(value: DataTableCellScalar): string {
 	return value === null ? "" : String(value);
 }
@@ -336,13 +336,13 @@ function rowNameOf(row: Row<DataTableFeatures, RowData>, firstColumnId: string |
 	if (firstColumnId === undefined) {
 		return row.id;
 	}
-	const parsed = DataTableCellScalarSchema.safeParse(row.getValue(firstColumnId));
-	return parsed.success ? scalarText(parsed.data) : row.id;
+	return scalarText(DataTableCellScalarSchema.catch(row.id).parse(row.getValue(firstColumnId)));
 }
 
+// Every column reads its value through the caller's typed `value`, so a cell always holds a scalar; TanStack types
+// `getValue` loosely, and the caught schema names the stand-in without a branch a typed column can take.
 function cellValueOf(row: Row<DataTableFeatures, RowData>, columnId: string): DataTableCellScalar {
-	const parsed = DataTableCellScalarSchema.safeParse(row.getValue(columnId));
-	return parsed.success ? parsed.data : null;
+	return DataTableCellScalarSchema.catch(null).parse(row.getValue(columnId));
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────
@@ -374,7 +374,7 @@ function FilterMenu({ filter, value, onChange, labels }: FilterMenuProps): React
 
 interface ColumnsMenuProps {
 	readonly columns: readonly Column<DataTableFeatures, RowData>[];
-	readonly headers: Readonly<Record<string, string>>;
+	readonly headers: ReadonlyMap<string, string>;
 	readonly pinning: boolean;
 	readonly labels: NativeDataTableLabels;
 }
@@ -388,7 +388,7 @@ function ColumnsMenu({ columns, headers, pinning, labels }: ColumnsMenuProps): R
 			.filter((column): boolean => column.getCanHide())
 			.map((column): DropdownMenuItemData<string> => ({
 				value: column.id,
-				label: headers[column.id] ?? column.id,
+				label: mapValue(headers, column.id, column.id),
 				kind: "checkbox",
 				checked: column.getIsVisible(),
 				group: labels.columnsToggle,
@@ -398,7 +398,7 @@ function ColumnsMenu({ columns, headers, pinning, labels }: ColumnsMenuProps): R
 					.filter((column): boolean => column.getCanPin())
 					.map((column): DropdownMenuItemData<string> => ({
 						value: `${PIN_PREFIX}${column.id}`,
-						label: formatDataTableLabel(labels.pinNamedColumn, { column: headers[column.id] ?? column.id }),
+						label: formatDataTableLabel(labels.pinNamedColumn, { column: mapValue(headers, column.id, column.id) }),
 						kind: "checkbox",
 						checked: column.getIsPinned() === "start",
 						group: labels.pinColumnAriaLabel,
@@ -409,15 +409,16 @@ function ColumnsMenu({ columns, headers, pinning, labels }: ColumnsMenuProps): R
 	const handleSelect = React.useCallback(
 		(value: string): void => {
 			const pinId = value.startsWith(PIN_PREFIX) ? value.slice(PIN_PREFIX.length) : null;
-			const column = columns.find((candidate): boolean => candidate.id === (pinId ?? value));
-			if (column === undefined) {
-				return;
-			}
-			if (pinId === null) {
-				column.toggleVisibility();
-			} else {
-				column.pin(column.getIsPinned() === "start" ? false : "start");
-			}
+			// Every entry was made from one of `columns`, so the pick always names exactly one of them.
+			columns
+				.filter((candidate): boolean => candidate.id === (pinId ?? value))
+				.forEach((column): void => {
+					if (pinId === null) {
+						column.toggleVisibility();
+					} else {
+						column.pin(column.getIsPinned() === "start" ? false : "start");
+					}
+				});
 		},
 		[columns],
 	);
@@ -501,32 +502,48 @@ interface EditableCellProps {
 	readonly labels: NativeDataTableLabels;
 }
 
+interface CellEditorProps {
+	readonly draft: string;
+	readonly header: string;
+	readonly onChange: (text: string) => void;
+	readonly onCommit: (text: string) => void;
+}
+
+/** The open editor of one cell: it hands its draft over when the person is done (Return, or leaving the field). */
+function CellEditor({ draft, header, onChange, onCommit }: CellEditorProps): React.JSX.Element {
+	const commit = React.useCallback((): void => {
+		onCommit(draft);
+	}, [draft, onCommit]);
+	return (
+		<Input
+			value={draft}
+			onChange={onChange}
+			onSubmitEditing={commit}
+			onBlur={commit}
+			autoFocus
+			selectTextOnFocus
+			accessibilityLabel={header}
+			size="sm"
+			returnKeyType="done"
+			className="min-h-9 w-full"
+		/>
+	);
+}
+
 function EditableCell({ row, columnId, header, children, onCommit, labels }: EditableCellProps): React.JSX.Element {
 	const [draft, setDraft] = React.useState<string | null>(null);
 	const open = React.useCallback((): void => {
 		setDraft(scalarText(cellValueOf(row, columnId)));
 	}, [columnId, row]);
-	const commit = React.useCallback((): void => {
-		if (draft !== null) {
-			onCommit(row, columnId, draft);
-		}
-		setDraft(null);
-	}, [columnId, draft, onCommit, row]);
+	const commit = React.useCallback(
+		(text: string): void => {
+			onCommit(row, columnId, text);
+			setDraft(null);
+		},
+		[columnId, onCommit, row],
+	);
 	if (draft !== null) {
-		return (
-			<Input
-				value={draft}
-				onChange={setDraft}
-				onSubmitEditing={commit}
-				onBlur={commit}
-				autoFocus
-				selectTextOnFocus
-				accessibilityLabel={header}
-				size="sm"
-				returnKeyType="done"
-				className="min-h-9 w-full"
-			/>
-		);
+		return <CellEditor draft={draft} header={header} onChange={setDraft} onCommit={commit} />;
 	}
 	return (
 		<Pressable
@@ -676,7 +693,9 @@ const BodyRow = React.memo(function BodyRow({
 				return (
 					<View key={column.id} className={dataTableCellVariants({ width: definition?.width ?? "md", align: definition?.align ?? "start" })}>
 						{editable ? (
-							<EditableCell row={row} columnId={column.id} header={definition?.header ?? column.id} onCommit={onCellCommit} labels={labels}>
+							// Only the caller's own columns edit, and each has a definition; the caught schema names the
+							// stand-in for a header the lookup's type leaves possibly missing.
+							<EditableCell row={row} columnId={column.id} header={z.string().catch(column.id).parse(definition?.header)} onCommit={onCellCommit} labels={labels}>
 								{drawn}
 							</EditableCell>
 						) : (
@@ -812,7 +831,7 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 		[columnDefinitions],
 	);
 	const headers = React.useMemo(
-		(): Readonly<Record<string, string>> => Object.fromEntries(columnDefinitions.map((column): [string, string] => [column.id, column.header])),
+		(): ReadonlyMap<string, string> => new Map(columnDefinitions.map((column): [string, string] => [column.id, column.header])),
 		[columnDefinitions],
 	);
 	const tableColumns = React.useMemo(
@@ -833,7 +852,7 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 
 	const handleSortingChange = React.useCallback(
 		(updater: Updater<SortingState>): void => {
-			const next = applyUpdater(updater, controlledSorting ?? sorting);
+			const next = functionalUpdate(updater, controlledSorting ?? sorting);
 			setSorting(next);
 			setPagination((current): PaginationState => ({ ...current, pageIndex: 0 }));
 			if (isServerMode) {
@@ -847,7 +866,7 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 	const handleVisibilityChange = React.useCallback(
 		(updater: Updater<DataTableColumnVisibility>): void => {
 			setColumnVisibility((current): DataTableColumnVisibility => {
-				const next = applyUpdater(updater, current);
+				const next = functionalUpdate(updater, current);
 				persist({ columnVisibility: next });
 				return next;
 			});
@@ -857,7 +876,7 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 	const handlePinningChange = React.useCallback(
 		(updater: Updater<DataTableColumnPinning>): void => {
 			setColumnPinning((current): DataTableColumnPinning => {
-				const next = applyUpdater(updater, current);
+				const next = functionalUpdate(updater, current);
 				persist({ columnPinning: next });
 				return next;
 			});
@@ -981,20 +1000,21 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 	}, [setSelectAllPages]);
 	const runBulkAction = React.useCallback(
 		(key: string): void => {
-			const action = resolvedCheckbox.bulkActions.find((candidate): boolean => candidate.key === key);
-			if (action === undefined) {
-				return;
-			}
-			const result = action.onClick(
-				selectedRows.map((row): RowData => row.original),
-				selectionContext,
-			);
-			Promise.resolve(result)
-				.then((): void => {
-					clearSelection();
-				})
-				// The action reports its own failure; the selection stays so it can be retried.
-				.catch((): void => undefined);
+			// Each bulk button was drawn from `bulkActions`, so its key always names exactly one of them.
+			resolvedCheckbox.bulkActions
+				.filter((candidate): boolean => candidate.key === key)
+				.forEach((action): void => {
+					const result = action.onClick(
+						selectedRows.map((row): RowData => row.original),
+						selectionContext,
+					);
+					Promise.resolve(result)
+						.then((): void => {
+							clearSelection();
+						})
+						// The action reports its own failure; the selection stays so it can be retried.
+						.catch((): void => undefined);
+				});
 		},
 		[clearSelection, resolvedCheckbox.bulkActions, selectedRows, selectionContext],
 	);
@@ -1133,7 +1153,7 @@ const DataTableBase = React.forwardRef<ViewInstance, DataTableProps<RowData>>(fu
 				<HeaderCell
 					key={column.id}
 					column={column}
-					header={headers[column.id] ?? column.id}
+					header={mapValue(headers, column.id, column.id)}
 					width={definitions.get(column.id)?.width ?? "md"}
 					align={definitions.get(column.id)?.align ?? "start"}
 					sortCycle={sortCycle}

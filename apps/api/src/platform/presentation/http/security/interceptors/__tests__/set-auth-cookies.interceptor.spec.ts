@@ -86,6 +86,10 @@ describe("SetAuthCookiesInterceptor — cookie transport (browser client types)"
 		expect(body).toEqual({ message: "Tokens refreshed successfully" });
 	});
 
+	it("passes a non-object body through unchanged for a browser too", async () => {
+		expect((await deliver({ "x-client-type": "web" }, null)).body).toBeNull();
+	});
+
 	it("passes a body without tokens (2FA pending) through unchanged and sets no cookie", async () => {
 		const pending = { requiresTwoFactor: true, tempToken: "temp", message: "Enter your code" };
 		const { body, reply } = await deliver({ "x-client-type": "merchant" }, pending);

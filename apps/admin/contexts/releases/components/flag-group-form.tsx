@@ -201,21 +201,23 @@ function GroupForm({ group }: { readonly group: FlagGroup | null }): React.JSX.E
 		conditions: group?.definition.kind === "CONDITIONS" ? [...group.definition.conditions] : [],
 		reason: "",
 	};
-	const editSchema = React.useMemo(() => (group === null ? null : editGroupFormSchema(group.definition.kind)), [group]);
 	const [problem, setProblem] = React.useState<string | null>(null);
 	const form = useForm({
 		defaultValues: defaults,
+		// The whole form is checked at once: a group's problem can sit in a field this form doesn't show (its conditions).
 		onSubmit: async ({ value }): Promise<void> => {
-			// The whole form is checked at once: a group's problem can sit in a field this form doesn't show (its conditions).
-			const parsed = editSchema === null ? CreateGroupFormSchema.safeParse(value) : editSchema.safeParse(value);
-			setProblem(parsed.success ? null : z.prettifyError(parsed.error));
-			if (!parsed.success) {
+			if (group === null) {
+				const parsed = CreateGroupFormSchema.safeParse(value);
+				setProblem(parsed.success ? null : z.prettifyError(parsed.error));
+				if (parsed.success) {
+					await create.mutateAsync(parsed.data);
+				}
 				return;
 			}
-			if (group === null) {
-				await create.mutateAsync(CreateGroupFormSchema.parse(value));
-			} else if (editSchema !== null) {
-				await update.mutateAsync({ groupId: group.id, ...editSchema.parse(value) });
+			const parsed = editGroupFormSchema(group.definition.kind).safeParse(value);
+			setProblem(parsed.success ? null : z.prettifyError(parsed.error));
+			if (parsed.success) {
+				await update.mutateAsync({ groupId: group.id, ...parsed.data });
 			}
 		},
 	});

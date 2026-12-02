@@ -46,6 +46,15 @@ describe("validateExchange", () => {
 		expect(exchange.responseBody).toEqual({ success: false, error: { code: "REWARD_EXPIRED", message: "This reward has expired" }, statusCode: 422, correlationId: "corr-1" });
 	});
 
+	it("writes null for what an API error did not carry", () => {
+		expect(errorBodyOf(new ApiError({ message: "Something went wrong" }))).toEqual({
+			success: false,
+			error: { code: null, message: "Something went wrong" },
+			statusCode: null,
+			correlationId: null,
+		});
+	});
+
 	it("falls back to the message for a transport failure", () => {
 		expect(errorBodyOf(new TypeError("Network request failed"))).toEqual({ error: { message: "Network request failed" } });
 	});

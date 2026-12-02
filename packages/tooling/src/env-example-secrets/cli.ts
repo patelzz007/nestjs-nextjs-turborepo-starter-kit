@@ -82,12 +82,11 @@ function scanFile(filePath: string): string[] {
 			continue;
 		}
 
-		const keyLooksSensitive = SUSPICIOUS_KEY_PATTERNS.some((pattern) => pattern.test(key));
+		// A value shaped like a credential (a private key, a live key, a long hex string) is refused whatever its key:
+		// the allow-list's plain-token pattern would otherwise wave through every alphanumeric secret.
 		const valueLooksSensitive = SUSPICIOUS_VALUE_PATTERNS.some((pattern) => pattern.test(rawValue));
-		if (!keyLooksSensitive && !valueLooksSensitive) {
-			continue;
-		}
-		if (isAllowedValue(rawValue)) {
+		const keyLooksSensitive = SUSPICIOUS_KEY_PATTERNS.some((pattern) => pattern.test(key));
+		if (!valueLooksSensitive && (!keyLooksSensitive || isAllowedValue(rawValue))) {
 			continue;
 		}
 

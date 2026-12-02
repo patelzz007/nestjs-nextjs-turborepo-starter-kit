@@ -9,6 +9,7 @@
 import { spawn } from "node:child_process";
 
 import { parseCommand, runWatchers } from "./watch-runner.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 
 /** Arguments after `node <script>`. */
 const FIRST_USER_ARGUMENT = 2;
@@ -31,6 +32,6 @@ runWatchers({
 		process.exitCode = code;
 	})
 	.catch((error: unknown) => {
-		process.stderr.write(`watch-runner failed: ${error instanceof Error ? error.message : String(error)}\n`);
+		process.stderr.write(`watch-runner failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 		process.exitCode = 1;
 	});

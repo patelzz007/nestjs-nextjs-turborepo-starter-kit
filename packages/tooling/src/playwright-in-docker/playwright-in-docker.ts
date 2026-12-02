@@ -47,7 +47,8 @@ export function parseForwards(argv: readonly string[]): { forwards: { containerP
 	const forwards = new Map<number, number>();
 	const rest: string[] = [];
 	for (let index = 0; index < argv.length; index += 1) {
-		const argument = argv.at(index) ?? "";
+		// `index` stays inside the arguments.
+		const argument = [argv.at(index)].join("");
 		if (argument !== "--forward") {
 			rest.push(argument);
 			continue;

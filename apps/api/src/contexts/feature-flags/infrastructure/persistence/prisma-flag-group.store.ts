@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import {
+	CaughtValueSchema,
 	DynamicConfigKeySchema,
 	FlagGroupConditionsSchema,
 	epochMs,
@@ -125,11 +126,10 @@ export class PrismaFlagGroupStore implements FlagGroupStore {
 					select: { id: true },
 				});
 				const version = await bumpCatalogVersion(tx);
-				const created = await this.findIn(tx, row.id);
-				return created === null ? null : { value: created, version };
+				return { value: await this.readBack(tx, row.id), version };
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, GROUP_KEY_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, GROUP_KEY_INDEX)) {
 				return null;
 			}
 			throw error;
@@ -146,8 +146,7 @@ export class PrismaFlagGroupStore implements FlagGroupStore {
 				return null;
 			}
 			const version = await bumpCatalogVersion(tx);
-			const group = await this.findIn(tx, groupId);
-			return group === null ? null : { value: group, version };
+			return { value: await this.readBack(tx, groupId), version };
 		});
 	}
 
@@ -250,6 +249,15 @@ export class PrismaFlagGroupStore implements FlagGroupStore {
 		if (row === null) {
 			return null;
 		}
+		return this.withUsages(tx, row);
+	}
+
+	/** A group this transaction just wrote, read back in it: it is there. */
+	private async readBack(tx: Prisma.TransactionClient, groupId: string): Promise<FlagGroup> {
+		return this.withUsages(tx, await tx.flagGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_SELECT }));
+	}
+
+	private async withUsages(tx: Prisma.TransactionClient, row: GroupRow): Promise<FlagGroup> {
 		const [used, names] = await Promise.all([usages(tx), namesOf(tx, [row.updatedBy])]);
 		return toGroup(row, used, names);
 	}

@@ -35,7 +35,13 @@ interface ScriptedClient {
 	readonly fetchMergeState: Mock<GithubPullRequestClient["fetchMergeState"]>;
 	readonly merge: Mock<GithubPullRequestClient["merge"]>;
 	readonly deleteBranch: Mock<GithubPullRequestClient["deleteBranch"]>;
+	readonly fetchTimeline: Mock<GithubPullRequestClient["fetchTimeline"]>;
+	readonly fetchCommits: Mock<GithubPullRequestClient["fetchCommits"]>;
+	readonly fetchReviewThreads: Mock<GithubPullRequestClient["fetchReviewThreads"]>;
+	readonly fetchContentEdits: Mock<GithubPullRequestClient["fetchContentEdits"]>;
 }
+
+const NO_MORE_PAGES = { hasNextPage: false, endCursor: null };
 
 interface Harness {
 	readonly reads: GithubPullRequestReadsAdapter;
@@ -70,6 +76,10 @@ function scriptedClient(): ScriptedClient {
 		merge: vi.fn<GithubPullRequestClient["merge"]>(() => Promise.resolve("m".repeat(40))),
 		deleteBranch: vi.fn<GithubPullRequestClient["deleteBranch"]>(() => Promise.resolve()),
 		setReaction: vi.fn<GithubPullRequestClient["setReaction"]>(() => Promise.resolve()),
+		fetchTimeline: vi.fn<GithubPullRequestClient["fetchTimeline"]>(() => Promise.resolve({ pageInfo: NO_MORE_PAGES, nodes: [] })),
+		fetchCommits: vi.fn<GithubPullRequestClient["fetchCommits"]>(() => Promise.resolve({ totalCount: 0, pageInfo: NO_MORE_PAGES, nodes: [] })),
+		fetchReviewThreads: vi.fn<GithubPullRequestClient["fetchReviewThreads"]>(() => Promise.resolve({ headRefOid: HEAD_SHA, reviewThreads: { totalCount: 0, nodes: [] } })),
+		fetchContentEdits: vi.fn<GithubPullRequestClient["fetchContentEdits"]>(() => Promise.resolve({ totalCount: 0, nodes: [] })),
 		submitReview: vi.fn<GithubPullRequestClient["submitReview"]>(() =>
 			Promise.resolve({
 				node_id: "PRR_new",
@@ -98,6 +108,65 @@ async function setup(): Promise<Harness> {
 	}).compile();
 	return { reads: moduleRef.get(GithubPullRequestReadsAdapter), writes: moduleRef.get(GithubPullRequestWritesAdapter), client, cache: moduleRef.get(GithubPullRequestCache) };
 }
+
+describe("GithubPullRequestReadsAdapter's paged and per-node reads", () => {
+	it("reads the timeline and the commits from their first page or a cursor, each page cached apart", async () => {
+		const { reads, client } = await setup();
+
+		await reads.timeline("user-1", LINKED, PULL_REQUEST, undefined);
+		await reads.timeline("user-1", LINKED, PULL_REQUEST, "cursor-2");
+		await reads.timeline("user-1", LINKED, PULL_REQUEST, "cursor-2");
+		await expect(reads.commits("user-1", LINKED, PULL_REQUEST, undefined)).resolves.toMatchObject({ totalCount: 0 });
+		await reads.commits("user-1", LINKED, PULL_REQUEST, "cursor-2");
+
+		expect(client.fetchTimeline.mock.calls).toStrictEqual([
+			[TRANSPORT_CREDENTIAL, PULL_REQUEST, null],
+			[TRANSPORT_CREDENTIAL, PULL_REQUEST, "cursor-2"],
+		]);
+		expect(client.fetchCommits.mock.calls).toStrictEqual([
+			[TRANSPORT_CREDENTIAL, PULL_REQUEST, null],
+			[TRANSPORT_CREDENTIAL, PULL_REQUEST, "cursor-2"],
+		]);
+	});
+
+	it("reads every view again once its pull request changes, and every read of a repository once that changes", async () => {
+		const { reads, client, cache } = await setup();
+		const readEverything = async (): Promise<void> => {
+			await reads.list("user-1", LINKED, { filter: "yours", state: "open" });
+			await reads.detail("user-1", LINKED, PULL_REQUEST);
+			await reads.timeline("user-1", LINKED, PULL_REQUEST, undefined);
+			await reads.commits("user-1", LINKED, PULL_REQUEST, undefined);
+			await reads.files("user-1", LINKED, PULL_REQUEST, 1);
+			await reads.commit("user-1", LINKED, { ...PULL_REQUEST, sha: HEAD_SHA });
+			await reads.status("user-1", LINKED, PULL_REQUEST);
+			await reads.reviewThreads("user-1", LINKED, PULL_REQUEST);
+			await reads.contentEdits("user-1", LINKED, "IC_node");
+		};
+
+		await readEverything();
+		cache.invalidatePullRequest(PULL_REQUEST.owner, PULL_REQUEST.repository, PULL_REQUEST.number);
+		await readEverything();
+		cache.invalidateRepository(PULL_REQUEST.owner, "another-repository");
+		await readEverything();
+		cache.invalidateRepository(PULL_REQUEST.owner, PULL_REQUEST.repository);
+		await readEverything();
+
+		expect(client.fetchTimeline).toHaveBeenCalledTimes(3);
+		// Edit histories are keyed by node id: every change to a pull request or a repository drops them all.
+		expect(client.fetchContentEdits).toHaveBeenCalledTimes(4);
+		expect(client.searchPullRequests).toHaveBeenCalledTimes(4);
+	});
+
+	it("reads the review threads and a comment's edit history with the caller's token", async () => {
+		const { reads, client } = await setup();
+
+		await expect(reads.reviewThreads("user-1", LINKED, PULL_REQUEST)).resolves.toStrictEqual({ threads: [], truncated: false });
+		await expect(reads.contentEdits("user-1", LINKED, "IC_node")).resolves.toStrictEqual({ edits: [], totalCount: 0 });
+
+		expect(client.fetchReviewThreads).toHaveBeenCalledWith(TRANSPORT_CREDENTIAL, PULL_REQUEST);
+		expect(client.fetchContentEdits).toHaveBeenCalledWith(TRANSPORT_CREDENTIAL, "IC_node");
+	});
+});
 
 describe("GithubPullRequestReadsAdapter", () => {
 	it("lists with the caller's own token and the search built from the filter", async () => {

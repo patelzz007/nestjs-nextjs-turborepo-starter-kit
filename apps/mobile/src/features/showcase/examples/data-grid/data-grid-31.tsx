@@ -31,13 +31,19 @@ export function applyProductChanges(product: Product, details: DataGridCellsChan
 		}, product);
 }
 
+/** A typed product name, trimmed; a blank one is not taken. */
+export function parseName(raw: string): string | undefined {
+	const name = raw.trim();
+	return name === "" ? undefined : name;
+}
+
 const COLUMNS: ColumnDef<DataGridFeatures, Product>[] = [
 	{ accessorKey: "sku", header: "SKU", size: WIDTH.sku, meta: { cellEdit: { editable: false } } },
 	{
 		accessorKey: "name",
 		header: "Product",
 		size: WIDTH.name,
-		meta: { cellEdit: { parse: (raw: string): string | undefined => (raw.trim() === "" ? undefined : raw.trim()) } },
+		meta: { cellEdit: { parse: parseName } },
 	},
 	{ accessorKey: "stock", header: "Stock", size: WIDTH.stock, meta: { align: "end", cellEdit: { parse: parseCount, clearValue: 0, control: "number" } } },
 	{

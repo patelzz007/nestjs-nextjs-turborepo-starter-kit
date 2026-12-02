@@ -50,15 +50,6 @@ function HandshakePanel(): React.JSX.Element {
 	const handleReveal = React.useCallback((): void => {
 		mutate({});
 	}, [mutate]);
-	const handleCopy = React.useCallback((): void => {
-		if (token === null) {
-			return;
-		}
-		void navigator.clipboard.writeText(token).then(() => {
-			toastMessage.success({ title: "Token copied" });
-		});
-	}, [token]);
-
 	return (
 		<div className="rounded-lg border bg-muted/40 p-4">
 			<p className="text-sm font-medium">Notion sent a verification token</p>
@@ -71,14 +62,26 @@ function HandshakePanel(): React.JSX.Element {
 					Show token
 				</Button>
 			) : (
-				<div className="mt-3 flex flex-wrap items-center gap-2">
-					<code className="min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-xs break-all">{token}</code>
-					<Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
-						<Copy className="size-3.5" aria-hidden />
-						Copy
-					</Button>
-				</div>
+				<RevealedToken token={token} />
 			)}
+		</div>
+	);
+}
+
+/** The verification token once shown, with a button that copies it. */
+function RevealedToken({ token }: { readonly token: string }): React.JSX.Element {
+	const handleCopy = React.useCallback((): void => {
+		void navigator.clipboard.writeText(token).then(() => {
+			toastMessage.success({ title: "Token copied" });
+		});
+	}, [token]);
+	return (
+		<div className="mt-3 flex flex-wrap items-center gap-2">
+			<code className="min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-xs break-all">{token}</code>
+			<Button variant="outline" size="sm" className="gap-1.5" onClick={handleCopy}>
+				<Copy className="size-3.5" aria-hidden />
+				Copy
+			</Button>
 		</div>
 	);
 }

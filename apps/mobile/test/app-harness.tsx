@@ -54,6 +54,8 @@ export const TEST_BUILD_IDENTITY: BuildIdentity = {
 export interface TestRuntimeOverrides {
 	readonly rawEnv?: RawMobileEnv;
 	readonly readAppVersion?: () => string;
+	/** The native build number (a store build has one; a development build may not). */
+	readonly buildNumber?: string;
 	readonly build?: BuildIdentity;
 	readonly applyTheme?: (theme: ThemePreference) => void;
 	readonly savePreferences?: (preferences: PreferencesState) => Promise<void>;
@@ -68,7 +70,7 @@ export function testRuntimeInputs(overrides: TestRuntimeOverrides = {}): AppRunt
 		rawEnv: overrides.rawEnv ?? TEST_RAW_ENV,
 		appName: "Starter",
 		readAppVersion: overrides.readAppVersion ?? ((): string => "1.0.0"),
-		buildNumber: null,
+		buildNumber: overrides.buildNumber ?? null,
 		build: overrides.build ?? TEST_BUILD_IDENTITY,
 		deviceDetails: { modelName: "iPhone 15 Pro", deviceName: "Alex’s iPhone", platform: "ios" },
 		readFlagDeviceId: overrides.readFlagDeviceId ?? ((): Promise<string | null> => Promise.resolve(TEST_FLAG_DEVICE_ID)),

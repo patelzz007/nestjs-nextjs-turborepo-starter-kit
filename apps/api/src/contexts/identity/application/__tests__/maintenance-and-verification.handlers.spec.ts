@@ -106,6 +106,19 @@ describe("BootstrapSuperAdminHandler", () => {
 		await bootstrap("first@example.com");
 		await expect(bootstrap("second@example.com")).rejects.toBeInstanceOf(SuperAdminAlreadyExistsError);
 	});
+
+	it("answers taken when a concurrent signup took the address after the check (the unique index decides)", async () => {
+		store.accounts.seed(accountState({ id: "user-1", email: EmailAddress.of("root@example.com") }));
+		store.accounts.existsByEmail = (): Promise<boolean> => Promise.resolve(false);
+
+		await expect(bootstrap()).rejects.toBeInstanceOf(BootstrapEmailTakenError);
+	});
+
+	it("rethrows a failure that is not a taken address", async () => {
+		store.signupReferrals.issueFirstCode = (): Promise<void> => Promise.reject(new Error("referral store down"));
+
+		await expect(bootstrap()).rejects.toThrow("referral store down");
+	});
 });
 
 describe("PurgeStalePasswordResetTokensHandler", () => {
@@ -120,6 +133,12 @@ describe("PurgeStalePasswordResetTokensHandler", () => {
 
 		expect([...store.resetTokens.rows.keys()]).toEqual(["open"]);
 		expect(USED_RESET_TOKEN_RETENTION_MS).toBeLessThan(10 * DAY_MS);
+	});
+
+	it("answers zero quietly when nothing is stale", async () => {
+		const actor = systemActor("maintenance.password_reset_token_cleanup", "cron", null, "purge", null);
+
+		await expect(new PurgeStalePasswordResetTokensHandler(store.uow, clock).execute(new PurgeStalePasswordResetTokensCommand(actor, { reason: "purge" }))).resolves.toBe(0);
 	});
 });
 
@@ -183,5 +202,24 @@ describe("New-device login verification", () => {
 		}
 		await expect(verify(verificationId, "777777")).rejects.toBeInstanceOf(LoginVerificationAttemptsExceededError);
 		expect(harness.verifications.challenges.has(verificationId)).toBe(false);
+	});
+
+	it("drops a stored challenge that no longer parses and answers it as expired", async () => {
+		const verificationId = await pendingVerification();
+		harness.verifications.corrupt.add(verificationId);
+
+		await expect(verify(verificationId, "777777")).rejects.toBeInstanceOf(LoginVerificationExpiredError);
+		expect(harness.verifications.challenges.has(verificationId)).toBe(false);
+		expect(harness.verifications.corrupt.has(verificationId)).toBe(false);
+	});
+
+	it("signs in on the web when the challenge named no app", async () => {
+		const verificationId = await pendingVerification();
+		const record = harness.verifications.challenges.get(verificationId);
+		if (record !== undefined) {
+			harness.verifications.challenges.set(verificationId, { ...record, clientType: null });
+		}
+
+		await expect(verify(verificationId, "777777")).resolves.toMatchObject({ accessToken: "access:user-1:session-1:full" });
 	});
 });

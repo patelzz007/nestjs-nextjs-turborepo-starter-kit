@@ -28,7 +28,8 @@ function StatusLabel({ status }: { readonly status: Status }): React.JSX.Element
 	);
 }
 
-function formatStatus(value: string): React.ReactNode {
+/** The trigger's label for a value: its status, or the raw value when it names no status. */
+export function formatStatus(value: string): React.ReactNode {
 	const status = statuses.find((item) => item.value === value);
 	return status === undefined ? value : <StatusLabel status={status} />;
 }

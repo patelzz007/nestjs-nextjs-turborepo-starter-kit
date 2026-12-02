@@ -140,10 +140,10 @@ export const Scrollspy = React.memo(
 				const next = sectionInView(tops, event.nativeEvent.contentOffset.y);
 				if (next !== active) {
 					setActive(next);
-					const key = sections.at(next)?.key;
-					if (key !== undefined) {
-						onActiveChange?.(key);
-					}
+					// The section in view is one of `sections`.
+					sections.slice(next, next + 1).forEach((section): void => {
+						onActiveChange?.(section.key);
+					});
 				}
 			},
 			[active, onActiveChange, sections, tops],

@@ -32,6 +32,8 @@ describe("resolveDataTableColumnId", () => {
 		expect(resolveDataTableColumnId(NAME_BY_KEY)).toBe("name");
 		expect(resolveDataTableColumnId(ID_WINS)).toBe("contact");
 		expect(resolveDataTableColumnId({ header: "Display only" })).toBeUndefined();
+		// An id of the wrong type is no id at all.
+		expect(resolveDataTableColumnId({ id: true })).toBeUndefined();
 	});
 });
 

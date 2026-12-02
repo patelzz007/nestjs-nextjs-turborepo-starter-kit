@@ -45,6 +45,12 @@ import ReceivedWebhookDetailLoading from "../webhooks/received/[id]/loading";
 import ReceivedWebhooksLoading from "../webhooks/received/loading";
 import MfaRecoveryLoading from "../users/mfa-recovery/loading";
 import SupportAccessLoading from "../users/support-access/loading";
+import AccountGithubLoading from "../(settings)/account/github/loading";
+import DataChangeDetailLoading from "../audit-logs/changes/[id]/loading";
+import ComponentPartLoading from "../components/(showcase)/[slug]/[part]/loading";
+import ComponentDocsLoading from "../components/(showcase)/[slug]/docs/loading";
+import KanbanTaskLoading from "../components/kanban-board/tasks/[id]/loading";
+import EditKanbanTaskLoading from "../components/kanban-board/tasks/[id]/edit/loading";
 
 afterEach(() => {
 	cleanup();
@@ -207,6 +213,32 @@ const ROUTE_CASES: readonly RouteLoadingCase[] = [
 		loadingView: AccountSecurityLoading,
 		announcement: "Loading security settings…",
 		landmarks: [SECTION_HEADER, '[data-skeleton="security-section"]', '[data-slot="form-skeleton"]'],
+	},
+	{ route: "/account/github", loadingView: AccountGithubLoading, announcement: "Loading your GitHub token…", landmarks: [SECTION_HEADER] },
+	{
+		route: "/audit-logs/changes/[id]",
+		loadingView: DataChangeDetailLoading,
+		announcement: "Loading row change…",
+		landmarks: ['[data-skeleton="data-change-record"]', '[data-skeleton="data-change-diff"]'],
+	},
+	{
+		route: "/components/[slug]/[part]",
+		loadingView: ComponentPartLoading,
+		announcement: "Loading the component…",
+		landmarks: ['[data-skeleton="showcase-component-header"]', '[data-skeleton="showcase-feature"]'],
+	},
+	{ route: "/components/[slug]/docs", loadingView: ComponentDocsLoading, announcement: "Loading the docs…", landmarks: ['[data-skeleton="showcase-docs-header"]'] },
+	{
+		route: "/components/kanban-board/tasks/[id]",
+		loadingView: KanbanTaskLoading,
+		announcement: "Loading the item…",
+		landmarks: ['[data-skeleton="kanban-task-header"]', '[data-skeleton="kanban-task-properties"]'],
+	},
+	{
+		route: "/components/kanban-board/tasks/[id]/edit",
+		loadingView: EditKanbanTaskLoading,
+		announcement: "Loading the item…",
+		landmarks: ['[data-skeleton="kanban-task-header"]', '[data-skeleton="kanban-task-properties"]'],
 	},
 ];
 

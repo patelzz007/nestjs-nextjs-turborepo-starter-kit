@@ -2,7 +2,7 @@
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, type SelectOption } from "@workspace/ui/components/select";
 import { cn } from "@workspace/ui/lib/core/utils";
-import { addMonths, endOfMonth, setMonth, setYear, startOfMonth } from "date-fns";
+import { addMonths, endOfMonth, endOfYear, setMonth, setYear, startOfMonth, startOfYear } from "date-fns";
 import * as React from "react";
 import { useDayPicker, type MonthCaptionProps } from "react-day-picker";
 
@@ -45,8 +45,9 @@ export function CalendarCaptionDropdowns({ calendarMonth, displayIndex, showMont
 	const { goToMonth, dayPickerProps, formatters, labels } = useDayPicker();
 	const shown = calendarMonth.date;
 	const { startMonth, endMonth, disableNavigation } = dayPickerProps;
-	const first = startMonth ?? shown;
-	const last = endMonth ?? shown;
+	// With no bounds (a months-only caption, whose calendar sets none), every month of the shown year is a pick away.
+	const first = startMonth ?? startOfYear(shown);
+	const last = endMonth ?? endOfYear(shown);
 
 	const monthOptions = React.useMemo(
 		(): readonly CaptionOption[] =>
@@ -79,18 +80,21 @@ export function CalendarCaptionDropdowns({ calendarMonth, displayIndex, showMont
 	);
 	const handleMonthChange = React.useCallback(
 		(value: string | null): void => {
-			const option = monthOptions.find((candidate: CaptionOption): boolean => candidate.value === value);
-			if (option !== undefined) {
-				show(setMonth(shown, option.number));
+			// The select reports one of the months it listed: find which.
+			for (const option of monthOptions) {
+				if (option.value === value) {
+					show(setMonth(shown, option.number));
+				}
 			}
 		},
 		[monthOptions, show, shown],
 	);
 	const handleYearChange = React.useCallback(
 		(value: string | null): void => {
-			const option = yearOptions.find((candidate: CaptionOption): boolean => candidate.value === value);
-			if (option !== undefined) {
-				show(setYear(shown, option.number));
+			for (const option of yearOptions) {
+				if (option.value === value) {
+					show(setYear(shown, option.number));
+				}
 			}
 		},
 		[show, shown, yearOptions],

@@ -30,7 +30,7 @@ function StatusDot({ tone }: { readonly tone: StatusBadgeTone }): React.JSX.Elem
 interface NetworkButtonProps {
 	/** What the connection looks like; the button and its sheet are the same everywhere. */
 	readonly children: (content: StatusPillContent, shortLabel: string) => React.ReactNode;
-	readonly className?: string;
+	readonly className: string;
 	readonly testID?: string;
 }
 
@@ -52,7 +52,7 @@ function NetworkButton({ children, className, testID }: NetworkButtonProps): Rea
 				accessibilityHint="Shows ping, jitter and packet loss"
 				onPress={openSheet}
 				hitSlop={STATUS_HIT_SLOP}
-				className={`active:opacity-70 ${className ?? ""}`}
+				className={`active:opacity-70 ${className}`}
 				testID={testID === undefined ? undefined : `${testID}-button`}>
 				{children(content, networkShortLabel(reading))}
 			</Pressable>

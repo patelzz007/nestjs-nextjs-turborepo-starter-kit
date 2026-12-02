@@ -14,6 +14,18 @@ export const RequestMetadataSchema = z.object({
 /** Where a system actor's work was triggered from. */
 export const SystemOriginSchema = z.enum(["job", "cron", "cli", "bootstrap", "consumer"]);
 
+/** Background work: a job, cron, CLI, bootstrap or consumer running one allowlisted operation. */
+export const SystemActorSchema = z.object({
+	kind: z.literal("system"),
+	operation: SystemOperationNameSchema,
+	origin: SystemOriginSchema,
+	tenantId: z.string().min(1).nullable(),
+	/** Human on whose behalf the operation runs; null for background work with no user. */
+	actorUserId: z.string().min(1).nullable(),
+	/** Audit line for the system-operation transaction (`SystemDatabaseContext.reason`). */
+	reason: z.string().min(1),
+});
+
 export const ActorContextSchema = z.discriminatedUnion("kind", [
 	z.object({
 		kind: z.literal("user"),
@@ -37,16 +49,7 @@ export const ActorContextSchema = z.discriminatedUnion("kind", [
 		terminalId: z.string().min(1).nullable(),
 		request: RequestMetadataSchema,
 	}),
-	z.object({
-		kind: z.literal("system"),
-		operation: SystemOperationNameSchema,
-		origin: SystemOriginSchema,
-		tenantId: z.string().min(1).nullable(),
-		/** Human on whose behalf the operation runs; null for background work with no user. */
-		actorUserId: z.string().min(1).nullable(),
-		/** Audit line for the system-operation transaction (`SystemDatabaseContext.reason`). */
-		reason: z.string().min(1),
-	}),
+	SystemActorSchema,
 	z.object({
 		kind: z.literal("anonymous"),
 		/** Server-resolved tenant, or null when the request has no tenant. Never a client-supplied id. */
@@ -67,6 +70,7 @@ export const ActorContextSchema = z.discriminatedUnion("kind", [
 ]);
 
 export type ActorContext = z.output<typeof ActorContextSchema>;
+export type SystemActorContext = z.output<typeof SystemActorSchema>;
 export type RequestMetadata = z.output<typeof RequestMetadataSchema>;
 export type SystemOrigin = z.output<typeof SystemOriginSchema>;
 
@@ -94,8 +98,8 @@ export function actingInTenant<TActor extends ActorContext>(actor: TActor, tenan
 }
 
 /** Builds a validated system actor for jobs, cron, CLI, bootstrap, and consumers. */
-export function systemActor(operation: SystemOperationName, origin: SystemOrigin, tenantId: string | null, reason: string, actorUserId: string | null): ActorContext {
-	const parsed: ActorContext = ActorContextSchema.parse({
+export function systemActor(operation: SystemOperationName, origin: SystemOrigin, tenantId: string | null, reason: string, actorUserId: string | null): SystemActorContext {
+	const parsed: SystemActorContext = SystemActorSchema.parse({
 		kind: "system",
 		operation: SystemOperationNameSchema.parse(operation),
 		origin: SystemOriginSchema.parse(origin),

@@ -5,7 +5,7 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable, Logger } from "@nestjs/common";
 import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from "@workspace/shared";
-import { Queue } from "bullmq";
+import type { Queue } from "bullmq";
 
 import { BroadcastSendJobSchema, type BroadcastSendJob } from "../../application/ports/notification-queues.port";
 import type { BroadcastQueue } from "../../application/services/broadcast-service";
@@ -13,7 +13,7 @@ import type { BroadcastQueue } from "../../application/services/broadcast-servic
 /** BullMQ: jobId = the broadcast, so the minute scheduler handing it off twice starts it once. */
 @Injectable()
 export class BullMqBroadcastQueue implements BroadcastQueue {
-	public constructor(@InjectQueue(QUEUE_NAMES.broadcastsSend) private readonly queue: Queue<BroadcastSendJob>) {}
+	public constructor(@InjectQueue(QUEUE_NAMES.broadcastsSend) private readonly queue: Pick<Queue<BroadcastSendJob>, "add">) {}
 
 	public async start(broadcastId: string): Promise<void> {
 		await this.queue.add("send", BroadcastSendJobSchema.parse({ broadcastId }), { ...QUEUE_JOB_OPTIONS.broadcastsSend, jobId: broadcastId });

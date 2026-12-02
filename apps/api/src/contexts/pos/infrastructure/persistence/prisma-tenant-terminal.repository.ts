@@ -1,5 +1,5 @@
 import type { TenantTerminal as TenantTerminalRow, Prisma } from "@prisma/client";
-import { epochMs, type EpochMs } from "@workspace/shared";
+import { CaughtValueSchema, epochMs, type EpochMs } from "@workspace/shared";
 
 import { isUniqueViolationOf } from "../../../../platform/infrastructure/persistence/unique-violation";
 import { TenantTerminal, type TerminalPairingCode } from "../../domain/aggregates/tenant-terminal.aggregate";
@@ -48,11 +48,11 @@ export class PrismaTenantTerminalRepository implements TenantTerminalRepository 
 
 	public async add(terminal: TenantTerminal): Promise<void> {
 		const state = terminal.snapshot();
-		const code = state.pairingCode;
-		const createdByUserId = terminal.registrant;
-		if (createdByUserId === null) {
+		const registration = terminal.registration;
+		if (registration === null) {
 			throw new TerminalNotSavedError(terminal.id);
 		}
+		const { createdByUserId, firstCode } = registration;
 		try {
 			await this.db.tenantTerminal.create({
 				data: {
@@ -62,15 +62,15 @@ export class PrismaTenantTerminalRepository implements TenantTerminalRepository 
 					terminalId: state.terminalId,
 					label: state.label,
 					createdByUserId,
-					pairingCodeHash: code?.hash ?? null,
-					pairingCodeExpiresAt: code?.expiresAt ?? null,
-					pairingCodeIssuedByUserId: code?.issuedByUserId ?? null,
-					pairingCodeIssuedAt: code?.issuedAt ?? null,
+					pairingCodeHash: firstCode.hash,
+					pairingCodeExpiresAt: firstCode.expiresAt,
+					pairingCodeIssuedByUserId: firstCode.issuedByUserId,
+					pairingCodeIssuedAt: firstCode.issuedAt,
 				},
 				select: { id: true },
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, LIVE_TERMINAL_ID_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, LIVE_TERMINAL_ID_INDEX)) {
 				throw new TerminalIdTakenError();
 			}
 			throw error;

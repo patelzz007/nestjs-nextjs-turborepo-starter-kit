@@ -1,6 +1,16 @@
 import { z } from "zod";
 
-import { JsonValueSchema, PLATFORM_EVENT_TOPICS, PlatformEventMessageSchema, readPlatformEventTenantId, type JsonValue, type PlatformEventMessage } from "@workspace/shared";
+import {
+	CaughtValueSchema,
+	caughtValueError,
+	caughtValueMessage,
+	JsonValueSchema,
+	PLATFORM_EVENT_TOPICS,
+	PlatformEventMessageSchema,
+	readPlatformEventTenantId,
+	type JsonValue,
+	type PlatformEventMessage,
+} from "@workspace/shared";
 
 import { boundErrorText, captureDeadLetterPayload } from "./dead-letter";
 import { exposureRowsOf, metricRowsOf } from "./flag-projections";
@@ -137,7 +147,7 @@ function decodeJson(raw: string): JsonDecodeResult {
 	try {
 		return { success: true, data: JsonValueSchema.parse(JSON.parse(raw)) };
 	} catch (error) {
-		return { success: false, error: error instanceof Error ? error.message : String(error) };
+		return { success: false, error: caughtValueMessage(CaughtValueSchema.safeParse(error).data) };
 	}
 }
 
@@ -249,7 +259,7 @@ export async function handlePlatformMessage(record: KafkaRecord, deps: MessageHa
 			});
 			return { kind: "processed", eventId: message.eventId, attempts: attempt };
 		} catch (error) {
-			const failure = error instanceof Error ? error : new Error(String(error));
+			const failure = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			const classification = classifyProcessingFailure(failure);
 			if (classification.kind === "permanent_data") {
 				return park(record, deps, { reason: "PERMANENT_PROCESSING_ERROR", error: failure.message, eventId: message.eventId, attempts: attempt });
@@ -304,7 +314,7 @@ async function park(record: KafkaRecord, deps: MessageHandlerDeps, details: Park
 	try {
 		await deps.store.park({ consumer: deps.consumerId, ...coordinates, eventId: details.eventId, reason: details.reason, error, attempts: details.attempts, payload });
 	} catch (parkError) {
-		const cause = parkError instanceof Error ? parkError : new Error(String(parkError));
+		const cause = caughtValueError(CaughtValueSchema.safeParse(parkError).data);
 		deps.logger.error({ event: "analytics.park_failed", reason: details.reason, eventId: details.eventId, ...coordinates, error: cause.message });
 		throw new DeadLetterWriteError(coordinates, { cause });
 	}

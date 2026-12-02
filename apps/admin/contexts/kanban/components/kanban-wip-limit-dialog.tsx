@@ -1,10 +1,9 @@
 "use client";
 
-import { KANBAN_COLUMN_TASK_LIMIT, LIST_SLOT_INDEX } from "@workspace/shared";
+import { itemAt, KANBAN_COLUMN_TASK_LIMIT, LIST_SLOT_INDEX } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import * as React from "react";
 import { z } from "zod";
 
@@ -26,12 +25,17 @@ export interface KanbanWipLimitTarget {
 	readonly columnId: string;
 	readonly title: string;
 	readonly wipLimit: number | null;
+	/** The column's version when the dialog opened: the save is refused if someone changed the column since. */
+	readonly version: number;
 }
+
+/** Stands in for the issue of a refused limit (a refusal always carries at least one). */
+const WHOLE_NUMBER_ISSUE = { message: "Enter a whole number" };
 
 interface WipLimitFormProps {
 	readonly target: KanbanWipLimitTarget;
 	readonly isPending: boolean;
-	readonly onSave: (columnId: string, wipLimit: number | null) => void;
+	readonly onSave: (target: KanbanWipLimitTarget, wipLimit: number | null) => void;
 	readonly onClose: () => void;
 }
 
@@ -47,18 +51,25 @@ function WipLimitForm({ target, isPending, onSave, onClose }: WipLimitFormProps)
 			event.preventDefault();
 			const parsed = WipLimitInputSchema.safeParse(text);
 			if (!parsed.success) {
-				setError(parsed.error.issues.at(LIST_SLOT_INDEX.first)?.message ?? "Enter a whole number");
+				setError(itemAt(parsed.error.issues, LIST_SLOT_INDEX.first, WHOLE_NUMBER_ISSUE).message);
 				return;
 			}
-			onSave(target.columnId, parsed.data);
+			onSave(target, parsed.data);
 		},
-		[onSave, target.columnId, text],
+		[onSave, target, text],
 	);
 	return (
 		<form noValidate className="space-y-4" onSubmit={handleSubmit}>
 			<div className="space-y-1.5">
-				<Label htmlFor="kanban-wip-limit">Most items in the column</Label>
-				<Input id="kanban-wip-limit" inputMode="numeric" value={text} aria-invalid={error !== null} onChange={handleChange} placeholder="No limit" />
+				<Input
+					id="kanban-wip-limit"
+					label="Most items in the column"
+					inputMode="numeric"
+					value={text}
+					aria-invalid={error !== null}
+					onChange={handleChange}
+					placeholder="No limit"
+				/>
 				{error === null ? null : (
 					<p role="alert" className="text-sm text-destructive">
 						{error}
@@ -81,22 +92,15 @@ export interface KanbanWipLimitDialogProps {
 	/** The column being limited; `null` keeps the dialog closed. */
 	readonly target: KanbanWipLimitTarget | null;
 	readonly isPending: boolean;
-	readonly onSave: (columnId: string, wipLimit: number | null) => void;
+	readonly onSave: (target: KanbanWipLimitTarget, wipLimit: number | null) => void;
 	readonly onClose: () => void;
 }
 
 /** "Set WIP limit": a soft limit the column header warns about; blank removes it. */
 export function KanbanWipLimitDialog({ target, isPending, onSave, onClose }: KanbanWipLimitDialogProps): React.JSX.Element {
-	const handleOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onClose();
-			}
-		},
-		[onClose],
-	);
+	// No trigger: the dialog opens from `target`, so a change of open is only ever a close.
 	return (
-		<Dialog open={target !== null} onOpenChange={handleOpenChange}>
+		<Dialog open={target !== null} onOpenChange={onClose}>
 			<DialogContent className="sm:max-w-sm">
 				<DialogHeader>
 					<DialogTitle>WIP limit for {target?.title ?? "the column"}</DialogTitle>

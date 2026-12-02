@@ -5,6 +5,12 @@ import { UserAuthorizationAggregate, type DirectPermissionGrant, type UserAuthor
 import type { UserAuthorizationRepository } from "../../domain/repositories/user-authorization.repository";
 import { LoadTestUserConfinedError } from "../../../../platform/domain/errors/load-test-user-confined.error";
 
+/** An account whose authorization is loaded: who, and whether the super-admin flag is set on it. */
+interface AccountToLoad {
+	readonly userId: string;
+	readonly isSuperAdmin: boolean;
+}
+
 /**
  * `UserRole` and `UserPermission` on the RBAC transaction, written only inside the RBAC mutation scope
  * (atomically with the session revocation and the audit row). Soft delete only.
@@ -17,7 +23,8 @@ export class PrismaUserAuthorizationRepository implements UserAuthorizationRepos
 		if (user === null) {
 			return null;
 		}
-		return this.load(user.id, user.isSuperAdmin);
+		const [account = null] = await this.load([{ userId: user.id, isSuperAdmin: user.isSuperAdmin }]);
+		return account;
 	}
 
 	public async findWithExpiredOverrides(now: EpochMs, limit: number): Promise<UserAuthorizationAggregate[]> {
@@ -28,11 +35,7 @@ export class PrismaUserAuthorizationRepository implements UserAuthorizationRepos
 			orderBy: { userId: "asc" },
 			take: limit,
 		});
-		const accounts: UserAuthorizationAggregate[] = [];
-		for (const row of rows) {
-			accounts.push(await this.load(row.userId, row.user.isSuperAdmin));
-		}
-		return accounts;
+		return this.load(rows.map((row) => ({ userId: row.userId, isSuperAdmin: row.user.isSuperAdmin })));
 	}
 
 	public async save(authorization: UserAuthorizationAggregate): Promise<void> {
@@ -41,26 +44,35 @@ export class PrismaUserAuthorizationRepository implements UserAuthorizationRepos
 		}
 	}
 
-	private async load(userId: string, isSuperAdmin: boolean): Promise<UserAuthorizationAggregate> {
+	/** The accounts' roles and overrides in two queries, however many accounts (no query per account). */
+	private async load(accounts: readonly AccountToLoad[]): Promise<UserAuthorizationAggregate[]> {
+		if (accounts.length === 0) {
+			return [];
+		}
+		const userIds: string[] = accounts.map((account): string => account.userId);
 		const [roles, overrides] = await Promise.all([
-			this.db.userRole.findMany({ where: { userId, isDeleted: false }, select: { roleId: true } }),
+			this.db.userRole.findMany({ where: { userId: { in: userIds }, isDeleted: false }, select: { userId: true, roleId: true } }),
 			this.db.userPermission.findMany({
-				where: { userId, isDeleted: false },
-				select: { id: true, permissionId: true, effect: true, expiresAt: true },
+				where: { userId: { in: userIds }, isDeleted: false },
+				select: { id: true, userId: true, permissionId: true, effect: true, expiresAt: true },
 				orderBy: { id: "asc" },
 			}),
 		]);
-		return UserAuthorizationAggregate.rehydrate({
-			userId,
-			isSuperAdmin,
-			roleIds: roles.map((row): string => row.roleId),
-			overrides: overrides.map((row) => ({
-				id: row.id,
-				permissionId: row.permissionId,
-				effect: row.effect,
-				expiresAt: row.expiresAt === null ? null : Number(row.expiresAt),
-			})),
-		});
+		return accounts.map(({ userId, isSuperAdmin }): UserAuthorizationAggregate =>
+			UserAuthorizationAggregate.rehydrate({
+				userId,
+				isSuperAdmin,
+				roleIds: roles.filter((row): boolean => row.userId === userId).map((row): string => row.roleId),
+				overrides: overrides
+					.filter((row): boolean => row.userId === userId)
+					.map((row) => ({
+						id: row.id,
+						permissionId: row.permissionId,
+						effect: row.effect,
+						expiresAt: row.expiresAt === null ? null : Number(row.expiresAt),
+					})),
+			}),
+		);
 	}
 
 	private async apply(userId: string, change: UserAuthorizationChange): Promise<void> {

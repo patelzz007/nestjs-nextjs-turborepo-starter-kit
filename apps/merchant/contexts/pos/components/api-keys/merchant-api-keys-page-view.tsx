@@ -260,12 +260,15 @@ function MerchantApiKeysPageContent({ tenantSlug, initialKeys }: MerchantApiKeys
 		[isRevoking],
 	);
 
-	const handleConfirmRevoke = React.useCallback((): void => {
+	// Confirmable only while a key is being revoked (the dialog is open for one).
+	const handleConfirmRevoke = React.useMemo((): (() => void) | undefined => {
 		if (keyToRevoke === null) {
-			return;
+			return undefined;
 		}
-		// On failure the dialog stays open with the error, so the merchant can retry.
-		revokeMutation.mutate({ tenantSlug, keyId: keyToRevoke.id });
+		return (): void => {
+			// On failure the dialog stays open with the error, so the merchant can retry.
+			revokeMutation.mutate({ tenantSlug, keyId: keyToRevoke.id });
+		};
 	}, [keyToRevoke, tenantSlug, revokeMutation]);
 
 	const truncationNote = totalKeys > keys.length ? `Showing the newest ${String(keys.length)} of ${String(totalKeys)} keys.` : null;
@@ -345,7 +348,7 @@ function MerchantApiKeysPageContent({ tenantSlug, initialKeys }: MerchantApiKeys
 					actionOrder="cancel-first"
 					labels={REVOKE_DIALOG_LABELS}
 					confirmLoading={isRevoking}
-					onConfirm={handleConfirmRevoke}>
+					{...(handleConfirmRevoke === undefined ? {} : { onConfirm: handleConfirmRevoke })}>
 					<AlertDialogMedia severity="critical">
 						<ShieldCheck aria-hidden="true" />
 					</AlertDialogMedia>

@@ -13,7 +13,7 @@ interface SuggestionProps {
 	readonly onPick: (emoji: EmojiPickerEmoji) => void;
 }
 
-function Suggestion({ emoji, onPick }: SuggestionProps): React.JSX.Element {
+export function Suggestion({ emoji, onPick }: SuggestionProps): React.JSX.Element {
 	const pick = React.useCallback((): void => {
 		onPick(emoji);
 	}, [emoji, onPick]);

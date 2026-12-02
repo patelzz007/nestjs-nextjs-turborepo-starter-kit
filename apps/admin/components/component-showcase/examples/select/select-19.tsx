@@ -20,7 +20,8 @@ const statuses: readonly Status[] = [
 
 const DEFAULT_STATUS = "pending";
 
-function formatStatus(value: string): React.ReactNode {
+/** The trigger's label for a value: its status, or the raw value when it names no status. */
+export function formatStatus(value: string): React.ReactNode {
 	const status = statuses.find((item) => item.value === value);
 	return status === undefined ? value : <Badge variant={status.variant}>{status.label}</Badge>;
 }

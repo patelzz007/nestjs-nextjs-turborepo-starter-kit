@@ -1,6 +1,6 @@
 "use client";
 
-import type { RewardImageResponse } from "@workspace/shared";
+import { itemAt, type RewardImageResponse } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { ImageCarousel, type ImageCarouselImage } from "@workspace/ui/components/image-carousel";
@@ -78,6 +78,19 @@ function DownloadAllButton({ total, title, isPending, onDownloadAll }: DownloadA
  * The photos are decorative — the title heads the page and names every control.
  */
 export function RewardReviewImages({ rewardId, title, images }: RewardReviewImagesProps): React.JSX.Element | null {
+	const [first] = images;
+	if (first === undefined) {
+		return null;
+	}
+	return <RewardPhotos rewardId={rewardId} title={title} images={images} first={first} />;
+}
+
+interface RewardPhotosProps extends RewardReviewImagesProps {
+	/** The first photo: a reward with photos always has one, so a photo is always shown. */
+	readonly first: RewardImageResponse;
+}
+
+function RewardPhotos({ rewardId, title, images, first }: RewardPhotosProps): React.JSX.Element {
 	const { download, pendingFileId, downloadAll, isArchivePending } = useRewardImageDownload();
 	const [selected, setSelected] = React.useState(0);
 	const [isViewerOpen, setIsViewerOpen] = React.useState(false);
@@ -85,13 +98,11 @@ export function RewardReviewImages({ rewardId, title, images }: RewardReviewImag
 	const [pageCarouselKey, setPageCarouselKey] = React.useState(0);
 	const carouselImages = React.useMemo(() => toCarouselImages(images), [images]);
 	const total = images.length;
-	const current = images.at(Math.min(selected, total - 1));
-	const currentFileId = current?.fileId;
+	const current = itemAt(images, Math.min(selected, total - 1), first);
+	const currentFileId = current.fileId;
 
 	const handleDownloadCurrent = React.useCallback((): void => {
-		if (currentFileId !== undefined) {
-			download(rewardId, currentFileId);
-		}
+		download(rewardId, currentFileId);
 	}, [currentFileId, download, rewardId]);
 
 	const handleDownloadAll = React.useCallback((): void => {
@@ -102,16 +113,12 @@ export function RewardReviewImages({ rewardId, title, images }: RewardReviewImag
 		setIsViewerOpen(true);
 	}, []);
 
-	const handleViewerOpenChange = React.useCallback((open: boolean): void => {
-		setIsViewerOpen(open);
-		if (!open) {
-			setPageCarouselKey((key) => key + 1);
-		}
+	// The viewer opens only from "View full size", so its own open-changes are closes (Close, Escape, the backdrop).
+	const handleViewerClose = React.useCallback((): void => {
+		setIsViewerOpen(false);
+		setPageCarouselKey((key) => key + 1);
 	}, []);
 
-	if (current === undefined) {
-		return null;
-	}
 	const position = `photo ${String(selected + 1)} of ${String(total)}`;
 	const hasSeveral = total > 1;
 	const isCurrentPending = pendingFileId === current.fileId;
@@ -147,7 +154,7 @@ export function RewardReviewImages({ rewardId, title, images }: RewardReviewImag
 				</div>
 			</div>
 
-			<Dialog open={isViewerOpen} onOpenChange={handleViewerOpenChange}>
+			<Dialog open={isViewerOpen} onOpenChange={handleViewerClose}>
 				<DialogContent className="gap-4 sm:max-w-5xl">
 					<DialogHeader>
 						<DialogTitle className="pe-8">{title}</DialogTitle>

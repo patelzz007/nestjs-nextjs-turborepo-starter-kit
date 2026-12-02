@@ -1,5 +1,6 @@
 "use client";
 
+import { itemAt } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@workspace/ui/components/chart";
@@ -47,6 +48,9 @@ const chartData = [
 	{ month: "November", desktop: 356 },
 	{ month: "December", desktop: 423 },
 ];
+
+/** Each bar's value label, by the bar's index (Recharts hands the shape its index into `chartData`). */
+const BAR_LABELS: readonly string[] = chartData.map(({ desktop }) => String(desktop));
 
 const chartConfig = {
 	desktop: {
@@ -122,7 +126,7 @@ export function Chart11Example(): React.JSX.Element {
 				width={width}
 				height={height}
 				index={index}
-				label={String(chartData[index]?.desktop ?? "")}
+				label={itemAt(BAR_LABELS, index, "")}
 				isActive={index === activeIndex}
 				onActivate={setActiveIndex}
 			/>

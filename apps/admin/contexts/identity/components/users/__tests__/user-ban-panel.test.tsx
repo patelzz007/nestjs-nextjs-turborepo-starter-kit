@@ -112,6 +112,22 @@ describe("UserBanPanel", () => {
 		expect(screen.queryByRole("button")).toBeNull();
 		expect(screen.getByText("You cannot ban your own account.")).toBeDefined();
 	});
+
+	it("reads a ban whose author's account is gone, and says why a ban or a lift failed", async () => {
+		const ownerless: AdminUserDetail = { ...BANNED, ban: { bannedAt: epochMs(1_786_400_000_000), reason: "Chargeback fraud", bannedBy: null } };
+		unban.mockRejectedValue("not an error");
+		renderPanel(ownerless);
+		expect(screen.getByText("Banned by").nextElementSibling?.textContent).toBe("—");
+		fireEvent.click(screen.getByRole("button", { name: "Lift ban" }));
+		expect(await screen.findByRole("alert")).toBeDefined();
+		cleanup();
+
+		ban.mockRejectedValue(new Error("Refused"));
+		renderPanel(USER);
+		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Fraud" } });
+		fireEvent.click(screen.getByRole("button", { name: "Ban account" }));
+		expect(await screen.findByRole("alert")).toBeDefined();
+	});
 });
 
 describe("resolveUserBanBlocker", () => {

@@ -4,7 +4,7 @@ import { permissionActionFallbackIcon, permissionActionIcon, permissionActionIco
 import { isRedundantResourceLabel } from "@/contexts/authorization/lib/permission-label-utils";
 import type { PermissionTreeGroupNode, PermissionTreeLeaf, PermissionTreeResourceNode } from "@/contexts/authorization/lib/build-permission-tree";
 import { AccessPermissionDetailPanel, type AccessPermissionDetailItem } from "@/contexts/authorization/components/access-permission-detail-panel";
-import { LIST_SLOT_INDEX, PermissionActionSchema, type PermissionAction } from "@workspace/shared";
+import { applyStateUpdate, mapValue, PermissionActionSchema, type PermissionAction } from "@workspace/shared";
 import { hotkeysCoreFeature, selectionFeature, syncDataLoaderFeature, type ItemInstance } from "@headless-tree/core";
 import { useTree } from "@headless-tree/react";
 import { Badge } from "@workspace/ui/components/badge";
@@ -30,17 +30,10 @@ interface SelectedPermissionState extends AccessPermissionDetailItem {
 	readonly relatedActions: readonly string[];
 }
 
+/** A group with one resource that only repeats the group's name ("Users" / "user") lists its actions directly. */
 function resolveGroupDisplay(groupNode: PermissionTreeGroupNode): PermissionTreeDisplay {
-	if (groupNode.resources.length === 1) {
-		const onlyResource: PermissionTreeResourceNode | undefined = groupNode.resources[LIST_SLOT_INDEX.first];
-		if (onlyResource !== undefined) {
-			const redundant: boolean = isRedundantResourceLabel(groupNode.group, onlyResource.resource);
-			if (redundant) {
-				return { kind: "flat", permissions: onlyResource.permissions };
-			}
-		}
-	}
-	return { kind: "nested", resources: groupNode.resources };
+	const flat = groupNode.resources.length === 1 && groupNode.resources.every((resourceNode) => isRedundantResourceLabel(groupNode.group, resourceNode.resource));
+	return flat ? { kind: "flat", permissions: groupNode.resources.flatMap((resourceNode) => resourceNode.permissions) } : { kind: "nested", resources: groupNode.resources };
 }
 
 function countPermissionsInGroup(groupNode: PermissionTreeGroupNode): number {
@@ -115,14 +108,25 @@ const ROOT_ID = "root";
 /** Pixels each tree level is indented by. */
 const TREE_INDENT_PX = 16;
 
-type ExplorerNode =
-	| { readonly kind: "root"; readonly children: readonly string[] }
-	| { readonly kind: "group"; readonly name: string; readonly count: number; readonly children: readonly string[] }
-	| { readonly kind: "resource"; readonly name: string; readonly count: number; readonly children: readonly string[] }
-	| { readonly kind: "permission"; readonly permission: PermissionTreeLeaf; readonly groupName: string };
+/** A folder row: the (hidden) root, a group, or a resource inside a nested group. */
+interface ExplorerFolder {
+	readonly kind: "folder";
+	readonly level: "root" | "group" | "resource";
+	readonly name: string;
+	readonly count: number;
+	readonly children: readonly string[];
+}
+
+type ExplorerNode = ExplorerFolder | { readonly kind: "permission"; readonly permission: PermissionTreeLeaf; readonly groupName: string };
+
+/** The tree's items by id, and its folders (the only items asked for children) by id. */
+interface ExplorerModel {
+	readonly nodes: ReadonlyMap<string, ExplorerNode>;
+	readonly folders: ReadonlyMap<string, ExplorerFolder>;
+}
 
 /** Stands in for an id that left the data between a rebuild and a read. */
-const MISSING_NODE: ExplorerNode = { kind: "root", children: [] };
+const MISSING_FOLDER: ExplorerFolder = { kind: "folder", level: "root", name: "", count: 0, children: [] };
 
 function groupId(group: string): string {
 	return `group:${group}`;
@@ -136,8 +140,14 @@ function permissionId(permission: PermissionTreeLeaf): string {
 	return `permission:${permission.id}`;
 }
 
-function buildExplorerNodes(groups: readonly PermissionTreeGroupNode[]): ReadonlyMap<string, ExplorerNode> {
+function buildExplorerModel(groups: readonly PermissionTreeGroupNode[]): ExplorerModel {
 	const nodes = new Map<string, ExplorerNode>();
+	const folders = new Map<string, ExplorerFolder>();
+	const addFolder = (id: string, folder: ExplorerFolder): string => {
+		nodes.set(id, folder);
+		folders.set(id, folder);
+		return id;
+	};
 	const addPermissions = (permissions: readonly PermissionTreeLeaf[], groupName: string): readonly string[] =>
 		permissions.map((permission) => {
 			const id = permissionId(permission);
@@ -150,23 +160,20 @@ function buildExplorerNodes(groups: readonly PermissionTreeGroupNode[]): Readonl
 		const children =
 			display.kind === "flat"
 				? addPermissions(display.permissions, groupNode.group)
-				: display.resources.map((resourceNode) => {
-						const id = resourceId(groupNode.group, resourceNode.resource);
-						nodes.set(id, {
-							kind: "resource",
+				: display.resources.map((resourceNode) =>
+						addFolder(resourceId(groupNode.group, resourceNode.resource), {
+							kind: "folder",
+							level: "resource",
 							name: resourceNode.resource,
 							count: resourceNode.permissions.length,
 							children: addPermissions(resourceNode.permissions, groupNode.group),
-						});
-						return id;
-					});
-		const id = groupId(groupNode.group);
-		nodes.set(id, { kind: "group", name: groupNode.group, count: countPermissionsInGroup(groupNode), children });
-		return id;
+						}),
+					);
+		return addFolder(groupId(groupNode.group), { kind: "folder", level: "group", name: groupNode.group, count: countPermissionsInGroup(groupNode), children });
 	});
 
-	nodes.set(ROOT_ID, { kind: "root", children: groupIds });
-	return nodes;
+	addFolder(ROOT_ID, { kind: "folder", level: "root", name: "", count: groupIds.length, children: groupIds });
+	return { nodes, folders };
 }
 
 /** Every folder id (groups and nested resources) — what "expand all" opens. */
@@ -184,20 +191,8 @@ function collectBranchIds(groups: readonly PermissionTreeGroupNode[]): string[] 
 	return ids;
 }
 
-function nodeChildren(node: ExplorerNode | undefined): string[] {
-	return node === undefined || node.kind === "permission" ? [] : [...node.children];
-}
-
 function nodeName(node: ExplorerNode): string {
-	switch (node.kind) {
-		case "root":
-			return "";
-		case "group":
-		case "resource":
-			return node.name;
-		case "permission":
-			return node.permission.action;
-	}
+	return node.kind === "permission" ? node.permission.action : node.name;
 }
 
 /**
@@ -230,14 +225,13 @@ function ExplorerTreeRow({ item }: ExplorerTreeRowProps): React.JSX.Element {
 	}
 
 	const FolderIcon = item.isExpanded() ? FolderOpen : Folder;
-	const count = node.kind === "root" ? 0 : node.count;
 	return (
 		<TreeItem item={item}>
 			<TreeItemLabel className="gap-2 font-medium">
 				<FolderIcon className="size-4 text-primary" aria-hidden="true" />
-				<span className={cn("min-w-0 flex-1 truncate", node.kind === "resource" && "font-mono text-xs")}>{item.getItemName()}</span>
+				<span className={cn("min-w-0 flex-1 truncate", node.level === "resource" && "font-mono text-xs")}>{item.getItemName()}</span>
 				<Badge variant="secondary" size="sm" className="tabular-nums">
-					{String(count)}
+					{String(node.count)}
 				</Badge>
 			</TreeItemLabel>
 		</TreeItem>
@@ -259,14 +253,13 @@ export const AccessPermissionExplorerTree = React.forwardRef<HTMLDivElement, Acc
 	const filteredGroups = React.useMemo(() => filterGroups(groups, query), [groups, query]);
 	const totalCount = React.useMemo(() => groups.reduce((total, groupNode) => total + countPermissionsInGroup(groupNode), 0), [groups]);
 	const visibleCount = React.useMemo(() => filteredGroups.reduce((total, groupNode) => total + countPermissionsInGroup(groupNode), 0), [filteredGroups]);
-	const nodes = React.useMemo(() => buildExplorerNodes(filteredGroups), [filteredGroups]);
+	const { nodes, folders } = React.useMemo(() => buildExplorerModel(filteredGroups), [filteredGroups]);
 	const selectedItems = React.useMemo(() => (selectedPermission === null ? [] : [`permission:${selectedPermission.id}`]), [selectedPermission]);
 
 	// Selecting a folder only expands it; only an action row changes the detail panel.
 	const handleSelectedItemsChange = React.useCallback(
 		(update: string[] | ((previous: string[]) => string[])): void => {
-			const next = update instanceof Function ? update(selectedItems) : update;
-			for (const id of [...next].reverse()) {
+			for (const id of [...applyStateUpdate(update, selectedItems)].reverse()) {
 				const node = nodes.get(id);
 				if (node?.kind === "permission") {
 					setSelectedPermission(buildSelectedPermission(node.permission, node.groupName, groups));
@@ -283,8 +276,8 @@ export const AccessPermissionExplorerTree = React.forwardRef<HTMLDivElement, Acc
 		getItemName: (item) => nodeName(item.getItemData()),
 		isItemFolder: (item) => item.getItemData().kind !== "permission",
 		dataLoader: {
-			getItem: (itemId) => nodes.get(itemId) ?? MISSING_NODE,
-			getChildren: (itemId) => nodeChildren(nodes.get(itemId)),
+			getItem: (itemId) => mapValue(nodes, itemId, MISSING_FOLDER),
+			getChildren: (itemId) => [...mapValue(folders, itemId, MISSING_FOLDER).children],
 		},
 		state: { expandedItems, selectedItems, focusedItem },
 		setExpandedItems,
@@ -324,12 +317,10 @@ export const AccessPermissionExplorerTree = React.forwardRef<HTMLDivElement, Acc
 
 	const handleSelectRelatedAction = React.useCallback(
 		(action: string): void => {
-			if (selectedPermission === null) {
-				return;
-			}
+			// The related actions show only beside a selected permission, so there is always one here.
 			for (const groupNode of groups) {
 				for (const resourceNode of groupNode.resources) {
-					if (resourceNode.resource !== selectedPermission.resource) {
+					if (resourceNode.resource !== selectedPermission?.resource) {
 						continue;
 					}
 					const match = resourceNode.permissions.find((permission) => permission.action === action);

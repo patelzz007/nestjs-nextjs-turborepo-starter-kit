@@ -3,7 +3,7 @@
 // KAFKA_TOPIC_REPLICATION_FACTOR and KAFKA_TOPIC_RETENTION_DAYS, then verifies
 // the shape of every topic. Idempotent; never alters an existing topic.
 import { provisionKafkaTopics } from "@workspace/messaging/kafka";
-import { EnvValidationError } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, EnvValidationError } from "@workspace/shared";
 
 import { loadTopicProvisioningEnv } from "../infrastructure/env";
 import { createKafkaClient, platformTopicSpecs } from "../infrastructure/kafka";
@@ -37,7 +37,7 @@ async function run(): Promise<void> {
 		if (error instanceof EnvValidationError) {
 			process.stderr.write(`${error.message}\n`);
 		} else {
-			logger.error({ event: "analytics.kafka_topic_provisioning_failed", error: error instanceof Error ? error.message : String(error) });
+			logger.error({ event: "analytics.kafka_topic_provisioning_failed", error: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 		}
 		process.exitCode = FAILURE_EXIT_CODE;
 	}

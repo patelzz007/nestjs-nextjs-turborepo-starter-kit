@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { LIST_SLOT_INDEX, mapValue } from "@workspace/shared";
 import {
 	Combobox,
 	ComboboxChip,
@@ -27,11 +27,19 @@ import { useCallback, useMemo, useState } from "react";
 interface DemoOption {
 	readonly value: string;
 	readonly label: string;
-	readonly description?: string;
-	readonly group?: string;
 }
 
-const LANGUAGES: readonly DemoOption[] = [
+/** A language, with the line shown under it in the list. */
+interface LanguageOption extends DemoOption {
+	readonly description: string;
+}
+
+/** A team, with the department it is listed under. */
+interface TeamOption extends DemoOption {
+	readonly group: string;
+}
+
+const LANGUAGES: readonly LanguageOption[] = [
 	{ value: "ts", label: "TypeScript", description: "Strict, typed superset of JS" },
 	{ value: "js", label: "JavaScript", description: "The web's lingua franca" },
 	{ value: "py", label: "Python", description: "Batteries included" },
@@ -42,7 +50,10 @@ const LANGUAGES: readonly DemoOption[] = [
 	{ value: "swift", label: "Swift", description: "Apple's modern language" },
 ];
 
-const TEAMS: readonly DemoOption[] = [
+/** Each language's label by its value, for the field's text after a pick. */
+const LANGUAGE_LABELS: ReadonlyMap<string, string> = new Map(LANGUAGES.map((option): [string, string] => [option.value, option.label]));
+
+const TEAMS: readonly TeamOption[] = [
 	{ value: "platform", label: "Platform", group: "Engineering" },
 	{ value: "data", label: "Data", group: "Engineering" },
 	{ value: "growth", label: "Growth", group: "Product" },
@@ -56,7 +67,7 @@ const DEPARTMENTS: readonly string[] = ["Engineering", "Product", "Operations"];
 const SIZES: readonly ("sm" | "default" | "lg")[] = ["sm", "default", "lg"];
 
 /** Groups `options` by `group` — pure data shaping at the smart layer (rule 10). */
-function groupOptions(options: readonly DemoOption[]): readonly (readonly DemoOption[])[] {
+function groupOptions(options: readonly TeamOption[]): readonly (readonly TeamOption[])[] {
 	return DEPARTMENTS.map((department) => options.filter((option) => option.group === department)).filter((group) => group.length > 0);
 }
 
@@ -106,8 +117,9 @@ export function ComboboxShowcase(): React.JSX.Element {
 	const handleTagDraftChange = useCallback((value: string): void => {
 		setTagDraft(value);
 	}, []);
+	// The create row is only offered for text that is not a tag yet, so the new tag is always new.
 	const handleCreateTag = useCallback((value: string): void => {
-		setTags((current) => (current.includes(value) ? current : [...current, value]));
+		setTags((current) => [...current, value]);
 		setTagDraft("");
 		toastMessage.success({ title: `Created tag "${value}"` });
 	}, []);
@@ -125,7 +137,7 @@ export function ComboboxShowcase(): React.JSX.Element {
 	// single-select combobox fills the input with the raw *value* ("js") after a
 	// pick instead of the label ("JavaScript") — and reopening then searches for
 	// "js", which matches nothing (the "js not found" bug).
-	const labelOf = useCallback((value: string): string => LANGUAGES.find((option) => option.value === value)?.label ?? value, []);
+	const labelOf = useCallback((value: string): string => mapValue(LANGUAGE_LABELS, value, value), []);
 
 	// Named callbacks for the formatValue / createLabel render props (rule 16:
 	// no inline arrows in props — keeps them referentially stable).
@@ -151,7 +163,7 @@ export function ComboboxShowcase(): React.JSX.Element {
 							<ComboboxContent>
 								<ComboboxList>
 									{LANGUAGES.map((option) => (
-										<ComboboxItem key={option.value} value={option.value} {...(option.description !== undefined ? { description: option.description } : {})}>
+										<ComboboxItem key={option.value} value={option.value} description={option.description}>
 											{option.label}
 										</ComboboxItem>
 									))}
@@ -267,6 +279,8 @@ export function ComboboxShowcase(): React.JSX.Element {
 							{teams.map((team) => (
 								<ComboboxChip key={team}>{team}</ComboboxChip>
 							))}
+							{/* The field that opens the list: chips alone give the picker nothing to click or type into. */}
+							<ComboboxChipsInput placeholder="Pick teams…" />
 						</ComboboxChips>
 						<ComboboxContent>
 							<ComboboxList>
@@ -274,7 +288,7 @@ export function ComboboxShowcase(): React.JSX.Element {
 									<ComboboxGroup key={group[LIST_SLOT_INDEX.first]?.value}>
 										<ComboboxLabel>{group[LIST_SLOT_INDEX.first]?.group}</ComboboxLabel>
 										{group.map((option) => (
-											<ComboboxItem key={option.value} value={option.value} {...(option.group !== undefined ? { description: option.group } : {})}>
+											<ComboboxItem key={option.value} value={option.value} description={option.group}>
 												{option.label}
 											</ComboboxItem>
 										))}
@@ -304,6 +318,7 @@ export function ComboboxShowcase(): React.JSX.Element {
 								{frameworks.map((framework) => (
 									<ComboboxChip key={framework}>{framework}</ComboboxChip>
 								))}
+								<ComboboxChipsInput placeholder="Pick frameworks…" />
 							</ComboboxChips>
 							<ComboboxContent>
 								<ComboboxList>

@@ -1,8 +1,12 @@
 import { ResizableGroup, ResizablePanel } from "@workspace/ui-native/components/resizable";
+import { itemAt } from "@workspace/ui-native/lib/array";
 import * as React from "react";
 import { Text, View } from "react-native";
 
 const INITIAL: readonly number[] = [40, 60];
+/** Each panel's place in the group's sizes. */
+const LEFT = 0;
+const RIGHT = 1;
 
 function Readout({ name, size }: { readonly name: string; readonly size: number }): React.JSX.Element {
 	return (
@@ -18,10 +22,10 @@ export function Resizable10Example(): React.JSX.Element {
 	return (
 		<ResizableGroup sizes={sizes} onSizesChange={setSizes} variant="outline" className="h-48">
 			<ResizablePanel>
-				<Readout name="Left" size={sizes.at(0) ?? 0} />
+				<Readout name="Left" size={itemAt(sizes, LEFT, 0)} />
 			</ResizablePanel>
 			<ResizablePanel>
-				<Readout name="Right" size={sizes.at(1) ?? 0} />
+				<Readout name="Right" size={itemAt(sizes, RIGHT, 0)} />
 			</ResizablePanel>
 		</ResizableGroup>
 	);

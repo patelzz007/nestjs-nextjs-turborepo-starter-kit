@@ -166,8 +166,8 @@ export class BoundedTtlCache<K, V> {
 
 	private evictOldest(): void {
 		while (this._insertionOrder.length > 0 && this._store.size >= this._maxEntries) {
-			const oldest = this._insertionOrder.shift();
-			if (oldest !== undefined) {
+			// The loop runs only while the order is non-empty, so this takes exactly one key.
+			for (const oldest of this._insertionOrder.splice(0, 1)) {
 				this._store.delete(oldest);
 			}
 		}

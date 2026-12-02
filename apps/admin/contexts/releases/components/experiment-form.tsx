@@ -375,6 +375,7 @@ export interface VariantsEditorProps {
 }
 
 interface VariantRowProps {
+	readonly variant: ExperimentVariant;
 	readonly index: number;
 	readonly variants: readonly ExperimentVariant[];
 	readonly valueNames: readonly string[];
@@ -382,8 +383,7 @@ interface VariantRowProps {
 }
 
 /** One variant: which value, its share, and removing it. */
-function VariantRow({ index, variants, valueNames, onChange }: VariantRowProps): React.JSX.Element | null {
-	const variant = variants.at(index);
+function VariantRow({ variant, index, variants, valueNames, onChange }: VariantRowProps): React.JSX.Element {
 	const replace = React.useCallback(
 		(next: ExperimentVariant): void => {
 			onChange(variants.map((existing, position) => (position === index ? next : existing)));
@@ -392,26 +392,19 @@ function VariantRow({ index, variants, valueNames, onChange }: VariantRowProps):
 	);
 	const setValue = React.useCallback(
 		(valueName: string): void => {
-			if (variant !== undefined) {
-				replace({ ...variant, valueName });
-			}
+			replace({ ...variant, valueName });
 		},
 		[replace, variant],
 	);
 	const setShare = React.useCallback(
 		(allocation: number): void => {
-			if (variant !== undefined) {
-				replace({ ...variant, allocation });
-			}
+			replace({ ...variant, allocation });
 		},
 		[replace, variant],
 	);
 	const remove = React.useCallback((): void => {
 		onChange(variants.filter((_existing, position) => position !== index));
 	}, [index, onChange, variants]);
-	if (variant === undefined) {
-		return null;
-	}
 	const id = `variant-${String(index)}`;
 	return (
 		<div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_auto]">
@@ -434,7 +427,7 @@ export function VariantsEditor({ valueNames, variants, onChange }: VariantsEdito
 		<fieldset className="flex flex-col gap-2">
 			<legend className="text-sm font-medium">Variants</legend>
 			{variants.map((variant, index): React.JSX.Element => (
-				<VariantRow key={`variant-${String(index)}-${variant.valueName}`} index={index} variants={variants} valueNames={valueNames} onChange={onChange} />
+				<VariantRow key={`variant-${String(index)}-${variant.valueName}`} variant={variant} index={index} variants={variants} valueNames={valueNames} onChange={onChange} />
 			))}
 			<div>
 				<Button type="button" variant="outline" size="sm" onClick={add}>

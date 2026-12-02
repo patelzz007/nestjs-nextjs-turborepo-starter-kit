@@ -116,6 +116,25 @@ describe("TenantIntegrationsView", () => {
 		expect(mocks.keys).not.toHaveBeenCalled();
 	});
 
+	it("shows only the API keys to a member who may see keys but not tills, and counts a single key", () => {
+		mocks.keys.mockReturnValue({ data: { data: [], meta: pageMeta(1) } });
+		renderWithAuthorization(<TenantIntegrationsView tenantSlug={TEST_ORG_SLUG} />, { role: "MANAGER", capabilities: [MERCHANT_CAPABILITY.viewApiKeys] });
+
+		expect(screen.queryByRole("link", { name: "Open tills" })).toBeNull();
+		expect(screen.getByText("1 key in use")).toBeTruthy();
+		expect(mocks.tills).not.toHaveBeenCalled();
+	});
+
+	it("holds a placeholder in each card until its count arrives", () => {
+		mocks.tills.mockReturnValue({ data: undefined });
+		mocks.keys.mockReturnValue({ data: undefined });
+		renderAs(<TenantIntegrationsView tenantSlug={TEST_ORG_SLUG} />, "OWNER");
+
+		expect(screen.queryByText(/keys in use/u)).toBeNull();
+		expect(screen.queryByText(/active ·/u)).toBeNull();
+		expect(screen.getByRole("link", { name: "Open tills" })).toBeTruthy();
+	});
+
 	it("explains the denial when neither card may be seen", () => {
 		renderWithAuthorization(<TenantIntegrationsView tenantSlug={TEST_ORG_SLUG} />, { role: "CASHIER", capabilities: [] });
 

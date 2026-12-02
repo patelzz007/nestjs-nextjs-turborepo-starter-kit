@@ -9,6 +9,8 @@ import { accessToken, createHttpContext, testRequest, type TestHttpRequest } fro
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { DependencyUnavailableError, ValidationError } from "../../../../../platform/application/errors/app-error";
 import type { AccessTokenStatePort, ImpersonationTokenCheckPort } from "../../../../../platform/application/ports/access-token.port";
+import type { MerchantApiKeyAuthContext } from "../../../../../platform/application/ports/api-key-verification.port";
+import { API_KEY_AUTH_CONTEXT_KEY } from "../../../../../platform/presentation/http/security/api-keys/api-key-request";
 import { RequestContextService, type RequestPrincipal } from "../../../../../platform/infrastructure/context/request-context";
 import { AuthGuard, readAccessTokenCookie, readBearerToken } from "../../../../../platform/presentation/http/security/guards/auth.guard";
 import { OptionalRefreshTokenGuard, readPresentedRefreshToken, RefreshTokenGuard } from "../../../../../platform/presentation/http/security/guards/refresh-token.guard";
@@ -29,6 +31,18 @@ const accessTokenState: AccessTokenStatePort = {
 
 const impersonationCheck: ImpersonationTokenCheckPort = {
 	assertLiveIfImpersonating: (payload: AccessTokenPayload): Promise<void> => revocationState.assertLiveIfImpersonating(payload),
+};
+
+/** What the API key guard attaches to a request it authenticated. */
+const API_KEY: MerchantApiKeyAuthContext = {
+	provider: "merchant",
+	apiKeyId: "key-1",
+	tenantId: "org-1",
+	locationId: null,
+	terminal: null,
+	requireRegisteredTerminals: false,
+	scope: "POS",
+	capabilities: [],
 };
 
 const config = createTestTypedConfig();
@@ -430,5 +444,29 @@ describe("OptionalRefreshTokenGuard (logout)", () => {
 
 	it("still rejects a malformed body with 400", async () => {
 		await expect(guard.canActivate(createHttpContext(mobileRequest({}, {}, { refreshToken: 7 })))).rejects.toBeInstanceOf(ValidationError);
+	});
+
+	it("never mistakes an unexpected failure for an absent session: it propagates", async () => {
+		const failingContext = new FailingPrincipalContext();
+		const lenient = new OptionalRefreshTokenGuard(tokens, failingContext);
+		const request = mobileRequest({}, {}, { refreshToken: await signRefreshToken("mobile-6") });
+
+		await expect(lenient.canActivate(createHttpContext(request))).rejects.toThrow("request context store unavailable");
+	});
+});
+
+/** A request context whose principal binding fails the way an internal fault would (not a 401). */
+class FailingPrincipalContext extends RequestContextService {
+	public override bindPrincipal(): void {
+		throw new Error("request context store unavailable");
+	}
+}
+
+describe("AuthGuard → API key callers", () => {
+	it("lets a request the API key guard already authenticated through without reading a token", async () => {
+		const request = { ...testRequest(), [API_KEY_AUTH_CONTEXT_KEY]: API_KEY };
+
+		await expect(createAuthGuard().canActivate(createHttpContext(request))).resolves.toBe(true);
+		expect(revocationState.assertTokenValid).not.toHaveBeenCalled();
 	});
 });

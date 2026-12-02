@@ -1,11 +1,13 @@
-import { EXPOSURE_BATCH_MAX, epochMs } from "@workspace/shared";
+import { EXPOSURE_BATCH_MAX, epochMs, type EpochMs } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { Clock } from "../../../../../platform/application/clock.port";
 import type { ExposureBatchRecord, ExposureRecorder } from "../../../application/ports/exposure-recorder.port";
 import type { ServerExposure } from "../../../application/ports/server-exposures.port";
-import { BufferedServerExposures, SERVER_EXPOSURE_DEDUPE_MS, SERVER_EXPOSURE_FLUSH_MS } from "../buffered-server-exposures";
+import { BufferedServerExposures, SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES, SERVER_EXPOSURE_DEDUPE_MS, SERVER_EXPOSURE_FLUSH_MS } from "../buffered-server-exposures";
 
 const NOW_MS = 1_790_000_000_000;
+const FIXED_CLOCK: Clock = { now: (): EpochMs => epochMs(NOW_MS) };
 
 /** TEST-ONLY recorder: keeps every batch, and can hold the next one until the test releases it. */
 class RecordingRecorder implements ExposureRecorder {
@@ -50,7 +52,7 @@ describe("BufferedServerExposures", () => {
 		vi.useFakeTimers();
 		let now = NOW_MS;
 		const recorder = new RecordingRecorder();
-		const exposures = new BufferedServerExposures(recorder, () => now);
+		const exposures = new BufferedServerExposures(recorder, { now: (): EpochMs => epochMs(now) });
 
 		exposures.note(exposure("store-1"));
 		exposures.note(exposure("store-1"));
@@ -68,7 +70,7 @@ describe("BufferedServerExposures", () => {
 
 	it("sends a full batch at once, without waiting for the timer", async () => {
 		const recorder = new RecordingRecorder();
-		const exposures = new BufferedServerExposures(recorder, () => NOW_MS);
+		const exposures = new BufferedServerExposures(recorder, FIXED_CLOCK);
 
 		for (const index of Array.from({ length: EXPOSURE_BATCH_MAX }, (_unused, position) => position)) {
 			exposures.note(exposure(`store-${String(index)}`));
@@ -79,10 +81,26 @@ describe("BufferedServerExposures", () => {
 		expect(recorder.batches.at(0)?.exposures).toHaveLength(EXPOSURE_BATCH_MAX);
 	});
 
+	it("forgets the oldest decision once it remembers too many, so that one is noted again", async () => {
+		const recorder = new RecordingRecorder();
+		const exposures = new BufferedServerExposures(recorder, FIXED_CLOCK);
+
+		for (const index of Array.from({ length: SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES + 1 }, (_unused, position) => position)) {
+			exposures.note(exposure(`store-${String(index)}`));
+		}
+		exposures.note(exposure("store-1"));
+		exposures.note(exposure("store-0"));
+		await exposures.onApplicationShutdown();
+
+		const noted = subjects(recorder.batches);
+		expect(noted).toHaveLength(SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES + 2);
+		expect(noted.filter((subject) => subject === "store-0")).toHaveLength(2);
+	});
+
 	it("on shutdown waits for a flush in progress, then sends whatever is still pending", async () => {
 		vi.useFakeTimers();
 		const recorder = new RecordingRecorder();
-		const exposures = new BufferedServerExposures(recorder, () => NOW_MS);
+		const exposures = new BufferedServerExposures(recorder, FIXED_CLOCK);
 		exposures.note(exposure("store-1"));
 		recorder.holdNext();
 		await vi.advanceTimersByTimeAsync(SERVER_EXPOSURE_FLUSH_MS);

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { GithubRepositoryFile, GithubRepositoryParams } from "@workspace/shared";
 
 import type { LinkedGithubCredential } from "../../application/ports/github-credentials.port";
@@ -12,8 +12,8 @@ import { linkedTransportCredential } from "./linked-credential";
 @Injectable()
 export class GithubRepositoryFilesAdapter implements GithubRepositoryFilesPort {
 	public constructor(
-		private readonly files: GithubRepositoryFilesClient,
-		private readonly pullRequests: GithubPullRequestClient,
+		@Inject(GithubRepositoryFilesClient) private readonly files: Pick<GithubRepositoryFilesClient, "commitFile" | "readImage" | "readSignedUpload" | "fileExists">,
+		@Inject(GithubPullRequestClient) private readonly pullRequests: Pick<GithubPullRequestClient, "fetchBodyHtml">,
 	) {}
 
 	public async commitFile(linked: LinkedGithubCredential, repository: GithubRepositoryParams, path: string, bytes: Buffer, message: string): Promise<void> {

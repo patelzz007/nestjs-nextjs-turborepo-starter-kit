@@ -1,4 +1,4 @@
-import { APP_NAME_MAX_LENGTH, parseAppConfigEnv, passkeyAssociatedDomains } from "../app-config-env";
+import { APP_NAME_MAX_LENGTH, parseAppConfigEnv, passkeyAssociatedDomains, readAppConfigEnv } from "../app-config-env";
 
 describe("the build's configuration", () => {
 	it("names the starter's app when nothing is set, with every optional part off", () => {
@@ -57,5 +57,12 @@ describe("the build's configuration", () => {
 	it("gives the iOS build the passkey domain's webcredentials entitlement, or none", () => {
 		expect(passkeyAssociatedDomains("acme.com")).toStrictEqual(["webcredentials:acme.com"]);
 		expect(passkeyAssociatedDomains(undefined)).toStrictEqual([]);
+	});
+
+	it("reads the build's variables from this process's environment", () => {
+		// The whole environment swapped for the build's two variables (restored after the test by jest's restoreMocks).
+		jest.replaceProperty(process, "env", { NODE_ENV: "test", MOBILE_APP_NAME: "Kopi Kaki", MOBILE_APP_SLUG: "kopi-kaki" });
+
+		expect(readAppConfigEnv()).toEqual(parseAppConfigEnv({ MOBILE_APP_NAME: "Kopi Kaki", MOBILE_APP_SLUG: "kopi-kaki" }));
 	});
 });

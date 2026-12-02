@@ -193,7 +193,7 @@ export class PrismaGeographyRepository implements GeographyRepository {
 		const data = softDeleteData(stamp);
 		switch (level) {
 			case "cities":
-				if (where.cities !== undefined) await this.tx.city.updateMany({ where: { ...LIVE, ...where.cities(id) }, data });
+				await this.tx.city.updateMany({ where: { ...LIVE, ...where.cities(id) }, data });
 				return;
 			case "states":
 				if (where.states !== undefined) await this.tx.state.updateMany({ where: { ...LIVE, ...where.states(id) }, data });
@@ -204,8 +204,6 @@ export class PrismaGeographyRepository implements GeographyRepository {
 			case "subregions":
 				if (where.subregions !== undefined) await this.tx.subregion.updateMany({ where: { ...LIVE, ...where.subregions(id) }, data });
 				return;
-			default:
-				return assertNever(level);
 		}
 	}
 
@@ -260,8 +258,4 @@ export class PrismaGeographyRepository implements GeographyRepository {
 			});
 		}
 	}
-}
-
-function assertNever(value: never): never {
-	throw new Error(`Unhandled geo cascade level: ${JSON.stringify(value)}`);
 }

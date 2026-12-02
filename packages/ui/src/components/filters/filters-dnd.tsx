@@ -298,12 +298,10 @@ interface Carry {
 	readonly grabOffsetY: number;
 }
 
-function createCarry(source: HTMLElement, startX: number, startY: number, copy: boolean): Carry | null {
+function createCarry(source: HTMLElement, startX: number, startY: number, copy: boolean): Carry {
 	const rect = source.getBoundingClientRect();
-	const clone = source.cloneNode(true);
-	if (!(clone instanceof HTMLElement)) {
-		return null;
-	}
+	// `importNode` deep-clones into this same document and keeps the element's type, where `cloneNode` returns a bare Node.
+	const clone = document.importNode(source, true);
 	delete clone.dataset.dragging;
 	delete clone.dataset.dropNoop;
 	delete clone.dataset.dropEdge;
@@ -345,11 +343,15 @@ function createCarry(source: HTMLElement, startX: number, startY: number, copy: 
 
 type DropState = "ok" | "noop" | "none";
 
-/** The mutable state of one gesture, owned by `startDrag`'s closures. */
+/** What exists only once a gesture has ACTIVATED: the measured surface and the carry under the pointer. */
+interface ActiveDrag {
+	readonly surface: Surface;
+	readonly carry: Carry;
+}
+
+/** The mutable state of one gesture, owned by `startDrag`'s closures. `drag` is null until it activates and after it ends. */
 interface Gesture {
-	active: boolean;
-	finished: boolean;
-	surface: Surface | null;
+	drag: ActiveDrag | null;
 	hit: FilterDropResolution<MeasuredBox> | null;
 	copy: boolean;
 	lastX: number | null;
@@ -357,7 +359,6 @@ interface Gesture {
 	touchTimer: ReturnType<typeof setTimeout> | null;
 	rafScroll: number;
 	dropState: DropState;
-	carry: Carry | null;
 }
 
 function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, options: FilterRowDragOptions): void {
@@ -372,9 +373,7 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 	const originParent = source.dataset.parentId;
 	const origin: FilterDropOrigin | null = originParent === undefined || originParent === "" ? null : { parentId: originParent, index: Number(source.dataset.index ?? 0) };
 	const gesture: Gesture = {
-		active: false,
-		finished: false,
-		surface: null,
+		drag: null,
 		hit: null,
 		copy: event.altKey,
 		lastX: null,
@@ -382,60 +381,48 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 		touchTimer: null,
 		rafScroll: 0,
 		dropState: "none",
-		carry: null,
 	};
 
-	const positionCarry = (x: number, y: number): void => {
-		const { carry } = gesture;
-		if (carry === null) {
-			return;
-		}
+	const positionCarry = (carry: Carry, x: number, y: number): void => {
 		carry.el.style.transform = `translate3d(${String(snapToPixel(x - carry.grabOffsetX))}px, ${String(snapToPixel(y - carry.grabOffsetY))}px, 0)`;
 	};
 
-	// The RESOLUTION outranks Alt: `copy` over nothing is still nothing.
+	// The RESOLUTION outranks Alt: `copy` over nothing is still nothing. Only an active gesture owns the cursor.
 	const paintCursor = (): void => {
-		if (!gesture.active) {
-			return;
-		}
 		document.body.style.cursor = gesture.dropState === "none" ? "no-drop" : gesture.copy ? "copy" : "grabbing";
 	};
 
-	const setDropState = (next: DropState): void => {
+	const setDropState = (carry: Carry, next: DropState): void => {
 		gesture.dropState = next;
 		if (next === "noop") {
 			source.dataset.dropNoop = "";
 		} else {
 			delete source.dataset.dropNoop;
 		}
-		const { carry } = gesture;
-		if (carry !== null) {
-			if (next === "none") {
-				carry.el.dataset.dropInvalid = "";
-			} else {
-				delete carry.el.dataset.dropInvalid;
-			}
+		if (next === "none") {
+			carry.el.dataset.dropInvalid = "";
+		} else {
+			delete carry.el.dataset.dropInvalid;
 		}
 		paintCursor();
 	};
 
-	const hitTest = (x: number, y: number): void => {
-		const { surface } = gesture;
-		if (surface === null) {
-			return;
-		}
+	const hitTest = (drag: ActiveDrag, x: number, y: number): void => {
+		const { surface } = drag;
 		const drift = (surface.viewport?.scrollTop ?? surface.startScrollTop) - surface.startScrollTop;
 		const resolved = resolveFilterDrop(surface.zones, surface.rows, x, y + drift);
 		const noop = isFilterDropNoop(resolved, origin, gesture.copy);
 		// A no-op commits as NOTHING, not as a move the tree would discard.
 		gesture.hit = noop ? null : resolved;
 		paint(surface, gesture.hit);
-		setDropState(noop ? "noop" : gesture.hit === null ? "none" : "ok");
+		setDropState(drag.carry, noop ? "noop" : gesture.hit === null ? "none" : "ok");
 	};
 
+	/** Re-answers at the last pointer position; nothing to answer before the gesture activates. */
 	const retest = (): void => {
-		if (gesture.lastX !== null && gesture.lastY !== null) {
-			hitTest(gesture.lastX, gesture.lastY);
+		const { lastX, lastY, drag } = gesture;
+		if (lastX !== null && lastY !== null && drag !== null) {
+			hitTest(drag, lastX, lastY);
 		}
 	};
 
@@ -444,21 +431,21 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 			return;
 		}
 		gesture.copy = next;
-		if (gesture.carry !== null) {
-			gesture.carry.badge.hidden = !next;
+		const { drag } = gesture;
+		if (drag !== null) {
+			drag.carry.badge.hidden = !next;
+			paintCursor();
 		}
-		paintCursor();
 		// Alt changes the ANSWER, not just the cursor.
 		retest();
 	};
 
-	const autoScroll = (y: number): void => {
+	const autoScroll = (drag: ActiveDrag, y: number): void => {
 		if (gesture.rafScroll !== 0) {
 			cancelAnimationFrame(gesture.rafScroll);
 		}
 		gesture.rafScroll = 0;
-		const viewport = gesture.surface?.viewport ?? null;
-		const rect = gesture.surface?.viewportRect ?? null;
+		const { viewport, viewportRect: rect } = drag.surface;
 		if (viewport === null || rect === null) {
 			return;
 		}
@@ -486,38 +473,33 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 		gesture.rafScroll = requestAnimationFrame(tick);
 	};
 
-	/** A still pointer fires no `pointermove`, so a wheel mid-drag re-tests here. */
+	/** A still pointer fires no `pointermove`, so a wheel mid-drag re-tests here. Listened to only while active. */
 	const onViewportScroll = (): void => {
-		if (gesture.active) {
-			retest();
-		}
+		retest();
 	};
 
 	const onWindowBlur = (): void => {
 		cancel();
 	};
 
-	const activate = (): void => {
-		if (gesture.active) {
-			return;
-		}
-		gesture.active = true;
-		gesture.surface = collectSurface(root, source);
-		gesture.surface.viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
+	/** Runs once per gesture: a mouse activates on its first move past the threshold, a touch only on its hold timer. */
+	const activate = (): ActiveDrag => {
+		const surface = collectSurface(root, source);
+		surface.viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
 		source.dataset.dragging = "";
 		document.body.style.cursor = gesture.copy ? "copy" : "grabbing";
 		document.body.style.userSelect = "none";
-		gesture.carry = createCarry(source, startX, startY, gesture.copy);
-		positionCarry(startX, startY);
+		const carry = createCarry(source, startX, startY, gesture.copy);
+		const drag: ActiveDrag = { surface, carry };
+		gesture.drag = drag;
+		positionCarry(carry, startX, startY);
 		window.addEventListener("blur", onWindowBlur);
+		return drag;
 	};
 
-	// Idempotent: pointerup, pointercancel, Escape, blur and teardown can all race.
+	// Safe to repeat: every entry point (pointerup, pointercancel, Escape, blur, teardown) is unregistered by the
+	// first run, and a second run finds no active drag to tear down.
 	const cleanup = (): void => {
-		if (gesture.finished) {
-			return;
-		}
-		gesture.finished = true;
 		activeCancels.delete(cancel);
 		window.removeEventListener("pointermove", onPointerMove);
 		window.removeEventListener("pointerup", onPointerUp);
@@ -525,34 +507,35 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 		window.removeEventListener("keydown", onKeyDown, true);
 		window.removeEventListener("keyup", onKeyUp, true);
 		window.removeEventListener("blur", onWindowBlur);
-		gesture.surface?.viewport?.removeEventListener("scroll", onViewportScroll);
 		if (gesture.touchTimer !== null) {
 			clearTimeout(gesture.touchTimer);
 		}
 		if (gesture.rafScroll !== 0) {
 			cancelAnimationFrame(gesture.rafScroll);
 		}
-		if (gesture.surface !== null) {
-			paint(gesture.surface, null);
+		const { drag } = gesture;
+		if (drag !== null) {
+			drag.surface.viewport?.removeEventListener("scroll", onViewportScroll);
+			paint(drag.surface, null);
+			drag.carry.el.remove();
 		}
+		gesture.drag = null;
 		delete source.dataset.dragging;
 		delete source.dataset.dropNoop;
-		gesture.carry?.el.remove();
-		gesture.carry = null;
 		document.body.style.cursor = "";
 		document.body.style.userSelect = "";
 	};
 
 	/** A bare teardown: nothing is committed until release. */
 	function cancel(): void {
-		if (gesture.active) {
+		if (gesture.drag !== null) {
 			lastDragEndedAt = performance.now();
 		}
 		cleanup();
 	}
 
 	function onKeyDown(keyEvent: KeyboardEvent): void {
-		if (keyEvent.key === "Escape" && gesture.active) {
+		if (keyEvent.key === "Escape" && gesture.drag !== null) {
 			// Stopped, or a surrounding popover closes underneath the gesture.
 			keyEvent.stopPropagation();
 			keyEvent.preventDefault();
@@ -577,7 +560,8 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 		}
 		gesture.lastX = moveEvent.clientX;
 		gesture.lastY = moveEvent.clientY;
-		if (!gesture.active) {
+		let { drag } = gesture;
+		if (drag === null) {
 			const distance = Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY);
 			if (isTouch) {
 				// Past the tolerance the user is scrolling.
@@ -589,19 +573,19 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 			if (distance < FILTER_DND_ACTIVATION.moveDistancePx) {
 				return;
 			}
-			activate();
+			drag = activate();
 		}
 		setCopy(moveEvent.altKey);
-		positionCarry(moveEvent.clientX, moveEvent.clientY);
-		hitTest(moveEvent.clientX, moveEvent.clientY);
-		autoScroll(moveEvent.clientY);
+		positionCarry(drag.carry, moveEvent.clientX, moveEvent.clientY);
+		hitTest(drag, moveEvent.clientX, moveEvent.clientY);
+		autoScroll(drag, moveEvent.clientY);
 	}
 
 	function onPointerUp(upEvent: PointerEvent): void {
 		if (upEvent.pointerId !== pointerId) {
 			return;
 		}
-		const wasActive = gesture.active;
+		const wasActive = gesture.drag !== null;
 		const landed = wasActive ? gesture.hit : null;
 		const wasCopy = gesture.copy;
 		cleanup();
@@ -632,10 +616,11 @@ function startDrag(event: React.PointerEvent<HTMLElement>, nodeId: string, optio
 
 	if (isTouch) {
 		gesture.touchTimer = setTimeout((): void => {
-			activate();
-			if (gesture.lastX !== null && gesture.lastY !== null) {
-				positionCarry(gesture.lastX, gesture.lastY);
-				hitTest(gesture.lastX, gesture.lastY);
+			const drag = activate();
+			const { lastX, lastY } = gesture;
+			if (lastX !== null && lastY !== null) {
+				positionCarry(drag.carry, lastX, lastY);
+				hitTest(drag, lastX, lastY);
 			}
 		}, FILTER_DND_ACTIVATION.touchDelayMs);
 	}

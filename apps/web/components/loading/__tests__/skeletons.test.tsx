@@ -19,12 +19,14 @@ import {
 	REWARD_DETAIL_LOADING_LABELS,
 	REWARDS_CATALOG_LOADING_LABELS,
 	SIGN_IN_LOADING_LABELS,
+	TIER_LOADING_LABELS,
 	VERIFY_EMAIL_LOADING_LABELS,
 	WALLET_LOADING_LABELS,
 } from "@/components/loading/loading-labels";
 import { ReferralsPageSkeleton } from "@/components/loading/referrals-skeleton";
 import { RewardDetailSkeleton } from "@/components/loading/reward-detail-skeleton";
 import { DashboardBrowseSkeleton } from "@/components/loading/dashboard-browse-skeleton";
+import { TierPageSkeleton } from "@/components/loading/tier-skeleton";
 import { WalletPageSkeleton } from "@/components/loading/wallet-skeleton";
 import { CLAIM_QR_SIZE_PX } from "@/contexts/claims/components/claim-qr-layout";
 import { CUSTOMER_REFERRAL_KPIS, CUSTOMER_REWARD_KPIS, CUSTOMER_SPENDING_KPIS } from "@/contexts/reporting/lib/customer-analytics";
@@ -51,6 +53,14 @@ beforeEach((): void => {
 afterEach((): void => {
 	cleanup();
 	window.localStorage.clear();
+});
+
+describe("TierPageSkeleton", () => {
+	it("announces the tier page once", () => {
+		renderSkeleton(<TierPageSkeleton />);
+
+		expectSingleLoadingStatus(TIER_LOADING_LABELS.loading);
+	});
 });
 
 describe("DashboardBrowseSkeleton", () => {

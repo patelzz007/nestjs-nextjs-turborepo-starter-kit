@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import type { CaughtValue } from "@workspace/shared";
 import { z } from "zod";
 
 /** Prisma: unique constraint violated. */
@@ -23,7 +24,7 @@ const UniqueViolationMetaSchema = z.object({
  * is a different failure and must not be mistaken for, say, a duplicate
  * idempotency key.
  */
-export function isUniqueViolationOf(error: Error, indexName: string): boolean {
+export function isUniqueViolationOf(error: CaughtValue, indexName: string): boolean {
 	if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== PRISMA_UNIQUE_CONSTRAINT_VIOLATION) {
 		return false;
 	}

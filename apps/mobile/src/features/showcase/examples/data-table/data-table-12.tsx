@@ -2,6 +2,7 @@ import type { DataTableClientPagination } from "@workspace/ui-kit-logic";
 import { DataTable } from "@workspace/ui-native/components/data-table";
 import * as React from "react";
 
+import { itemAt } from "../example-support";
 import { type DocumentSection, DOCUMENT_SECTIONS, SECTION_COLUMNS } from "./data-table-sample";
 
 /** Enough rows that drawing them all would be slow; the table draws only the ones in view. */
@@ -12,10 +13,7 @@ const SEARCH_KEYS: readonly string[] = ["header"];
 
 /** The sample sections repeated into `ROW_COUNT` numbered rows. */
 const MANY_SECTIONS: readonly DocumentSection[] = Array.from({ length: ROW_COUNT }, (_, position: number): DocumentSection => {
-	const base = DOCUMENT_SECTIONS.at(position % DOCUMENT_SECTIONS.length) ?? DOCUMENT_SECTIONS.at(0);
-	if (base === undefined) {
-		throw new Error("the sample has at least one section");
-	}
+	const base = itemAt(DOCUMENT_SECTIONS, position % DOCUMENT_SECTIONS.length);
 	return { ...base, id: position + 1, header: `${base.header} #${String(position + 1)}` };
 });
 

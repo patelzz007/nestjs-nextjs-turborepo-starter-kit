@@ -41,4 +41,10 @@ describe("toCategoryItems / toCityItems", () => {
 		expect(city?.key).toBe("unknown");
 		expect(spaced(city?.detail)).toBe("1 merchant · 1 bill · 100% of sales");
 	});
+
+	it("files sales with no business category under one uncategorised row", () => {
+		const dashboard = buildAdminDashboard({ byCategory: [{ category: null, salesMinor: 750_000, bills: 1_200, merchants: 1 }] });
+
+		expect(toCategoryItems(dashboard, FORMATTERS).map((item) => item.key)).toEqual(["uncategorised"]);
+	});
 });

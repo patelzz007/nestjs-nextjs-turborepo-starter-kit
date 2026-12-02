@@ -26,13 +26,15 @@ export interface KanbanItemPickerProps {
 	readonly excludeId?: string | undefined;
 	readonly placeholder: string;
 	readonly invalid?: boolean;
+	/** A floating label on the picker's outline, in place of a separate `<label>`. */
+	readonly label?: string | undefined;
 }
 
 /**
  * Searches live items of the given levels by title (`GET /admin/kanban/items`,
  * capped matches) for a parent or a link.
  */
-export function KanbanItemPicker({ id, value, onChange, types, selectedLabel, excludeId, placeholder, invalid = false }: KanbanItemPickerProps): React.JSX.Element {
+export function KanbanItemPicker({ id, value, onChange, types, selectedLabel, excludeId, placeholder, invalid = false, label }: KanbanItemPickerProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [search, setSearch] = React.useState("");
 	const query = api.kanban.items.useQuery({ page: 1, limit: KANBAN_PICKER_RESULT_LIMIT, filter: { type: { in: [...types] } }, search: toSearchParam(search) });
@@ -47,6 +49,7 @@ export function KanbanItemPicker({ id, value, onChange, types, selectedLabel, ex
 	return (
 		<SearchableEntityPicker
 			id={id}
+			label={label}
 			value={value}
 			onChange={onChange}
 			options={options}
@@ -78,10 +81,12 @@ export interface KanbanAssigneeSelectProps {
 	/** The stored assignee, kept as an option when they are no longer assignable. */
 	readonly current?: KanbanPerson | null | undefined;
 	readonly ariaLabel?: string | undefined;
+	/** A floating label on the select's outline, in place of a separate `<label>`. */
+	readonly label?: string | undefined;
 }
 
 /** A select over the assignable people, "Unassigned" first. */
-export function KanbanAssigneeSelect({ id, value, onChange, people, current, ariaLabel }: KanbanAssigneeSelectProps): React.JSX.Element {
+export function KanbanAssigneeSelect({ id, value, onChange, people, current, ariaLabel, label }: KanbanAssigneeSelectProps): React.JSX.Element {
 	const options = React.useMemo((): readonly SelectOption<string>[] => {
 		const listed = current === null || current === undefined || people.some((person) => person.id === current.id) ? people : [current, ...people];
 		return [{ value: UNASSIGNED, label: "Unassigned" }, ...listed.map((person): SelectOption<string> => ({ value: person.id, label: person.name }))];
@@ -94,7 +99,7 @@ export function KanbanAssigneeSelect({ id, value, onChange, people, current, ari
 	);
 	return (
 		<Select items={options} value={value.length === 0 ? UNASSIGNED : value} onValueChange={handleValueChange}>
-			<SelectTrigger id={id} className="w-full" aria-label={ariaLabel}>
+			<SelectTrigger id={id} label={label} className="w-full" aria-label={ariaLabel}>
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>

@@ -4,7 +4,7 @@ import type { Row } from "@tanstack/react-table";
 import { File, FileImage, FileText, Folder } from "lucide-react";
 import * as React from "react";
 
-import { PLATFORM_DISPLAY_REGION, utcEpochMs } from "@workspace/shared";
+import { itemAt, PLATFORM_DISPLAY_REGION, utcEpochMs } from "@workspace/shared";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@workspace/ui/components/breadcrumb";
 import { Button } from "@workspace/ui/components/button";
 import {
@@ -72,7 +72,7 @@ export function formatFileSize(entry: FileEntry): string {
 		size /= BYTES_PER_UNIT;
 		unit += 1;
 	}
-	return `${unit === 0 ? String(size) : size.toFixed(1)} ${SIZE_UNITS.at(unit) ?? ""}`;
+	return `${unit === 0 ? String(size) : size.toFixed(1)} ${itemAt(SIZE_UNITS, unit, "")}`;
 }
 
 /** Walks a path of folder ids down from the root, returning the entries of the last folder (the root's when the path is empty). */

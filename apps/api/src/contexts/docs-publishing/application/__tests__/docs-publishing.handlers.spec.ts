@@ -1,7 +1,18 @@
-import { epochMs, type DocsSourceKind, type DocsSyncRunReport, type DocsSyncRunStatus, type DocsWebhookHandshake } from "@workspace/shared";
+import {
+	DocsSyncRunListQuerySchema,
+	DocsSyncRunSummarySchema,
+	epochMs,
+	type DocsSourceKind,
+	type DocsSyncRunDetail,
+	type DocsSyncRunReport,
+	type DocsSyncRunStatus,
+	type DocsSyncRunSummary,
+	type DocsWebhookHandshake,
+	type PaginatedServiceResult,
+} from "@workspace/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { systemActor } from "../../../../platform/application/actor-context";
+import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { AppError } from "../../../../platform/application/errors/app-error";
 import type { OperationalAlert, OperationalAlertPort } from "../../../../platform/application/ports/operational-alert.port";
@@ -18,13 +29,17 @@ import { ReceiveNotionWebhookCommand, type NotionWebhookOutcome } from "../comma
 import { ReceiveNotionWebhookHandler } from "../commands/receive-notion-webhook/receive-notion-webhook.handler";
 import { RecordDocsSyncRunCommand } from "../commands/record-docs-sync-run/record-docs-sync-run.command";
 import { RecordDocsSyncRunHandler } from "../commands/record-docs-sync-run/record-docs-sync-run.handler";
+import { RevealDocsWebhookHandshakeCommand } from "../commands/reveal-docs-webhook-handshake/reveal-docs-webhook-handshake.command";
 import { RevealDocsWebhookHandshakeHandler } from "../commands/reveal-docs-webhook-handshake/reveal-docs-webhook-handshake.handler";
+import { GetDocsSyncOverviewHandler, GetDocsSyncRunHandler, ListDocsSyncRunsHandler } from "../queries/docs-sync.handlers";
+import { GetDocsSyncOverviewQuery, GetDocsSyncRunQuery, ListDocsSyncRunsQuery } from "../queries/docs-sync.queries";
 import { StartDocsSyncCommand } from "../commands/start-docs-sync/start-docs-sync.command";
 import { StartDocsSyncHandler } from "../commands/start-docs-sync/start-docs-sync.handler";
 import type {
 	DocsPublishingSettings,
 	DocsSyncDispatch,
 	DocsSyncDispatcherPort,
+	DocsSyncRunReadPort,
 	DocsSyncRunStorePort,
 	DocsWebhookHandshakeStorePort,
 	RecordedRun,
@@ -78,11 +93,15 @@ class RecordingDispatcher implements DocsSyncDispatcherPort {
 class PassThroughReceiver implements InboundWebhookReceiverPort {
 	public eventType: string | null = "page.content_updated";
 	public duplicate = false;
+	public badSignature = false;
 	public lastInput: ReceiveWebhookInput<NotionWebhookOutcome> | null = null;
 
 	public async receive<TResult>(input: ReceiveWebhookInput<TResult>): Promise<WebhookReception<TResult>> {
 		if (input.verifier === null) {
 			throw input.notConfigured();
+		}
+		if (this.badSignature) {
+			throw input.rejected({ verdict: "INVALID", reason: "signature mismatch" });
 		}
 		if (this.duplicate) {
 			return { kind: "duplicate" };
@@ -185,6 +204,13 @@ describe("ReceiveNotionWebhookHandler", () => {
 		receiver.duplicate = true;
 
 		await expect(handler().execute(event)).resolves.toBe("duplicate");
+		expect(dispatcher.dispatched).toEqual([]);
+	});
+
+	it("answers 403 for a request whose signature does not verify", async () => {
+		receiver.badSignature = true;
+
+		await expect(handler().execute(event)).rejects.toMatchObject({ httpStatus: 403 });
 		expect(dispatcher.dispatched).toEqual([]);
 	});
 
@@ -302,6 +328,76 @@ describe("RevealDocsWebhookHandshakeHandler", () => {
 		const store = new FakeHandshakeStore();
 
 		await expect(new RevealDocsWebhookHandshakeHandler(store).execute()).rejects.toMatchObject({ httpStatus: 404 });
+	});
+});
+
+describe("docs sync queries", () => {
+	const RUN: DocsSyncRunSummary = DocsSyncRunSummarySchema.parse({
+		id: "0193f2c4-0000-7000-8000-0000000d0001",
+		runId: "run-1",
+		source: "NOTION",
+		trigger: "SCHEDULE",
+		status: "SUCCEEDED",
+		converterVersion: 1,
+		pagesProcessed: 0,
+		pagesUnchanged: 1,
+		pagesRemoved: 0,
+		pagesHeldBack: 0,
+		warnings: 0,
+		errorSummary: null,
+		pullRequestUrl: null,
+		commitSha: null,
+		startedAt: 1,
+		finishedAt: 2,
+	});
+
+	/** The run log with one good run. */
+	class OneRunReads implements DocsSyncRunReadPort {
+		public list(): Promise<PaginatedServiceResult<DocsSyncRunSummary>> {
+			return Promise.resolve({ items: [RUN], limit: 20, total: 1, page: 1, totalPages: 1, nextCursor: null, hasNext: false, hasPrevious: false });
+		}
+
+		public findById(_actor: ActorContext, id: string): Promise<DocsSyncRunDetail | null> {
+			return Promise.resolve(id === RUN.id ? { ...RUN, heldBack: [] } : null);
+		}
+
+		public latest(): Promise<{ readonly latestRun: DocsSyncRunSummary | null; readonly latestGoodRun: DocsSyncRunSummary | null }> {
+			return Promise.resolve({ latestRun: RUN, latestGoodRun: RUN });
+		}
+	}
+
+	it("says what this server has set up, whether a handshake waits, and how the latest runs went", async () => {
+		const handshakes = new FakeHandshakeStore();
+		await handshakes.put("NOTION", "secret_abc");
+
+		await expect(
+			new GetDocsSyncOverviewHandler(config(), new OneRunReads(), handshakes, new RecordingDispatcher()).execute(new GetDocsSyncOverviewQuery(ACTOR)),
+		).resolves.toMatchObject({
+			webhookConfigured: true,
+			dispatchConfigured: true,
+			reportingConfigured: true,
+			handshakePending: true,
+			latestRun: { runId: "run-1" },
+		});
+		await expect(
+			new GetDocsSyncOverviewHandler(config({ notionWebhookSecret: null, reportToken: null }), new OneRunReads(), new FakeHandshakeStore(), null).execute(
+				new GetDocsSyncOverviewQuery(ACTOR),
+			),
+		).resolves.toMatchObject({ webhookConfigured: false, dispatchConfigured: false, reportingConfigured: false, handshakePending: false });
+	});
+
+	it("lists runs, shows one, and answers 404 for an unknown run", async () => {
+		await expect(new ListDocsSyncRunsHandler(new OneRunReads()).execute(new ListDocsSyncRunsQuery(ACTOR, DocsSyncRunListQuerySchema.parse({})))).resolves.toMatchObject({
+			total: 1,
+		});
+		await expect(new GetDocsSyncRunHandler(new OneRunReads()).execute(new GetDocsSyncRunQuery(ACTOR, { id: RUN.id }))).resolves.toMatchObject({ runId: "run-1" });
+		await expect(new GetDocsSyncRunHandler(new OneRunReads()).execute(new GetDocsSyncRunQuery(ACTOR, { id: "0193f2c4-0000-7000-8000-0000000d0009" }))).rejects.toMatchObject({
+			httpStatus: 404,
+		});
+	});
+
+	it("is revealed by an audited command naming its actor", () => {
+		expect(new RevealDocsWebhookHandshakeCommand(ACTOR).actor).toBe(ACTOR);
 	});
 });
 

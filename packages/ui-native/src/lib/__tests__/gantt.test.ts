@@ -28,6 +28,13 @@ describe("stepGanttEvent", () => {
 	it("steps a timed bar by days on the wider scales", () => {
 		expect(stepGanttEvent(TIMED, "move", 1, "month", ZONE).start).toEqual(utc("2026-06-16T00:00:00"));
 	});
+
+	it("treats a bar that does not say whether it is all-day as timed", () => {
+		expect(stepGanttEvent({ start: TIMED.start, end: TIMED.end }, "move", 1, "day", ZONE)).toEqual({ start: utc("2026-06-15T10:00:00"), end: utc("2026-06-15T12:00:00") });
+		expect(ganttDateRangeLabel({ start: TIMED.start, end: TIMED.end }, { formats: DEFAULT_GANTT_LABELS.formats, rangeSeparator: " – " }, ZONE)).toBe(
+			"Jun 15, 9:00 AM – Jun 15, 11:00 AM",
+		);
+	});
 });
 
 describe("ganttStepMinutes", () => {

@@ -72,16 +72,14 @@ export function MerchantRewardLocationFields({ editor, disabled = false }: Merch
 
 	const handleScopeChange = React.useCallback(
 		(value: string): void => {
-			const parsed = LocationScopeTypeSchema.safeParse(value);
-			if (!parsed.success) {
-				return;
-			}
-			setField("locationScopeType", parsed.data);
-			if (parsed.data === "ALL_LOCATIONS") {
+			// The radios offer only the schema's values; anything else keeps the current scope.
+			const scope = LocationScopeTypeSchema.catch(locationScopeType).parse(value);
+			setField("locationScopeType", scope);
+			if (scope === "ALL_LOCATIONS") {
 				setField("locationIds", []);
 			}
 		},
-		[setField],
+		[locationScopeType, setField],
 	);
 
 	const handleLocationToggle = React.useCallback(

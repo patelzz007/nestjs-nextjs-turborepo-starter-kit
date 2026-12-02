@@ -59,6 +59,9 @@ const HISTORY: readonly Attempt[] = [
 	},
 ];
 
+/** The number of the newest attempt in the history; attempts are numbered from 1, so it is the history's length. */
+const NEWEST_HISTORY_ATTEMPT = HISTORY.length;
+
 function deliveredAttempt(number: number, atEpochMs: number): Attempt {
 	return {
 		number,
@@ -100,10 +103,12 @@ export function Trace14Example(): React.JSX.Element {
 	return (
 		<div className="flex w-full max-w-md flex-col gap-4 text-sm">
 			<Trace>
-				{/* The newest attempt starts open. defaultOpen applies on mount, so a
-				    resend opens its own row without closing the previous one. */}
-				{attempts.map((attempt: Attempt, index: number): React.JSX.Element => (
-					<TraceCollapsible key={attempt.number} defaultOpen={index === attempts.length - 1}>
+				{/* The newest attempt starts open. defaultOpen applies on mount and must
+				    not change after it, so it is a property of the attempt (the newest
+				    of the history, or any resend), not of its position: a resend opens
+				    its own row without closing the previous one. */}
+				{attempts.map((attempt: Attempt): React.JSX.Element => (
+					<TraceCollapsible key={attempt.number} defaultOpen={attempt.number >= NEWEST_HISTORY_ATTEMPT}>
 						<TraceCollapsibleTrigger>
 							<TraceLine status={attempt.ok ? undefined : "error"}>
 								<TraceIcon>

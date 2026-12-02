@@ -15,6 +15,7 @@ import {
 	type ShowcaseFamily,
 } from "@/components/component-showcase/showcase-catalog";
 import type { ShowcaseFeatureSummary } from "@/components/component-showcase/showcase-feature";
+import { showcaseFeaturesOf } from "@/components/component-showcase/showcase-feature-lookup";
 import { SHOWCASE_FAMILY_META } from "@/components/component-showcase/showcase-family-meta";
 import { SHOWCASE_ROUTES } from "@/components/component-showcase/showcase-routes";
 import { formatCount } from "@/lib/format/numbers";
@@ -38,7 +39,7 @@ interface ComponentCardProps {
 /** One component: its name, what it is for, how many features its page shows, and the first few of them. */
 function ComponentCard({ componentKey }: ComponentCardProps): React.JSX.Element {
 	const entry = SHOWCASE_ENTRIES[componentKey];
-	const features = SHOWCASE_FEATURE_INDEX.get(entry.slug) ?? [];
+	const features = showcaseFeaturesOf(entry.slug);
 	const previewed = features
 		.slice(0, PREVIEWED_FEATURES)
 		.map((feature: ShowcaseFeatureSummary): string => feature.label)

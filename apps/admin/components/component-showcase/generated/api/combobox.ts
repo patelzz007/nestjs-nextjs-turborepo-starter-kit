@@ -323,6 +323,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				description: "Validation override — falls back to Root `invalid`.",
 				required: false,
 			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label on the field's outline: it rests inside the empty box (the placeholder hidden in its place) and rises on focus or once the field shows a choice or a search. `className` then styles the box.",
+				required: false,
+			},
 		],
 		inherits: ["HTML attributes"],
 		signature: null,

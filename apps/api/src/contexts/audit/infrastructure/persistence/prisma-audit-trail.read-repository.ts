@@ -235,6 +235,12 @@ export function buildAuditTrailOrder(query: AuditTrailListQuery): ListOrder<Pris
 	});
 }
 
+/** The timeline positions matching `where`, stopping at `atMost` when given (what the capped total counts, enhancement 2.3). */
+export function auditTrailMatchingSql(timeline: Prisma.Sql, where: Prisma.Sql, atMost: number | undefined): Prisma.Sql {
+	const matching = Prisma.sql`SELECT 1 FROM (${timeline}) t WHERE ${where}`;
+	return atMost === undefined ? matching : Prisma.sql`${matching} LIMIT ${atMost}`;
+}
+
 /** Keyset for the default order (`occurred_at desc, id desc`) over the timeline. */
 const AUDIT_TRAIL_KEYSET: ListKeyset<AuditTrailEntryRow, Prisma.Sql> = timestampIdKeyset(
 	(row: AuditTrailEntryRow) => ({ at: row.occurredAt, id: row.id }),
@@ -298,9 +304,7 @@ export class PrismaAuditTrailReadRepository implements AuditTrailReader {
 			and: (left, right) => Prisma.sql`${left} AND ${right}`,
 			countCap: AUDIT_TRAIL_COUNT_CAP,
 			count: async (where, atMost) => {
-				const matching = Prisma.sql`SELECT 1 FROM (${timeline}) t WHERE ${where}`;
-				const bounded = atMost === undefined ? matching : Prisma.sql`${matching} LIMIT ${atMost}`;
-				const [row] = CountRowSchema.parse(await this.db.$queryRaw`SELECT count(*) AS total FROM (${bounded}) c`);
+				const [row] = CountRowSchema.parse(await this.db.$queryRaw`SELECT count(*) AS total FROM (${auditTrailMatchingSql(timeline, where, atMost)}) c`);
 				return row.total;
 			},
 			findMany: async ({ where, orderBy, take, skip }) => {

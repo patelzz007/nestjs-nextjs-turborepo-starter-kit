@@ -10,8 +10,9 @@
 // to reload, since changes may have been missed meanwhile.
 
 import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
-import { GithubPullRequestChangeSchema, type GithubPullRequestChange } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, GithubPullRequestChangeSchema, type GithubPullRequestChange } from "@workspace/shared";
 import { Observable, Subject } from "rxjs";
+import { z } from "zod";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import type { ListenConnection, OpenListenConnection } from "../../../../platform/infrastructure/database/pg-listen-connection";
@@ -24,6 +25,8 @@ export const GITHUB_CHANGES_LISTEN_CONNECTION = Symbol("GITHUB_CHANGES_LISTEN_CO
 /** Reconnect backoff: 1 s, 2 s, 4 s … at most 30 s. */
 const RECONNECT_INITIAL_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
+/** Why a connect or LISTEN failed: the driver's Error, or no reason for anything else it threw. */
+const ConnectFailureSchema = z.instanceof(Error).nullable().catch(null);
 
 @Injectable()
 export class GithubPullRequestChangesHub implements GithubChangeSignalsPort, OnModuleInit, OnModuleDestroy {
@@ -32,11 +35,10 @@ export class GithubPullRequestChangesHub implements GithubChangeSignalsPort, OnM
 	private connection: ListenConnection | null = null;
 	private retry: NodeJS.Timeout | null = null;
 	private failedAttempts = 0;
-	private stopped = false;
 
 	public constructor(
-		private readonly config: TypedConfigService,
-		private readonly cache: GithubPullRequestCache,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "github">,
+		@Inject(GithubPullRequestCache) private readonly cache: Pick<GithubPullRequestCache, "invalidatePullRequest" | "invalidateRepository">,
 		@Inject(GITHUB_CHANGES_LISTEN_CONNECTION) private readonly openConnection: OpenListenConnection,
 	) {}
 
@@ -47,7 +49,6 @@ export class GithubPullRequestChangesHub implements GithubChangeSignalsPort, OnM
 	}
 
 	public async onModuleDestroy(): Promise<void> {
-		this.stopped = true;
 		if (this.retry !== null) {
 			clearTimeout(this.retry);
 			this.retry = null;
@@ -85,8 +86,8 @@ export class GithubPullRequestChangesHub implements GithubChangeSignalsPort, OnM
 		try {
 			await connection.connect();
 			await connection.listen(GITHUB_PULL_REQUEST_CHANNEL);
-		} catch (error: unknown) {
-			this.handleLoss(connection, error instanceof Error ? error : null);
+		} catch (error) {
+			this.handleLoss(connection, ConnectFailureSchema.parse(error));
 			return;
 		}
 		this.failedAttempts = 0;
@@ -108,31 +109,31 @@ export class GithubPullRequestChangesHub implements GithubChangeSignalsPort, OnM
 		this.logger.warn(`Ignored an unreadable pull-request change announcement: ${payload ?? "(none)"}`);
 	}
 
+	/**
+	 * A lost connection reconnects after a backoff. Only the current connection counts: `onModuleDestroy` drops it
+	 * (and clears a pending retry) before closing it, so a loss reported after shutdown — or by a connection already
+	 * replaced — changes nothing.
+	 */
 	private handleLoss(connection: ListenConnection, error: Error | null): void {
 		if (this.connection !== connection) {
 			return;
 		}
 		this.connection = null;
 		void this.closeQuietly(connection);
-		if (this.stopped) {
-			return;
-		}
 		const delayMs = Math.min(RECONNECT_MAX_MS, RECONNECT_INITIAL_MS * 2 ** this.failedAttempts);
 		this.failedAttempts += 1;
 		this.logger.warn(`The pull-request change listener lost its connection (${error?.message ?? "ended"}); reconnecting in ${String(delayMs)} ms`);
 		this.retry = setTimeout((): void => {
 			this.retry = null;
-			if (!this.stopped && this.connection === null) {
-				void this.listen(true);
-			}
+			void this.listen(true);
 		}, delayMs);
 	}
 
 	private async closeQuietly(connection: ListenConnection): Promise<void> {
 		try {
 			await connection.close();
-		} catch (error: unknown) {
-			this.logger.debug(`Closing the pull-request change listener failed: ${error instanceof Error ? error.message : "unknown"}`);
+		} catch (error) {
+			this.logger.debug(`Closing the pull-request change listener failed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

@@ -5,7 +5,7 @@ import type { RequestAuditPort } from "../../application/ports/request-audit.por
 /** The request's audit row, written on the write's own transaction client (`AuditLog` is bypass-only, so it must be a system operation's). */
 export class AuditTrailRequestAuditAdapter implements RequestAuditPort {
 	public constructor(
-		private readonly auditTrail: AuditTrailService,
+		private readonly auditTrail: Pick<AuditTrailService, "recordInTransaction">,
 		private readonly db: AuditLogWriter,
 	) {}
 

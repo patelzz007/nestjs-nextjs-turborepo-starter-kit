@@ -79,4 +79,11 @@ describe("MerchantKybVerificationView access", () => {
 		expect(screen.getByText(/Your role can see the business verification but not change it/u)).toBeTruthy();
 		expect(screen.queryByRole("button", { name: /submit/iu })).toBeNull();
 	});
+
+	it("asks for a clean set of files when a scan flagged a document", (): void => {
+		mocks.profile.mockReturnValue({ data: envelopeFixture({ ...PENDING_PROFILE, kybStatus: "ACTION_REQUIRED" }), isLoading: false });
+		render(<MerchantKybVerificationView tenantSlug="acme-coffee" canEdit={false} />, { wrapper: Providers });
+
+		expect(screen.getByText(/A security scan flagged one or more documents/u)).toBeTruthy();
+	});
 });

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import type { CorrelationScopePort } from "../../application/ports/correlation-scope.port";
 import { generateCorrelationId } from "./correlation-id";
@@ -21,7 +21,7 @@ export function currentWorkCorrelationId(): string | undefined {
  */
 @Injectable()
 export class AsyncLocalCorrelationScope implements CorrelationScopePort {
-	public constructor(private readonly requestContext: RequestContextService) {}
+	public constructor(@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "correlationId">) {}
 
 	public run<TResult>(work: (correlationId: string) => Promise<TResult>): Promise<TResult> {
 		const existing: string | undefined = this.requestContext.correlationId() ?? currentWorkCorrelationId();

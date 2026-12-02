@@ -1,3 +1,4 @@
+import { Logger } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
@@ -9,15 +10,17 @@ import { GITHUB_PULL_REQUEST_CHANNEL } from "../../persistence/prisma-github-web
 
 const WEBHOOK = { GITHUB_WEBHOOK_URL: "https://api.example.com/api/v1/github/webhook", GITHUB_WEBHOOK_SECRET: "s".repeat(40) };
 
-/** A listen connection the test drives. */
+/** A listen connection the test drives; `failure` makes its connect reject, `closeFailure` its close. */
 class FakeConnection implements ListenConnection {
 	public readonly listened: string[] = [];
 	public closed = false;
+	public failure: Error | null = null;
+	public closeFailure: Error | null = null;
 	private notificationListener: (channel: string, payload: string | null) => void = (): void => undefined;
 	private closeListener: (error: Error | null) => void = (): void => undefined;
 
 	public connect(): Promise<void> {
-		return Promise.resolve();
+		return this.failure === null ? Promise.resolve() : Promise.reject(this.failure);
 	}
 
 	public listen(channel: string): Promise<void> {
@@ -35,15 +38,15 @@ class FakeConnection implements ListenConnection {
 
 	public close(): Promise<void> {
 		this.closed = true;
-		return Promise.resolve();
+		return this.closeFailure === null ? Promise.resolve() : Promise.reject(this.closeFailure);
 	}
 
 	public notify(payload: string | null): void {
 		this.notificationListener(GITHUB_PULL_REQUEST_CHANNEL, payload);
 	}
 
-	public drop(): void {
-		this.closeListener(new Error("connection reset"));
+	public drop(error: Error | null = new Error("connection reset")): void {
+		this.closeListener(error);
 	}
 }
 
@@ -55,13 +58,14 @@ interface Harness {
 	readonly invalidateRepository: MockInstance<GithubPullRequestCache["invalidateRepository"]>;
 }
 
-function setup(env: Readonly<Record<string, string>> = WEBHOOK): Harness {
+function setup(env: Readonly<Record<string, string>> = WEBHOOK, prepare: (connection: FakeConnection, index: number) => void = (): void => undefined): Harness {
 	const connections: FakeConnection[] = [];
 	const cache = new GithubPullRequestCache({ nowEpochMs: (): number => 0 });
 	const invalidatePullRequest = vi.spyOn(cache, "invalidatePullRequest");
 	const invalidateRepository = vi.spyOn(cache, "invalidateRepository");
 	const hub = new GithubPullRequestChangesHub(createTestTypedConfig(env), cache, (): FakeConnection => {
 		const connection = new FakeConnection();
+		prepare(connection, connections.length);
 		connections.push(connection);
 		return connection;
 	});
@@ -139,5 +143,56 @@ describe("GithubPullRequestChangesHub", () => {
 		expect(connections).toHaveLength(2);
 		expect(signals).toEqual([{ kind: "resync" }]);
 		await hub.onModuleDestroy();
+	});
+
+	it("retries a connection that could not open, backing off, with the driver's reason (or none) in the log", async () => {
+		vi.useFakeTimers();
+		const warnings: string[] = [];
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((message: string): void => {
+			warnings.push(message);
+		});
+		const { hub, connections, signals } = setup(WEBHOOK, (connection: FakeConnection, index: number): void => {
+			connection.failure = index === 0 ? new Error("ECONNREFUSED") : null;
+		});
+		hub.onModuleInit();
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		expect(connections.map((connection: FakeConnection): boolean => connection.closed)).toStrictEqual([true, false]);
+		expect(signals).toStrictEqual([{ kind: "resync" }]);
+
+		const [, reconnected] = connections;
+		reconnected?.drop(null);
+		await hub.onModuleDestroy();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(connections).toHaveLength(2);
+		expect(warnings).toStrictEqual([
+			"The pull-request change listener lost its connection (ECONNREFUSED); reconnecting in 1000 ms",
+			"The pull-request change listener lost its connection (ended); reconnecting in 1000 ms",
+		]);
+		warn.mockRestore();
+	});
+
+	it("ignores a close reported after shutdown, and logs a close that fails", async () => {
+		const debugged: string[] = [];
+		const debug = vi.spyOn(Logger.prototype, "debug").mockImplementation((message: string): void => {
+			debugged.push(message);
+		});
+		const { hub, connections } = setup(WEBHOOK, (connection: FakeConnection): void => {
+			connection.closeFailure = new Error("socket already closed");
+		});
+		hub.onModuleInit();
+		await vi.waitFor(() => {
+			expect(connections).toHaveLength(1);
+		});
+
+		await hub.onModuleDestroy();
+		const [closed] = connections;
+		closed?.drop();
+
+		expect(connections).toHaveLength(1);
+		expect(debugged).toStrictEqual(["Closing the pull-request change listener failed: socket already closed"]);
+		debug.mockRestore();
 	});
 });

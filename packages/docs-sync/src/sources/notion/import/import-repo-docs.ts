@@ -145,7 +145,8 @@ function parsePage(file: string, text: string, places: ReadonlyMap<string, { rea
 		collection,
 		slug,
 		frontMatter: parsed.data,
-		body: groups?.body ?? "",
+		// `join` reads a missing group as "" (the body group always matches once front matter parsed).
+		body: [groups?.body].join(""),
 		section: collection === "blog" ? null : (place?.section ?? DEFAULT_SECTION),
 		order: collection === "blog" ? null : (place?.order ?? unlistedOrder),
 	};
@@ -179,7 +180,7 @@ function folderKey(folder: string): string {
 	return `${DOCS_FOLDER_PREFIX}${folder}/`;
 }
 
-function propertiesOf(page: RepoPage, folderId: string | null): PageProperties {
+function propertiesOf(page: RepoPage, folderId: string | null | undefined): PageProperties {
 	const { frontMatter } = page;
 	return {
 		title: frontMatter.title,
@@ -196,7 +197,7 @@ function propertiesOf(page: RepoPage, folderId: string | null): PageProperties {
 	};
 }
 
-function folderProperties(folder: string, parentId: string | null): PageProperties {
+function folderProperties(folder: string, parentId: string | null | undefined): PageProperties {
 	return {
 		title: ownSlugOf(folder),
 		slug: ownSlugOf(folder),
@@ -314,9 +315,9 @@ class Import {
 		return pages;
 	}
 
-	/** The folder row a folder already has, or null at the top. */
-	private folderId(folder: string | null): string | null {
-		return folder === null ? null : (this._state.pages[folderKey(folder)] ?? null);
+	/** The folder row a folder already has (folders are created parents first), or null at the top. */
+	private folderId(folder: string | null): string | null | undefined {
+		return folder === null ? null : this._state.pages[folderKey(folder)];
 	}
 
 	private async createFolder(folder: string): Promise<void> {

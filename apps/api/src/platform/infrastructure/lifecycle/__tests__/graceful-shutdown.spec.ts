@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { runGracefulShutdown, type GracefulShutdownDependencies } from "../graceful-shutdown";
+import { registerGracefulShutdown, runGracefulShutdown, type GracefulShutdownDependencies, type ShutdownProcess } from "../graceful-shutdown";
 
 const SHUTDOWN_TIMEOUT_MS = 15_000;
 
@@ -68,5 +68,32 @@ describe("runGracefulShutdown", () => {
 		await vi.advanceTimersByTimeAsync(SHUTDOWN_TIMEOUT_MS);
 
 		expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+	});
+});
+
+describe("registerGracefulShutdown", () => {
+	it("listens once for SIGINT, SIGTERM and SIGHUP, and runs one shutdown whichever signals arrive", async () => {
+		const { steps, deps } = recorder();
+		const listeners = new Map<NodeJS.Signals, () => void>();
+		const exits: number[] = [];
+		const host: ShutdownProcess = {
+			once: (signal: NodeJS.Signals, listener: () => void): object => {
+				listeners.set(signal, listener);
+				return host;
+			},
+			exit: (code: number): void => {
+				exits.push(code);
+			},
+		};
+
+		registerGracefulShutdown(deps.app, deps.readiness, deps.log, SHUTDOWN_TIMEOUT_MS, host);
+		listeners.get("SIGTERM")?.();
+		listeners.get("SIGINT")?.();
+		await vi.waitFor((): void => {
+			expect(exits).toStrictEqual([0]);
+		});
+
+		expect([...listeners.keys()]).toStrictEqual(["SIGINT", "SIGTERM", "SIGHUP"]);
+		expect(steps).toStrictEqual(["not-ready", "close"]);
 	});
 });

@@ -24,12 +24,11 @@ const OPTIONS: readonly RadioOption<ExportFormat>[] = FORMATS.map((format): Radi
 }));
 
 export function FileType12Example(): React.JSX.Element {
-	const [format, setFormat] = React.useState<ExportFormat | null>("pdf");
+	const [format, setFormat] = React.useState<ExportFormat>("pdf");
 	const [exported, setExported] = React.useState<ExportFormat | null>(null);
 	const exportFile = React.useCallback((): void => {
 		setExported(format);
 	}, [format]);
-	const picked = format ?? "pdf";
 	return (
 		<View className="gap-4">
 			<View className="gap-1">
@@ -41,7 +40,7 @@ export function FileType12Example(): React.JSX.Element {
 				<Text accessibilityLiveRegion="polite" className="text-caption shrink font-sans text-muted-foreground">
 					{exported === null ? "" : `Exported q3-revenue-report.${exported}`}
 				</Text>
-				<Button label={`Export ${picked.toUpperCase()}`} onPress={exportFile} />
+				<Button label={`Export ${format.toUpperCase()}`} onPress={exportFile} />
 			</View>
 		</View>
 	);

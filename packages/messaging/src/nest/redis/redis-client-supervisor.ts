@@ -1,3 +1,5 @@
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
+
 /** The slice of an ioredis client the supervisor needs (an ioredis `Redis` satisfies it). */
 export interface SupervisedRedisClient {
 	readonly status: string;
@@ -66,7 +68,7 @@ export class RedisClientSupervisor {
 			this.logger.log(`Redis ${this.label} disconnected`);
 		} catch (error) {
 			// QUIT on a connection that is already gone: nothing left to close.
-			this.logger.debug(`Redis ${this.label} was already closed: ${error instanceof Error ? error.message : String(error)}`);
+			this.logger.debug(`Redis ${this.label} was already closed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

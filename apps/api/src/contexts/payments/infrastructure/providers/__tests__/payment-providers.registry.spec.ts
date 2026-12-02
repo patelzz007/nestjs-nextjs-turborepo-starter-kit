@@ -24,4 +24,11 @@ describe("ConfiguredPaymentProviders", () => {
 		expect(chipOnly.configured()).toStrictEqual(["CHIP"]);
 		expect(chipOnly.get("FAKE")).toBeNull();
 	});
+
+	it("hands out the callback verifier of a configured gateway only", () => {
+		const chipOnly = new ConfiguredPaymentProviders({ billplz: null, chip: CHIP, fakeSecret: null }, scriptedHttp([]).http);
+
+		expect(chipOnly.callbackVerifier("CHIP")).not.toBeNull();
+		expect(chipOnly.callbackVerifier("BILLPLZ")).toBeNull();
+	});
 });

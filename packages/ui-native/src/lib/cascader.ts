@@ -225,8 +225,8 @@ export function cascaderPathSegments(labels: readonly string[], collapse: Cascad
 	if (collapse === "start") {
 		return [ELLIPSIS, ...labels.slice(labels.length - (maxSegments - 1))];
 	}
-	const [first = ""] = labels;
-	return [first, ELLIPSIS, ...labels.slice(labels.length - (maxSegments - 2))];
+	// The first label, the ellipsis, then the last labels that still fit.
+	return [...labels.slice(0, 1), ELLIPSIS, ...labels.slice(labels.length - (maxSegments - 2))];
 }
 
 /** The text of one picked path in `format`. */

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { PublicUrlResolver } from "../../../../config/public-url.resolver";
@@ -14,7 +14,7 @@ import { PrismaRewardRepository } from "./prisma-reward.repository";
 /** Builds the rewards scope bound to the unit-of-work transaction. New instances every call; never cached. */
 @Injectable()
 export class RewardsScopeFactory implements ScopeFactory<RewardsScope, Prisma.TransactionClient> {
-	public constructor(private readonly publicUrls: PublicUrlResolver) {}
+	public constructor(@Inject(PublicUrlResolver) private readonly publicUrls: Pick<PublicUrlResolver, "resolve">) {}
 
 	public create(db: Prisma.TransactionClient, events: TransactionalEventCollector): RewardsScope {
 		return {

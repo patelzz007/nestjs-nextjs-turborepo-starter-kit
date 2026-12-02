@@ -140,10 +140,7 @@ function itemMatches(item: SidebarMenuItemLike, tokens: readonly string[]): bool
 }
 
 export function filterItemsBySearch<T extends SidebarMenuItemLike>(items: readonly T[], query: string): readonly T[] {
-	if (query.trim().length === 0) {
-		return items;
-	}
-
+	// A blank query (only spaces, or nothing) has no words, and keeps everything.
 	const tokens = query
 		.split(/\s+/)
 		.map(normalizeToken)

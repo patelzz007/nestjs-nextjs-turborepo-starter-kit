@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { InjectThrottlerOptions, InjectThrottlerStorage, ThrottlerGuard, type ThrottlerModuleOptions, type ThrottlerRequest, type ThrottlerStorage } from "@nestjs/throttler";
+import { z } from "zod";
 
 import { RateLimitError } from "../../../../application/errors/app-error";
 import { hasAuthenticatedPrincipal } from "../../../../infrastructure/http/client-ip";
@@ -14,6 +15,12 @@ export const RATE_LIMIT_POLICY_HEADER = "RateLimit-Policy";
 export const RATE_LIMIT_HEADER = "RateLimit";
 
 const MS_PER_SECOND = 1_000;
+
+/**
+ * A throttler's name. `ThrottlerGuard.onModuleInit` names every throttler (an unnamed one becomes
+ * `default`) before any request is counted, so a missing name is a broken guard, never a request to wave through.
+ */
+const ThrottlerNameSchema = z.string();
 
 /** The policy nearest its limit so far on one request: its headers are the ones sent. */
 interface HeaderChoice {
@@ -48,7 +55,7 @@ abstract class PolicyThrottlerGuard extends ThrottlerGuard {
 	protected override async handleRequest(requestProps: ThrottlerRequest): Promise<boolean> {
 		const { context, limit, ttl, throttler, blockDuration, getTracker, generateKey } = requestProps;
 		const { req, res } = this.getRequestResponse(context);
-		const throttlerName = throttler.name ?? "default";
+		const throttlerName: string = ThrottlerNameSchema.parse(throttler.name);
 		const tracker = await getTracker(req, context);
 		const key = generateKey(context, tracker, throttlerName);
 		const record = await this.storageService.increment(key, ttl, limit, blockDuration, throttlerName);

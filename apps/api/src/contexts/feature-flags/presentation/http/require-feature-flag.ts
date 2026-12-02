@@ -35,7 +35,7 @@ function subjectOf(actor: ActorContext): FlagCheckSubject {
 @Injectable()
 export class FeatureFlagGuard implements CanActivate {
 	public constructor(
-		private readonly reflector: Reflector,
+		@Inject(Reflector) private readonly reflector: Pick<Reflector, "get">,
 		@Inject(FEATURE_FLAGS) private readonly flags: FeatureFlags,
 		@Inject(ActorContextFactory) private readonly actors: Pick<ActorContextFactory, "fromHttpRequest">,
 	) {}

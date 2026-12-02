@@ -72,11 +72,15 @@ export function ProfileAvatarEditor({ profile, isReadOnly, onSuccess, onError }:
 	);
 	const picker = useImagePick({ rules: AVATAR_IMAGE_RULES, onPrepared: handlePrepared, onRefused: handleRefused });
 
-	const handleRemove = React.useCallback((): void => {
-		if (profile.avatar !== null) {
-			removeAvatar({ fileId: profile.avatar.fileId });
-		}
-	}, [profile.avatar, removeAvatar]);
+	// Only a profile with a picture has one to remove.
+	const handleRemove = React.useMemo((): (() => void) | undefined => {
+		const { avatar } = profile;
+		return avatar === null
+			? undefined
+			: (): void => {
+					removeAvatar({ fileId: avatar.fileId });
+				};
+	}, [profile, removeAvatar]);
 
 	return (
 		<>

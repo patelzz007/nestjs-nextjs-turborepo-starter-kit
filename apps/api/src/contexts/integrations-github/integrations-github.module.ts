@@ -1,11 +1,12 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type OnModuleInit } from "@nestjs/common";
+import type { ErasureSystemTransactions } from "../../platform/infrastructure/personal-data/erasure-helpers";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import { githubEraser } from "./infrastructure/personal-data/github-erasure";
 import type { Prisma } from "@prisma/client";
 
 import { TypedConfigService } from "../../config/typed-config.service";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
-import { PgListenConnection, type OpenListenConnection } from "../../platform/infrastructure/database/pg-listen-connection";
+import { githubListenConnection } from "./infrastructure/github-listen-connection";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import type { AfterCommitPublisher } from "../../platform/infrastructure/unit-of-work/after-commit-publisher";
 import { USER_OWNED_DATA_SCOPE } from "../../platform/infrastructure/unit-of-work/actor-to-rls-context";
@@ -194,10 +195,7 @@ import { GithubWebhookDeliveryRetentionCron } from "./presentation/jobs/github-w
 			// The change listener's own database session (a LISTEN belongs to its connection).
 			provide: GITHUB_CHANGES_LISTEN_CONNECTION,
 			inject: [TypedConfigService],
-			useFactory:
-				(config: TypedConfigService): OpenListenConnection =>
-				(): PgListenConnection =>
-					new PgListenConnection(config.database.sessionUrl, "github-pull-request-listener"),
+			useFactory: githubListenConnection,
 		},
 		{ provide: GITHUB_FETCH, useValue: GLOBAL_GITHUB_FETCH },
 		{ provide: GITHUB_CLOCK, useValue: SYSTEM_GITHUB_CLOCK },
@@ -205,8 +203,8 @@ import { GithubWebhookDeliveryRetentionCron } from "./presentation/jobs/github-w
 })
 export class GithubModule implements OnModuleInit {
 	public constructor(
-		private readonly erasure: PersonalDataErasureRegistry,
-		private readonly erasureTransactions: TenantTransactionService,
+		@Inject(PersonalDataErasureRegistry) private readonly erasure: Pick<PersonalDataErasureRegistry, "registerEraser">,
+		@Inject(TenantTransactionService) private readonly erasureTransactions: ErasureSystemTransactions,
 	) {}
 
 	/** Registers this context's part of account erasure (ADR 077). */

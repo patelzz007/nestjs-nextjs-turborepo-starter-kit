@@ -22,6 +22,12 @@ describe("device session details (§10.11)", () => {
 		]);
 	});
 
+	it("names a platform without a version when the API knows none, or only an empty one", () => {
+		const phone = SessionSchema.parse(sessionJson({ id: "s-3", label: "Alex’s iPhone", clientType: "mobile" }));
+		expect(platformLineOf({ ...phone, osVersion: null })).toBe("iPhone 15 Pro · iOS");
+		expect(platformLineOf({ ...phone, osVersion: "" })).toBe("iPhone 15 Pro · iOS");
+	});
+
 	it("describes a browser by browser and OS major versions", () => {
 		const browser = SessionSchema.parse(sessionJson({ id: "s-2", label: "Chrome 141 on macOS", clientType: "web" }));
 		expect(clientTypeLabelOf(browser)).toBe("Web");

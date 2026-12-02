@@ -2,7 +2,9 @@
 
 import type * as React from "react";
 import { CheckIcon, CircleDashedIcon, LoaderCircleIcon } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+
+import { useRevealTab } from "./stepper-reveal-tab";
 import { Frame } from "@workspace/ui/components/frame";
 import {
 	Stepper,
@@ -101,35 +103,10 @@ export function Stepper34Example(): React.JSX.Element {
 	// then, so the last one keeps the tablist's tab stop.
 	const allDone = current > steps.length;
 
-	// Past the collapsed width (many steps in a small box) the row scrolls, so
-	// the current step comes back into view when it changes or the row resizes,
-	// and a tab comes into view when focus lands on it (the browser leaves a
-	// half-hidden one where it is). Only the row scrolls, never the page.
+	// Past the collapsed width (many steps in a small box) the row scrolls: the
+	// current or focused step is kept in view.
 	const rowRef = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		const row = rowRef.current;
-		if (!row) return;
-		const reveal = (tab: Element | null): void => {
-			if (!tab) return;
-			const box = row.getBoundingClientRect();
-			const { left, right } = tab.getBoundingClientRect();
-			if (left < box.left || right > box.right) {
-				row.scrollLeft += (left + right - box.left - box.right) / 2;
-			}
-		};
-		const onFocus = (event: FocusEvent): void => {
-			reveal(event.target instanceof Element ? event.target.closest('[role="tab"]') : null);
-		};
-		const observer = new ResizeObserver((): void => {
-			reveal(row.querySelector('[aria-selected="true"]'));
-		});
-		observer.observe(row);
-		row.addEventListener("focusin", onFocus);
-		return (): void => {
-			observer.disconnect();
-			row.removeEventListener("focusin", onFocus);
-		};
-	}, [current]);
+	useRevealTab(rowRef, current);
 
 	const goTo = useCallback((step: number): void => {
 		setCurrent(step);

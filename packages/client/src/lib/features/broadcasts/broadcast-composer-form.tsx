@@ -142,11 +142,8 @@ export function BroadcastComposerForm<TValues extends BroadcastMessageValues>({
 		}));
 	}, []);
 	const handleTimingChange = React.useCallback((value: string): void => {
-		const parsed = BroadcastTimingSchema.safeParse(value);
-		if (parsed.success) {
-			const timing = parsed.data;
-			setValues((current) => ({ ...current, timing }));
-		}
+		// The radio group only offers the schema's values; anything else keeps the current timing.
+		setValues((current) => ({ ...current, timing: BroadcastTimingSchema.catch(current.timing).parse(value) }));
 	}, []);
 	const handleDateChange = React.useCallback((sendDate: string): void => {
 		setValues((current) => ({ ...current, sendDate }));
@@ -183,9 +180,9 @@ export function BroadcastComposerForm<TValues extends BroadcastMessageValues>({
 			<Card className="gap-0 p-0">
 				<ComposerSection id="broadcast-message" title="Message" description="A title, then what you want to say. Links must start with https://.">
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="title">Title</Label>
 						<Input
 							id="title"
+							label="Title"
 							value={values.title}
 							onChange={handleTitleChange}
 							maxLength={BROADCAST_TITLE_MAX_LENGTH}

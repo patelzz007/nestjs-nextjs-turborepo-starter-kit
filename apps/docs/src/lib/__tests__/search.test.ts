@@ -41,6 +41,19 @@ describe("searchIndex", () => {
 		expect(emailHit?.excerpt).toBe("");
 	});
 
+	it("trims a long body to the words around the match, marking each cut", () => {
+		const padding = "x".repeat(100);
+		const [hit] = searchIndex([entry({ text: `${padding} needle ${padding}` })], "needle", 10);
+		expect(hit?.excerpt.startsWith("…")).toBe(true);
+		expect(hit?.excerpt.endsWith("…")).toBe(true);
+		expect(hit?.excerpt).toContain("needle");
+	});
+
+	it("breaks a tie in score by title", () => {
+		const hits = searchIndex([entry({ title: "Zeta", text: "shared" }), entry({ title: "Alpha", text: "shared" })], "shared", 10);
+		expect(hits.map((hit) => hit.entry.title)).toEqual(["Alpha", "Zeta"]);
+	});
+
 	it("honours the limit and ignores empty queries", () => {
 		expect(searchIndex(index, "   ", 10)).toEqual([]);
 		expect(searchIndex(index, "s", 1)).toHaveLength(1);

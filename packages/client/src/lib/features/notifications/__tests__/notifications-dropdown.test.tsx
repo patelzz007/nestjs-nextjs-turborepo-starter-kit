@@ -43,7 +43,7 @@ const mocks = vi.hoisted(() => ({
 	liveState: vi.fn<() => LiveState>(),
 	listState: vi.fn<() => ListQueryState>(),
 	listInputs: vi.fn<(input: InAppNotificationListQuery) => void>(),
-	unread: vi.fn<() => number>(),
+	unread: vi.fn<() => number | undefined>(),
 	unreadCalls: vi.fn<(input: NotificationUnreadCountQuery, options: UnreadQueryOptions) => void>(),
 	markRead: vi.fn<(input: MarkNotificationsReadInput) => Promise<Envelope<OkResponse>>>(),
 	push: vi.fn<(href: string) => void>(),
@@ -68,7 +68,9 @@ vi.mock("../../../contexts/identity", () => {
 			unreadCount: {
 				useQuery: (input: NotificationUnreadCountQuery, options: UnreadQueryOptions): UnreadQueryState => {
 					mocks.unreadCalls(input, options);
-					return { data: envelopeFixture({ unread: mocks.unread() }) };
+					// `undefined` stands for a count that hasn't loaded yet.
+					const unread = mocks.unread();
+					return { data: unread === undefined ? undefined : envelopeFixture({ unread }) };
 				},
 			},
 			read: {
@@ -186,6 +188,13 @@ describe("NotificationsDropdown", () => {
 		expect(mocks.unreadCalls).toHaveBeenCalledWith({ surface: "MERCHANT" }, { refetchInterval: NOTIFICATIONS_POLL_INTERVAL_MS });
 	});
 
+	it("names no unread count on the trigger while the count is still loading", () => {
+		mocks.unread.mockReturnValue(undefined);
+		render(<NotificationsDropdown />, { wrapper: Providers });
+
+		expect(screen.getByRole("button", { name: "Notifications" })).toBeDefined();
+	});
+
 	it("names the server's unread count on the trigger and lists the newest notifications", async () => {
 		mocks.unread.mockReturnValue(12);
 		render(<NotificationsDropdown />, { wrapper: Providers });
@@ -197,6 +206,14 @@ describe("NotificationsDropdown", () => {
 		expect(screen.getByText("Weekly summary")).toBeDefined();
 		expect(screen.getByText("12 new")).toBeDefined();
 		expect(screen.queryByText(NOTIFICATIONS_DROPDOWN_LABELS.viewAll)).toBeNull();
+	});
+
+	it("names who sent a notification", async () => {
+		mocks.listState.mockReturnValue({ data: pageOf([{ ...notice(UNREAD_ID, "Weekend specials", null), senderName: "Sunrise Cafe" }]), isPending: false, isError: false });
+		render(<NotificationsDropdown />, { wrapper: Providers });
+		openDropdown();
+
+		expect(await screen.findByText("Sunrise Cafe")).toBeDefined();
 	});
 
 	it("wraps a long title inside the menu instead of widening it (clamped to two lines)", async () => {

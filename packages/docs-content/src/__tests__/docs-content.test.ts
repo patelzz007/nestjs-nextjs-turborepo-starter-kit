@@ -6,7 +6,7 @@ import { generatedFile, type GeneratedPageFacts } from "../front-matter.ts";
 import { CorruptManifestError, EMPTY_MANIFEST, parseManifest, serialiseManifest, type Manifest, type ManifestEntry } from "../manifest.ts";
 import { mergeBlogNavigation, mergeDocsNavigation, parseNavigation, serialiseNavigation } from "../navigation.ts";
 import { buildRedirects, redirectProblems, serialiseRedirects } from "../redirects.ts";
-import { filePathFor, isSafeSlug, siteUrlFor } from "../slug.ts";
+import { filePathFor, guideCoverUrlFor, isSafeSlug, siteUrlFor } from "../slug.ts";
 import { documentIssues, workspaceProblems } from "../validation.ts";
 
 function meta(overrides: Partial<SourceDocumentMeta> = {}): SourceDocumentMeta {
@@ -90,6 +90,7 @@ describe("filePathFor and siteUrlFor", () => {
 	it("places guides and posts", () => {
 		expect(filePathFor("a/b", "docs")).toBe("docs/a/b.md");
 		expect(filePathFor("a", "blog")).toBe("docs/blog/a.md");
+		expect(guideCoverUrlFor("technical/api/README")).toBe("/images/covers/technical/api/README.webp");
 		expect(siteUrlFor("a/b", "docs")).toBe("/docs/a/b");
 		expect(siteUrlFor("a", "blog")).toBe("/blog/a");
 	});
@@ -220,7 +221,7 @@ describe("manifest", () => {
 	});
 
 	it("refuses what is not a manifest", () => {
-		expect(() => parseManifest("{ nope")).toThrow(CorruptManifestError);
+		expect(() => parseManifest("{ nope")).toThrow(/corrupt: SyntaxError: /u);
 		expect(() => parseManifest(JSON.stringify({ version: 99, entries: [], tombstones: [] }))).toThrow(CorruptManifestError);
 	});
 });
@@ -310,5 +311,17 @@ describe("mergeBlogNavigation", () => {
 		const merged = mergeBlogNavigation({ title: "Blog", pages: ["old", "gone"] }, [entry({ slug: "new", collection: "blog" })], ["gone"]);
 
 		expect(merged).toEqual({ title: "Blog", pages: ["old", "new"] });
+	});
+
+	it("orders posts by their order, unordered ones last, then by slug", () => {
+		const posts = [
+			entry({ slug: "c", order: null, collection: "blog" }),
+			entry({ slug: "b", order: null, collection: "blog" }),
+			entry({ slug: "z", order: 1, collection: "blog" }),
+			entry({ slug: "a", order: null, collection: "blog" }),
+		];
+
+		expect(mergeBlogNavigation({ pages: [] }, posts, []).pages).toEqual(["z", "a", "b", "c"]);
+		expect(mergeBlogNavigation({ pages: [] }, [...posts].reverse(), []).pages).toEqual(["z", "a", "b", "c"]);
 	});
 });

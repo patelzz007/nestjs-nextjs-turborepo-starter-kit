@@ -2,7 +2,7 @@ import type { RichTextDocument } from "@workspace/shared";
 import { RichTextView } from "@workspace/ui-native/components/rich-text-view";
 import * as React from "react";
 
-const IGNORE = (): void => undefined;
+import { ignorePress } from "../example-support";
 
 const BODY: RichTextDocument = {
 	type: "doc",
@@ -19,5 +19,5 @@ const BODY: RichTextDocument = {
 };
 
 export function RichTextViewDo1Example(): React.JSX.Element {
-	return <RichTextView document={BODY} onOpenLink={IGNORE} />;
+	return <RichTextView document={BODY} onOpenLink={ignorePress} />;
 }

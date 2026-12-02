@@ -29,9 +29,16 @@ let supported = false;
 let nextCreate: PasskeyCreateResult | null = null;
 let nextGet: PasskeyGetResult | null = null;
 let nextRejection: FakePasskeyError | null = null;
+/** A rejection outside the module's own shape (a crash in its native code): no error name. */
+let nextCrash: Error | null = null;
 const recorded: RecordedPasskeyRequest[] = [];
 
 function answer<TResult>(result: TResult | null): Promise<TResult> {
+	if (nextCrash !== null) {
+		const crash = nextCrash;
+		nextCrash = null;
+		return Promise.reject(crash);
+	}
 	if (nextRejection !== null) {
 		const rejection = nextRejection;
 		nextRejection = null;
@@ -75,6 +82,11 @@ export function rejectNext(error: FakePasskeyError): void {
 	nextRejection = error;
 }
 
+/** The next create or get fails with `crash`, not the module's named error. */
+export function crashNext(crash: Error): void {
+	nextCrash = crash;
+}
+
 export function requests(): readonly RecordedPasskeyRequest[] {
 	return [...recorded];
 }
@@ -84,5 +96,6 @@ export function reset(): void {
 	nextCreate = null;
 	nextGet = null;
 	nextRejection = null;
+	nextCrash = null;
 	recorded.length = 0;
 }

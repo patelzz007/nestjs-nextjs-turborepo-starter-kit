@@ -61,8 +61,9 @@ function showView(state: DashboardState, view: ViewId): DashboardState {
 
 function stepView(state: DashboardState, step: number): DashboardState {
 	const index = VIEWS.findIndex((item) => item.id === state.view);
-	const next = VIEWS.at((index + step) % VIEWS.length);
-	return next === undefined ? state : showView(state, next.id);
+	// The modulo keeps the position on a view.
+	const position = (index + step) % VIEWS.length;
+	return VIEWS.slice(position, position + 1).reduce((current, item) => showView(current, item.id), state);
 }
 
 function scrollTo(state: DashboardState, target: number, panel: PanelShape): DashboardState {
@@ -106,10 +107,6 @@ function goBack(state: DashboardState): DashboardState {
 }
 
 function navigate(state: DashboardState, key: KeyName, panel: PanelShape): DashboardState {
-	const view = VIEWS.find((item) => item.key === key);
-	if (view !== undefined) {
-		return showView(state, view.id);
-	}
 	switch (key) {
 		case "next":
 			return stepView(state, 1);
@@ -138,7 +135,8 @@ function navigate(state: DashboardState, key: KeyName, panel: PanelShape): Dashb
 		case "escape":
 			return goBack(state);
 		default:
-			return state;
+			// A view's own key (quit and interrupt never get here: `applyKey` answers them first).
+			return VIEWS.filter((item) => item.key === key).reduce((current, item) => showView(current, item.id), state);
 	}
 }
 

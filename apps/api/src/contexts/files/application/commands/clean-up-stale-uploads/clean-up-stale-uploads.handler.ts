@@ -1,6 +1,6 @@
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import { FILE_CATEGORY_POLICIES, type FileCategoryPolicy } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, FILE_CATEGORY_POLICIES, type FileCategoryPolicy } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
@@ -97,7 +97,7 @@ export class CleanUpStaleUploadsHandler implements ICommandHandler<CleanUpStaleU
 			try {
 				tally = add(tally, (await work(file)) ? { done: 1, failed: 0 } : { done: 0, failed: 0 });
 			} catch (error) {
-				this.logger.error(`Failed to clean ${label} file ${file.id}: ${error instanceof Error ? error.message : String(error)}`);
+				this.logger.error(`Failed to clean ${label} file ${file.id}: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 				tally = add(tally, { done: 0, failed: 1 });
 			}
 		}

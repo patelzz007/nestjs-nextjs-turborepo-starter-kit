@@ -2,7 +2,9 @@ import type { Command } from "@nestjs/cqrs";
 import type { EmailSendJob, NotificationEmailRequestedPayload } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
+import { mountWithRecorder } from "../../../../../../e2e/support/controller-harness";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
+import { TypedConfigService } from "../../../../../config/typed-config.service";
 import type { SystemCommandOrigin } from "../../../../../platform/application/ports/command-audit.port";
 import type { SystemCommandDispatcher } from "../../../../../platform/application/system-command-dispatcher";
 import { DeliverEmailCommand } from "../../../application/commands/deliver-email/deliver-email.command";
@@ -66,6 +68,16 @@ describe("EmailRequestHandOff", () => {
 
 		await expect(handOff(new RecordingQueue(false), commands).handOff(REQUEST)).resolves.toBeUndefined();
 		expect(commands.attempts).toEqual([1, 2, 3]);
+	});
+
+	it("delivers inline once when the first attempt succeeds", async () => {
+		const mounted = await mountWithRecorder(EmailRequestHandOff, "provider", [{ provide: TypedConfigService, useValue: createTestTypedConfig({ EMAIL_MAX_ATTEMPTS: "3" }) }]);
+		mounted.recorder.answerNow("isEnabled", false);
+
+		await mounted.instance.handOff(REQUEST);
+
+		expect(mounted.recorder.calls.map((call) => call.method)).toEqual(["isEnabled", "dispatch"]);
+		await mounted.close();
 	});
 
 	it("stops at once when the delivery is abandoned (the log row already says why)", async () => {

@@ -44,10 +44,12 @@ export function checkLocalPdf(uri: string): PdfFileCheck {
 	}
 }
 
-/** What the picker answers when a file was chosen (one, since `multiple` is off). */
+const PickedAssetSchema = z.object({ uri: z.string().min(1), name: z.string() });
+
+/** What the picker answers when a file was chosen (one, since `multiple` is off): at least one asset, so the first is always there. */
 const PickedDocumentSchema = z.object({
 	canceled: z.literal(false),
-	assets: z.array(z.object({ uri: z.string().min(1), name: z.string() })).min(1),
+	assets: z.tuple([PickedAssetSchema], PickedAssetSchema),
 });
 
 /** Asks the person for a PDF; `null` when they back out. */
@@ -57,7 +59,7 @@ export async function pickPdf(): Promise<PdfSource | null> {
 		return null;
 	}
 	const [asset] = picked.data.assets;
-	return asset === undefined ? null : { kind: "picked", uri: asset.uri, fileName: asset.name };
+	return { kind: "picked", uri: asset.uri, fileName: asset.name };
 }
 
 /** The sample document's name and pages: a quick way to see the viewer work without a PDF on the phone. */

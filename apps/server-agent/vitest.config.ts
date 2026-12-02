@@ -7,7 +7,10 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 81, statements: 81, functions: 75, branches: 52 },
+			// Every source file counts, loaded by a test or not; test files and their helpers are not source.
+			include: ["src/**/*.ts"],
+			exclude: ["**/__tests__/**"],
+			thresholds: { lines: 99, statements: 99, functions: 98, branches: 96 },
 		},
 		environment: "node",
 		// Unit tests only: the machine readings and the API are ports, faked in the tests.

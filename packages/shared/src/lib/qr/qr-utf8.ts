@@ -52,8 +52,8 @@ export function encodeUtf8(text: string): number[] {
 	const bytes: number[] = [];
 	let index = 0;
 	while (index < text.length) {
-		const codePoint = text.codePointAt(index);
-		if (codePoint === undefined) break;
+		// `index` stays inside the text, so there is always a code point there.
+		const codePoint = Number(text.codePointAt(index));
 		const isLoneSurrogate = codePoint >= SURROGATE_MIN && codePoint <= SURROGATE_MAX;
 		bytes.push(...encodeUtf8CodePoint(isLoneSurrogate ? REPLACEMENT_CHARACTER : codePoint));
 		index += codePoint > THREE_BYTE_MAX_CODE_POINT ? SUPPLEMENTARY_CODE_UNITS : BMP_CODE_UNITS;

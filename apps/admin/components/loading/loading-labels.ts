@@ -41,6 +41,7 @@ export const GITHUB_TOKEN_LOADING_LABELS: SkeletonRegionLabelsOverride = { loadi
 export const SHOWCASE_LOADING_LABELS: SkeletonRegionLabelsOverride = { loading: "Loading the component showcase…" };
 export const SHOWCASE_COMPONENT_LOADING_LABELS: SkeletonRegionLabelsOverride = { loading: "Loading the component…" };
 export const SHOWCASE_DOCS_LOADING_LABELS: SkeletonRegionLabelsOverride = { loading: "Loading the docs…" };
+export const KANBAN_TASK_LOADING_LABELS: SkeletonRegionLabelsOverride = { loading: "Loading the item…" };
 
 // ── In-component (section-level) announcements ──────────────────────────────
 

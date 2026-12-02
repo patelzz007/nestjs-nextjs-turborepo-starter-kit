@@ -73,6 +73,25 @@ describe("PdfViewer", () => {
 		expect(screen.queryByRole("link", { name: LABELS.download })).toBeNull();
 	});
 
+	it("shows the empty state without an open button when the caller takes no files", () => {
+		renderViewer({ source: null });
+		expect(screen.getByText(LABELS.emptyDescription)).toBeDefined();
+		expect(screen.queryByRole("button", { name: LABELS.openFile })).toBeNull();
+	});
+
+	it("reports nothing when the file input hands back no list", () => {
+		const onSourceChange = vi.fn<(source: PdfViewerSource | null) => void>();
+		renderViewer({ source: null, onSourceChange });
+		const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+		if (input === null) {
+			throw new Error("no file input");
+		}
+
+		fireEvent.change(input, { target: { files: null } });
+
+		expect(onSourceChange).not.toHaveBeenCalled();
+	});
+
 	it("reports a picked file to the caller, which then shows it", async () => {
 		function Harness(): React.JSX.Element {
 			const [source, setSource] = React.useState<PdfViewerSource | null>(null);

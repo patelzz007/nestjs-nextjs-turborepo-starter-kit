@@ -55,8 +55,8 @@ export interface NiceAxis {
 	readonly ticks: number;
 }
 
-/** Steps a "nice" axis may take, per power of ten (1, 2, 2.5, 5, 10 × 10^n). */
-const NICE_STEP_MULTIPLIERS: readonly number[] = [1, 2, 2.5, 5, 10];
+/** Steps a "nice" axis may take, per power of ten (1, 2, 2.5 or 5 × 10^n; past 5, the next power of ten). */
+const NICE_STEP_MULTIPLIERS: readonly number[] = [1, 2, 2.5, 5];
 const DECIMAL_BASE = 10;
 
 /** Gridlines (value-axis steps) drawn above zero. */

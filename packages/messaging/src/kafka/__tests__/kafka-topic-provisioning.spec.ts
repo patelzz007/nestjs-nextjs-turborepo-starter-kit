@@ -1,7 +1,8 @@
 import { MultipleErrors, NetworkError, ProtocolError, UserError } from "@platformatic/kafka";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+	SYSTEM_KAFKA_PROVISIONING_CLOCK,
 	KafkaTopicDriftError,
 	KafkaTopicMissingError,
 	KafkaTopicNotReadyError,
@@ -251,5 +252,25 @@ describe("isUnknownKafkaTopicError", () => {
 		expect(isUnknownKafkaTopicError(brokerDownError())).toBe(false);
 		expect(isUnknownKafkaTopicError(new UserError("Invalid partition"))).toBe(false);
 		expect(isUnknownKafkaTopicError(new MultipleErrors("Request failed", [brokerDownError()]))).toBe(false);
+	});
+});
+
+describe("SYSTEM_KAFKA_PROVISIONING_CLOCK", () => {
+	it("reads the real time and sleeps on a real timer", async () => {
+		vi.useFakeTimers({ now: ONE_DAY_MS });
+		try {
+			expect(SYSTEM_KAFKA_PROVISIONING_CLOCK.now()).toBe(ONE_DAY_MS);
+			let slept = false;
+			const sleeping = SYSTEM_KAFKA_PROVISIONING_CLOCK.sleep(POLL_INTERVAL_MS).then((): void => {
+				slept = true;
+			});
+			await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS - 1);
+			expect(slept).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			await sleeping;
+			expect(slept).toBe(true);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

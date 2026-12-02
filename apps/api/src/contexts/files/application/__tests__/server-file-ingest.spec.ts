@@ -7,7 +7,7 @@ import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/f
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { FileMimeTypeNotAllowedError } from "../../domain/errors/files.errors";
+import { FileMimeTypeNotAllowedError, FileUploadAlreadyCompletedError } from "../../domain/errors/files.errors";
 import type { FilesScope } from "../files-scope";
 import type { ServerUploadWrite } from "../ports/file-object-storage.port";
 import type { FileProcessingPort, VerdictOutcome } from "../ports/file-processing.port";
@@ -171,6 +171,40 @@ describe("ServerFileIngest", () => {
 
 		expect(files.added).toEqual([]);
 		expect(storage.serverWrites).toEqual([]);
+	});
+
+	it("ingests a personal file, which belongs to no tenant", async () => {
+		const { ingest, files } = setup();
+		const avatar: ServerFileIngestRequest = {
+			upload: { category: "USER_AVATAR", userId: UPLOADER_ID, fileName: "avatar.png", mimeType: "image/png" },
+			uploadedById: UPLOADER_ID,
+			bytes: PICTURE,
+		};
+
+		const fileId = await ingest.ingest(userActor(), avatar);
+
+		expect(files.added.map((file) => [file.id, file.tenantId])).toEqual([[fileId, null]]);
+		expect(files.status(fileId)).toBe("READY");
+	});
+
+	it("fails as SKIPPED when the recorded file is gone once its bytes are written", async () => {
+		const { ingest, files, storage, scanner } = setup();
+		storage.writeServerUpload = (write: ServerUploadWrite): Promise<void> => {
+			files.rows.delete(write.fileId);
+			return Promise.resolve();
+		};
+
+		await expect(ingest.ingest(userActor(), pictureRequest())).rejects.toMatchObject({ name: "ServerFileIngestFailedError", outcome: "SKIPPED" });
+		expect(storage.verifiedChecksums).toEqual([]);
+		expect(scanner.scans).toEqual([]);
+	});
+
+	it("answers 409 when the file is deleted while its bytes are being verified", async () => {
+		const { ingest, files, scanner } = setup();
+		files.findLive = (): Promise<null> => Promise.resolve(null);
+
+		await expect(ingest.ingest(userActor(), pictureRequest())).rejects.toBeInstanceOf(FileUploadAlreadyCompletedError);
+		expect(scanner.scans).toEqual([]);
 	});
 
 	it("leaves the file PENDING and scans nothing when verification rejects the stored bytes", async () => {

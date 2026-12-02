@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 
+import type { MultipartValue } from "@fastify/multipart";
 import type { FileDownloadDisposition, FileVariantKind } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
@@ -30,8 +31,19 @@ export interface LocalStorageTransferPort {
 	downloadPublicVariant(fileId: string, kind: FileVariantKind): Promise<LocalObjectDownload>;
 
 	/** The browser's multipart POST for a PENDING file; the token is verified before a single file byte is buffered. */
-	upload(fileId: string, request: FastifyRequest): Promise<void>;
+	upload(fileId: string, request: LocalUploadForm): Promise<void>;
 }
+
+/** The parts of a multipart request the local upload reads (a Fastify request with `@fastify/multipart` is one). */
+export interface LocalUploadForm {
+	isMultipart(): boolean;
+	parts(options: Parameters<FastifyRequest["parts"]>[0]): AsyncIterable<LocalUploadPart>;
+}
+
+/** One part of the upload form: a field (the key or the token), or the file. */
+export type LocalUploadPart =
+	| { readonly type: "field"; readonly fieldname: string; readonly value: MultipartValue["value"] }
+	| { readonly type: "file"; readonly file: { readonly truncated: boolean }; toBuffer(): Promise<Buffer> };
 
 /**
  * The query parameter a local signed download URL carries its token in. It is

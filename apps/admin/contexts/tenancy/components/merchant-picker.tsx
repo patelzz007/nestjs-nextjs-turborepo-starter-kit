@@ -17,10 +17,12 @@ export interface MerchantPickerProps {
 	readonly onChange: (tenantId: string) => void;
 	/** Name of the selected merchant (the panel already loads its detail). */
 	readonly selectedName: string | undefined;
+	/** A floating label on the picker's outline, in place of a separate `<label>`. */
+	readonly label?: string | undefined;
 }
 
 /** Merchant picker backed by `GET /admin/tenants?search=` (server-side search, capped matches). */
-export function MerchantPicker({ id, value, onChange, selectedName }: MerchantPickerProps): React.JSX.Element {
+export function MerchantPicker({ id, value, onChange, selectedName, label }: MerchantPickerProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [search, setSearch] = React.useState<string>("");
 	const listQuery = api.rewardsAdmin.listTenants.useQuery(
@@ -36,6 +38,7 @@ export function MerchantPicker({ id, value, onChange, selectedName }: MerchantPi
 	return (
 		<SearchableEntityPicker
 			id={id}
+			label={label}
 			value={value}
 			onChange={onChange}
 			options={options}

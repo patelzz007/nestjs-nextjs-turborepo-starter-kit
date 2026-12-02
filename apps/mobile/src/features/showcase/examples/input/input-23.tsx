@@ -4,6 +4,8 @@ import { PasswordStrengthMeter, type PasswordStrengthCriterion } from "@workspac
 import * as React from "react";
 import { View } from "react-native";
 
+import { itemAt, type NonEmpty } from "../example-support";
+
 interface Rule {
 	readonly label: string;
 	readonly test: RegExp;
@@ -18,7 +20,7 @@ const RULES: readonly Rule[] = [
 ];
 
 /** What each count of met rules is called. */
-const LEVELS: readonly string[] = ["Empty", "Very weak", "Weak", "Fair", "Strong", "Very strong"];
+const LEVELS: NonEmpty<string> = ["Empty", "Very weak", "Weak", "Fair", "Strong", "Very strong"];
 
 export function Input23Example(): React.JSX.Element {
 	const [value, setValue] = React.useState<string>("");
@@ -29,7 +31,7 @@ export function Input23Example(): React.JSX.Element {
 			<Field label="Password">
 				<PasswordInput value={value} onChange={setValue} />
 			</Field>
-			<PasswordStrengthMeter score={met} label={LEVELS.at(met) ?? ""} percent={(met / RULES.length) * 100} criteria={criteria} />
+			<PasswordStrengthMeter score={met} label={itemAt(LEVELS, met)} percent={(met / RULES.length) * 100} criteria={criteria} />
 		</View>
 	);
 }

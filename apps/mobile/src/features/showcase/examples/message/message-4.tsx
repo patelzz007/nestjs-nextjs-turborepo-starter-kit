@@ -10,7 +10,9 @@ import ThumbsDownIcon from "lucide-react-native/icons/thumbs-down";
 import ThumbsUpIcon from "lucide-react-native/icons/thumbs-up";
 import * as React from "react";
 
-const DRAFTS: readonly string[] = [
+import { itemAt, type NonEmpty } from "../example-support";
+
+const DRAFTS: NonEmpty<string> = [
 	"Your refund was approved and will reach your card in 3–5 working days.",
 	"Good news: the refund is approved. Expect it on your card within 5 working days.",
 ];
@@ -23,7 +25,7 @@ export function Message4Example(): React.JSX.Element {
 	const [draft, setDraft] = React.useState(0);
 	const [vote, setVote] = React.useState<Vote>(null);
 	const [copied, setCopied] = React.useState(false);
-	const text = DRAFTS.at(draft) ?? "";
+	const text = itemAt(DRAFTS, draft);
 	const regenerate = React.useCallback((): void => {
 		setDraft((current: number): number => (current + 1) % DRAFTS.length);
 		setVote(null);

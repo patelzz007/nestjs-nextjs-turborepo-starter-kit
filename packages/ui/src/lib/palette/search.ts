@@ -1,4 +1,3 @@
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { z } from "zod";
 
 import type { PaletteSearchableItem } from "@workspace/ui/lib/palette/types";
@@ -30,37 +29,27 @@ function stripFillerWords(input: string): string {
 	return result.trim();
 }
 
+/**
+ * Edits (insert, delete, substitute) from `a` to `b`, one row of the table at a time: each row is built from the one
+ * above, carrying the diagonal and left neighbours, so no cell is ever read by an index that might be missing.
+ */
 function levenshteinDistance(a: string, b: string): number {
-	const m = a.length;
-	const n = b.length;
-	const dpRows: number[][] = [];
-	for (let idx = 0; idx <= m; idx++) {
-		const row = new Array<number>(n + 1);
-		row[LIST_SLOT_INDEX.first] = idx;
-		dpRows.push(row);
+	let previous: readonly number[] = Array.from({ length: b.length + 1 }, (_unused: undefined, index: number): number => index);
+	let distance = b.length;
+	for (let row = 1; row <= a.length; row += 1) {
+		const sourceChar = a.charAt(row - 1);
+		let diagonal = row - 1;
+		let left = row;
+		const rest = previous.slice(1).map((above: number, column: number): number => {
+			const value = Math.min(above + 1, left + 1, diagonal + (sourceChar === b.charAt(column) ? 0 : 1));
+			diagonal = above;
+			left = value;
+			return value;
+		});
+		previous = [row, ...rest];
+		distance = left;
 	}
-	const firstRow = dpRows[LIST_SLOT_INDEX.first];
-	if (firstRow !== undefined) {
-		for (let jdx = 0; jdx <= n; jdx++) {
-			firstRow[jdx] = jdx;
-		}
-	}
-	for (let i = 1; i <= m; i++) {
-		const currentRow = dpRows[i];
-		const prevRow = dpRows[i - 1];
-		if (currentRow === undefined || prevRow === undefined) {
-			continue;
-		}
-		for (let j = 1; j <= n; j++) {
-			const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-			const topVal = prevRow[j];
-			const leftVal = currentRow[j - 1];
-			const diagVal = prevRow[j - 1];
-			currentRow[j] = Math.min((topVal ?? 0) + 1, (leftVal ?? 0) + 1, (diagVal ?? 0) + cost);
-		}
-	}
-	const lastRow = dpRows[m];
-	return lastRow !== undefined ? (lastRow[n] ?? 0) : 0;
+	return distance;
 }
 
 export const ScopeTypeSchema = z.enum(["all", "commands", "files", "settings"]);

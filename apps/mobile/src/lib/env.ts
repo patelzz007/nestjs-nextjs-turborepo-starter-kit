@@ -29,7 +29,7 @@
 // A missing or invalid value is a `ConfigError` the root guard shows on the
 // config error screen, naming the variable and an example value.
 
-import { HttpUrlEnvSchema } from "@workspace/shared";
+import { firstIssueMessage, HttpUrlEnvSchema } from "@workspace/shared";
 
 import type { ShowcaseScreens } from "../features/showcase/showcase-screens";
 import type { DemoAccount } from "./demo-account-list";
@@ -98,6 +98,8 @@ const PortSchema = z.coerce.number().int().min(1).max(MAX_PORT);
 
 /** An `http://` URL WITHOUT a port: its origin, then the rest (`http://10.0.0.9` + `/api`). IPv6 hosts come bracketed. */
 const HTTP_URL_WITHOUT_PORT = /^(?<origin>http:\/\/(?:\[[^\]]+\]|[^/:]+))(?<rest>\/.*)?$/;
+/** The pattern's groups: the origin always, the path when the URL has one. */
+const UrlWithoutPortSchema = z.object({ origin: z.string(), rest: z.string().default("") });
 
 /** An IPv4 address, its four parts by name. */
 const IPV4_PATTERN = /^(?<first>\d{1,3})\.(?<second>\d{1,3})\.(?<third>\d{1,3})\.(?<fourth>\d{1,3})$/;
@@ -247,7 +249,7 @@ function resolveConfiguredApiUrl(configuredUrl: string, raw: RawMobileEnv, allow
 	if (!parsed.success) {
 		const message = allowLanHttpApi
 			? "must be an https:// URL, or an http:// URL to a private LAN address (10.x, 172.16-31.x, 192.168.x)"
-			: (parsed.error.issues.at(0)?.message ?? "is invalid");
+			: firstIssueMessage(parsed.error, "is invalid");
 		return { ok: false, result: failure("EXPO_PUBLIC_API_URL", message) };
 	}
 	const withoutPort = httpAllowed ? HTTP_URL_WITHOUT_PORT.exec(parsed.data) : null;
@@ -258,7 +260,8 @@ function resolveConfiguredApiUrl(configuredUrl: string, raw: RawMobileEnv, allow
 	if (!port.ok) {
 		return port;
 	}
-	return { ok: true, url: `${withoutPort.groups?.origin ?? ""}:${String(port.port)}${withoutPort.groups?.rest ?? ""}` };
+	const { origin, rest } = UrlWithoutPortSchema.parse(withoutPort.groups);
+	return { ok: true, url: `${origin}:${String(port.port)}${rest}` };
 }
 
 function resolveApiBaseUrl(raw: RawMobileEnv, allowLanHttpApi: boolean): ApiBaseUrlResult {

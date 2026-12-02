@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { TypedConfigService } from "./typed-config.service";
 
@@ -22,7 +22,7 @@ export function resolveStoredPublicUrl(stored: string | null, baseUrl: string): 
 /** {@link PublicUrlResolve} against the API's configured public address (`config.http.publicUrl`). */
 @Injectable()
 export class PublicUrlResolver {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "http">) {}
 
 	public readonly resolve: PublicUrlResolve = (stored: string | null): string | null => resolveStoredPublicUrl(stored, this.config.http.publicUrl);
 }

@@ -13,5 +13,7 @@ const FALLBACK_TONE: DataTableRowActionTone = "blue";
 
 /** An entry's tone: its own, else the next hue of the default cycle by its place in the menu (cycling past the end). */
 export function resolveDataTableRowActionTone(tone: DataTableRowActionTone | undefined, position: number): DataTableRowActionTone {
-	return tone ?? DATA_TABLE_ROW_ACTION_DEFAULT_TONES[position % DATA_TABLE_ROW_ACTION_DEFAULT_TONES.length] ?? FALLBACK_TONE;
+	const cyclePosition = position % DATA_TABLE_ROW_ACTION_DEFAULT_TONES.length;
+	const [cycled = FALLBACK_TONE] = DATA_TABLE_ROW_ACTION_DEFAULT_TONES.slice(cyclePosition, cyclePosition + 1);
+	return tone ?? cycled;
 }

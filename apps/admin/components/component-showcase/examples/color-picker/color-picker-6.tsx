@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@workspace/ui/components/badge";
 import {
 	ColorPicker,
@@ -9,6 +9,7 @@ import {
 	ColorPickerChannelInput,
 	ColorPickerCopy,
 	ColorPickerSlider,
+	formatColor,
 	getForegroundColor,
 	isColorInSrgb,
 	parseColor,
@@ -19,6 +20,20 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@work
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Label } from "@workspace/ui/components/label";
+
+/** The theme tokens the preview re-points, as custom properties on its own style, typed so it needs no cast. */
+export type PrimaryTokens = React.CSSProperties & Record<`--${string}`, string>;
+
+/** Both tokens once a colour is picked, with a readable ink on it; none (the page's own theme) while it is empty. */
+export function primaryTokensFor(primary: string | null): PrimaryTokens {
+	const color = parseColor(primary);
+	return color === null ? {} : { "--primary": formatColor(color, "oklch"), "--primary-foreground": getForegroundColor(color) };
+}
+
+/** The declaration the copy field shows. */
+export function primaryCssLine(primary: string | null): string {
+	return `--primary: ${primary ?? "none"};`;
+}
 
 interface ChannelRow {
 	readonly channel: ColorPickerChannel;
@@ -35,24 +50,9 @@ export function ColorPicker6Example(): React.JSX.Element {
 	/* Tailwind's blue-500, a P3 color: its chroma runs past sRGB. */
 	const [primary, setPrimary] = useState<string | null>("oklch(62.3% 0.214 259.815)");
 	const color = parseColor(primary);
-	const foreground = color ? getForegroundColor(color) : null;
 	/* The preview re-points the theme tokens themselves, so the Button and the
      Badge below render exactly as they would with this --primary. */
-	const previewRef = useRef<HTMLDivElement>(null);
-
-	useLayoutEffect((): void => {
-		const preview = previewRef.current;
-		if (preview === null) {
-			return;
-		}
-		if (primary !== null && foreground !== null) {
-			preview.style.setProperty("--primary", primary);
-			preview.style.setProperty("--primary-foreground", foreground);
-		} else {
-			preview.style.removeProperty("--primary");
-			preview.style.removeProperty("--primary-foreground");
-		}
-	}, [primary, foreground]);
+	const previewStyle = primaryTokensFor(primary);
 
 	return (
 		<Card className="w-full max-w-md">
@@ -77,13 +77,13 @@ export function ColorPicker6Example(): React.JSX.Element {
 							))}
 						</div>
 						<InputGroup>
-							<InputGroupInput readOnly value={`--primary: ${primary ?? "none"};`} aria-label="CSS variable" />
+							<InputGroupInput readOnly value={primaryCssLine(primary)} aria-label="CSS variable" />
 							<InputGroupAddon align="inline-end">
 								<ColorPickerCopy size="icon-xs" />
 							</InputGroupAddon>
 						</InputGroup>
 					</ColorPicker>
-					<div className="flex flex-wrap items-center gap-3" ref={previewRef}>
+					<div className="flex flex-wrap items-center gap-3" style={previewStyle}>
 						{/* Each fills with --primary and draws on --primary-foreground,
                 so all three follow the picked color. */}
 						<Button>Save changes</Button>

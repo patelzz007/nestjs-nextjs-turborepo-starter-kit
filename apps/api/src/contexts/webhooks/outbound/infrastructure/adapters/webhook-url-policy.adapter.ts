@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { checkOutboundUrl } from "../../../../../platform/infrastructure/http/outbound/outbound-target-policy";
@@ -7,7 +7,7 @@ import type { WebhookUrlCheck, WebhookUrlPolicyPort } from "../../application/po
 /** The platform's outbound target rule (HTTPS, no credentials, no private host), with this deployment's loopback setting. */
 @Injectable()
 export class WebhookUrlPolicyAdapter implements WebhookUrlPolicyPort {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "webhooks">) {}
 
 	public check(url: string): WebhookUrlCheck {
 		const checked = checkOutboundUrl(url, { allowLoopback: this.config.webhooks.allowLoopbackUrls });

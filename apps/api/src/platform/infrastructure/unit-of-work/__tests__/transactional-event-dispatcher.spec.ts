@@ -10,7 +10,7 @@ import { TransactionalEventCollector } from "../../../application/events/transac
 import { AggregateRoot } from "../../../domain/aggregate-root";
 import { DomainEvent } from "../../../domain/domain-event";
 import type { OutboxTransaction } from "../../outbox/platform-outbox.service";
-import { InTransactionEventLoopError, TransactionalEventDispatcher, type TransactionalOutboxWriter } from "../transactional-event-dispatcher";
+import { InTransactionEventLoopError, MAX_IN_TRANSACTION_EVENT_ROUNDS, TransactionalEventDispatcher, type TransactionalOutboxWriter } from "../transactional-event-dispatcher";
 
 /** 2026-10-17T00:00:00.000Z */
 const FIXTURE_INSTANT_EPOCH_MS = 1_792_195_200_000;
@@ -188,5 +188,27 @@ describe("TransactionalEventDispatcher", () => {
 		collector.collect(new RewardPublished(NOW));
 
 		await expect(dispatcher([], registry, "none").drain(collector, DATABASE, ACTOR)).rejects.toBeInstanceOf(InTransactionEventLoopError);
+	});
+
+	it("commits a chain that settles in exactly the last round allowed", async () => {
+		const registry = new InTransactionEventRegistry<OutboxTransaction>();
+		let recorded = 1;
+		const handler: InTransactionEventHandler<RewardPublished, TransactionalEventCollector> = {
+			accepts(event: DomainEvent): event is RewardPublished {
+				return event instanceof RewardPublished;
+			},
+			handle: (event: RewardPublished, events: TransactionalEventCollector): Promise<void> => {
+				if (recorded < MAX_IN_TRANSACTION_EVENT_ROUNDS) {
+					recorded += 1;
+					events.collect(new RewardPublished(event.occurredAt));
+				}
+				return Promise.resolve();
+			},
+		};
+		registry.register(bindInTransactionHandler(handler, { create: (_db, events) => events }));
+		const collector = new TransactionalEventCollector();
+		collector.collect(new RewardPublished(NOW));
+
+		await expect(dispatcher([], registry, "none").drain(collector, DATABASE, ACTOR)).resolves.toHaveLength(MAX_IN_TRANSACTION_EVENT_ROUNDS);
 	});
 });

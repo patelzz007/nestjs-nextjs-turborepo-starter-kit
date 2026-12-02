@@ -1,8 +1,5 @@
-import { getQueueToken } from "@nestjs/bullmq";
-import { Module, type Provider } from "@nestjs/common";
-import type { Prisma, StoredFile } from "@prisma/client";
-import type { Queue } from "bullmq";
-import type { StorageCdnInvalidationJob, StorageDeleteJob, StorageScanJob } from "@workspace/shared";
+import { Module } from "@nestjs/common";
+import type { Prisma } from "@prisma/client";
 
 import { getApiConfig } from "../../config/api-config";
 import { TypedConfigService } from "../../config/typed-config.service";
@@ -43,7 +40,6 @@ import {
 	CDN_INVALIDATION,
 	FILE_OBJECT_STORAGE,
 	FILE_PROCESSING,
-	FILES_SCAN_VERDICT_OPERATION,
 	FILES_UNIT_OF_WORK,
 	LOCAL_STORAGE_TRANSFER,
 	PROCESSING_CALLBACK_AUTHENTICATOR,
@@ -58,43 +54,18 @@ import { CdnInvalidationAdapter } from "./infrastructure/adapters/cdn-invalidati
 import { FileProcessingAdapter } from "./infrastructure/adapters/file-processing.adapter";
 import { StoredFileAccess } from "./infrastructure/adapters/stored-file-access";
 import { ImageRenditionService } from "./infrastructure/adapters/image-rendition.service";
-import { InlineStorageTaskDispatcher } from "./infrastructure/adapters/inline-storage-task-dispatcher";
 import { LocalStorageTransferService } from "./infrastructure/adapters/local-storage-transfer.service";
 import { SharedSecretCallbackAuthenticator } from "./infrastructure/adapters/processing-callback-authenticator.adapter";
-import { QueuedStorageTaskDispatcher, STORAGE_CDN_INVALIDATE_QUEUE, STORAGE_DELETE_QUEUE, STORAGE_SCAN_QUEUE } from "./infrastructure/adapters/queued-storage-task-dispatcher";
 import { StorageFileObjectAdapter } from "./infrastructure/adapters/storage-file-object.adapter";
+import { filesStorageWiring } from "./infrastructure/files-storage.wiring";
 import { FilesScopeFactory } from "./infrastructure/persistence/files-scope.factory";
-import { FilesQueueModule } from "./infrastructure/queue/files-queue.module";
+import { SystemOperationStoredFileRows } from "./infrastructure/persistence/system-operation-stored-file-rows";
 import { PrismaStoredFileReadRepository } from "./infrastructure/persistence/prisma-stored-file.read-repository";
 import { FilesController, TenantFilesController } from "./presentation/http/files.controller";
 import { LocalStorageTransferController } from "./presentation/http/local-storage-transfer.controller";
 
-// Executor wiring is decided at load time from the validated config (parsed by main.ts first):
-// BullMQ when Redis is configured (always in production), in-request otherwise. Never "no executor".
-const hasRedis: boolean = getApiConfig().messaging.redisUrl !== undefined;
-/** The storage workers exist only with Redis (they inject its queues). */
-const storageQueueImports = hasRedis ? [FilesQueueModule] : [];
-const storageTaskProviders: Provider[] = hasRedis
-	? [
-			{
-				provide: StorageTaskDispatcher,
-				useFactory: (
-					config: TypedConfigService,
-					scanQueue: Queue<StorageScanJob>,
-					deleteQueue: Queue<StorageDeleteJob>,
-					cdnInvalidationQueue: Queue<StorageCdnInvalidationJob>,
-				): StorageTaskDispatcher => new QueuedStorageTaskDispatcher(config.storage.physicalDeleteDelayMs, scanQueue, deleteQueue, cdnInvalidationQueue),
-				inject: [TypedConfigService, getQueueToken(STORAGE_SCAN_QUEUE), getQueueToken(STORAGE_DELETE_QUEUE), getQueueToken(STORAGE_CDN_INVALIDATE_QUEUE)],
-			},
-		]
-	: [
-			{
-				provide: StorageTaskDispatcher,
-				useFactory: (processing: FileProcessingPort, storage: FileObjectStoragePort, cdn: CdnInvalidationPort): StorageTaskDispatcher =>
-					new InlineStorageTaskDispatcher(processing, storage, cdn),
-				inject: [FILE_PROCESSING, FILE_OBJECT_STORAGE, CDN_INVALIDATION],
-			},
-		];
+// Executor wiring is decided at load time from the validated config (parsed by main.ts first).
+const storageWiring = filesStorageWiring(getApiConfig().messaging.redisUrl);
 
 /**
  * The files context (§6.1): generic file lifecycle — upload, scan, verdict,
@@ -104,7 +75,7 @@ const storageTaskProviders: Provider[] = hasRedis
  * module; files never imports the contexts that use it.
  */
 @Module({
-	imports: [PrismaModule, StorageModule, UnitOfWorkModule, SystemCommandModule, ...storageQueueImports],
+	imports: [PrismaModule, StorageModule, UnitOfWorkModule, SystemCommandModule, ...storageWiring.imports],
 	controllers: [FilesController, TenantFilesController, LocalStorageTransferController],
 	providers: [
 		{ provide: FileCategoryAccessRegistry, useFactory: (): FileCategoryAccessRegistry => new FileCategoryAccessRegistry() },
@@ -154,13 +125,7 @@ const storageTaskProviders: Provider[] = hasRedis
 			): FileProcessingPort =>
 				new FileProcessingAdapter({
 					uow,
-					rows: {
-						findLive: (fileId: string): Promise<StoredFile | null> =>
-							transactions.withSystemOperation(
-								{ operation: FILES_SCAN_VERDICT_OPERATION, reason: "Load a file awaiting its scan verdict", actorUserId: null },
-								(tx): Promise<StoredFile | null> => tx.storedFile.findFirst({ where: { id: fileId, isDeleted: false } }),
-							),
-					},
+					rows: new SystemOperationStoredFileRows(transactions),
 					storage,
 					publicDelivery,
 					scanner,
@@ -183,7 +148,7 @@ const storageTaskProviders: Provider[] = hasRedis
 				storage: ObjectStorage,
 			): LocalStorageTransferService => new LocalStorageTransferService(config, transactions, tokens, storage),
 		},
-		...storageTaskProviders,
+		...storageWiring.providers,
 		FileDeletion,
 		RequestFileUploadHandler,
 		CompleteFileUploadHandler,

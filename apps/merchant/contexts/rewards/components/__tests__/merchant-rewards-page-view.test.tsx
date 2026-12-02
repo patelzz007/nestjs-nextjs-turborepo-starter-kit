@@ -78,6 +78,30 @@ afterEach((): void => {
 	contextQuery.mockReset();
 });
 
+describe("MerchantRewardsPageView load failure", () => {
+	it("explains a failed page, keeps the catalog loading while it is asked again, and retries both queries", () => {
+		const refetchSummary = vi.fn();
+		const refetchRewards = vi.fn();
+		rewardsSummaryQuery.mockReturnValue({ isSuccess: true, isPending: false, isError: false, error: null, data: { data: NO_REWARDS }, refetch: refetchSummary });
+		rewardsListQuery.mockReturnValue({
+			isSuccess: false,
+			isPending: false,
+			isFetching: true,
+			isError: true,
+			error: new Error("The rewards service is down"),
+			data: undefined,
+			refetch: refetchRewards,
+		});
+		renderWithAuthorization(<MerchantRewardsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });
+
+		expect(screen.getByRole("heading", { name: "Could not load rewards" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+		expect(refetchSummary).toHaveBeenCalledTimes(1);
+		expect(refetchRewards).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe("MerchantRewardsPageView authorization", () => {
 	it("shows create actions to roles with merchant:manage_rewards", () => {
 		renderWithAuthorization(<MerchantRewardsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });

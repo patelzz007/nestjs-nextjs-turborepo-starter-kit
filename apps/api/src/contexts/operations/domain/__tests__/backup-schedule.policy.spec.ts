@@ -26,6 +26,10 @@ describe("nextScheduledBackupAt", () => {
 	it("is tomorrow's when the hour has already started today", () => {
 		expect(nextScheduledBackupAt(0, "UTC", epochMs(MIDNIGHT_UTC + 60_000))).toBe(MIDNIGHT_UTC + DAY);
 	});
+
+	it("falls back to a day after this hour began when no hour of the next day is the backup hour", () => {
+		expect(nextScheduledBackupAt(24, "UTC", epochMs(MIDNIGHT_UTC + 60_000))).toBe(MIDNIGHT_UTC + DAY);
+	});
 });
 
 describe("isScheduledBackupDue", () => {

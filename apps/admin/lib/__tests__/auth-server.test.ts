@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadAdminServerSession } from "@/lib/auth-server";
+import { getServerUser, loadAdminServerSession } from "@/lib/auth-server";
 
 // The real SSR caller runs against a stubbed `fetch`, so these tests cover how
 // an actual HTTP answer (or outage) becomes the admin's server session.
@@ -68,5 +68,37 @@ describe("loadAdminServerSession", () => {
 		const outcome = await loadAdminServerSession();
 
 		expect(outcome.kind).toBe("unavailable");
+	});
+});
+
+/** An unsigned JWT carrying `claims` (getServerUser only decodes it; the API verifies). */
+function tokenWith(claims: Readonly<Record<string, string>>): string {
+	const encode = (value: object): string => Buffer.from(JSON.stringify(value)).toString("base64url");
+	return `${encode({ alg: "none" })}.${encode(claims)}.signature`;
+}
+
+describe("getServerUser", () => {
+	it("paints the signed-in admin's name and email from the access-token cookie", async () => {
+		cookieJar.set("adminAccessToken", tokenWith({ fullName: "Ada Admin", email: "ada@example.com" }));
+
+		await expect(getServerUser()).resolves.toEqual({ name: "Ada Admin", email: "ada@example.com" });
+	});
+
+	it("has nobody to paint without the cookie", async () => {
+		cookieJar.clear();
+
+		await expect(getServerUser()).resolves.toBeNull();
+	});
+
+	it("has nobody to paint when the cookie is not a JWT", async () => {
+		cookieJar.set("adminAccessToken", "not-a-jwt");
+
+		await expect(getServerUser()).resolves.toBeNull();
+	});
+
+	it("has nobody to paint when the token lacks the name or email", async () => {
+		cookieJar.set("adminAccessToken", tokenWith({ sub: "user-1" }));
+
+		await expect(getServerUser()).resolves.toBeNull();
 	});
 });

@@ -13,14 +13,29 @@ interface RevenueMetric {
 	readonly value: string;
 	/** Change against last month, in percent. */
 	readonly delta: number;
-	readonly positive: boolean;
 	readonly lastMonth: string;
 }
 
-const METRIC: RevenueMetric = { title: "Revenue", value: "$12.4k", delta: 12.5, positive: true, lastMonth: "$11.0k" };
+const METRIC: RevenueMetric = { title: "Revenue", value: "$12.4k", delta: 12.5, lastMonth: "$11.0k" };
+
+interface MetricDeltaBadgeProps {
+	/** Change against last month, in percent; its sign picks the tone and the arrow. */
+	readonly delta: number;
+}
+
+/** The month-on-month change: green and up for growth, red and down for a drop. The arrow carries the sign, so the figure is printed unsigned. */
+export function MetricDeltaBadge({ delta }: MetricDeltaBadgeProps): React.JSX.Element {
+	const positive = delta >= 0;
+	return (
+		<Badge variant={positive ? "success-light" : "destructive-light"}>
+			{positive ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
+			{Math.abs(delta)}%
+		</Badge>
+	);
+}
 
 export function Card15Example(): React.JSX.Element {
-	const { title, value, delta, positive, lastMonth } = METRIC;
+	const { title, value, delta, lastMonth } = METRIC;
 
 	return (
 		<Card className="w-full max-w-xs">
@@ -61,10 +76,7 @@ export function Card15Example(): React.JSX.Element {
 				<div className="space-y-2.5">
 					<div className="flex items-center gap-2.5">
 						<span className="text-2xl font-medium tracking-tight text-foreground tabular-nums">{value}</span>
-						<Badge variant={positive ? "success-light" : "destructive-light"}>
-							{positive ? <ArrowUpIcon aria-hidden="true" /> : <ArrowDownIcon aria-hidden="true" />}
-							{delta}%
-						</Badge>
+						<MetricDeltaBadge delta={delta} />
 					</div>
 					<Separator />
 					<div className="text-xs text-muted-foreground">

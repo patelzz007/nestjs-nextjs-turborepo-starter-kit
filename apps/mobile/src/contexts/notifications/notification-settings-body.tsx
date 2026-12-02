@@ -161,9 +161,12 @@ function KindsCard({
 	const { mutate } = update;
 	const changeChannels = React.useCallback<ChangeChannels>(
 		(category, channels, enabled): void => {
-			if (channels.length > 0) {
-				mutate({ tenantId: preferences.tenantId, changes: channels.map((channel) => ({ category, channel, enabled })) });
-			}
+			// Nothing to change (two taps on a kind delivered in one batch, before the first's change re-rendered it): no request.
+			[channels]
+				.filter((changing): boolean => changing.length > 0)
+				.forEach((changing): void => {
+					mutate({ tenantId: preferences.tenantId, changes: changing.map((channel) => ({ category, channel, enabled })) });
+				});
 		},
 		[mutate, preferences.tenantId],
 	);

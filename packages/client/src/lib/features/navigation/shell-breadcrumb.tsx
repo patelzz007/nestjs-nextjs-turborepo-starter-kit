@@ -44,7 +44,7 @@ export function ShellBreadcrumb({ status, items, labels = SHELL_BREADCRUMB_LABEL
 	const isDesktop = useIsDesktop();
 	const crumbs = items ?? (status.kind === "ready" ? status.items : []);
 
-	const renderLink = useCallback((item: BreadcrumbItem): ReactElement => <Link href={appRoute(item.href ?? "#")} />, []);
+	const renderLink = useCallback(({ href = "#" }: BreadcrumbItem): ReactElement => <Link href={appRoute(href)} />, []);
 
 	const handleCopy = useCallback(
 		(ok: boolean): void => {

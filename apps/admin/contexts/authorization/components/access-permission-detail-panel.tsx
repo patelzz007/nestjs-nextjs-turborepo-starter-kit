@@ -30,7 +30,8 @@ export interface AccessPermissionDetailPanelProps {
 	readonly relatedActions: readonly string[];
 	readonly totalCount: number;
 	readonly visibleCount: number;
-	readonly onSelectRelatedAction?: (action: string) => void;
+	/** Opens another action on the same resource (the current one is shown as a plain badge). */
+	readonly onSelectRelatedAction: (action: string) => void;
 	readonly className?: string;
 }
 
@@ -189,14 +190,12 @@ export const AccessPermissionDetailPanel = React.forwardRef<HTMLDivElement, Acce
 								{relatedActions.map((action) => {
 									const relatedParsed = parsePermissionAction(action);
 									const relatedVariant = relatedParsed !== null ? permissionActionBadgeVariant(relatedParsed) : "outline";
-									const isCurrent = action === permission.action;
-
-									if (onSelectRelatedAction !== undefined && !isCurrent) {
+									if (action !== permission.action) {
 										return <RelatedActionButton key={action} action={action} variant={relatedVariant} onSelect={onSelectRelatedAction} />;
 									}
 
 									return (
-										<Badge key={action} variant={isCurrent ? relatedVariant : "outline"} className="font-mono text-[10px] tracking-wide">
+										<Badge key={action} variant={relatedVariant} className="font-mono text-[10px] tracking-wide">
 											{action}
 										</Badge>
 									);

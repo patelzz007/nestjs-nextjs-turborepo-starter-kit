@@ -14,6 +14,7 @@ import Link from "next/link";
 import * as React from "react";
 
 import { ICON_MAP } from "@/lib/navigation/menu-icons";
+import { menuIconResolver } from "@workspace/ui/lib/sidebar/navigation/menu-icon";
 import type { FooterAction, SidebarUser } from "@/lib/navigation/sidebar";
 import { SIDEBAR_MENU } from "@/lib/navigation/sidebar-menu";
 import type { AdminShellLabels } from "@/lib/sidebar-labels";
@@ -52,8 +53,11 @@ function renderAdminLink(href: string): React.ReactElement<PanelSidebarLinkProps
 	return <Link href={appRoute(href)} />;
 }
 
+/** A menu item's icon by its name; an unnamed or unknown icon shows the alert glyph. */
+const resolveMenuIcon = menuIconResolver(ICON_MAP, AlertCircle);
+
 function renderAdminIcon(iconName: string | undefined, className: string): React.ReactNode {
-	const Icon = iconName !== undefined ? (ICON_MAP[iconName] ?? AlertCircle) : AlertCircle;
+	const Icon = resolveMenuIcon(iconName);
 	return <Icon className={className} aria-hidden="true" />;
 }
 

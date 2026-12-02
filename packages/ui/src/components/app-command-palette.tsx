@@ -1,5 +1,7 @@
 "use client";
 
+import { requireMapValue } from "@workspace/shared";
+import { requireDataAttribute } from "@workspace/ui/lib/core/data-attribute";
 import * as React from "react";
 
 import { Command, CommandDialog, CommandList } from "@workspace/ui/components/command";
@@ -207,10 +209,8 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 	/* ── Toggle section collapse ────────────────────────────────── */
 
 	const handleToggleSection = React.useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const section = event.currentTarget.dataset.section;
-		if (section === undefined) {
-			return;
-		}
+		// Every section header carries its section (see the navigation section).
+		const section = requireDataAttribute(event.currentTarget, "section");
 		setCollapsedSections((prev) => {
 			const next = new Set(prev);
 			if (next.has(section)) {
@@ -236,6 +236,7 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 
 	const navigateToUrl = React.useCallback(
 		(url: string): void => {
+			// A recent search is the caller's own record, so it may name a page the menu no longer holds.
 			const item = searchableItemByUrl.get(url);
 			if (item === undefined) {
 				return;
@@ -249,30 +250,23 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 
 	const handleSelectItem = React.useCallback(
 		(itemId: string): void => {
-			const item = searchableItemById.get(itemId);
-			if (item !== undefined) {
-				navigateToUrl(item.url);
-			}
+			// The id is the selected row's own value, and every row comes from these items.
+			navigateToUrl(requireMapValue(searchableItemById, itemId, "Palette item").url);
 		},
 		[navigateToUrl, searchableItemById],
 	);
 
+	/* Pinned and recent chips, and the "did you mean" button, carry the page they open. */
 	const handleSelectChip = React.useCallback(
 		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const url = event.currentTarget.dataset.url;
-			if (url !== undefined) {
-				navigateToUrl(url);
-			}
+			navigateToUrl(requireDataAttribute(event.currentTarget, "url"));
 		},
 		[navigateToUrl],
 	);
 
 	const handleSelectQuickAction = React.useCallback(
 		(value: string): void => {
-			const action = quickActionById.get(value);
-			if (action !== undefined) {
-				action.run();
-			}
+			requireMapValue(quickActionById, value, "Quick action").run();
 		},
 		[quickActionById],
 	);
@@ -280,10 +274,7 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 	const handleTogglePin = React.useCallback(
 		(event: React.MouseEvent<HTMLButtonElement>): void => {
 			event.stopPropagation();
-			const url = event.currentTarget.dataset.url;
-			if (url !== undefined) {
-				onTogglePinned(url);
-			}
+			onTogglePinned(requireDataAttribute(event.currentTarget, "url"));
 		},
 		[onTogglePinned],
 	);
@@ -352,12 +343,6 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 		}
 		return null;
 	}, [effectiveQuery, isSearching, showQuickSection, showNavSection, hasExtraResults, searchableItems]);
-
-	const handleSelectSuggestion = React.useCallback((): void => {
-		if (suggestion !== null) {
-			navigateToUrl(suggestion.url);
-		}
-	}, [suggestion, navigateToUrl]);
 
 	/* ── Render ────────────────────────────────────────────────── */
 
@@ -435,7 +420,7 @@ export const AppCommandPalette = React.forwardRef<HTMLDivElement, AppCommandPale
 					) : null}
 
 					{isSearching && !showQuickSection && !showNavSection && suggestion !== null ? (
-						<AppCommandPaletteSuggestion query={query} suggestion={suggestion} onSelectSuggestion={handleSelectSuggestion} labels={labels} />
+						<AppCommandPaletteSuggestion query={query} suggestion={suggestion} onSelectSuggestion={handleSelectChip} labels={labels} />
 					) : null}
 				</CommandList>
 

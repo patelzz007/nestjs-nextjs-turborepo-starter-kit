@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { startCommand } from "../command.ts";
 
@@ -36,6 +36,21 @@ describe("startCommand", () => {
 
 		running.interrupt();
 		running.kill();
+		await expect(running.exit).resolves.toBe(1);
+	});
+
+	it("escalates an ignored interrupt to SIGTERM and then SIGKILL", async () => {
+		const running = start("process.on('SIGINT', () => {}); process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 60000)");
+		await new Promise((resolve) => {
+			setTimeout(resolve, 300);
+		});
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		try {
+			running.interrupt();
+			vi.runAllTimers();
+		} finally {
+			vi.useRealTimers();
+		}
 		await expect(running.exit).resolves.toBe(1);
 	});
 

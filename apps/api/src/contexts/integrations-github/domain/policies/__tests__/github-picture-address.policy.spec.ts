@@ -17,6 +17,7 @@ describe("repositoryFileOf", () => {
 		"https://github.com/octo-org/hello-world/pull/42",
 		"https://github.com/octo-org/hello-world/raw/main/../secrets.png",
 		"https://github.com/octo-org/hello-world/raw/main/%E0%A4",
+		"https://github.com/-octo-org/hello-world/raw/main/a.png",
 	])("names no file for %s", (address) => {
 		expect(repositoryFileOf(address)).toBeNull();
 	});

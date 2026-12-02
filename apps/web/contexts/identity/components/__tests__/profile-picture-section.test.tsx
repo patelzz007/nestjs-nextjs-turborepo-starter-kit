@@ -22,7 +22,8 @@ const state = vi.hoisted((): SectionState => ({ sessionScope: "full", profile: u
 
 vi.mock("@workspace/client/lib/contexts/identity", () => ({
 	useAuth: (): object => ({
-		user: { sessionScope: state.sessionScope },
+		// A "pending" session is one whose user has not been read back yet.
+		user: state.sessionScope === "pending" ? null : { sessionScope: state.sessionScope },
 		api: { auth: { permissions: { useQuery: (): object => ({ data: { data: { isImpersonating: state.isImpersonating } } }) } } },
 	}),
 }));
@@ -76,6 +77,14 @@ describe("ProfilePictureSection", () => {
 
 		expect(screen.getByText("Editing the picture of Ali Hassan")).toBeTruthy();
 		expect(state.editor?.isReadOnly).toBe(false);
+	});
+
+	it("holds the picture's place until the session's user is known", () => {
+		state.sessionScope = "pending";
+		render(<ProfilePictureSection />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText(/Editing the picture/)).toBeNull();
+		expect(screen.queryByText(/once you have finished securing your account/)).toBeNull();
 	});
 
 	it("says when the profile could not be loaded", () => {

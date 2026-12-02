@@ -660,14 +660,12 @@ export class Reward extends AggregateRoot<RewardDomainEvent> {
 		}
 	}
 
-	/** Makes one move of {@link REWARD_LIFECYCLE}: the status is the move's target, the rest of the review record is the caller's. */
+	/**
+	 * Makes one move of {@link REWARD_LIFECYCLE} the caller has checked (each command refuses a move the table does not
+	 * allow with its own error): the status is the move's target, the rest of the review record is the caller's.
+	 */
 	private transition(event: RewardLifecycleEvent, review: Omit<RewardReviewState, "status">, now: EpochMs): void {
-		const from = this.review.status;
-		const to = REWARD_LIFECYCLE.targetOf(event);
-		if (!REWARD_LIFECYCLE.can(event, from)) {
-			throw new RewardTransitionNotAllowedError(this.id, from, to);
-		}
-		const next: RewardReviewState = { ...review, status: to };
+		const next: RewardReviewState = { ...review, status: REWARD_LIFECYCLE.targetOf(event) };
 		this.review = next;
 		this.definitionChanged = true;
 		this.referrer?.followLifecycle(next, now);

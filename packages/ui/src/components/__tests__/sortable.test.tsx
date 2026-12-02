@@ -132,14 +132,25 @@ describe("Sortable", () => {
 		expect(handle.dataset.slot).toBe("sortable-item-handle");
 		const item = handle.closest<HTMLElement>("[data-slot=sortable-item]");
 		expect(item?.dataset.value).toBe("a");
-		expect(item?.getAttribute("aria-roledescription")).toBe("sortable");
 		expect(item?.closest("[data-slot=sortable]")).not.toBeNull();
+	});
+
+	it("makes the handle, not the item, the keyboard drag source: a focusable button announced as sortable", (): void => {
+		renderSortable();
+		const handle = screen.getByRole("button", { name: "Drag Alpha" });
+		const item = handle.closest<HTMLElement>("[data-slot=sortable-item]");
+
+		handle.focus();
+
+		expect(document.activeElement).toBe(handle);
+		expect(handle.getAttribute("aria-roledescription")).toBe("sortable");
+		expect(item?.hasAttribute("role")).toBe(false);
+		expect(item?.hasAttribute("tabindex")).toBe(false);
 	});
 
 	it("tells screen-reader users how to drag, from the kit labels", (): void => {
 		renderSortable();
-		const item = screen.getByLabelText("Drag Alpha").closest<HTMLElement>("[data-slot=sortable-item]");
-		const describedBy = item?.getAttribute("aria-describedby") ?? "";
+		const describedBy = screen.getByLabelText("Drag Alpha").getAttribute("aria-describedby") ?? "";
 		expect(document.getElementById(describedBy)?.textContent).toBe(LABELS.instructions);
 	});
 
@@ -216,6 +227,40 @@ describe("Sortable", () => {
 
 		expect(onDragCancel).toHaveBeenCalledTimes(1);
 		expect(onValueChange).not.toHaveBeenCalled();
+	});
+
+	it("changes nothing for a drop over no item", async (): Promise<void> => {
+		// No layout: every item measures 0×0, so the lifted item overlaps none of them.
+		const onValueChange = vi.fn<(value: Task[]) => void>();
+		const onDragEnd = vi.fn<(event: { readonly over: object | null }) => void>();
+		renderSortable({ onValueChange, onDragEnd });
+
+		fireEvent.keyDown(screen.getByLabelText("Drag Alpha"), { code: "Space", key: " " });
+		await flushTasks();
+		fireEvent.keyDown(document, { code: "Space", key: " " });
+		await flushTasks();
+
+		expect(onDragEnd).toHaveBeenCalledTimes(1);
+		expect(onDragEnd.mock.lastCall?.[LIST_SLOT_INDEX.first]?.over).toBeNull();
+		expect(onValueChange).not.toHaveBeenCalled();
+	});
+
+	it("checks for repeated ids only outside production", (): void => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(noop);
+		const twins: Task[] = [
+			{ id: "a", title: "Alpha" },
+			{ id: "a", title: "Again" },
+		];
+		vi.stubEnv("NODE_ENV", "production");
+		render(
+			<Sortable<Task> value={twins} onValueChange={noop} getItemValue={getTaskId}>
+				<SortableItem value="a">Alpha</SortableItem>
+			</Sortable>,
+			{ wrapper: UiKitTestProviders },
+		);
+		vi.unstubAllEnvs();
+
+		expect(warn).not.toHaveBeenCalled();
 	});
 
 	it("forwards refs and merges className last on every part", (): void => {

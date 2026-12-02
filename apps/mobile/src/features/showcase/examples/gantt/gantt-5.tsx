@@ -65,6 +65,11 @@ const BARS: readonly GanttEvent[] = [
 	sampleBar("rollout", "Rollout", 14, 5, "green", 0),
 ].map((bar): GanttEvent => ({ ...bar, readOnly: true }));
 
+/** The resources with `task` added last to the group `groupId` (a group with no tasks yet gets its first). */
+export function withTaskInGroup(resources: readonly GanttResource[], groupId: string, task: GanttResource): readonly GanttResource[] {
+	return resources.map((group): GanttResource => (group.id === groupId ? { ...group, children: [...(group.children ?? []), task] } : group));
+}
+
 // The tree column shows each task's owner and status beside its name; the toolbar adds a task to Launch.
 export function Gantt5Example(): React.JSX.Element {
 	const [resources, setResources] = React.useState<readonly GanttResource[]>(INITIAL_RESOURCES);
@@ -91,9 +96,7 @@ export function Gantt5Example(): React.JSX.Element {
 	);
 	const addTask = React.useCallback((): void => {
 		const id = `task-${String(meta.size + 1)}`;
-		setResources((current): readonly GanttResource[] =>
-			current.map((group): GanttResource => (group.id === "launch" ? { ...group, children: [...(group.children ?? []), { id, title: "New task" }] } : group)),
-		);
+		setResources((current): readonly GanttResource[] => withTaskInGroup(current, "launch", { id, title: "New task" }));
 		setMeta((current): ReadonlyMap<string, TaskMeta> => new Map(current).set(id, { owner: "Unassigned", status: "Not started" }));
 	}, [meta.size]);
 	const toolbar = <Button label="Add task" icon={PlusIcon} size="sm" variant="outline" onPress={addTask} />;

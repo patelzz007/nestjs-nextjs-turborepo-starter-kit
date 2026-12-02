@@ -3,12 +3,10 @@
 // collection timer (`gcTime`, 5 minutes in the app); left running, those timers
 // outlive the test file and Jest has to force-exit its worker.
 //
-// Disposal is the app's own `clearQueryClient` (src/lib/query-client.ts), which
-// also stops the timers of mutations — `QueryClient.clear()` alone does not.
+// Disposal is `QueryClient.clear()`, which destroys every query and mutation and
+// so stops their timers (src/lib/__tests__/query-client.test.ts holds it to that).
 
 import { QueryClient } from "@tanstack/react-query";
-
-import { clearQueryClient } from "../src/lib/query-client";
 
 const liveQueryClients = new Set<QueryClient>();
 
@@ -26,7 +24,7 @@ export function createTestQueryClient(): QueryClient {
 /** Stops every timer the registered clients scheduled and forgets them. Called after every test. */
 export function disposeTrackedQueryClients(): void {
 	for (const queryClient of liveQueryClients) {
-		clearQueryClient(queryClient);
+		queryClient.clear();
 	}
 	liveQueryClients.clear();
 }

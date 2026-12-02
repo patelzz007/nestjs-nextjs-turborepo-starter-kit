@@ -80,11 +80,14 @@ export function MarkdownPicture({ image, source, link, onFailed }: MarkdownPictu
 	const load = React.useCallback((event: ImageLoadEventData): void => {
 		setLoadedSize({ width: event.source.width, height: event.source.height });
 	}, []);
+	// Only the drawn picture can fail, and it is drawn once its source is known.
 	const fail = React.useCallback((): void => {
-		if (source !== null) {
-			setFailedKey(keyOf(source));
-			onFailed?.(source);
-		}
+		[source]
+			.filter((known: ImageSource | null): known is ImageSource => known !== null)
+			.forEach((known: ImageSource): void => {
+				setFailedKey(keyOf(known));
+				onFailed?.(known);
+			});
 	}, [onFailed, source]);
 	const press = React.useCallback((): void => {
 		if (link !== null) {

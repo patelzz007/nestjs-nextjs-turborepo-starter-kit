@@ -102,6 +102,10 @@ describe("selectFeaturedOffers", () => {
 	it("returns nothing when there are no rewards", () => {
 		expect(selectFeaturedOffers([], NOW)).toEqual([]);
 	});
+
+	it("features an offer without pictures with no cover", () => {
+		expect(selectFeaturedOffers([{ ...reward(), images: [] }], NOW).at(0)).toMatchObject({ coverImageUrl: null, coverSources: [] });
+	});
 });
 
 describe("selectMerchantNames", () => {

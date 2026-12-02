@@ -1,4 +1,4 @@
-import { CaughtValueSchema } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
@@ -42,8 +42,9 @@ export class MaintainSignupReferralCodesHandler implements ICommandHandler<Maint
 					firstCodes += outcome === "first" ? 1 : 0;
 					successors += outcome === "successor" ? 1 : 0;
 				} catch (error) {
-					failures.push(error instanceof Error ? error : new Error(String(error)));
-					this.logger.error({ event: "signup_referral.code_issue_failed", userId, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
+					const caught = CaughtValueSchema.safeParse(error).data;
+					failures.push(caughtValueError(caught));
+					this.logger.error({ event: "signup_referral.code_issue_failed", userId, ...caughtErrorLogFields(caught) });
 				}
 			}
 		}

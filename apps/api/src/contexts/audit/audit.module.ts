@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 
 import { TypedConfigService } from "../../config/typed-config.service";
 import { AuditTrailService } from "../../platform/infrastructure/audit/audit-trail.service";
-import { PgListenConnection, type OpenListenConnection } from "../../platform/infrastructure/database/pg-listen-connection";
+import type { OpenListenConnection } from "../../platform/infrastructure/database/pg-listen-connection";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { TenantTransactionService } from "../../prisma/tenant-transaction.service";
@@ -11,7 +11,7 @@ import { AUDIT_READ_SESSION, type AuditReadSession } from "./application/ports/a
 import { AUDIT_RETENTION, type AuditRetentionPort } from "./application/ports/audit-retention.port";
 import { AUDIT_TRAIL_SIGNALS } from "./application/ports/audit-trail-signals.port";
 import { AuditApplicationService } from "./application/services/audit.application-service";
-import { AUDIT_TRAIL_LISTEN_CONNECTION } from "./infrastructure/adapters/audit-trail-listen-connection";
+import { AUDIT_TRAIL_LISTEN_CONNECTION, auditTrailListenConnection } from "./infrastructure/adapters/audit-trail-listen-connection";
 import { PgAuditTrailSignals } from "./infrastructure/adapters/pg-audit-trail-signals.adapter";
 import { PrismaAuditReadSession } from "./infrastructure/persistence/prisma-audit-read-session";
 import { PrismaAuditRetentionAdapter } from "./infrastructure/persistence/prisma-audit-retention.adapter";
@@ -55,10 +55,7 @@ import { DataChangesController } from "./presentation/http/data-changes.controll
 		{
 			provide: AUDIT_TRAIL_LISTEN_CONNECTION,
 			inject: [TypedConfigService],
-			useFactory:
-				(config: TypedConfigService): OpenListenConnection =>
-				(): PgListenConnection =>
-					new PgListenConnection(config.database.sessionUrl, "audit-trail-listener"),
+			useFactory: (config: TypedConfigService): OpenListenConnection => auditTrailListenConnection(config),
 		},
 	],
 })

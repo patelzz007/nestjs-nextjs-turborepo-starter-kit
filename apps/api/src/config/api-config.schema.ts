@@ -53,6 +53,7 @@ export {
 } from "./api-config/api-config.types";
 export {
 	androidApkKeyHashOrigin,
+	githubRepositoriesOf,
 	resolveApiDocsPolicy,
 	resolveLogLevel,
 	resolveRedisNamespace,
@@ -60,6 +61,6 @@ export {
 	resolveWebAuthnRpId,
 } from "./api-config/api-config.derivations";
 export { checkApiEnvRules, isLoopbackUrl } from "./api-config/api-env.rules";
-export { toApiConfig } from "./api-config/api-config.grouping";
+export { resolveTenancy, toApiConfig } from "./api-config/api-config.grouping";
 
 export const ApiEnvSchema = ApiEnvInputSchema.superRefine(checkApiEnvRules).transform(toApiConfig);

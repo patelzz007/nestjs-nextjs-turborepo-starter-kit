@@ -32,7 +32,8 @@ function CountryLabel({ country }: CountryLabelProps): React.JSX.Element {
 	);
 }
 
-function formatCountry(value: string): React.ReactNode {
+/** The trigger's label for a value: its country, or the raw value when it names no country. */
+export function formatCountry(value: string): React.ReactNode {
 	const country = countries.find((item) => item.value === value);
 	return country === undefined ? value : <CountryLabel country={country} />;
 }

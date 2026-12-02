@@ -112,6 +112,16 @@ const STAGE_TONES: ReadonlyMap<string, string> = new Map(STAGES.map((entry: Stag
 const OWNER_LABELS: ReadonlyMap<string, string> = new Map(OWNERS.map((entry: FilterOption): [string, string] => [entry.value, entry.label]));
 const REGION_LABELS: ReadonlyMap<string, string> = new Map(REGIONS.map((entry: FilterOption): [string, string] => [entry.value, entry.label]));
 
+/** A deal's stage; one off the pipeline reads as itself, in the neutral swatch. */
+export function stageOf(value: string): Stage {
+	return STAGES.find((entry: Stage): boolean => entry.value === value) ?? { value, label: value, tone: NEUTRAL_DOT };
+}
+
+/** An owner's name; an id with no name reads as itself. */
+export function ownerLabel(owner: string): string {
+	return OWNER_LABELS.get(owner) ?? owner;
+}
+
 interface StackedTonesProps {
 	readonly options: readonly FilterOption[];
 	readonly empty: string;
@@ -121,7 +131,7 @@ interface StackedTonesProps {
  * The value cell draws what the TABLE draws. Several picks collapse to
  * overlapped marks plus a count, so a five-row query still reads at a glance.
  */
-function StackedTones({ options, empty }: StackedTonesProps): React.JSX.Element {
+export function StackedTones({ options, empty }: StackedTonesProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>{empty}</>;
 	if (options.length === 1) {
@@ -148,7 +158,7 @@ interface StackedOwnersProps {
 	readonly options: readonly FilterOption[];
 }
 
-function StackedOwners({ options }: StackedOwnersProps): React.JSX.Element {
+export function StackedOwners({ options }: StackedOwnersProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>anyone</>;
 	return (
@@ -341,7 +351,7 @@ function read(deal: Deal, path: readonly string[]): DealValue | undefined {
 }
 
 /** One stored item as text. A date or an unfilled bound has none. */
-function itemText(item: FilterValueItem | undefined): string {
+export function itemText(item: FilterValueItem | undefined): string {
 	if (isStringPrimitive(item)) return item;
 	if (isNumberPrimitive(item)) return String(item);
 	return "";
@@ -436,7 +446,7 @@ function isIncomplete(operator: string, value: FilterValue | undefined): boolean
 }
 
 /** Rules AND groups, so nesting is answered by recursion rather than ignored. */
-function matches(deal: Deal, node: FilterNode): boolean {
+export function matches(deal: Deal, node: FilterNode): boolean {
 	if (!isFilterRule(node)) {
 		if (node.rules.length === 0) return true;
 		const matchesChild = (child: FilterNode): boolean => matches(deal, child);
@@ -494,7 +504,7 @@ interface TermReachProps {
 	readonly hits: number | null;
 }
 
-function TermReach({ hits }: TermReachProps): React.JSX.Element | null {
+export function TermReach({ hits }: TermReachProps): React.JSX.Element | null {
 	if (hits === null) return null;
 	return (
 		<span className={cn("shrink-0 text-xs tabular-nums @max-[7rem]/cell:hidden", hits === 0 ? "text-destructive" : "text-muted-foreground")}>
@@ -509,12 +519,13 @@ function moneyBound(entry: FilterValueItem | undefined): string {
 	return Number.isFinite(amount) ? money.format(amount) : "";
 }
 
-function formatMoney({ value, labels }: FilterValueDisplayContext): string {
+/** An amount rule's value in dollars: a range, either bound on its own, or "any amount" while none is typed. */
+export function formatMoney(value: FilterValue | undefined, valueRange: FilterValueDisplayContext["labels"]["valueRange"]): string {
 	const [first, second] = filterValueItems(value);
 	const from = moneyBound(first);
 	const to = isFilterValueList(value) ? moneyBound(second) : "";
 
-	if (from !== "" && to !== "") return labels.valueRange(from, to);
+	if (from !== "" && to !== "") return valueRange(from, to);
 	if (from !== "") return from;
 	return to === "" ? "any amount" : to;
 }
@@ -524,7 +535,7 @@ interface RegionValueProps {
 	readonly hits: number | null;
 }
 
-function RegionValue({ options, hits }: RegionValueProps): React.JSX.Element {
+export function RegionValue({ options, hits }: RegionValueProps): React.JSX.Element {
 	if (options.length === 0) return <>any region</>;
 
 	const shown = options.slice(0, REGION_LABEL_LIMIT);
@@ -550,7 +561,7 @@ interface PatternValueProps {
 }
 
 /** The typed pattern, drawn with an ellipsis on the side(s) the operator leaves open. */
-function PatternValue({ value, operator, hits }: PatternValueProps): React.JSX.Element {
+export function PatternValue({ value, operator, hits }: PatternValueProps): React.JSX.Element {
 	const term = isStringPrimitive(value) ? value.trim() : "";
 	if (term === "") return <>any name</>;
 
@@ -613,10 +624,15 @@ function renderOwners({ options }: FilterValueDisplayContext): React.ReactNode {
 	return <StackedOwners options={options} />;
 }
 
+/** The amount rule's value as plain text, for the chip's accessible name and the builder's summary. */
+function amountText(context: FilterValueDisplayContext): string {
+	return formatMoney(context.value, context.labels.valueRange);
+}
+
 function renderAmount(context: FilterValueDisplayContext): React.ReactNode {
 	return (
 		<span className="flex min-w-0 items-center gap-1.5">
-			<span className="truncate tabular-nums">{formatMoney(context)}</span>
+			<span className="truncate tabular-nums">{amountText(context)}</span>
 			<TermReach hits={reach(AMOUNT_PATH, context)} />
 		</span>
 	);
@@ -644,7 +660,7 @@ function renderRegion(context: FilterValueDisplayContext): React.ReactNode {
  * only accepts string literals, so a shared `icon(...)` factory would break
  * `shadcn add` for everyone installing this example.
  */
-const FIELDS: readonly FilterField[] = [
+export const FIELDS: readonly FilterField[] = [
 	{
 		id: "stage",
 		label: "Stage",
@@ -672,7 +688,7 @@ const FIELDS: readonly FilterField[] = [
 		type: "number",
 		defaultOperator: "gte",
 		renderValue: renderAmount,
-		valueText: formatMoney,
+		valueText: amountText,
 		icon: <BanknoteIcon />,
 	},
 	{
@@ -771,11 +787,11 @@ const COLUMNS: DataTableColumns<Deal> = [
 		accessorFn: (row: Deal): number => rankIn(STAGES, row.stage),
 		header: "Stage",
 		cell: ({ row }): React.JSX.Element => {
-			const stage = STAGES.find((entry: Stage): boolean => entry.value === row.original.stage);
+			const stage = stageOf(row.original.stage);
 			return (
 				<Badge variant="outline" className="gap-1.5">
-					<Dot className={stage?.tone ?? NEUTRAL_DOT} />
-					{stage?.label}
+					<Dot className={stage.tone} />
+					{stage.label}
 				</Badge>
 			);
 		},
@@ -784,10 +800,10 @@ const COLUMNS: DataTableColumns<Deal> = [
 	},
 	{
 		id: "owner",
-		accessorFn: (row: Deal): string => OWNER_LABELS.get(row.owner) ?? row.owner,
+		accessorFn: (row: Deal): string => ownerLabel(row.owner),
 		header: "Owner",
 		cell: ({ row }): React.JSX.Element => {
-			const label = OWNER_LABELS.get(row.original.owner) ?? row.original.owner;
+			const label = ownerLabel(row.original.owner);
 			return (
 				<div className="flex items-center gap-1.5">
 					<Person name={label} />

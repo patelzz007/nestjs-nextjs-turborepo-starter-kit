@@ -18,6 +18,8 @@
 // tsx) the URL resolves next to this source file. Either way the location
 // does not depend on the process's working directory.
 
+import { z } from "zod";
+
 /** A closed range of Unicode code points. */
 export interface CodePointRange {
 	readonly first: number;
@@ -158,23 +160,15 @@ export interface ScriptRun {
  * Combining marks live in their script's block, so a cluster is never split.
  */
 export function segmentByScript(text: string, familyOf: (codePoint: number) => string | undefined, canDraw: (fontKey: string, codePoint: number) => boolean): ScriptRun[] {
-	const keys: string[] = [];
-	const characters = Array.from(text);
-	const scripted = characters.map((character) => familyOf(character.codePointAt(0) ?? 0));
-	characters.forEach((character, index) => {
-		const codePoint = character.codePointAt(0) ?? 0;
-		const own = scripted[index];
-		if (own !== undefined) {
-			keys.push(own);
-			return;
-		}
-		const previous = keys.at(-1) ?? scripted.slice(index + 1).find((key) => key !== undefined);
-		keys.push(previous !== undefined && canDraw(previous, codePoint) ? previous : FALLBACK_FONT_KEY);
+	const characters = Array.from(text, (character): { readonly character: string; readonly codePoint: number; readonly own: string | undefined } => {
+		const codePoint = codePointOf(character);
+		return { character, codePoint, own: familyOf(codePoint) };
 	});
 	const runs: { text: string; fontKey: string }[] = [];
-	characters.forEach((character, index) => {
-		const key = keys[index] ?? FALLBACK_FONT_KEY;
+	characters.forEach(({ character, codePoint, own }, index) => {
 		const last = runs.at(-1);
+		const previous = last?.fontKey ?? characters.slice(index + 1).find((next) => next.own !== undefined)?.own;
+		const key = own ?? (previous !== undefined && canDraw(previous, codePoint) ? previous : FALLBACK_FONT_KEY);
 		if (last?.fontKey === key) {
 			last.text += character;
 		} else {
@@ -182,6 +176,14 @@ export function segmentByScript(text: string, familyOf: (codePoint: number) => s
 		}
 	});
 	return runs;
+}
+
+/** One character's code point (as `Array.from` splits a string: a surrogate pair is one character). */
+const CodePointSchema = z.number().int().nonnegative();
+
+/** The code point of one `character` of a string split with `Array.from`. */
+export function codePointOf(character: string): number {
+	return CodePointSchema.parse(character.codePointAt(0));
 }
 
 /** Letters and combining marks: they belong to a script (unlike spaces, digits, punctuation, symbols, joiners). */

@@ -183,7 +183,7 @@ const tiles = {
  * to colour itself. Matching it against the known keys is what narrows it to
  * an `Account` without a cast.
  */
-function accountOf(value: string): Account | null {
+export function accountOf(value: string): Account | null {
 	const [key] = value.split(".");
 	return ACCOUNT_KEYS.find((candidate: Account): boolean => candidate === key) ?? null;
 }

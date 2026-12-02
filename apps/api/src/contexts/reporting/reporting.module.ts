@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 import { ANALYTICS_EXPORT_RATE_LIMIT, ANALYTICS_EXPORT_RATE_LIMIT_WINDOW_MS } from "@workspace/shared";
 
 import { describeSlidingWindow, RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
@@ -112,7 +112,7 @@ import { FeatureFlagsModule } from "../feature-flags/public-api";
 	],
 })
 export class ReportingModule implements OnModuleInit {
-	public constructor(private readonly rateLimitPolicies: RateLimitPolicyRegistry) {}
+	public constructor(@Inject(RateLimitPolicyRegistry) private readonly rateLimitPolicies: Pick<RateLimitPolicyRegistry, "register">) {}
 
 	/** The export limit this module's guard counts (ADR 071). */
 	public onModuleInit(): void {

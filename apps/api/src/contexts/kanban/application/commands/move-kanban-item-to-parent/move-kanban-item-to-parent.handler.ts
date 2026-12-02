@@ -1,6 +1,6 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import { assertNever, type KanbanTaskDetail } from "@workspace/shared";
+import type { KanbanTaskDetail } from "@workspace/shared";
 
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { KanbanTaskNotFoundError, KanbanTaskStaleError } from "../../../domain/errors/kanban.errors";
@@ -13,6 +13,7 @@ import type { KanbanReadPort } from "../../ports/kanban-read.port";
 import { KANBAN_ID_GENERATOR, KANBAN_READS, KANBAN_UNIT_OF_WORK, KANBAN_WRITE_OPERATION, type KanbanIdGenerator } from "../../ports/kanban.tokens";
 import { KanbanHistory } from "../../services/kanban-history";
 import { readTaskDetail } from "../../services/kanban-task-detail";
+import { assertRevised } from "../../services/kanban-task-revision";
 import { MoveKanbanItemToParentCommand } from "./move-kanban-item-to-parent.command";
 
 /** How a parent reads in the history: its key and title as they were (`FEATURE-12 Checkout`), so later renames never rewrite it. */
@@ -62,17 +63,7 @@ export class MoveKanbanItemToParentHandler implements ICommandHandler<MoveKanban
 			const [steps, criteria] = await Promise.all([scope.checklist.listLive(taskId, "STEPS"), scope.checklist.listLive(taskId, "ACCEPTANCE_CRITERIA")]);
 			assertKanbanItemRules({ ...before, parentId: input.parentId, stepCount: steps.length, acceptanceCriterionCount: criteria.length });
 
-			const outcome = await scope.tasks.revise(taskId, { ...itemFieldsOf(before), parentId: input.parentId }, input.version);
-			switch (outcome) {
-				case "revised":
-					break;
-				case "stale":
-					throw new KanbanTaskStaleError(taskId);
-				case "missing":
-					throw new KanbanTaskNotFoundError(taskId);
-				default:
-					return assertNever(outcome, "kanban parent move");
-			}
+			assertRevised(taskId, await scope.tasks.revise(taskId, { ...itemFieldsOf(before), parentId: input.parentId }, input.version));
 			const oldParent = parents.find((parent) => parent.id === before.parentId) ?? null;
 			history.record(taskId, "UPDATED", { field: "PARENT", from: parentLabel(oldParent), to: parentLabel(newParent) });
 			await scope.activity.append(history.entries());

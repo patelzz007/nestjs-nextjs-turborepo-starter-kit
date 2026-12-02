@@ -4,7 +4,17 @@ import { createTestTypedConfig } from "../../../e2e/support/test-api-env";
 
 import { DATABASE_APPLICATION_NAME, DATABASE_CONNECT_TIMEOUT_MS } from "../database-pool.constants";
 import { databasePoolBudget } from "../prisma-client-setup";
-import { buildSystemPoolConfig } from "../system-prisma.service";
+import { buildSystemPoolConfig, SystemPrismaService } from "../system-prisma.service";
+
+describe("SystemPrismaService", () => {
+	it("builds its own pool without connecting, logging queries only at debug level", async () => {
+		const quiet = new SystemPrismaService(createTestTypedConfig());
+		const debugging = new SystemPrismaService(createTestTypedConfig({ LOG_LEVEL: "debug" }));
+
+		await expect(quiet.onApplicationShutdown()).resolves.toBeUndefined();
+		await expect(debugging.onApplicationShutdown()).resolves.toBeUndefined();
+	});
+});
 
 const POOL_MAX = 7;
 const IDLE_TIMEOUT_MS = 12_345;

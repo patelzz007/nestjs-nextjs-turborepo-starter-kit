@@ -145,13 +145,16 @@ export function yearsBetween(minYear: number, maxYear: number): readonly number[
 	return Array.from({ length: Math.max(0, maxYear - minYear + 1) }, (_year: undefined, offset: number): number => minYear + offset);
 }
 
+/** A `yyyy-MM-dd` day split at its dashes: year, month and day. */
+const LocalDatePartsSchema = z.tuple([z.string(), z.string(), z.string()]);
+
 function pad(value: number, digits: number): string {
 	return String(value).padStart(digits, "0");
 }
 
 /** A calendar day written in `dayFormat`. */
 export function formatSelectorDay(day: LocalDate, dayFormat: DateSelectorDayFormat): string {
-	const [year = "", month = "", date = ""] = day.split("-");
+	const [year, month, date] = LocalDatePartsSchema.parse(day.split("-"));
 	switch (dayFormat) {
 		case "dd/MM/yyyy":
 			return `${date}/${month}/${year}`;

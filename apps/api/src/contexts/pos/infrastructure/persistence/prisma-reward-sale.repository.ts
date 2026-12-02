@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { epochMs, SaleCurrencySchema } from "@workspace/shared";
+import { CaughtValueSchema, epochMs, SaleCurrencySchema } from "@workspace/shared";
 
 import { isUniqueViolationOf } from "../../../../platform/infrastructure/persistence/unique-violation";
 import type { RewardSale, SaleLine } from "../../domain/aggregates/reward-sale.aggregate";
@@ -63,7 +63,7 @@ export class PrismaRewardSaleRepository implements RewardSaleRepository {
 				select: { id: true },
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, SALE_IDEMPOTENCY_KEY_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, SALE_IDEMPOTENCY_KEY_INDEX)) {
 				throw new SaleIdempotencyKeyTakenError(state.idempotencyKey);
 			}
 			throw error;

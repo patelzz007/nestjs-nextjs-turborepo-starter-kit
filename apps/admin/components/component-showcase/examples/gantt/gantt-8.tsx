@@ -110,21 +110,38 @@ function formatDay(day: Date): string {
 	return format(toZoned(day, TIME_ZONE), DAY_FORMAT);
 }
 
+/** Where a dropped bar lands under the working-day rule, and the sentence that says so. */
+export interface WorkingDaysMove {
+	readonly start: Date;
+	readonly end: Date;
+	readonly message: string;
+}
+
+/**
+ * The gantt moves a bar by calendar days; this runs once on release and returns the dates to commit instead.
+ * `event` is the bar before the move. Only a dragged bar is re-dated, and a milestone (zero length) stays a point.
+ */
+export function workingDaysMove({ event, start, source }: GanttProposedUpdate): WorkingDaysMove | undefined {
+	if (source !== "drag" || event.start.getTime() === event.end.getTime()) {
+		return undefined;
+	}
+	const first = nextWorkday(start, OFF_DAYS);
+	const days = Math.max(countWorkdays(event.start, event.end, OFF_DAYS), 1);
+	const end = addWorkdays(first, days, OFF_DAYS);
+	const message = `${event.title}: ${formatDay(first)} to ${formatDay(shiftDays(end, -1))}, ${String(days)} working ${days === 1 ? "day" : "days"}`;
+	return { start: first, end, message };
+}
+
 export function Gantt8Example(): React.JSX.Element {
 	const [status, setStatus] = React.useState("Drop a bar on a weekend or the holiday: it starts on the next working day.");
 
-	// The gantt moves a bar by calendar days; this runs once on release and
-	// returns the dates to commit instead. `event` is the bar before the move.
-	const keepWorkingDays = React.useCallback(({ event, start, source }: GanttProposedUpdate): GanttUpdateResult => {
-		// A milestone (zero length) stays a point.
-		if (source !== "drag" || event.start.getTime() === event.end.getTime()) {
+	const keepWorkingDays = React.useCallback((update: GanttProposedUpdate): GanttUpdateResult => {
+		const move = workingDaysMove(update);
+		if (move === undefined) {
 			return undefined;
 		}
-		const first = nextWorkday(start, OFF_DAYS);
-		const days = Math.max(countWorkdays(event.start, event.end, OFF_DAYS), 1);
-		const end = addWorkdays(first, days, OFF_DAYS);
-		setStatus(`${event.title}: ${formatDay(first)} to ${formatDay(shiftDays(end, -1))}, ${String(days)} working ${days === 1 ? "day" : "days"}`);
-		return { start: first, end };
+		setStatus(move.message);
+		return { start: move.start, end: move.end };
 	}, []);
 
 	return (

@@ -5,7 +5,7 @@ import type Redis from "ioredis";
 import { z } from "zod";
 
 import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@workspace/messaging/nest";
-import { ThrownErrorSchema } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import {
@@ -190,9 +190,8 @@ export class AuthorizationInvalidationService implements AuthorizationCacheInval
 			await this.publisher.publish(this.channel, JSON.stringify(message));
 		} catch (error) {
 			// The change is committed; other instances converge at cache TTL (see class doc).
-			const thrown = ThrownErrorSchema.safeParse(error);
 			this.logger.error(
-				`Authorization invalidation publish failed (${message.type}); other instances converge at cache TTL: ${thrown.success ? thrown.data.message : "unknown error"}`,
+				`Authorization invalidation publish failed (${message.type}); other instances converge at cache TTL: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`,
 			);
 		}
 	}
@@ -218,8 +217,7 @@ export class AuthorizationInvalidationService implements AuthorizationCacheInval
 				return parsed.data;
 			}
 		} catch (error) {
-			const thrown = ThrownErrorSchema.safeParse(error);
-			this.logger.error(`Rejected a non-JSON authorization invalidation message: ${thrown.success ? thrown.data.message : "unknown error"}`);
+			this.logger.error(`Rejected a non-JSON authorization invalidation message: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 			return null;
 		}
 		this.logger.error("Rejected a malformed authorization invalidation message");

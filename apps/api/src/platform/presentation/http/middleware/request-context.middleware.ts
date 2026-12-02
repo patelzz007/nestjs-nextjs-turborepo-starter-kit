@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-import { Injectable, type NestMiddleware } from "@nestjs/common";
+import { Inject, Injectable, type NestMiddleware } from "@nestjs/common";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { CORRELATION_ID_HEADER, correlationIdFor } from "../../../infrastructure/context/correlation-id";
@@ -25,8 +25,8 @@ export class RequestContextMiddleware implements NestMiddleware {
 	private readonly trustedProxies: TrustedProxies;
 
 	public constructor(
-		private readonly requestContext: RequestContextService,
-		config: TypedConfigService,
+		@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "run">,
+		@Inject(TypedConfigService) config: Pick<TypedConfigService, "http">,
 	) {
 		this.trustedProxies = new TrustedProxies(config.http.trustedProxies);
 	}

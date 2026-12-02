@@ -1,7 +1,24 @@
-import { ApiErrorCodes } from "@workspace/shared";
+import { ApiErrorCodes, IDEMPOTENCY_KEY_HEADER } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
-import { requiredIdempotencyKey } from "../idempotency-key.decorator";
+import { createHttpContext, testRequest } from "../../../../../../e2e/support/http-execution-context";
+import { resolveParameter } from "../../../../../../e2e/support/param-decorator";
+import { IdempotencyKeyHeader, requiredIdempotencyKey } from "../idempotency-key.decorator";
+
+describe("IdempotencyKeyHeader", () => {
+	it("hands the route the request's Idempotency-Key header, whatever case it was sent in", () => {
+		const context = createHttpContext(testRequest({ headers: { [IDEMPOTENCY_KEY_HEADER.toLowerCase()]: "checkout-key-0001" } }));
+
+		expect(resolveParameter(IdempotencyKeyHeader(), context, z.string())).toBe("checkout-key-0001");
+	});
+
+	it("refuses a request that sent none", () => {
+		expect(() => resolveParameter(IdempotencyKeyHeader(), createHttpContext(testRequest()), z.string())).toThrow(
+			expect.objectContaining({ code: ApiErrorCodes.IDEMPOTENCY_KEY_REQUIRED }),
+		);
+	});
+});
 
 describe("requiredIdempotencyKey", () => {
 	it("returns a well-formed key", () => {

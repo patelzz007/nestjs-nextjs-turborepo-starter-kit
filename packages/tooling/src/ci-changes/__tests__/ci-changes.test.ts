@@ -50,6 +50,7 @@ describe("ci changes", () => {
 			outputFile: "/tmp/out",
 		});
 		expect(parseChangesArgs(["--event", "push"])).toStrictEqual({ eventName: "push", baseRef: "origin/main", outputFile: undefined });
+		expect(parseChangesArgs([])).toStrictEqual({ eventName: "", baseRef: "origin/main", outputFile: undefined });
 		expect(parseChangesArgs(["--event", "push", "--output", ""]).outputFile).toBeUndefined();
 	});
 

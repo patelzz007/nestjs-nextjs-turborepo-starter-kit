@@ -43,13 +43,10 @@ export class StopImpersonationHandler implements ICommandHandler<StopImpersonati
 			throw new RefreshTokenInvalidError("The refresh token does not belong to the impersonating administrator");
 		}
 		const impersonator: UserAccount = await this.uow.runSystemOperation(IMPERSONATION_STOP_OPERATION, actor, async (scope: IdentityScope): Promise<UserAccount> => {
-			const account: UserAccount | null = await scope.accounts.findById(input.impersonatorId);
-			ImpersonationSession.assertImpersonatorRestorable(
-				account === null ? null : { userId: account.id, isSuperAdmin: account.isSuperAdmin, isActive: account.isActive, isDeleted: account.isDeleted },
+			const found: UserAccount | null = await scope.accounts.findById(input.impersonatorId);
+			const { account } = ImpersonationSession.assertImpersonatorRestorable(
+				found === null ? null : { userId: found.id, isSuperAdmin: found.isSuperAdmin, isActive: found.isActive, isDeleted: found.isDeleted, account: found },
 			);
-			if (account === null) {
-				throw new ImpersonationSessionInvalidError();
-			}
 			const now: EpochMs = this.clock.now();
 			const device: DeviceSession | null = await scope.sessions.findById(refresh.jti);
 			if (!device?.isLiveFor(input.impersonatorId, now)) {

@@ -72,7 +72,9 @@ const STATUS_DOT_CLASS: Readonly<Record<StatusTone, string>> = {
 export const REWARDS_CATALOG_LOADING_LABELS: UiKitLabelsOverride<"skeletonRegion"> = { loading: "Loading rewards…" };
 
 function titleWidth(index: number): string {
-	return TITLE_WIDTHS[index % TITLE_WIDTHS.length] ?? "w-2/3";
+	// The index wraps around the list, so the slice always holds one width.
+	const position = index % TITLE_WIDTHS.length;
+	return TITLE_WIDTHS.slice(position, position + 1).join("");
 }
 
 /** Label widths of the tab bones, so the placeholder bar reads like the real tabs. */
@@ -100,10 +102,10 @@ interface CatalogToolbarProps {
 }
 
 /** Room left beside a tab scrolled into view — the width of the bar's edge fade, so the tab lands clear of it. */
-const TAB_REVEAL_MARGIN_PX = 32;
+export const TAB_REVEAL_MARGIN_PX = 32;
 
 /** Scrolls the bar sideways (never the page) until its selected tab is fully visible. */
-function revealSelectedTab(bar: HTMLElement): void {
+export function revealSelectedTab(bar: HTMLElement): void {
 	const tab = bar.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
 	if (tab === null) return;
 	const barBox = bar.getBoundingClientRect();
@@ -124,7 +126,12 @@ function revealSelectedTab(bar: HTMLElement): void {
 function CatalogToolbar({ tabs, end, selectedKey }: CatalogToolbarProps): React.JSX.Element {
 	const barRef = React.useRef<HTMLDivElement>(null);
 	React.useEffect((): void => {
-		if (barRef.current !== null) revealSelectedTab(barRef.current);
+		// The bar is mounted before its effect runs; the filter only satisfies the ref's type.
+		[barRef.current]
+			.filter((bar) => bar !== null)
+			.forEach((bar) => {
+				revealSelectedTab(bar);
+			});
 	}, [selectedKey]);
 
 	return (
@@ -407,12 +414,10 @@ export function MerchantRewardsCatalog({
 
 	const handleTabChange = React.useCallback(
 		(value: string | null): void => {
-			const parsed = RewardStatusGroupIdSchema.safeParse(value);
-			if (parsed.success) {
-				selectGroup(parsed.data);
-			}
+			// The tab bar sends only its tabs' ids; anything else keeps the open tab.
+			selectGroup(RewardStatusGroupIdSchema.catch(selectedGroupId).parse(value));
 		},
-		[selectGroup],
+		[selectGroup, selectedGroupId],
 	);
 
 	const openDrafts = React.useCallback((): void => {

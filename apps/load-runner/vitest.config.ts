@@ -7,6 +7,9 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
+			// Every source file counts, loaded by a test or not.
+			include: ["src/**/*.ts"],
+			exclude: ["**/*.spec.ts", "**/*.d.ts"],
 			thresholds: { lines: 97, statements: 97, functions: 99, branches: 95 },
 		},
 		environment: "node",

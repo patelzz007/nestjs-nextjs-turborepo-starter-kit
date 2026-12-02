@@ -8,7 +8,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRouter } from "@workspace/api-client";
-import { PASSKEY_NAME_MAX_LENGTH, StartPasskeyRegistrationSchema, type Passkey } from "@workspace/shared";
+import { CaughtValueSchema, PASSKEY_NAME_MAX_LENGTH, StartPasskeyRegistrationSchema, type Passkey } from "@workspace/shared";
 import { AlertDialog } from "@workspace/ui-native/components/alert-dialog";
 import { Alert } from "@workspace/ui-native/components/alert";
 import { Badge } from "@workspace/ui-native/components/badge";
@@ -23,6 +23,7 @@ import { View } from "react-native";
 
 import { useToast } from "../../../features/toast/facade";
 import { useApi } from "../../../lib/api-context";
+import { caughtError } from "../../../lib/error-messages";
 import { formatDateTime, formatRelativeTime } from "../../../lib/time-format";
 import { createPasskeyCredential, passkeyErrorMessage, passkeysSupported } from "./device-passkeys";
 import { PASSKEYS_COPY } from "./labels";
@@ -66,15 +67,12 @@ function AddPasskey({ onAdded }: { readonly onAdded: () => Promise<void> }): Rea
 	const [error, setError] = React.useState<string | null>(null);
 
 	const add = React.useCallback((): void => {
-		const input = StartPasskeyRegistrationSchema.safeParse({ password });
-		if (!input.success || name.trim().length === 0) {
-			return;
-		}
+		// The button is off until there is a name and a password; the password still meets the contract first.
 		setPending(true);
 		setError(null);
 		void (async (): Promise<void> => {
 			try {
-				const { data: started } = await optionsMutation.mutateAsync(input.data);
+				const { data: started } = await optionsMutation.mutateAsync(StartPasskeyRegistrationSchema.parse({ password }));
 				const response = await createPasskeyCredential(started.options);
 				await registrationMutation.mutateAsync({ challengeId: started.challengeId, name: name.trim(), response });
 				setPassword("");
@@ -82,7 +80,7 @@ function AddPasskey({ onAdded }: { readonly onAdded: () => Promise<void> }): Rea
 				toast.success(PASSKEYS_COPY.addedToast);
 				await onAdded();
 			} catch (caught) {
-				setError(passkeyErrorMessage(caught instanceof Error ? caught : null));
+				setError(passkeyErrorMessage(caughtError(CaughtValueSchema.safeParse(caught).data)));
 			} finally {
 				setPending(false);
 			}
@@ -135,24 +133,25 @@ export function PasskeysSection(): React.JSX.Element {
 		},
 		[removeMutation],
 	);
+	// The dialog cannot be closed while the removal is in flight (`pending`), so a cancel always closes it.
 	const cancelRemove = React.useCallback((): void => {
-		if (!removeMutation.isPending) {
-			setToRemove(null);
-		}
-	}, [removeMutation.isPending]);
+		setToRemove(null);
+	}, []);
+	// The dialog is open only while a passkey is chosen, so there is one to remove.
 	const confirmRemove = React.useCallback((): void => {
-		if (toRemove === null) {
-			return;
-		}
-		removeMutation
-			.mutateAsync({ passkeyId: toRemove.id })
-			.then(async (): Promise<void> => {
-				setToRemove(null);
-				toast.success(PASSKEYS_COPY.removed);
-				await reload();
-			})
-			.catch((): void => {
-				// The dialog stays open with the error so the person can retry.
+		[toRemove]
+			.filter((passkey: Passkey | null): passkey is Passkey => passkey !== null)
+			.forEach((passkey: Passkey): void => {
+				removeMutation
+					.mutateAsync({ passkeyId: passkey.id })
+					.then(async (): Promise<void> => {
+						setToRemove(null);
+						toast.success(PASSKEYS_COPY.removed);
+						await reload();
+					})
+					.catch((): void => {
+						// The dialog stays open with the error so the person can retry.
+					});
 			});
 	}, [reload, removeMutation, toRemove, toast]);
 

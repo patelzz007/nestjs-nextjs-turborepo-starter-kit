@@ -75,3 +75,37 @@ describe("colour space helpers", () => {
 		expect(snapToStep(7, 5)).toBe(5);
 	});
 });
+
+describe("colour space conversions at the edges", () => {
+	const HSL_TEAL: ColorPickerColor = { space: "hsl", channels: [180, 50, 40], alpha: 1 };
+
+	it("finds the hue of a colour whose strongest channel is green or blue", (): void => {
+		expect(tripleAt(rgbToHsv([0, 255, 0]), 0)).toBe(120);
+		expect(tripleAt(rgbToHsv([0, 0, 255]), 0)).toBe(240);
+	});
+
+	it("reads black as no saturation and no lightness, in HSL as in HSV", (): void => {
+		expect(hslToHsv([0, 50, 0])).toEqual([0, 0, 0]);
+		expect(rgbToHsv([0, 0, 0])).toEqual([0, 0, 0]);
+	});
+
+	it("goes from HSL straight to HSV, and through RGB to the others, keeping its hue", (): void => {
+		expect(toSpace(HSL_TEAL, "hsv")).toEqual(hslToHsv([180, 50, 40]));
+		expect(toSpace(HSL_TEAL, "rgb").map(Math.round)).toEqual([51, 153, 153]);
+		expect(tripleAt(toSpace({ space: "rgb", channels: [51, 153, 153], alpha: 1 }, "hsl"), 0)).toBeCloseTo(180);
+		expect(tripleAt(toSpace({ space: "oklch", channels: [60, 0, 250], alpha: 1 }, "hsv"), 0)).toBe(250);
+	});
+
+	it("reads and writes alpha whatever the space, and a channel the space lacks as 0", (): void => {
+		expect(readChannel(HSL_TEAL, "hsl", "alpha")).toBe(1);
+		expect(withChannel(HSL_TEAL, "hsl", "alpha", 2).alpha).toBe(1);
+		expect(readChannel(HSL_TEAL, "rgb", "hue")).toBe(0);
+		expect(withChannel(HSL_TEAL, "rgb", "hue", 90).channels).toEqual(toSpace(HSL_TEAL, "rgb"));
+	});
+
+	it("gives each channel its range and step", (): void => {
+		expect(channelRange("rgb", "alpha")).toEqual({ max: 1, step: 0.01 });
+		expect(channelRange("rgb", "red")).toEqual({ max: 255, step: 1 });
+		expect(channelRange("hsl", "lightness")).toEqual({ max: 100, step: 1 });
+	});
+});

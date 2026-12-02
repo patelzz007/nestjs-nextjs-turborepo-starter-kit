@@ -6,7 +6,6 @@
 // limits, and how GitHub's enums read in ours.
 
 import {
-	assertNever,
 	epochMs,
 	GITHUB_REACTION_CONTENTS,
 	GithubDatabaseIdSchema,
@@ -312,8 +311,6 @@ export function toTimelineItem(node: GithubTimelineNodeWire, links: BodyImageLin
 			return event(node, "headRefForcePushed", null);
 		case "RenamedTitleEvent":
 			return event(node, "renamed", node.currentTitle);
-		default:
-			return assertNever(node, "GitHub timeline item");
 	}
 }
 

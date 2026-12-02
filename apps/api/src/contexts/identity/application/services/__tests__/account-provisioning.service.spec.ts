@@ -38,3 +38,47 @@ describe("AccountProvisioningService and breached passwords", () => {
 		expect(breachCheck.checked).toEqual([]);
 	});
 });
+
+describe("AccountProvisioningService for tenants", () => {
+	it("hands the default role to authorization's port", async () => {
+		const ensured: string[] = [];
+		const provisioning = new AccountProvisioningService(
+			new InMemoryIdentityStore().uow,
+			new FakeCredentialCrypto(),
+			new FakeIdentityTokens(),
+			{
+				ensureDefaultRole: (userId: string): Promise<void> => {
+					ensured.push(userId);
+					return Promise.resolve();
+				},
+			},
+			new FakeBreachCheck(new Set()),
+		);
+
+		await provisioning.ensureDefaultRole("user-1");
+
+		expect(ensured).toEqual(["user-1"]);
+	});
+
+	it("says whether an address already has an account, whatever its case", async () => {
+		const store = new InMemoryIdentityStore();
+		store.accounts.seed(accountState({ id: "user-1", email: EmailAddress.of("old@example.com") }));
+		const provisioning = service(store, new FakeBreachCheck(new Set()));
+
+		await expect(provisioning.accountExists("OLD@example.com")).resolves.toBe(true);
+		await expect(provisioning.accountExists("new@example.com")).resolves.toBe(false);
+	});
+
+	it("sends a verification email only to an existing account that still awaits verification", async () => {
+		const store = new InMemoryIdentityStore();
+		store.accounts.seed(accountState({ id: "user-1", email: EmailAddress.of("pending@example.com"), emailVerifiedAt: null }));
+		store.accounts.seed(accountState({ id: "user-2", email: EmailAddress.of("done@example.com") }));
+		const provisioning = service(store, new FakeBreachCheck(new Set()));
+
+		await provisioning.sendVerificationEmailIfUnverified("pending@example.com", "merchant");
+		await provisioning.sendVerificationEmailIfUnverified("done@example.com", "merchant");
+		await provisioning.sendVerificationEmailIfUnverified("nobody@example.com", "merchant");
+
+		expect(store.emails.sent.map((email) => [email.kind, email.to])).toEqual([["verification", "pending@example.com"]]);
+	});
+});

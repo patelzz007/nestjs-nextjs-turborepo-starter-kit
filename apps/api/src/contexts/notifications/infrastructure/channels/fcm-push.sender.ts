@@ -4,9 +4,10 @@
 
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getMessaging, type Message, type Messaging } from "firebase-admin/messaging";
-import { NOTIFICATION_PUSH_CHANNEL_IDS } from "@workspace/shared";
+import { CaughtValueSchema, NOTIFICATION_PUSH_CHANNEL_IDS } from "@workspace/shared";
 import { z } from "zod";
 
+import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import type { ChannelSendResult, PushMessage } from "../../application/ports/channel-senders.port";
 
 /** Its own named app, so the storage adapter's Firebase app is never reused or replaced. */
@@ -80,16 +81,18 @@ function fcmContentOf(message: PushMessage): Omit<Message, "token" | "topic" | "
 	};
 }
 
-export class FcmPushSender {
-	private readonly messaging: Messaging;
+/** The Firebase messaging client of the service account: its own named app, created once and reused after. */
+export function fcmMessagingFor(serviceAccountJson: string): Messaging {
+	const account = ServiceAccountSchema.parse(JSON.parse(serviceAccountJson));
+	const app: App =
+		getApps().find((candidate): boolean => candidate.name === FCM_APP_NAME) ??
+		initializeApp({ credential: cert({ projectId: account.project_id, clientEmail: account.client_email, privateKey: account.private_key }) }, FCM_APP_NAME);
+	return getMessaging(app);
+}
 
-	public constructor(serviceAccountJson: string) {
-		const account = ServiceAccountSchema.parse(JSON.parse(serviceAccountJson));
-		const app: App =
-			getApps().find((candidate): boolean => candidate.name === FCM_APP_NAME) ??
-			initializeApp({ credential: cert({ projectId: account.project_id, clientEmail: account.client_email, privateKey: account.private_key }) }, FCM_APP_NAME);
-		this.messaging = getMessaging(app);
-	}
+export class FcmPushSender {
+	/** `messaging` is {@link fcmMessagingFor} in the app; a spec hands in its own sender. */
+	public constructor(private readonly messaging: Pick<Messaging, "send">) {}
 
 	public async send(message: PushMessage): Promise<ChannelSendResult> {
 		return this.call(async (): Promise<string> =>
@@ -111,7 +114,7 @@ export class FcmPushSender {
 		} catch (error) {
 			const parsed = FirebaseErrorSchema.safeParse(error);
 			if (!parsed.success) {
-				return { kind: "failed", retryable: true, error: error instanceof Error ? error.message : "FCM send failed" };
+				return { kind: "failed", retryable: true, error: readCaughtErrorMessage(CaughtValueSchema.parse(error)) };
 			}
 			if (INVALID_TOKEN_CODES.includes(parsed.data.code)) {
 				return { kind: "invalid-destination", error: parsed.data.code };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actingInTenant, ActorContextSchema, systemActor, type ActorContext } from "../actor-context";
+import { actingInTenant, actingUserId, ActorContextSchema, systemActor, type ActorContext } from "../actor-context";
 
 const REQUEST = { requestId: "req-1", ip: null, userAgent: null, deviceLabel: null, endpoint: null };
 
@@ -25,6 +25,34 @@ describe("actingInTenant", () => {
 		const key: ActorContext = { kind: "api_key", apiKeyId: "key-1", tenantId: "org-9", locationId: null, terminalId: null, request: REQUEST };
 
 		expect(actingInTenant(key, "org-1")).toBe(key);
+	});
+});
+
+describe("actingUserId", () => {
+	it("names the user a session or a verified refresh token belongs to", () => {
+		const user: ActorContext = {
+			kind: "user",
+			userId: "user-1",
+			sessionId: "session-1",
+			tenantId: null,
+			isSuperAdmin: false,
+			accessScope: "tenant",
+			impersonatorUserId: null,
+			request: REQUEST,
+		};
+
+		expect(actingUserId(user)).toBe("user-1");
+		expect(actingUserId({ kind: "token_subject", userId: "user-2", tenantId: null, request: REQUEST })).toBe("user-2");
+	});
+
+	it("names the person background work acts for, if any", () => {
+		expect(actingUserId(systemActor("outbox.enqueue", "job", null, "for a person", "user-3"))).toBe("user-3");
+		expect(actingUserId(systemActor("outbox.enqueue", "cron", null, "for no one", null))).toBeNull();
+	});
+
+	it("names no one for an API key or an anonymous caller", () => {
+		expect(actingUserId({ kind: "api_key", apiKeyId: "key-1", tenantId: "org-1", locationId: null, terminalId: null, request: REQUEST })).toBeNull();
+		expect(actingUserId({ kind: "anonymous", tenantId: null, request: REQUEST })).toBeNull();
 	});
 });
 

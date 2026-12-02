@@ -6,7 +6,7 @@
 // deletes it. A hook already pointing at this server (a database reset, a hook
 // made by hand) is adopted and brought up to date instead of duplicated.
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { GITHUB_WEBHOOK_EVENTS, type GithubRepositoryParams } from "@workspace/shared";
 
 import { GITHUB_REST_API_URL } from "./github.constants";
@@ -35,7 +35,7 @@ function hookSettings(endpoint: WebhookEndpoint): { readonly active: boolean; re
 
 @Injectable()
 export class GithubWebhooksClient {
-	public constructor(private readonly transport: GithubHttpTransport) {}
+	public constructor(@Inject(GithubHttpTransport) private readonly transport: Pick<GithubHttpTransport, "delete" | "graphql" | "parseBody" | "patch" | "post" | "send">) {}
 
 	/** Whether the token can see the repository at all (GitHub answers an unseen one as missing). */
 	public async canSee(credential: GithubCredential, params: GithubRepositoryParams): Promise<boolean> {

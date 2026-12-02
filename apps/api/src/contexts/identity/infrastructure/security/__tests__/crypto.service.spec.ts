@@ -33,3 +33,17 @@ describe("CryptoService refresh-token digests", () => {
 		expect(crypto.matchesRefreshToken(NEW_TOKEN, "abc")).toBe(false);
 	});
 });
+
+describe("CryptoService one-time secrets", () => {
+	it("generates a 64-hex-character random token, different each time", () => {
+		const token: string = crypto.generateRandomToken();
+
+		expect(token).toMatch(/^[0-9a-f]{64}$/);
+		expect(crypto.generateRandomToken()).not.toBe(token);
+	});
+
+	it("generates a numeric code of the requested length", () => {
+		expect(crypto.generateNumericCode(6)).toMatch(/^\d{6}$/);
+		expect(crypto.generateNumericCode(0)).toBe("");
+	});
+});

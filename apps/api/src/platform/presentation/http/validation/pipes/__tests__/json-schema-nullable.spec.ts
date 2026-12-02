@@ -35,6 +35,14 @@ describe("nullableAsTypeLists", () => {
 		expect(nullableAsTypeLists(union)).toEqual(union);
 		expect(nullableAsTypeLists(nullableObject)).toEqual({ anyOf: [union, { type: "null" }] });
 	});
+
+	it("leaves a nullable union whose value branch is a boolean schema, or is itself composite, alone", () => {
+		const anything = { anyOf: [true, { type: "null" }] };
+		const composite = { anyOf: [{ type: "string", allOf: [{ minLength: 1 }] }, { type: "null" }] };
+
+		expect(nullableAsTypeLists(anything)).toEqual(anything);
+		expect(nullableAsTypeLists(composite)).toEqual(composite);
+	});
 });
 
 describe("ZodValidationPipe with nullable fields", () => {

@@ -181,13 +181,15 @@ export function KanbanHierarchyView({ filters }: KanbanHierarchyViewProps): Reac
 	const isFiltering = hasActiveFilters(filters);
 	// A filtered tree opens fully, so every match shows; otherwise only the top level is open.
 	const [expansion, setExpansion] = React.useState<KanbanTreeExpansion | null>(isFiltering ? "all" : null);
+	// The loaded tree's nodes (none while it loads).
+	const nodes = React.useMemo((): readonly KanbanTreeNode[] => tree ?? [], [tree]);
 	const shownExpansion = React.useMemo(
-		(): KanbanTreeExpansion => expansion ?? new Set((tree ?? []).filter((node) => isExpandable(node)).map((node) => node.task.id)),
-		[expansion, tree],
+		(): KanbanTreeExpansion => expansion ?? new Set(nodes.filter((node) => isExpandable(node)).map((node) => node.task.id)),
+		[expansion, nodes],
 	);
 	const handleToggle = React.useCallback(
 		(id: string): void => {
-			const open = shownExpansion === "all" ? new Set(expandableIds(tree ?? [])) : new Set(shownExpansion);
+			const open = shownExpansion === "all" ? new Set(expandableIds(nodes)) : new Set(shownExpansion);
 			if (open.has(id)) {
 				open.delete(id);
 			} else {
@@ -195,7 +197,7 @@ export function KanbanHierarchyView({ filters }: KanbanHierarchyViewProps): Reac
 			}
 			setExpansion(open);
 		},
-		[shownExpansion, tree],
+		[nodes, shownExpansion],
 	);
 	const expandAll = React.useCallback((): void => {
 		setExpansion("all");

@@ -13,7 +13,8 @@ import {
 	type OnRefresh,
 	type OnUnauthorized,
 } from "../use-api";
-import { LIST_SLOT_INDEX, DataValueSchema, singleResponse, type DataValue } from "@workspace/shared";
+import { ANALYTICS_EXPORT_CONTENT_TYPES, EpochMsSchema, LIST_SLOT_INDEX, DataValueSchema, singleResponse, type DataValue } from "@workspace/shared";
+import { apiDownloads } from "../download";
 import { apiRouter, defineMutation, defineQuery } from "../endpoints";
 import { firstFetchCall, headersOf, inputUrl, jsonResponse, type FetchImpl } from "@workspace/api-client/testing";
 import { ApiResponseContractError } from "@workspace/api-client";
@@ -130,6 +131,27 @@ describe("fetchQuery / fetchMutation (tRPC-style caller)", () => {
 		if (result.ok) {
 			expect(result.data.data).toEqual({ message: "Tokens refreshed successfully" });
 		}
+	});
+});
+
+describe("useApi downloads", () => {
+	it("downloads a file through the hook's own session context", async () => {
+		const fetchMock = vi
+			.fn<FetchImpl>()
+			.mockResolvedValue(
+				new Response("a,b", { status: 200, headers: { "content-type": ANALYTICS_EXPORT_CONTENT_TYPES.csv, "content-disposition": 'attachment; filename="report.csv"' } }),
+			);
+		vi.stubGlobal("fetch", fetchMock);
+		const { result } = renderHook(() => useApi(apiRouter, BASE_URL, "web", vi.fn<OnUnauthorized>(), vi.fn<OnRefresh>()));
+
+		const file = await result.current.download(apiDownloads.rewardsAdmin.analyticsExport, {
+			from: EpochMsSchema.parse(1788192000000),
+			to: EpochMsSchema.parse(1790784000000),
+			format: "csv",
+		});
+
+		expect(file.fileName).toBe("report.csv");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 });
 

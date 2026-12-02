@@ -7,7 +7,11 @@ import { describe, expect, it } from "vitest";
 import { packageManifest } from "../../testing/manifests.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
-const THRESHOLDS = /thresholds: \{ lines: (?<lines>\d+), statements: (?<statements>\d+), functions: (?<functions>\d+), branches: (?<branches>\d+) \}/u;
+/**
+ * The four overall floors, first in the `thresholds` object (on one line or several); per-glob floors may follow
+ * them (apps/api needs none: its overall floors are 100%).
+ */
+const THRESHOLDS = /thresholds: \{\s*lines: (?<lines>\d+),\s*statements: (?<statements>\d+),\s*functions: (?<functions>\d+),\s*branches: (?<branches>\d+)(?:\s*\}|,)/u;
 
 /** Every workspace package whose `test` script runs Vitest, with its config file. */
 function vitestPackages(): { dir: string; test: string; config: string }[] {

@@ -5,6 +5,8 @@
 // "2 MB"). Units step by 1024 (what file pickers and most OS dialogs mean by
 // a kilobyte) and their names come from `Intl`, so they follow the locale.
 
+import { itemAt } from "@workspace/shared";
+
 import { normalizeIntlSpacing } from "./intl-text";
 
 /** Bytes per step between units. */
@@ -56,7 +58,8 @@ export function formatBytes(bytes: number, options: FormatBytesOptions = {}): st
 	const maximumFractionDigits = options.maximumFractionDigits ?? DEFAULT_BYTES_FRACTION_DIGITS;
 	const largestExponent = BYTE_UNITS.length - 1;
 	const exponent = bytes < BYTES_PER_UNIT_STEP ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(BYTES_PER_UNIT_STEP)), largestExponent);
-	const unit: ByteUnit = BYTE_UNITS.at(exponent) ?? "byte";
+	// `exponent` is clamped to the units there are.
+	const unit: ByteUnit = itemAt(BYTE_UNITS, exponent, "byte");
 	const scaled = bytes / BYTES_PER_UNIT_STEP ** exponent;
 	return normalizeIntlSpacing(bytesFormatter(locale, unit, maximumFractionDigits).format(scaled));
 }

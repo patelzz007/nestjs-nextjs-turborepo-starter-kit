@@ -2,10 +2,13 @@
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Button } from "@workspace/ui/components/button";
+import { FloatingLabelFrame } from "@workspace/ui/components/floating-label-frame";
 import { useStopPointerEvents } from "@workspace/ui/hooks/use-stop-pointer-events";
 import { resolveFieldState } from "@workspace/ui/lib/form/field-state";
 import {
 	type CollectionItemActiveState,
+	floatingLabelSelectValueRestingClasses,
+	floatingLabelTriggerClasses,
 	resolveCollectionItemActiveClasses,
 	resolveCollectionItemDensityClasses,
 	selectTriggerVariants,
@@ -65,18 +68,26 @@ export const SelectValue = React.forwardRef<
 
 // ── Trigger ─────────────────────────────────────────────────────────────────
 
-export interface SelectTriggerProps extends SelectPrimitive.Trigger.Props {
+export interface SelectTriggerProps extends Omit<SelectPrimitive.Trigger.Props, "className"> {
 	/** Density override — falls back to the Root's `size`. */
 	readonly size?: SelectSize;
 	/** Stretch the trigger to the full width of its container (feature 11). Defaults to true for form fields. */
 	readonly fullWidth?: boolean;
+	/**
+	 * A floating label: it rests inside the empty trigger (the placeholder hidden in its place) and rises onto the
+	 * outline on focus, while the list is open, or once a value is chosen. `className` then styles the outlined box.
+	 */
+	readonly label?: React.ReactNode;
+	/** Classes for the trigger, or for the outlined box when it has a `label`. */
+	readonly className?: string | undefined;
 }
 
 /** The button that opens the list and shows the value (through `SelectValue` or `SelectChips`). Name it with a label or `aria-label`. */
 export const SelectTrigger = React.forwardRef<HTMLButtonElement, SelectTriggerProps>(function SelectTrigger(
-	{ className, children, size: sizeProp, fullWidth = true, disabled, ...props },
+	{ className, children, size: sizeProp, fullWidth = true, disabled, label, id, ...props },
 	ref,
 ): React.JSX.Element {
+	const generatedId = React.useId();
 	const context = useSelectContext();
 	const size = sizeProp ?? context.size;
 
@@ -95,18 +106,39 @@ export const SelectTrigger = React.forwardRef<HTMLButtonElement, SelectTriggerPr
 		[context, ref],
 	);
 
+	if (label === undefined) {
+		return (
+			<SelectPrimitive.Trigger
+				ref={setRefs}
+				id={id}
+				aria-label={triggerLabel}
+				aria-invalid={triggerInvalid}
+				data-slot="select-trigger"
+				data-size={size}
+				className={cn(selectTriggerVariants({ size, state: fieldState }), fullWidth ? "w-full" : "w-fit", className)}
+				{...props}>
+				{children}
+				<SelectPrimitive.Icon render={SELECT_TRIGGER_ICON} />
+			</SelectPrimitive.Trigger>
+		);
+	}
+
+	const triggerId = id ?? generatedId;
 	return (
-		<SelectPrimitive.Trigger
-			ref={setRefs}
-			aria-label={triggerLabel}
-			aria-invalid={triggerInvalid}
-			data-slot="select-trigger"
-			data-size={size}
-			className={cn(selectTriggerVariants({ size, state: fieldState }), fullWidth ? "w-full" : "w-fit", className)}
-			{...props}>
-			{children}
-			<SelectPrimitive.Icon render={SELECT_TRIGGER_ICON} />
-		</SelectPrimitive.Trigger>
+		<FloatingLabelFrame label={label} htmlFor={triggerId} state={fieldState} size={size} className={cn(fullWidth ? "w-full" : "w-fit", className)}>
+			<SelectPrimitive.Trigger
+				ref={setRefs}
+				id={triggerId}
+				aria-label={triggerLabel}
+				aria-invalid={triggerInvalid}
+				data-slot="select-trigger"
+				data-size={size}
+				className={cn(selectTriggerVariants({ size }), floatingLabelTriggerClasses, floatingLabelSelectValueRestingClasses)}
+				{...props}>
+				{children}
+				<SelectPrimitive.Icon render={SELECT_TRIGGER_ICON} />
+			</SelectPrimitive.Trigger>
+		</FloatingLabelFrame>
 	);
 });
 

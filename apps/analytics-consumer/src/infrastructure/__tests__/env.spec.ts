@@ -1,8 +1,9 @@
 import { LIST_SLOT_INDEX, EnvValidationError } from "@workspace/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
 	CONSUMER_ENV_SCOPE,
+	loadKafkaConnectionEnv,
 	DEFAULT_DB_POOL_MAX,
 	DEFAULT_DEAD_LETTER_MAX_PAYLOAD_BYTES,
 	DEFAULT_DEAD_LETTER_RETENTION_DAYS,
@@ -157,6 +158,18 @@ describe("parseTopicProvisioningEnv", () => {
 		expect(captureEnvError(() => parseTopicProvisioningEnv({ KAFKA_BROKERS: "a:9092", KAFKA_TOPIC_PARTITIONS: "0", KAFKA_TOPIC_REPLICATION_FACTOR: "1" })).variables).toEqual([
 			"KAFKA_TOPIC_PARTITIONS",
 		]);
+	});
+});
+
+describe("loadKafkaConnectionEnv", () => {
+	afterEach((): void => {
+		vi.unstubAllEnvs();
+	});
+
+	it("reads the brokers alone from the process environment, as a Kafka-only tool needs", () => {
+		vi.stubEnv("KAFKA_BROKERS", "a:9092,b:9092");
+
+		expect(loadKafkaConnectionEnv()).toMatchObject({ brokers: ["a:9092", "b:9092"] });
 	});
 });
 

@@ -480,10 +480,10 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			},
 			{
 				name: "onQueryChange",
-				type: "(query: string) => void",
+				type: "((query: string) => void)",
 				defaultValue: null,
-				description: "",
-				required: true,
+				description: "Takes what is typed in the search box; a sheet without `searchable` has no box and needs none.",
+				required: false,
 			},
 			{
 				name: "searchPlaceholder",

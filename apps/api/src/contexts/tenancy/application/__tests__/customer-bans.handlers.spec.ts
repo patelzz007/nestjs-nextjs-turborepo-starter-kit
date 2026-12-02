@@ -241,6 +241,12 @@ describe("BanCustomerHandler", () => {
 		expect(store.audit).toEqual([]);
 	});
 
+	it("answers not found when the ban it wrote cannot be read back", async () => {
+		reads.findById = (): Promise<TenantCustomerBanResponse | null> => Promise.resolve(null);
+
+		await expect(ban()).rejects.toBeInstanceOf(TenantCustomerBanNotFoundError);
+	});
+
 	it("refuses a second active ban of the same customer, rolling its audit row back", async () => {
 		await ban();
 

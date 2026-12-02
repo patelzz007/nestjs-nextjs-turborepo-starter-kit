@@ -73,6 +73,14 @@ describe("ReceivedWebhookDetailView", () => {
 		expect(screen.queryByText("Why it was refused or failed")).toBeNull();
 	});
 
+	it("shows a dash for an event type, a claim and a completion that were never recorded", () => {
+		detailQuery.mockReturnValue({ data: { data: { ...RECORD, eventType: null, claimedAt: null, completedAt: null } }, isLoading: false, isError: false });
+		render(<ReceivedWebhookDetailView id={WEBHOOK_ID} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByText("email.bounced")).toBeNull();
+		expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(3);
+	});
+
 	it("shows the full-page skeleton while the webhook loads", () => {
 		detailQuery.mockReturnValue({ data: undefined, isLoading: true, isError: false });
 		render(<ReceivedWebhookDetailView id={WEBHOOK_ID} />, { wrapper: UiKitTestProviders });

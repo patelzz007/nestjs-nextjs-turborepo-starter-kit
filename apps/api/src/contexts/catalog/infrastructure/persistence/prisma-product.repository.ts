@@ -185,8 +185,7 @@ const ProductRepositoryPorts = {
 	listKeyset: PRODUCT_LIST_KEYSET,
 	andWhere: (left: Prisma.ProductWhereInput, right: Prisma.ProductWhereInput): Prisma.ProductWhereInput => ({ AND: [left, right] }),
 	buildFindByIdWhere: (id: string): Prisma.ProductWhereInput => ({ id, deletedAt: null }),
-	buildFindByIdIncludingDeletedWhere: (id: string): Prisma.ProductWhereInput => ({ id }),
-	readDeletedAt: (row: Prisma.ProductGetPayload<Prisma.ProductDefaultArgs>): number | null => (row.deletedAt === null ? null : Number(row.deletedAt)),
+	// No soft-delete cascade, so no "including deleted" read or `deletedAt` reader: those ports serve only the cascade.
 	buildLiveWhere: (id: string): Prisma.ProductWhereInput => ({ id, deletedAt: null }),
 	buildUniqueWhere: (id: string): Prisma.ProductWhereUniqueInput => ({ id }),
 	// Optimistic locking: the update applies only to the live row still at the version the client read.

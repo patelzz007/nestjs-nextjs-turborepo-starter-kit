@@ -20,4 +20,10 @@ describe("MerchantTenantPageError", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 		expect(retry).toHaveBeenCalled();
 	});
+
+	it("leaves the support reference out when the failure has none", () => {
+		render(<MerchantTenantPageError error={new Error("offline")} retry={vi.fn()} />);
+
+		expect(screen.getByRole("alert").textContent).not.toContain("reference");
+	});
 });

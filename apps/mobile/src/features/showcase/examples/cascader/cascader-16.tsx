@@ -4,6 +4,8 @@ import type { CascaderNode } from "@workspace/ui-native/lib/cascader";
 import * as React from "react";
 import { Text } from "react-native";
 
+import { itemAt, type NonEmpty } from "../example-support";
+
 interface Country {
 	readonly code: string;
 	readonly name: string;
@@ -23,7 +25,7 @@ const COUNTRIES: readonly Country[] = [
 
 /** Territories per country: with 8 countries, nearly 3,000 markets. */
 const TERRITORIES_PER_COUNTRY = 370;
-const TIERS: readonly { readonly label: string; readonly tone: BadgeTone }[] = [
+const TIERS: NonEmpty<{ readonly label: string; readonly tone: BadgeTone }> = [
 	{ label: "Gold", tone: "warning" },
 	{ label: "Silver", tone: "neutral" },
 	{ label: "Bronze", tone: "info" },
@@ -34,12 +36,12 @@ const MARKETS: readonly CascaderNode[] = COUNTRIES.flatMap((country: Country): C
 		value: `${country.code}-${String(index + 1)}`,
 		label: `${country.name} territory ${String(index + 1)}`,
 		icon: <Text className="text-body-lg">{country.flag}</Text>,
-		keywords: [TIERS.at(index % TIERS.length)?.label ?? ""],
+		keywords: [itemAt(TIERS, index % TIERS.length).label],
 	})),
 );
 
-/** The market's reach tier. */
-function TierBadge(node: CascaderNode): React.ReactNode {
+/** The market's reach tier; nothing for a node of no known tier. */
+export function TierBadge(node: CascaderNode): React.ReactNode {
 	const tier = TIERS.find((candidate): boolean => (node.keywords ?? []).includes(candidate.label));
 	return tier === undefined ? null : <Badge label={tier.label} tone={tier.tone} size="sm" />;
 }

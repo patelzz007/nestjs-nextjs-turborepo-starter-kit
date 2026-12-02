@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { AnalyticsInterval } from "@workspace/shared";
 import { z } from "zod";
@@ -119,13 +119,28 @@ export function analyticsConcurrencyLimit(requestPoolConnections: number): numbe
 	return Math.max(1, Math.floor(requestPoolConnections / 2));
 }
 
+/** A Prisma failure, the only kind a statement timeout arrives as. */
+const KnownRequestErrorSchema = z.instanceof(Prisma.PrismaClientKnownRequestError);
+
+/** The transaction one aggregate runs in: the caller's bound session, or the platform analytics system operation. */
+type AnalyticsSession = <TResult>(work: (tx: Prisma.TransactionClient) => Promise<TResult>) => Promise<TResult>;
+
+/** The one row an aggregate without GROUP BY returns. */
+function onlyRow<TRow>(rows: readonly TRow[]): TRow {
+	const [row] = rows;
+	if (row === undefined) {
+		throw new AnalyticsAggregateRowMissingError();
+	}
+	return row;
+}
+
 @Injectable()
 export class AnalyticsSqlRunner {
 	private readonly limiter: ConcurrencyLimiter;
 
 	public constructor(
-		private readonly transactions: TenantTransactionService,
-		config: TypedConfigService,
+		@Inject(TenantTransactionService) private readonly transactions: Pick<TenantTransactionService, "withBoundSession" | "withSystemOperation">,
+		@Inject(TypedConfigService) config: Pick<TypedConfigService, "database">,
 	) {
 		this.limiter = new ConcurrencyLimiter(analyticsConcurrencyLimit(databasePoolBudget(config.database.poolMax).request));
 	}
@@ -148,54 +163,41 @@ export class AnalyticsSqlRunner {
 		return scope.kind === "platform" ? this.platformRow(schema, sql) : this.row(schema, sql);
 	}
 
-	public async rows<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow[]> {
-		try {
-			const rows = await this.limiter.run(() =>
-				this.transactions.withBoundSession("Analytics aggregate", async (tx) => {
-					await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(ANALYTICS_STATEMENT_TIMEOUT_MS)}, true)`;
-					return tx.$queryRaw(sql);
-				}),
-			);
-			return schema.array().parse(rows);
-		} catch (error) {
-			if (error instanceof Error && isStatementTimeout(error)) {
-				throw new AnalyticsQueryTimeoutError(error);
-			}
-			throw error;
-		}
+	public rows<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow[]> {
+		return this.aggregate(schema, sql, (work) => this.transactions.withBoundSession("Analytics aggregate", work));
 	}
 
 	/** {@link rows} for a statement that returns exactly one row (an aggregate without GROUP BY). */
 	public async row<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow> {
-		const [row] = await this.rows(schema, sql);
-		if (row === undefined) {
-			throw new AnalyticsAggregateRowMissingError();
-		}
-		return row;
+		return onlyRow(await this.rows(schema, sql));
 	}
 
-	private async platformRows<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow[]> {
+	private platformRows<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow[]> {
+		return this.aggregate(schema, sql, (work) =>
+			this.transactions.withSystemOperation({ operation: PLATFORM_ANALYTICS_READ_OPERATION, reason: "Platform analytics aggregate", actorUserId: null }, work),
+		);
+	}
+
+	private async platformRow<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow> {
+		return onlyRow(await this.platformRows(schema, sql));
+	}
+
+	/** One statement under `statement_timeout` in `session`, its rows parsed with `schema`; a timeout becomes {@link AnalyticsQueryTimeoutError}. */
+	private async aggregate<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql, session: AnalyticsSession): Promise<TRow[]> {
 		try {
 			const rows = await this.limiter.run(() =>
-				this.transactions.withSystemOperation({ operation: PLATFORM_ANALYTICS_READ_OPERATION, reason: "Platform analytics aggregate", actorUserId: null }, async (tx) => {
+				session(async (tx) => {
 					await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(ANALYTICS_STATEMENT_TIMEOUT_MS)}, true)`;
 					return tx.$queryRaw(sql);
 				}),
 			);
 			return schema.array().parse(rows);
 		} catch (error) {
-			if (error instanceof Error && isStatementTimeout(error)) {
-				throw new AnalyticsQueryTimeoutError(error);
+			const failure = KnownRequestErrorSchema.safeParse(error);
+			if (failure.success && isStatementTimeout(failure.data)) {
+				throw new AnalyticsQueryTimeoutError(failure.data);
 			}
 			throw error;
 		}
-	}
-
-	private async platformRow<TRow>(schema: z.ZodType<TRow>, sql: Prisma.Sql): Promise<TRow> {
-		const [row] = await this.platformRows(schema, sql);
-		if (row === undefined) {
-			throw new AnalyticsAggregateRowMissingError();
-		}
-		return row;
 	}
 }

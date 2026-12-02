@@ -7,11 +7,9 @@ export type KanbanId = string | number;
 
 /** `items` with the entry at `from` moved to `to`. */
 function arrayMove<T>(items: readonly T[], from: number, to: number): T[] {
+	// Callers pass positions inside the list, so exactly one entry moves.
 	const next = [...items];
-	const [moved] = next.splice(from, 1);
-	if (moved !== undefined) {
-		next.splice(to, 0, moved);
-	}
+	next.splice(to, 0, ...next.splice(from, 1));
 	return next;
 }
 
@@ -37,6 +35,19 @@ export function findKanbanItem<T>(columns: KanbanValue<T>, getItemValue: (item: 
 	return undefined;
 }
 
+/**
+ * Where an item dropped on `id` lands: a column's end (after its last item) for a column, the item's own place for
+ * an item, or `undefined` when `id` is neither.
+ */
+export function findKanbanDropLocation<T>(columns: KanbanValue<T>, getItemValue: (item: T) => string, id: KanbanId): KanbanItemLocation | undefined {
+	for (const [container, items] of Object.entries(columns)) {
+		if (container === id) {
+			return { container, index: items.length };
+		}
+	}
+	return findKanbanItem(columns, getItemValue, id);
+}
+
 function hasColumn<T>(columns: KanbanValue<T>, id: KanbanId): boolean {
 	return Object.keys(columns).some((key) => key === id);
 }
@@ -56,8 +67,8 @@ export function moveKanbanItem<T>(columns: KanbanValue<T>, getItemValue: (item: 
 	if (target === undefined) {
 		return null;
 	}
-	const sourceItems = columns[from.container] ?? [];
-	const targetItems = columns[target] ?? [];
+	// Both columns exist: one holds the dragged item, the other is the drop column or holds the item dropped on.
+	const { [from.container]: sourceItems = [], [target]: targetItems = [] } = columns;
 
 	if (from.container === target) {
 		const overIndex = overIsColumn ? targetItems.length - 1 : targetItems.findIndex((item) => getItemValue(item) === overId);
@@ -67,13 +78,10 @@ export function moveKanbanItem<T>(columns: KanbanValue<T>, getItemValue: (item: 
 		return { ...columns, [target]: arrayMove(targetItems, from.index, overIndex) };
 	}
 
+	// The item dropped on was found in the target column, so it has a position there; the dragged item is at its own.
 	const overIndex = overIsColumn ? targetItems.length : targetItems.findIndex((item) => getItemValue(item) === overId);
-	const moved = sourceItems.at(from.index);
-	if (moved === undefined || overIndex === NOT_FOUND) {
-		return null;
-	}
 	const nextSource = sourceItems.filter((_item, index) => index !== from.index);
-	const nextTarget = [...targetItems.slice(0, overIndex), moved, ...targetItems.slice(overIndex)];
+	const nextTarget = [...targetItems.slice(0, overIndex), ...sourceItems.slice(from.index, from.index + 1), ...targetItems.slice(overIndex)];
 	return { ...columns, [from.container]: nextSource, [target]: nextTarget };
 }
 
@@ -86,8 +94,10 @@ export function reorderKanbanColumns<T>(columns: KanbanValue<T>, activeId: Kanba
 		return null;
 	}
 	const next: KanbanValue<T> = {};
+	// Every key came from the board itself.
 	for (const key of arrayMove(keys, activeIndex, overIndex)) {
-		next[key] = columns[key] ?? [];
+		const { [key]: items = [] } = columns;
+		next[key] = items;
 	}
 	return next;
 }

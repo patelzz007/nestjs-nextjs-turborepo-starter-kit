@@ -17,6 +17,7 @@ import { destinationHash } from "../../domain/policies/mask-destination";
 import type { EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
 
 const PURPOSE = "notifications.unsubscribe.v1";
+const TokenPartsSchema = z.tuple([z.string(), z.string()]);
 
 export const UnsubscribeTokenPayloadSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("user"), userId: z.uuid(), category: NotificationCategorySchema, tenantId: z.uuid().nullable() }).strict(),
@@ -53,7 +54,12 @@ export class SignedUnsubscribeLinks implements UnsubscribeLinkFactory, Unsubscri
 	}
 
 	public verify(token: string): UnsubscribeTarget {
-		const [payload = "", signature = ""] = token.split(".");
+		// Exactly `<payload>.<signature>`: anything else is not a link this service signed.
+		const parts = TokenPartsSchema.safeParse(token.split("."));
+		if (!parts.success) {
+			throw new InvalidUnsubscribeTokenError();
+		}
+		const [payload, signature] = parts.data;
 		const expected = this.sign(payload);
 		const given = Buffer.from(signature, "base64url");
 		if (given.length !== expected.length || !timingSafeEqual(given, expected)) {

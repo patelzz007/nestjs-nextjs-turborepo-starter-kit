@@ -1,7 +1,7 @@
 import { ApiError, apiRouter, UpgradeRequiredError } from "@workspace/api-client";
 
 import { trackQueryClient } from "../../../test/query-clients";
-import { clearQueryClient, createMobileQueryClient, minimumVersionOf, shouldRetryQuery } from "../query-client";
+import { createMobileQueryClient, minimumVersionOf, shouldRetryQuery } from "../query-client";
 
 function upgradeError(details?: Record<string, string>): UpgradeRequiredError {
 	return new UpgradeRequiredError({ message: "Update", error: "APP_VERSION_UNSUPPORTED", statusCode: 426 }, details === undefined ? {} : { details });
@@ -58,7 +58,10 @@ describe("createMobileQueryClient", () => {
 	});
 });
 
-describe("clearQueryClient", () => {
+// Signing out and test teardown both dispose a client with `clear()`. Before @tanstack/query-core 5.108.4 it
+// dropped mutations without destroying them, so their gc timers kept each one (variables, result) alive; this
+// holds the library to the fix the app relies on.
+describe("QueryClient.clear", () => {
 	const PROFILE_KEY = apiRouter.auth.profile.queryKey(undefined);
 
 	beforeEach(() => {
@@ -69,7 +72,7 @@ describe("clearQueryClient", () => {
 		jest.useRealTimers();
 	});
 
-	it("drops every query and mutation and stops their timers — where clear() leaves the mutations' running", async () => {
+	it("drops every query and mutation and stops all their timers", async () => {
 		const queryClient = trackQueryClient(createMobileQueryClient({ onUpgradeRequired: jest.fn() }));
 		const runMutation = (): Promise<string> =>
 			queryClient
@@ -79,14 +82,10 @@ describe("clearQueryClient", () => {
 
 		queryClient.setQueryData(PROFILE_KEY, "cached");
 		await runMutation();
-		queryClient.clear();
-		// The library's clear() released the query's timer but not the mutation's.
-		expect(jest.getTimerCount()).toBe(1);
-		jest.clearAllTimers();
+		// One gc timer each for the cached query and the finished mutation.
+		expect(jest.getTimerCount()).toBe(2);
 
-		queryClient.setQueryData(PROFILE_KEY, "cached");
-		await runMutation();
-		clearQueryClient(queryClient);
+		queryClient.clear();
 
 		expect(jest.getTimerCount()).toBe(0);
 		expect(queryClient.getQueryCache().getAll()).toHaveLength(0);

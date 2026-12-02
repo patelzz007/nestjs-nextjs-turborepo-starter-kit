@@ -20,7 +20,9 @@ export function BreadcrumbTrail(): React.JSX.Element | null {
 	const { status } = useWebBreadcrumb();
 
 	const renderLink = React.useCallback((item: BreadcrumbItem): React.ReactElement => {
-		return <Link href={appRoute(item.href ?? "#")} />;
+		// The trail links only the crumbs that have an address.
+		const { href = "#" } = item;
+		return <Link href={appRoute(href)} />;
 	}, []);
 
 	return (

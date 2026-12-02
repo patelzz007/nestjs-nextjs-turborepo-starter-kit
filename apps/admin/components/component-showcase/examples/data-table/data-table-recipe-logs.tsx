@@ -62,7 +62,7 @@ const REQUEST_ID_STEP = 7919;
 const START_EPOCH_MS = utcEpochMs(YEAR, MONTH, FIRST_DAY);
 
 /** Picks the item at `index`, wrapping round the list. */
-function cycle<TItem>(items: readonly TItem[], index: number, fallback: TItem): TItem {
+export function cycle<TItem>(items: readonly TItem[], index: number, fallback: TItem): TItem {
 	return items.at(index % items.length) ?? fallback;
 }
 

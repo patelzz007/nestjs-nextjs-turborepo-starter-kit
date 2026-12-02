@@ -36,7 +36,8 @@ type MemoryUrl = Pick<AdapterInterface, "searchParams" | "updateUrl" | "getSearc
 
 const MemoryUrlContext = React.createContext<MemoryUrl | null>(null);
 
-function useMemoryUrlAdapter(): AdapterInterface {
+/** The in-memory URL as nuqs reads it; refuses a caller outside a `UrlStateTestProvider`. */
+export function useMemoryUrlAdapter(): AdapterInterface {
 	const memory = React.use(MemoryUrlContext);
 	if (memory === null) {
 		throw new Error("useUrlState under test needs a UrlStateTestProvider around it.");

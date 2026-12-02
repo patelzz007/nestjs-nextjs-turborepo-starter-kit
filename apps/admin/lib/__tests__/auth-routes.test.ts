@@ -32,6 +32,8 @@ describe("resolveSafeAdminRedirect", () => {
 		expect(resolveSafeAdminRedirect("/merchants/verification?tenantId=org_1", ADMIN_ORIGIN)).toBe("/merchants/verification?tenantId=org_1");
 		expect(resolveSafeAdminRedirect("/authors", ADMIN_ORIGIN)).toBe("/authors");
 		expect(resolveSafeAdminRedirect("/users/./../merchants#top", ADMIN_ORIGIN)).toBe("/merchants#top");
+		// Dot segments that collapse into a protocol-relative path would leave the admin origin.
+		expect(resolveSafeAdminRedirect("/.//evil.example/x", ADMIN_ORIGIN)).toBeNull();
 	});
 
 	it("rejects absolute and protocol-relative URLs", () => {

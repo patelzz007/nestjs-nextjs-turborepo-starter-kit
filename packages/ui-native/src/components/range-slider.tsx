@@ -12,6 +12,7 @@ import { cva } from "class-variance-authority";
 import * as React from "react";
 import { type AccessibilityActionEvent, type GestureResponderEvent, type LayoutChangeEvent, View, type ViewInstance } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import { isInactiveState, resolveControlState } from "../lib/control-state";
 import {
@@ -40,8 +41,8 @@ const HALF = 2;
 
 /** `values` with the thumb at `index` moved to `next`, kept between its neighbours `minDistance` apart and within the bounds. */
 export function moveThumb(values: readonly number[], index: number, next: number, range: SliderRange, minDistance: number): readonly number[] {
-	const lower = index === 0 ? range.min : (values.at(index - 1) ?? range.min) + minDistance;
-	const upper = index === values.length - 1 ? range.max : (values.at(index + 1) ?? range.max) - minDistance;
+	const lower = index === 0 ? range.min : itemAt(values, index - 1, range.min) + minDistance;
+	const upper = index === values.length - 1 ? range.max : itemAt(values, index + 1, range.max) - minDistance;
 	const clamped = Math.min(Math.max(next, lower), upper);
 	return values.map((value: number, position: number): number => (position === index ? clamped : value));
 }
@@ -50,7 +51,7 @@ export function moveThumb(values: readonly number[], index: number, next: number
 export function nearestThumb(values: readonly number[], value: number): number {
 	let best = 0;
 	values.forEach((thumb: number, index: number): void => {
-		if (Math.abs(thumb - value) <= Math.abs((values.at(best) ?? thumb) - value)) {
+		if (Math.abs(thumb - value) <= Math.abs(itemAt(values, best, thumb) - value)) {
 			best = index;
 		}
 	});
@@ -150,8 +151,8 @@ export const RangeSlider = React.memo(
 		const travel = Math.max(trackWidth - thumbSize, NO_WIDTH);
 		const range = React.useMemo((): SliderRange => ({ min, max, step }), [max, min, step]);
 		const offsetOf = (thumb: number): number => sliderFractionOf(thumb, min, max) * travel;
-		const first = value.at(0) ?? min;
-		const last = value.at(-1) ?? max;
+		const first = itemAt(value, 0, min);
+		const last = itemAt(value, -1, max);
 		const filledStyle = { left: offsetOf(first) + thumbSize / HALF, width: Math.max(offsetOf(last) - offsetOf(first), NO_WIDTH) };
 		const measure = React.useCallback((event: LayoutChangeEvent): void => {
 			setTrackWidth(event.nativeEvent.layout.width);
@@ -186,7 +187,7 @@ export const RangeSlider = React.memo(
 				if (isInactive) {
 					return;
 				}
-				const next = moveThumb(value, index, snapSliderValue((value.at(index) ?? min) + direction * step, range), range, minDistance);
+				const next = moveThumb(value, index, snapSliderValue(itemAt(value, index, min) + direction * step, range), range, minDistance);
 				onChange(next);
 				onChangeEnd?.(next);
 			},

@@ -7,7 +7,7 @@ import { PdfViewer, type PdfViewerSource } from "@workspace/ui/components/pdf-vi
 import * as React from "react";
 
 import { triggerBrowserDownload } from "../../../storage/browser-download";
-import { isKybDocumentPreviewable, openExternalDocument } from "./document-utils";
+import { openExternalDocument } from "./document-utils";
 
 export interface MerchantKybDocumentPreviewState {
 	readonly fileName: string;
@@ -29,29 +29,34 @@ function pdfViewerSource(preview: MerchantKybDocumentPreviewState | null): PdfVi
 	return { kind: "url", url: preview.viewUrl, downloadUrl: preview.downloadUrl, fileName: preview.fileName };
 }
 
+/** An image preview's footer actions (a PDF's live in the viewer's own toolbar). */
+function ImagePreviewActions({ preview }: { readonly preview: MerchantKybDocumentPreviewState }): React.JSX.Element {
+	const handleDownload = React.useCallback((): void => {
+		triggerBrowserDownload(preview.downloadUrl, preview.fileName);
+	}, [preview]);
+	const handleViewSource = React.useCallback((): void => {
+		openExternalDocument(preview.viewUrl);
+	}, [preview]);
+	return (
+		<>
+			<Button type="button" variant="outline" onClick={handleViewSource}>
+				View source
+			</Button>
+			<Button type="button" onClick={handleDownload}>
+				Download
+			</Button>
+		</>
+	);
+}
+
 export function MerchantKybDocumentPreviewDialog({ preview, onClose }: MerchantKybDocumentPreviewDialogProps): React.JSX.Element {
 	const open = preview !== null;
 	const pdfSource = React.useMemo((): PdfViewerSource | null => pdfViewerSource(preview), [preview]);
 
-	const handleDownload = React.useCallback((): void => {
-		if (preview === null) {
-			return;
-		}
-		triggerBrowserDownload(preview.downloadUrl, preview.fileName);
-	}, [preview]);
-
-	const handleViewSource = React.useCallback((): void => {
-		if (preview === null) {
-			return;
-		}
-		openExternalDocument(preview.viewUrl);
-	}, [preview]);
-
 	const handleOpenChange = React.useCallback(
-		(nextOpen: boolean): void => {
-			if (!nextOpen) {
-				onClose();
-			}
+		// The dialog has no trigger (the parent opens it through `open`), so it only ever reports closing.
+		(): void => {
+			onClose();
 		},
 		[onClose],
 	);
@@ -67,31 +72,17 @@ export function MerchantKybDocumentPreviewDialog({ preview, onClose }: MerchantK
 					<PdfViewer source={pdfSource} className="h-[min(70vh,720px)]" />
 				) : preview !== null ? (
 					<div className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-muted/30">
-						{isKybDocumentPreviewable(preview.mimeType) ? (
-							<div className="flex h-[min(70vh,720px)] w-full items-center justify-center overflow-auto p-4">
-								<img src={preview.viewUrl} alt={preview.fileName} className="max-h-full max-w-full object-contain" />
-							</div>
-						) : (
-							<div className="flex h-48 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-								Preview is not available for this file type. Use download instead.
-							</div>
-						)}
+						{/* Every accepted KYB type other than PDF is an image (`DocumentMimeType`), so this is the only other view. */}
+						<div className="flex h-[min(70vh,720px)] w-full items-center justify-center overflow-auto p-4">
+							<img src={preview.viewUrl} alt={preview.fileName} className="max-h-full max-w-full object-contain" />
+						</div>
 					</div>
 				) : null}
 				<DialogFooter className="gap-2 sm:gap-0">
 					<Button type="button" variant="outline" onClick={onClose}>
 						Close
 					</Button>
-					{preview !== null && pdfSource === null ? (
-						<>
-							<Button type="button" variant="outline" onClick={handleViewSource}>
-								View source
-							</Button>
-							<Button type="button" onClick={handleDownload}>
-								Download
-							</Button>
-						</>
-					) : null}
+					{preview !== null && pdfSource === null ? <ImagePreviewActions preview={preview} /> : null}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

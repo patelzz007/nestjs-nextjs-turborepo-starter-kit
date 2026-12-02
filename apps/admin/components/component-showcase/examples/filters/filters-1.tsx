@@ -300,7 +300,7 @@ const DIRECTORY: readonly FilterOption[] = Array.from({ length: DIRECTORY_SIZE }
 	label: `Contact ${String(index + 1)}`,
 }));
 
-function searchDirectory(query: string, { signal, cursor }: FilterLoadContext): Promise<FilterLoadResult> {
+export function searchDirectory(query: string, { signal, cursor }: FilterLoadContext): Promise<FilterLoadResult> {
 	const needle = query.trim().toLowerCase();
 	const matches = DIRECTORY.filter((option: FilterOption): boolean => option.label.toLowerCase().includes(needle));
 	const start = cursor === undefined ? 0 : Number(cursor);
@@ -339,7 +339,7 @@ interface StackedOptionsProps {
  * keys its class as `dot` and the other as `star`, that concat no longer even
  * type-checks.
  */
-function StackedDots({ options }: StackedOptionsProps): React.JSX.Element {
+export function StackedDots({ options }: StackedOptionsProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>any status</>;
 	if (options.length === 1) {
@@ -379,7 +379,7 @@ function StackedDots({ options }: StackedOptionsProps): React.JSX.Element {
  * and the empty word it falls back to are kept identical here and in
  * c-filters-7. One concept, one implementation, across both examples.
  */
-function StackedStars({ options }: StackedOptionsProps): React.JSX.Element {
+export function StackedStars({ options }: StackedOptionsProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>any priority</>;
 	if (options.length === 1) {
@@ -409,7 +409,7 @@ interface FaceProps {
 }
 
 /** A teammate's face, or the icon that stands in for nobody. */
-function Face({ option }: FaceProps): React.JSX.Element {
+export function Face({ option }: FaceProps): React.JSX.Element {
 	const entry = TEAM.find((candidate: TeamEntry): boolean => candidate.value === option.value);
 	return entry === undefined ? <Unassigned /> : <Person name={entry.label} />;
 }

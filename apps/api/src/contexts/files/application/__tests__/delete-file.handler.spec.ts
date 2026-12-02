@@ -4,7 +4,7 @@ import { FixedClock } from "../../../../platform/application/__tests__/fixed-clo
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { AuthorizationError } from "../../../../platform/application/errors/app-error";
 import type { StoredFileObject } from "../../domain/aggregates/stored-file.aggregate";
-import { FileInUseAsRewardImageError, KybEvidenceRetainedError } from "../../domain/errors/files.errors";
+import { FileInUseAsBroadcastImageError, FileInUseAsRewardImageError, KybEvidenceRetainedError } from "../../domain/errors/files.errors";
 import { FileDeleted } from "../../domain/events/file-deleted.event";
 import { DeleteFileCommand } from "../commands/delete-file/delete-file.command";
 import { DeleteFileHandler } from "../commands/delete-file/delete-file.handler";
@@ -17,6 +17,7 @@ import {
 	InMemoryStoredFileReads,
 	InMemoryStoredFiles,
 	NOW,
+	OTHER_FILE_ID,
 	RecordingAccessRule,
 	UPLOADER_ID,
 	filesScope,
@@ -75,6 +76,17 @@ describe("DeleteFileHandler", () => {
 		expect(raced.uow.rolledBack).toHaveLength(1);
 	});
 
+	it("is not found when the row is gone by the time the deletion locks it", async () => {
+		const fixture = setup();
+		const deletion = new FileDeletion(fixture.uow, new FileReferenceGuardRegistry(), new FixedClock(NOW));
+
+		await expect(deletion.delete(userActor(), { fileId: OTHER_FILE_ID, category: "MERCHANT_KYB", tenantId: null }, UPLOADER_ID)).rejects.toMatchObject({
+			code: "FILE_NOT_FOUND",
+		});
+		expect(fixture.files.locked).toEqual([OTHER_FILE_ID]);
+		expect(fixture.uow.rolledBack).toHaveLength(1);
+	});
+
 	it("saves nothing when the owner denies the delete", async () => {
 		const fixture = setup();
 		fixture.rule.denial = new AuthorizationError({ code: "FILE_DELETE_FORBIDDEN", message: "no" });
@@ -87,6 +99,7 @@ describe("DeleteFileHandler", () => {
 	it.each<[FileReferenceBlock, new () => Error]>([
 		["KYB_EVIDENCE", KybEvidenceRetainedError],
 		["REWARD_IMAGE", FileInUseAsRewardImageError],
+		["BROADCAST_IMAGE", FileInUseAsBroadcastImageError],
 	])("refuses when an owner's guard reports %s, and rolls back", async (block, error) => {
 		const fixture = setup(storedFileState({ status: "READY" }), new Map([[FILE_ID, block]]));
 

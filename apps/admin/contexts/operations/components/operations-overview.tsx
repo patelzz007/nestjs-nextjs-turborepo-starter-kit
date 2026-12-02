@@ -4,12 +4,18 @@
 // heartbeat, every dependency's latest check and the open alerts — refreshed every 10 seconds.
 
 import { useAuth } from "@workspace/client/lib/contexts/identity";
-import { OPS_SAMPLE_INTERVAL_MS, type OpsDependencyStatus, type OpsInstance, type OpsServerCredentials, type OpsServerProvider } from "@workspace/shared";
+import {
+	OPS_SAMPLE_INTERVAL_MS,
+	OpsServerProviderSchema,
+	type OpsDependencyStatus,
+	type OpsInstance,
+	type OpsServerCredentials,
+	type OpsServerProvider,
+} from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@workspace/ui/components/empty";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, type SelectOption, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
 import { DataTable, type DataTableEmptyState, type DataTableFeatures, type DataTablePreferences, type DataTableSearch } from "@workspace/ui/components/data-table";
@@ -173,10 +179,9 @@ function RegisterServerDialog({ onClose }: { readonly onClose: () => void }): Re
 	const handleOpenChange = useCloseOnDismiss(onClose);
 	const handleName = useTextField(setName);
 	const handleProviderServerId = useTextField(setProviderServerId);
+	// The select has no clear, so it always reports one of its providers.
 	const handleProvider = React.useCallback((next: OpsServerProvider | null): void => {
-		if (next !== null) {
-			setProvider(next);
-		}
+		setProvider(OpsServerProviderSchema.parse(next));
 	}, []);
 	const handleSubmit = React.useCallback(
 		(event: React.SubmitEvent<HTMLFormElement>): void => {
@@ -199,13 +204,11 @@ function RegisterServerDialog({ onClose }: { readonly onClose: () => void }): Re
 				</DialogHeader>
 				<form className="space-y-4" onSubmit={handleSubmit}>
 					<div className="space-y-1">
-						<Label htmlFor="server-name">Name</Label>
-						<Input id="server-name" value={name} onChange={handleName} placeholder="web-01" required maxLength={100} />
+						<Input id="server-name" label="Name" value={name} onChange={handleName} placeholder="web-01" required maxLength={100} />
 					</div>
 					<div className="space-y-1">
-						<Label htmlFor="server-provider">Where it runs</Label>
 						<Select items={PROVIDER_OPTIONS} value={provider} onValueChange={handleProvider}>
-							<SelectTrigger id="server-provider" className="w-full">
+							<SelectTrigger id="server-provider" label="Where it runs" className="w-full">
 								<SelectValue>
 									<ProviderIcon provider={provider} />
 									<span className="truncate">{PROVIDER_LABELS[provider]}</span>
@@ -225,8 +228,14 @@ function RegisterServerDialog({ onClose }: { readonly onClose: () => void }): Re
 					</div>
 					{isCloud ? (
 						<div className="space-y-1">
-							<Label htmlFor="server-provider-id">{PROVIDER_LABELS[provider]} server id (optional)</Label>
-							<Input id="server-provider-id" value={providerServerId} onChange={handleProviderServerId} placeholder="512345678" maxLength={64} />
+							<Input
+								id="server-provider-id"
+								label={`${PROVIDER_LABELS[provider]} server id (optional)`}
+								value={providerServerId}
+								onChange={handleProviderServerId}
+								placeholder="512345678"
+								maxLength={64}
+							/>
 						</div>
 					) : null}
 					<DialogFooter>

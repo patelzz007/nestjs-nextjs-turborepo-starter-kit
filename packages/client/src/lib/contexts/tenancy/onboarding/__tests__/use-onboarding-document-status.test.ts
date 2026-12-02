@@ -60,6 +60,14 @@ describe("pollOnboardingDocumentStatus", () => {
 		expect(states.at(-1)).toEqual({ kind: "closed" });
 	});
 
+	it("reads the closed code as closed even when a proxy changed the status", async () => {
+		const closed = new ApiError({ message: "Onboarding is closed", error: "MERCHANT_ONBOARDING_DOCUMENTS_CLOSED", statusCode: 400 });
+
+		const { states } = await run(["SCANNING", closed]);
+
+		expect(states.at(-1)).toEqual({ kind: "closed" });
+	});
+
 	it("reports any other failure", async () => {
 		const { states } = await run([new Error("offline")]);
 

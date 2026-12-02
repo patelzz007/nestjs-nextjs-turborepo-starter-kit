@@ -4,7 +4,7 @@ import { TENANT_ROLE_LABELS } from "@/contexts/tenancy/lib/tenant/role-labels";
 import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-messages";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import {
-	LIST_SLOT_INDEX,
+	firstIssueMessage,
 	TenantMemberInviteFieldsSchema,
 	TenantMemberInviteSchema,
 	type LocationResponse,
@@ -15,7 +15,6 @@ import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@workspace/ui/components/dialog";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, type SelectOption } from "@workspace/ui/components/select";
 import { toastMessage } from "@workspace/ui/components/toast";
 import * as React from "react";
@@ -66,17 +65,15 @@ export function InviteTeammateDialog({ tenantSlug, locations, onClose, onInvited
 	const handleEmailChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
 		setValues((current) => ({ ...current, email: event.target.value }));
 	}, []);
+	// The selects offer only the schema's values; anything else (a cleared select) keeps the current choice.
 	const handleRoleChange = React.useCallback((value: string | null): void => {
-		const parsed = TenantMemberInviteFieldsSchema.shape.role.safeParse(value);
-		if (parsed.success) {
-			setValues((current) => ({ ...current, role: parsed.data }));
-		}
+		setValues((current) => ({ ...current, role: TenantMemberInviteFieldsSchema.shape.role.catch(current.role).parse(value) }));
 	}, []);
 	const handleScopeChange = React.useCallback((value: string | null): void => {
-		const parsed = TenantMemberInviteFieldsSchema.shape.locationScopeType.safeParse(value);
-		if (parsed.success) {
-			setValues((current) => ({ ...current, locationScopeType: parsed.data, locationIds: parsed.data === "ALL_LOCATIONS" ? [] : current.locationIds }));
-		}
+		setValues((current) => {
+			const locationScopeType = TenantMemberInviteFieldsSchema.shape.locationScopeType.catch(current.locationScopeType).parse(value);
+			return { ...current, locationScopeType, locationIds: locationScopeType === "ALL_LOCATIONS" ? [] : current.locationIds };
+		});
 	}, []);
 	const handleLocationToggle = React.useCallback((locationId: string, checked: boolean): void => {
 		setValues((current) => ({ ...current, locationIds: checked ? [...current.locationIds, locationId] : current.locationIds.filter((id) => id !== locationId) }));
@@ -88,7 +85,7 @@ export function InviteTeammateDialog({ tenantSlug, locations, onClose, onInvited
 			setError(null);
 			const parsed = TenantMemberInviteSchema.safeParse(values);
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Enter a valid email and role.");
+				setError(firstIssueMessage(parsed.error, "Enter a valid email and role."));
 				return;
 			}
 			inviteMutation.mutate({
@@ -111,14 +108,20 @@ export function InviteTeammateDialog({ tenantSlug, locations, onClose, onInvited
 						<DialogDescription>They get an email link to join with the role and stores you choose.</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-2">
-						<Label htmlFor="invite-email">Email address</Label>
-						<Input id="invite-email" type="email" autoComplete="email" value={values.email} onChange={handleEmailChange} disabled={inviteMutation.isPending} />
+						<Input
+							id="invite-email"
+							label="Email address"
+							type="email"
+							autoComplete="email"
+							value={values.email}
+							onChange={handleEmailChange}
+							disabled={inviteMutation.isPending}
+						/>
 					</div>
 					<div className="grid gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
-							<Label htmlFor="invite-role">Role</Label>
 							<Select items={INVITE_ROLES} value={values.role} onValueChange={handleRoleChange} disabled={inviteMutation.isPending}>
-								<SelectTrigger id="invite-role">
+								<SelectTrigger id="invite-role" label="Role">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
@@ -131,9 +134,8 @@ export function InviteTeammateDialog({ tenantSlug, locations, onClose, onInvited
 							</Select>
 						</div>
 						<div className="space-y-2">
-							<Label htmlFor="invite-location-scope">Stores</Label>
 							<Select items={LOCATION_SCOPE_OPTIONS} value={values.locationScopeType} onValueChange={handleScopeChange} disabled={inviteMutation.isPending}>
-								<SelectTrigger id="invite-location-scope">
+								<SelectTrigger id="invite-location-scope" label="Stores">
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>

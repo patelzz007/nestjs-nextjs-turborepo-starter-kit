@@ -2,11 +2,12 @@
 
 // The data grid table's header (enhancement 8.1: split from table-engine-table.tsx): the head rows and cells, the resize handle and its indicator.
 
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import {
 	type TableEngineColumn,
 	type TableEngineCoreTable,
 	type TableEngineGridVisitor,
+	clampTableEngineColumnSize,
 	getColumnHeaderLabel,
 	getTableEngineHeaderSpans,
 	useTableEngine,
@@ -134,8 +135,9 @@ export function TableEngineTableHeadRowCell<TData extends RowData>({
 	const colSpan = coveredHeaders.reduce((sum, covered) => sum + covered.colSpan, header.colSpan);
 	const size = coveredHeaders.reduce((sum, covered) => sum + covered.getSize(), header.getSize());
 	const resizeColumn = getTableEngineHeadCellResizeHeader(header, coveredHeaders).column;
-	const firstLeaf = leafColumns.at(0) ?? column;
-	const lastLeaf = leafColumns.at(-1) ?? column;
+	// A header always has at least one leaf; the column itself stands in for an empty list.
+	const firstLeaf = itemAt(leafColumns, LIST_SLOT_INDEX.first, column);
+	const lastLeaf = itemAt(leafColumns, -1, column);
 	const isPinned = firstLeaf.getIsPinned();
 	const isFirstStartPinned = isPinned === "start" && firstLeaf.getIsFirstColumn("start");
 	const isLastStartPinned = isPinned === "start" && lastLeaf.getIsLastColumn("start");
@@ -272,8 +274,9 @@ export function TableEngineTableHeadRowCellResize<TData extends RowData>({ heade
 	useTableEngineAtom(table.atoms.columnResizing, selectIsResizingColumn);
 	// A group's handle sits on its edge leaf's boundary: the last leaf, or the first for an end-pinned group.
 	const leafColumns = getTableEngineHeaderLeafColumns(header);
-	const isPinned = (leafColumns.at(0) ?? column).getIsPinned();
-	const edgeColumn = (isPinned === "end" ? leafColumns.at(0) : leafColumns.at(-1)) ?? column;
+	const firstLeaf = itemAt(leafColumns, LIST_SLOT_INDEX.first, column);
+	const isPinned = firstLeaf.getIsPinned();
+	const edgeColumn = isPinned === "end" ? firstLeaf : itemAt(leafColumns, -1, column);
 	const isLastVisibleColumn = getTableEngineTableColumnEdges(table, edgeColumn.id).isLast;
 	const hidesLastCenterLine = tableLayout.columnsPinnable && edgeColumn.getIsLastColumn("center") && hasTableEngineTableRightPinnedColumns(table);
 	const isResizeModeOnEnd = isOnEndResizeMode(tableLayout, table);
@@ -326,8 +329,7 @@ export function TableEngineTableHeadRowCellResize<TData extends RowData>({ heade
 			// The arrow follows the edge the handle sits on: mirrored for RTL and end-pinned columns.
 			const grows = (event.key === "ArrowRight") !== isMirroredResize(table, column);
 			const next = column.getSize() + (grows ? RESIZE_KEYBOARD_STEP_PX : -RESIZE_KEYBOARD_STEP_PX);
-			const { minSize, maxSize } = column.columnDef;
-			const clamped = Math.min(Math.max(next, minSize ?? 0), maxSize ?? Number.POSITIVE_INFINITY);
+			const clamped = clampTableEngineColumnSize(next, column.columnDef);
 			table.setColumnSizing((old) => ({ ...old, [column.id]: clamped }));
 		},
 		[table, column],

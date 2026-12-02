@@ -2,6 +2,7 @@
 
 import type * as React from "react";
 
+import { itemAt } from "@workspace/shared";
 import { DataTable, type DataTableColumns, type DataTableLayout, type DataTableVirtualize } from "@workspace/ui/components/data-table";
 
 import { NUMERIC_COLUMN_META } from "./data-table-sample";
@@ -20,24 +21,24 @@ const BASE_SALES = 1200;
 const STORE_STEP = 37;
 const WEEK_STEP = 11;
 
-const STORES: readonly StoreSales[] = Array.from({ length: STORE_COUNT }, (_store, store) => ({
+export const STORES: readonly StoreSales[] = Array.from({ length: STORE_COUNT }, (_store, store) => ({
 	id: `store-${String(store + 1)}`,
 	store: `Store ${String(store + 1)}`,
 	weeks: Array.from({ length: WEEK_COUNT }, (_week, week) => BASE_SALES + store * STORE_STEP + week * WEEK_STEP),
 }));
 
-function getStoreId(row: StoreSales): string {
+export function getStoreId(row: StoreSales): string {
 	return row.id;
 }
 
 const sales = new Intl.NumberFormat("en-US");
 
-const COLUMNS: DataTableColumns<StoreSales> = [
+export const STORE_SALES_COLUMNS: DataTableColumns<StoreSales> = [
 	{ accessorKey: "store", header: "Store", size: 140, enableHiding: false },
 	...Array.from({ length: WEEK_COUNT }, (_week, week): DataTableColumns<StoreSales>[number] => ({
 		id: `week-${String(week + 1)}`,
 		header: `W${String(week + 1)}`,
-		accessorFn: (row: StoreSales): number => row.weeks.at(week) ?? 0,
+		accessorFn: (row: StoreSales): number => itemAt(row.weeks, week, 0),
 		cell: ({ getValue }): string => sales.format(Number(getValue())),
 		size: 96,
 		meta: NUMERIC_COLUMN_META,
@@ -51,5 +52,5 @@ const LAYOUT: DataTableLayout = { maxHeight: MAX_BODY_HEIGHT, stickyHeader: true
 const VIRTUALIZE: DataTableVirtualize = { rows: true, columns: true };
 
 export function DataTable17Example(): React.JSX.Element {
-	return <DataTable data={STORES} columns={COLUMNS} getRowId={getStoreId} layout={LAYOUT} virtualize={VIRTUALIZE} />;
+	return <DataTable data={STORES} columns={STORE_SALES_COLUMNS} getRowId={getStoreId} layout={LAYOUT} virtualize={VIRTUALIZE} />;
 }

@@ -18,7 +18,7 @@ import GithubCommitScreen, { INVALID_COMMIT_LINK_MESSAGE } from "../../../app/(a
 import ProfileScreen from "../../../app/(app)/profile/index";
 // The whole module: the router reads `unstable_settings` (the profile first in its stack) from it, as in the app.
 import * as ProfileLayoutModule from "../../../app/(app)/profile/_layout";
-import { COMMIT_SHA_COPIED_MESSAGE, MORE_FILES_ON_GITHUB } from "../../../contexts/integrations-github";
+import { COMMIT_SHA_COPIED_MESSAGE, COMMIT_SHA_COPY_FAILED_MESSAGE, MORE_FILES_ON_GITHUB } from "../../../contexts/integrations-github";
 
 jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(() => Promise.resolve(true)) }));
 
@@ -132,6 +132,25 @@ describe("A GitHub commit", () => {
 
 		expect(Clipboard.setStringAsync).toHaveBeenCalledWith(SHA);
 		expect(within(await screen.findByTestId("app-toast")).getByText(COMMIT_SHA_COPIED_MESSAGE)).toBeOnTheScreen();
+	});
+
+	it("says so when the SHA cannot be copied", async () => {
+		jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("no clipboard"));
+		stubApi({ [COMMIT]: ok(githubCommitDetailJson(1)) });
+		await renderSignedIn(COMMIT_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: `Commit ${SHA.slice(0, 7)}` }));
+
+		expect(within(await screen.findByTestId("app-toast")).getByText(COMMIT_SHA_COPY_FAILED_MESSAGE)).toBeOnTheScreen();
+	});
+
+	it("shows a headline-only root commit without a body or parents", async () => {
+		stubApi({ [COMMIT]: ok(githubCommitDetailJson(1, { message: "feat: add contributions", parents: [] })) });
+		await renderSignedIn(COMMIT_URL);
+
+		expect(await screen.findByRole("header", { name: "feat: add contributions" })).toBeOnTheScreen();
+		expect(screen.queryByText("Shows each commit's changed files.")).toBeNull();
+		expect(screen.queryByText(/^Parent/u)).toBeNull();
 	});
 
 	it("opens the commit on GitHub, and explains when it cannot", async () => {

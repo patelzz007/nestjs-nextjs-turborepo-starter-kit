@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { deviceIdCookieToSet, deviceIdHeaders, readCookieValue } from "../device-id";
+import { browserDeviceIdHeaders, deviceIdCookieToSet, deviceIdHeaders, readCookieValue } from "../device-id";
 
 // Reading a bundle and batching exposures are shared with the mobile app: their tests live in @workspace/shared.
 
@@ -10,6 +10,18 @@ describe("device id", () => {
 	it("reads one cookie out of a Cookie header", () => {
 		expect(readCookieValue(`theme=dark; flagDeviceId=${DEVICE}; other=1`, "flagDeviceId")).toBe(DEVICE);
 		expect(readCookieValue("theme=dark", "flagDeviceId")).toBeNull();
+	});
+
+	it("sends no header outside a browser, and this page's device id inside one", () => {
+		expect(browserDeviceIdHeaders()).toStrictEqual({});
+
+		vi.stubGlobal("window", {});
+		vi.stubGlobal("document", { cookie: `flagDeviceId=${encodeURIComponent(DEVICE)}` });
+		try {
+			expect(Object.values(browserDeviceIdHeaders())).toStrictEqual([DEVICE]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it("sends the header only for a real device id", () => {

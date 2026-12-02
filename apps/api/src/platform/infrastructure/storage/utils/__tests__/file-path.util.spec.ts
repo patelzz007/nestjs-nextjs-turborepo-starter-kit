@@ -1,12 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { buildFinalStoragePath, buildPublicVariantPath, buildStagingPath, isStagingPath, stripFileExtension, type BuildFileObjectPathInput } from "../file-path.util";
+import {
+	buildFinalStoragePath,
+	buildPublicVariantPath,
+	buildStagingPath,
+	extensionForMimeType,
+	isStagingPath,
+	stripFileExtension,
+	type BuildFileObjectPathInput,
+} from "../file-path.util";
 
 describe("file-path.util", () => {
 	it("strips trailing extensions before rebuilding from MIME type", () => {
 		expect(stripFileExtension("certificate.jpeg")).toBe("certificate");
 		expect(stripFileExtension("photo.jpg")).toBe("photo");
 		expect(stripFileExtension("no-extension")).toBe("no-extension");
+		expect(stripFileExtension(".env")).toBe(".env");
+		expect(stripFileExtension("archive.backup2026")).toBe("archive.backup2026");
+	});
+
+	it("names each stored type's extension, and anything else bin", () => {
+		expect(["image/jpeg", "image/png", "image/webp", "image/avif", "application/pdf", "text/plain"].map(extensionForMimeType)).toStrictEqual([
+			"jpg",
+			"png",
+			"webp",
+			"avif",
+			"pdf",
+			"bin",
+		]);
 	});
 
 	it("builds ephemeral staging paths per category", () => {

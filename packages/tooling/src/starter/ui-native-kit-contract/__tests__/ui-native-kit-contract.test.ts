@@ -28,6 +28,11 @@ describe("kitContractProblems", () => {
 		]);
 	});
 
+	it("flags an exported component constant that is not memoised, but not a context", () => {
+		const source = `${COMPLIANT}\nexport const Chip = React.forwardRef(ChipImpl);\nexport const ChipContext = React.createContext(null);`;
+		expect(kitContractProblems("button", source, true)).toStrictEqual(["Chip is not wrapped in React.memo"]);
+	});
+
 	it("flags hardcoded values, but not when a comment only names them", () => {
 		const withValues = `${COMPLIANT}\nconst a = "w-[13px]"; const b = "#ffffff"; <View style={{ flex: 1 }} />; const c = "font-semibold";`;
 		// The style literal is also an inline object in a JSX prop: five problems from four lines.

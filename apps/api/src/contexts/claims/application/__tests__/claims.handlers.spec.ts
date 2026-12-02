@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DAY_MS, epochMs, RewardClaimListQuerySchema, type RewardClaimListQuery, type RewardClaimResponse, type PaginatedServiceResult } from "@workspace/shared";
+import {
+	DAY_MS,
+	epochMs,
+	RewardClaimListQuerySchema,
+	RewardClaimResponseSchema,
+	type RewardClaimListQuery,
+	type RewardClaimResponse,
+	type PaginatedServiceResult,
+} from "@workspace/shared";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import { ReferrerCredited } from "../../../referrals/public-api";
@@ -17,11 +25,14 @@ import {
 	OtpMissingError,
 	OtpRequiredError,
 } from "../../domain/errors/claims.errors";
+import { RewardClaimed } from "../../domain/events/claim.events";
 import { CLAIM_HOLD_TTL_MS } from "../../domain/value-objects/claim-rules.value-object";
 import { ClaimRewardCommand } from "../commands/claim-reward/claim-reward.command";
 import { ClaimRewardHandler } from "../commands/claim-reward/claim-reward.handler";
 import { ExpireOverdueClaimsCommand } from "../commands/expire-overdue-claims/expire-overdue-claims.command";
 import { ExpireOverdueClaimsHandler } from "../commands/expire-overdue-claims/expire-overdue-claims.handler";
+import { ExpireOverdueReferrerClaimsCommand } from "../commands/expire-overdue-referrer-claims/expire-overdue-referrer-claims.command";
+import { ExpireOverdueReferrerClaimsHandler } from "../commands/expire-overdue-referrer-claims/expire-overdue-referrer-claims.handler";
 import { IssueClaimQrCodesCommand } from "../commands/issue-claim-qr-codes/issue-claim-qr-codes.command";
 import { IssueClaimQrCodesHandler } from "../commands/issue-claim-qr-codes/issue-claim-qr-codes.handler";
 import { RequestClaimOtpCommand } from "../commands/request-claim-otp/request-claim-otp.command";
@@ -181,6 +192,17 @@ describe("RequestClaimOtpHandler", () => {
 		expect(store.emails.sent).toHaveLength(1);
 		expect(email?.props).toMatchObject({ to: "jane@example.com", otpCode: "123456" });
 	});
+
+	it("refuses a customer whose claimant record is gone", async () => {
+		store.claimants.profiles.delete(USER);
+
+		await expect(
+			new RequestClaimOtpHandler(store.uow, codes, new SequentialIds("otp"), store.clock, store.tiers).execute(
+				new RequestClaimOtpCommand(customer(USER), { rewardId: REWARD, phone: PHONE }),
+			),
+		).rejects.toBeInstanceOf(ClaimantNotFoundError);
+		expect(store.emails.sent).toEqual([]);
+	});
 });
 
 describe("IssueClaimQrCodesHandler", () => {
@@ -221,6 +243,39 @@ describe("Claim expiry", () => {
 		expect(store.inventory).toMatchObject({ remaining: 9, reserved: 1 });
 		expect(store.rewardAudit.entries.map((entry) => [entry.action, entry.tenantId])).toEqual([["reward.claim_expired", "org-1"]]);
 	});
+
+	const job = systemActor("queue.claims.expire_pending", "job", null, "expire claims", null);
+
+	it("expires overdue referrer-credit claims on their own run", async () => {
+		store.claims.seed({ id: "credit-1", userId: USER, rewardId: REWARD, isReferrerCredit: true, claimExpiresAt: epochMs(NOW - 1) });
+		store.claims.seed({ id: "claim-1", userId: USER, rewardId: REWARD, claimExpiresAt: epochMs(NOW - 1) });
+
+		await expect(new ExpireOverdueReferrerClaimsHandler(store.uow, store.clock).execute(new ExpireOverdueReferrerClaimsCommand(job))).resolves.toEqual({
+			expired: 1,
+			skipped: 0,
+		});
+		expect(store.claims.rows.get("claim-1")?.status).toBe("PENDING");
+	});
+
+	it("skips a claim that vanished or that a checkout redeemed first", async () => {
+		store.claims.seed({ id: "claim-1", userId: USER, rewardId: REWARD, claimExpiresAt: epochMs(NOW - 1) });
+		const listOverdue = store.claims.listOverdue.bind(store.claims);
+		store.claims.listOverdue = async (...args: Parameters<typeof listOverdue>): ReturnType<typeof listOverdue> => [
+			...(await listOverdue(...args)),
+			{ claimId: "vanished", tenantId: "org-1" },
+		];
+		store.claims.moveBeforeNextSave("claim-1", "REDEEMED");
+
+		await expect(new ExpireOverdueClaimsHandler(store.uow, store.clock).execute(new ExpireOverdueClaimsCommand(job))).resolves.toEqual({ expired: 0, skipped: 2 });
+	});
+
+	it("finishes the run before rethrowing the first claim that failed", async () => {
+		store.claims.seed({ id: "claim-1", userId: USER, rewardId: REWARD, claimExpiresAt: epochMs(NOW - 1) });
+		store.inventory.release = (): Promise<void> => Promise.reject(new Error("inventory down"));
+
+		await expect(new ExpireOverdueClaimsHandler(store.uow, store.clock).execute(new ExpireOverdueClaimsCommand(job))).rejects.toThrow("inventory down");
+		expect(store.claims.rows.get("claim-1")?.status).toBe("PENDING");
+	});
 });
 
 describe("ClaimRedemptionApplicationService", () => {
@@ -249,6 +304,31 @@ describe("ClaimRedemptionApplicationService", () => {
 		expect(store.eventNames()).toEqual(["claims.ClaimRedeemed"]);
 		await expect(service().redeem(["claim-2"], NOW)).rejects.toBeInstanceOf(ClaimNoLongerRedeemableError);
 		await expect(service().redeem(["claim-1"], NOW)).rejects.toBeInstanceOf(ClaimNoLongerRedeemableError);
+	});
+
+	it("redeems a checkout's claims in id order, whatever order the till sent them in", async () => {
+		store.claims.seed({ id: "claim-b", userId: USER, rewardId: REWARD });
+		store.claims.seed({ id: "claim-a", userId: USER, rewardId: REWARD });
+
+		await service().redeem(["claim-b", "claim-a"], NOW);
+
+		expect(store.eventNames()).toEqual(["claims.ClaimRedeemed", "claims.ClaimRedeemed"]);
+		expect([store.claims.rows.get("claim-a")?.status, store.claims.rows.get("claim-b")?.status]).toEqual(["REDEEMED", "REDEEMED"]);
+	});
+
+	it("refuses a claim another checkout redeemed between the read and the save", async () => {
+		store.claims.seed({ id: "claim-1", userId: USER, rewardId: REWARD });
+		store.claims.moveBeforeNextSave("claim-1", "REDEEMED");
+
+		await expect(service().redeem(["claim-1"], NOW)).rejects.toBeInstanceOf(ClaimNoLongerRedeemableError);
+	});
+
+	it("finds nothing without a code, and maps claims to their rewards (none asked, none read)", async () => {
+		store.claims.seed({ id: "claim-1", userId: USER, rewardId: REWARD });
+
+		await expect(service().findMerchantClaim({}, "org-1")).resolves.toBeNull();
+		await expect(service().rewardIdsOf([])).resolves.toEqual(new Map());
+		await expect(service().rewardIdsOf(["claim-1", "missing"])).resolves.toEqual(new Map([["claim-1", REWARD]]));
 	});
 });
 
@@ -286,6 +366,29 @@ describe("Reward notices (ADR 070)", () => {
 			`reward-rejected:${REVIEWED_REWARD}:${String(NOW)}`,
 			`reward-rejected:${REVIEWED_REWARD}:${String(NOW + DAY_MS)}`,
 		]);
+	});
+
+	it("tells every owner a scheduled reward went live by itself", async () => {
+		withOwners(["owner-1"]);
+
+		await new RecordOwnerNoticesOnRewardReview().handle(new RewardAutoPublished(NOW, facts), store.scope);
+
+		expect(store.notify.notifications.map((notification) => [notification.typeKey, notification.dedupeKey])).toEqual([
+			["rewards.reward-auto-published", `reward-auto-published:${REVIEWED_REWARD}:${String(NOW)}`],
+		]);
+	});
+
+	it("handles only its own review and credit events", () => {
+		const review = new RecordOwnerNoticesOnRewardReview();
+		const credit = new RecordNotificationOnReferrerCredited();
+		const claimed = new RewardClaimed(NOW, { claimId: "claim-1", userId: USER, rewardId: REWARD, isReferrerCredit: false });
+
+		expect(
+			[new RewardApproved(NOW, facts, "admin-1"), new RewardAutoPublished(NOW, facts), new RewardRejected(NOW, facts, "admin-1", "No"), claimed].map((event) =>
+				review.accepts(event),
+			),
+		).toEqual([true, true, true, false]);
+		expect([claimed].map((event) => credit.accepts(event))).toEqual([false]);
 	});
 
 	it("writes nothing for a tenant without owners", async () => {
@@ -335,6 +438,29 @@ describe("ConsumerClaimsApplicationService", () => {
 			},
 		};
 	}
+
+	it("answers the caller's own claim, and refuses a caller who is not signed in", async () => {
+		const found: RewardClaimResponse = RewardClaimResponseSchema.parse({
+			id: "0193f2c4-0000-7000-8000-0000000c0001",
+			rewardId: "0193f2c4-0000-7000-8000-0000000c0002",
+			rewardTitle: "Free latte",
+			status: "PENDING",
+			claimedAt: NOW,
+			claimExpiresAt: NOW + 1,
+			redeemedAt: null,
+			isReferrerCredit: false,
+			createdAt: NOW,
+			updatedAt: NOW,
+			isDeleted: false,
+			deletedAt: null,
+		});
+		const service = new ConsumerClaimsApplicationService(recordingReads(found));
+
+		await expect(service.getMyClaim(customer(USER), { claimId: found.id })).resolves.toBe(found);
+		await expect(service.getMyClaim(systemActor("queue.claims.expire_pending", "job", null, "job", null), { claimId: found.id })).rejects.toThrow(
+			"A signed-in user is required",
+		);
+	});
 
 	it("answers not found when the read model has no such claim for the caller", async () => {
 		await expect(new ConsumerClaimsApplicationService(recordingReads(null)).getMyClaim(customer(USER), { claimId: "claim-9" })).rejects.toBeInstanceOf(ClaimNotFoundError);

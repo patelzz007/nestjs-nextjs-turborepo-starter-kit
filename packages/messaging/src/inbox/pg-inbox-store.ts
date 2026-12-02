@@ -1,4 +1,4 @@
-import { newRowId } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, newRowId } from "@workspace/shared";
 
 import pg from "pg";
 
@@ -377,7 +377,7 @@ export class PgInboxStore implements InboxStore, RetentionStore, FlagAnalyticsSt
 			try {
 				await client.query("ROLLBACK");
 			} catch (rollbackError) {
-				brokenConnection = rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
+				brokenConnection = caughtValueError(CaughtValueSchema.safeParse(rollbackError).data);
 			}
 			throw error;
 		} finally {

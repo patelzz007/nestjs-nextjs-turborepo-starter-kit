@@ -1,9 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import {
 	adminMfaRecoveryListQuery,
 	adminUserListQuery,
-	assertNever,
 	epochMs,
 	nowEpochMs,
 	parseUserPreferenceValue,
@@ -37,6 +36,7 @@ import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrast
 import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaEqualityFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
 import { toRlsTransactionScope, USER_OWNED_DATA_SCOPE } from "../../../../platform/infrastructure/unit-of-work/actor-to-rls-context";
+import type { RlsTransactionRunner } from "../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import { systemRlsContext } from "../../../../prisma/rls-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { AccountView, AdminAccountView, IdentityReadPort } from "../../application/ports/identity-read.port";
@@ -60,21 +60,13 @@ const ADMIN_USER_LIST_KEYSET: ListKeyset<AdminAccountViewRow, Prisma.UserWhereIn
 	({ at, id }): Prisma.UserWhereInput => ({ OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: id } }] }),
 );
 
-/** The derived `status` filter (`isActive` + `lockedUntil`) → its column conditions, evaluated at `now`. */
-function buildAdminUserStatusWhere(status: AdminUserStatus, now: bigint): Prisma.UserWhereInput {
-	switch (status) {
-		case "active":
-			return { isActive: true, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] };
-		case "inactive":
-			return { isActive: false, bannedAt: null };
-		case "banned":
-			return { bannedAt: { not: null } };
-		case "locked":
-			return { lockedUntil: { gt: now } };
-		default:
-			return assertNever(status, "admin user status");
-	}
-}
+/** The derived `status` filter (`isActive` + `lockedUntil`) → its column conditions, evaluated at `now` (a Record: every status is mapped). */
+const ADMIN_USER_STATUS_WHERE: Readonly<Record<AdminUserStatus, (now: bigint) => Prisma.UserWhereInput>> = {
+	active: (now) => ({ isActive: true, OR: [{ lockedUntil: null }, { lockedUntil: { lte: now } }] }),
+	inactive: () => ({ isActive: false, bannedAt: null }),
+	banned: () => ({ bannedAt: { not: null } }),
+	locked: (now) => ({ lockedUntil: { gt: now } }),
+};
 
 /** Search + the filter AST, one explicit condition per whitelisted field. */
 export function buildAdminUserListWhere(query: AdminUserListQuery, now: bigint): Prisma.UserWhereInput {
@@ -86,7 +78,7 @@ export function buildAdminUserListWhere(query: AdminUserListQuery, now: bigint):
 		...(query.search !== undefined
 			? [{ OR: [{ fullName: { contains: query.search, mode: "insensitive" } }, { email: { contains: query.search, mode: "insensitive" } }] } satisfies Prisma.UserWhereInput]
 			: []),
-		...(status !== undefined ? [buildAdminUserStatusWhere(status, now)] : []),
+		...(status !== undefined ? [ADMIN_USER_STATUS_WHERE[status](now)] : []),
 		...(role !== undefined ? [{ userRoles: { some: { isDeleted: false, role: { name: role, isDeleted: false } } } } satisfies Prisma.UserWhereInput] : []),
 		...(referrerId !== undefined ? [{ signupReferralsAsReferee: { isDeleted: false, referrerUserId: referrerId } } satisfies Prisma.UserWhereInput] : []),
 		...(referralStatus === "not_redeemed" ? [{ signupReferralsAsReferee: { isDeleted: false, successfulAt: null } } satisfies Prisma.UserWhereInput] : []),
@@ -216,8 +208,8 @@ function toSession(row: DeviceSessionRow, currentSessionId: string | null): Sess
 @Injectable()
 export class PrismaIdentityReadRepository implements IdentityReadPort {
 	public constructor(
-		private readonly transactions: TenantTransactionService,
-		private readonly publicUrls: PublicUrlResolver,
+		@Inject(TenantTransactionService) private readonly transactions: RlsTransactionRunner<Prisma.TransactionClient>,
+		@Inject(PublicUrlResolver) private readonly publicUrls: Pick<PublicUrlResolver, "resolve">,
 	) {}
 
 	public findAccount(actor: ActorContext, userId: string): Promise<AccountView | null> {

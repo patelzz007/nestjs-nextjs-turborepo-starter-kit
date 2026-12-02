@@ -3,13 +3,22 @@ import type { Clock } from "../../../platform/application/clock.port";
 import { describe, expect, it } from "vitest";
 import { toPaginatedServiceResult } from "../../../platform/infrastructure/persistence/list-page";
 
-import { epochMs, PaymentProviderNameSchema, type PaginatedServiceResult, type PaymentIntentListQuery, type PaymentProviderName } from "@workspace/shared";
+import {
+	epochMs,
+	PaymentIntentListQuerySchema,
+	PaymentProviderNameSchema,
+	type PaginatedServiceResult,
+	type PaymentIntentListQuery,
+	type PaymentProviderName,
+} from "@workspace/shared";
+
+import { NotFoundError } from "../../../platform/application/errors/app-error";
 
 import { FakeMerchantAccessPort } from "../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { InMemoryUnitOfWork } from "../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { PaymentStatusChanged } from "../domain/events/payment.events";
 import { RecordingEventCollector } from "../../../platform/application/__tests__/fakes/recording-event-collector";
-import type { PaymentIntent } from "../domain/aggregates/payment-intent.aggregate";
+import { PaymentIntent } from "../domain/aggregates/payment-intent.aggregate";
 import { PaymentNotRefundableError } from "../domain/errors/payments.errors";
 import type { NewPaymentEvent, OpenPaymentRef, PaymentIntentRepository } from "../domain/repositories/payment-intent.repository";
 import { FakePaymentProvider } from "../infrastructure/providers/fake.provider";
@@ -287,11 +296,101 @@ describe("PaymentsService.reconcile", () => {
 		if (stored === undefined) {
 			throw new Error("missing payment");
 		}
-		const { PaymentIntent } = await import("../domain/aggregates/payment-intent.aggregate");
 		payments.rows.set(created.id, PaymentIntent.restore({ ...stored.snapshot, updatedAt: NOW - RECONCILE_AFTER_MS - 1 }));
 		await expect(service.reconcile(GATEWAY)).resolves.toStrictEqual({ checked: 1, changed: 1, failed: 0 });
 		expect(payments.rows.get(created.id)?.snapshot.status).toBe("PAID");
 		expect(payments.events.at(-1)).toMatchObject({ source: "RECONCILE", effect: "APPLIED" });
+	});
+});
+
+/** A gateway that refunds only in its dashboard, and one whose refunds settle later by callback. */
+class DashboardRefunds extends FakePaymentProvider {
+	public override refund(): Promise<RefundOutcome> {
+		return Promise.resolve({ kind: "unsupported" });
+	}
+}
+
+class LaterRefunds extends FakePaymentProvider {
+	public override refund(): Promise<RefundOutcome> {
+		return Promise.resolve({ kind: "pending" });
+	}
+}
+
+/** Marks the stored payment paid by a verified callback of the gateway that took it. */
+async function paid(service: PaymentsService, provider: PaymentProviderName, gateway: FakePaymentProvider, providerPaymentId: string | null): Promise<void> {
+	await service.applyCallback(GATEWAY, provider, gateway.signedCallback(providerPaymentId ?? "", "PAID"));
+}
+
+describe("PaymentsService reads and refund outcomes", () => {
+	it("lists the tenant's payments and answers 404 for one it doesn't have", async () => {
+		const { service } = harness();
+		const created = await service.create(OWNER, TENANT, "key-12345678", INPUT);
+
+		await expect(service.list(OWNER, TENANT, PaymentIntentListQuerySchema.parse({}))).resolves.toMatchObject({ items: [{ id: created.id }] });
+		await expect(service.get(OWNER, TENANT, "unknown")).rejects.toBeInstanceOf(NotFoundError);
+	});
+
+	it("says a gateway refunds only in its dashboard, and keeps a refund the gateway settles later as paid", async () => {
+		const dashboard = new DashboardRefunds("fake-secret");
+		const later = new LaterRefunds("fake-secret");
+		const { service, payments } = harness({ BILLPLZ: dashboard, CHIP: later });
+		const viaDashboard = await service.create(OWNER, TENANT, "key-dashboard-1", { ...INPUT, provider: "BILLPLZ" });
+		const viaLater = await service.create(OWNER, TENANT, "key-later-0001", { ...INPUT, provider: "CHIP" });
+		await paid(service, "BILLPLZ", dashboard, viaDashboard.providerPaymentId);
+		await paid(service, "CHIP", later, viaLater.providerPaymentId);
+
+		await expect(service.refund(OWNER, TENANT, viaDashboard.id)).rejects.toMatchObject({ details: { provider: "BILLPLZ" } });
+		await expect(service.refund(GATEWAY, TENANT, viaLater.id)).resolves.toMatchObject({ outcome: "pending", payment: { status: "PAID" } });
+		expect(payments.events.at(-1)).toMatchObject({ source: "REFUND", providerStatus: "pending_refund", effect: "UNCHANGED", actor: "system:payments" });
+	});
+
+	it("refuses to refund a paid payment that never reached its gateway", async () => {
+		const { service, payments } = harness();
+		const created = await service.create(OWNER, TENANT, "key-12345678", INPUT);
+		const stored = payments.rows.get(created.id);
+		if (stored === undefined) {
+			throw new Error("missing payment");
+		}
+		payments.rows.set(created.id, PaymentIntent.restore({ ...stored.snapshot, status: "PAID", providerPaymentId: null }));
+
+		await expect(service.refund(OWNER, TENANT, created.id)).rejects.toThrow("never reached its gateway");
+	});
+
+	it("announces a failed payment with no paid time, and ignores a status the payment can't move to", async () => {
+		const { service, payments, fake, events } = harness();
+		const created = await service.create(OWNER, TENANT, "key-12345678", INPUT);
+		await service.applyCallback(GATEWAY, "FAKE", fake.signedCallback(created.providerPaymentId ?? "", "FAILED"));
+		await service.applyCallback(GATEWAY, "FAKE", fake.signedCallback(created.providerPaymentId ?? "", "REFUNDED"));
+
+		const changes = events.recorded().filter((event): event is PaymentStatusChanged => event instanceof PaymentStatusChanged);
+		expect(changes.map((event) => [event.status, event.paidAt])).toStrictEqual([["FAILED", null]]);
+		expect(payments.events.at(-1)).toMatchObject({ source: "CALLBACK", effect: "IGNORED" });
+	});
+});
+
+describe("PaymentsService.reconcile when a gateway can't answer", () => {
+	it("skips a payment whose gateway isn't set up any more, counts a gateway that fails, and leaves an unchanged one alone", async () => {
+		const failing = new RefusingProvider();
+		const { service, payments } = harness();
+		const created = await service.create(OWNER, TENANT, "key-12345678", INPUT);
+		const stored = payments.rows.get(created.id);
+		if (stored === undefined) {
+			throw new Error("missing payment");
+		}
+		const stale = NOW - RECONCILE_AFTER_MS - 1;
+		payments.rows.set(created.id, PaymentIntent.restore({ ...stored.snapshot, updatedAt: stale }));
+		payments.rows.set(
+			"orphan",
+			PaymentIntent.restore({ ...stored.snapshot, id: "orphan", provider: "CHIP", providerPaymentId: "chip-1", idempotencyKey: "key-orphan-01", updatedAt: stale }),
+		);
+		await expect(service.reconcile(GATEWAY)).resolves.toStrictEqual({ checked: 2, changed: 0, failed: 0 });
+
+		const withFailing = harness({ CHIP: failing });
+		withFailing.payments.rows.set(
+			"orphan",
+			PaymentIntent.restore({ ...stored.snapshot, id: "orphan", provider: "CHIP", providerPaymentId: "chip-1", idempotencyKey: "key-orphan-01", updatedAt: stale }),
+		);
+		await expect(withFailing.service.reconcile(GATEWAY)).resolves.toStrictEqual({ checked: 1, changed: 0, failed: 1 });
 	});
 });
 

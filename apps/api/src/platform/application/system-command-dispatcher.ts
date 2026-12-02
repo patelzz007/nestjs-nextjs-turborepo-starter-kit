@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Command, CommandBus } from "@nestjs/cqrs";
-import { ApiErrorCodes, JsonValueSchema, type JsonValue } from "@workspace/shared";
+import { ApiErrorCodes, CaughtValueSchema, caughtValueError, caughtValueMessage, JsonValueSchema, type JsonValue } from "@workspace/shared";
 import { z } from "zod";
 
 import { CLOCK, type Clock } from "./clock.port";
@@ -73,7 +73,7 @@ export class SystemCommandDispatcher {
 						originName: origin.name,
 						correlationId,
 						commandSucceeded: execution.ok,
-						auditError: auditError instanceof Error ? auditError.message : "non-error thrown",
+						auditError: caughtValueMessage(CaughtValueSchema.safeParse(auditError).data),
 					},
 				});
 			}
@@ -89,10 +89,7 @@ export class SystemCommandDispatcher {
 			const result = await this.commandBus.execute(command);
 			return { ok: true, result };
 		} catch (error) {
-			if (error instanceof Error) {
-				return { ok: false, error };
-			}
-			return { ok: false, error: new Error("system command failed") };
+			return { ok: false, error: caughtValueError(CaughtValueSchema.safeParse(error).data) };
 		}
 	}
 
@@ -137,13 +134,12 @@ type JsonReplacerValue = object | string | number | boolean | bigint | symbol | 
  * because a command must not fail on its own audit description.
  */
 export function commandInput<TResult>(command: Command<TResult>): JsonValue {
-	let text: string;
 	try {
-		text = JSON.stringify(command, bigintAsString);
+		// `JSON.stringify` answers `undefined`, not text, for a command whose `toJSON` returns nothing; parsing that
+		// throws, so it is caught here with the cycle. The `JSON.parse` result is validated at once, so its untyped
+		// value never escapes.
+		return JsonValueSchema.parse(JSON.parse(JSON.stringify(command, bigintAsString)));
 	} catch {
 		return UNSERIALIZABLE_COMMAND_INPUT;
 	}
-	// The `JSON.parse` result is validated at once, so its untyped value never escapes.
-	const parsed = JsonValueSchema.safeParse(JSON.parse(text));
-	return parsed.success ? parsed.data : UNSERIALIZABLE_COMMAND_INPUT;
 }

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
 import type { RequestTenantPort, VerifiedRequestTenant } from "../../application/ports/rbac-read.port";
@@ -6,7 +6,7 @@ import type { RequestTenantPort, VerifiedRequestTenant } from "../../application
 /** The tenant `AuthorizationGuard` verified and bound into the request context (ADR 017). */
 @Injectable()
 export class RequestTenantAdapter implements RequestTenantPort {
-	public constructor(private readonly requestContext: RequestContextService) {}
+	public constructor(@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "current">) {}
 
 	public current(): VerifiedRequestTenant {
 		const tenant = this.requestContext.current()?.tenant;

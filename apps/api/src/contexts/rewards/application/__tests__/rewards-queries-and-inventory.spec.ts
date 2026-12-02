@@ -1,6 +1,7 @@
 import { Readable } from "node:stream";
 
 import type {
+	CustomerTier,
 	AdminPendingRewardListQuery,
 	AdminRewardImageDownloadResponse,
 	MerchantRewardListQuery,
@@ -54,7 +55,8 @@ import { RewardImageApplicationService } from "../services/reward-image.applicat
 import { RewardInventoryApplicationService } from "../services/reward-inventory.application-service";
 import type { RewardsScope } from "../rewards-scope";
 import { fakeRewardResponse, fakeRewardsScope } from "./fakes/rewards-scope.fakes";
-import { apiKeyActor, MERCHANT_USER_ID, userActor } from "./reward-test-actors";
+import { rewardManager } from "../commands/merchant-manager-scope";
+import { apiKeyActor, jobActor, MERCHANT_USER_ID, userActor } from "./reward-test-actors";
 
 const VISIBLE = fakeRewardResponse(REWARD_ID, TENANT_ID, "PUBLISHED", "Free coffee");
 const OTHER_REWARD_ID = "0199a1b2-0000-7000-8000-0000000000f1";
@@ -175,6 +177,30 @@ describe("merchant reward queries", () => {
 		).rejects.toThrow(AuthorizationDeniedError);
 	});
 
+	it("lists and summarizes across the caller's whole grant when no store is asked for", async () => {
+		const access = new FakeMerchantAccessPort();
+		const reads = new FixedRewardReads([VISIBLE]);
+
+		await new ListTenantRewardsHandler(access, reads).execute(new ListTenantRewardsQuery(userActor(), { tenantId: TENANT_ID, page: 1, limit: 20 }));
+		await new SummarizeTenantRewardsHandler(access, reads).execute(new SummarizeTenantRewardsQuery(userActor(), { tenantId: TENANT_ID }));
+
+		expect(access.requests.map((recorded) => recorded.request)).toEqual([
+			{ tenantId: TENANT_ID, capability: "merchant:view_rewards", locationId: null },
+			{ tenantId: TENANT_ID, capability: "merchant:view_rewards", locationId: null },
+		]);
+	});
+
+	it("answers a machine caller the reward alone, with no member capabilities to show", async () => {
+		const access = new FakeMerchantAccessPort();
+
+		const reward = await new GetTenantRewardHandler(access, access, new FixedRewardReads([VISIBLE])).execute(
+			new GetTenantRewardQuery(apiKeyActor(TENANT_ID), { tenantId: TENANT_ID, rewardId: VISIBLE.id }),
+		);
+
+		expect(reward).toEqual(VISIBLE);
+		expect(access.requests).toHaveLength(1);
+	});
+
 	it("decides the read for this reward, and tells a member what this reward allows them", async () => {
 		const access = new FakeMerchantAccessPort().deny("merchant:publish_rewards");
 		const reward = await new GetTenantRewardHandler(access, access, new FixedRewardReads([VISIBLE])).execute(
@@ -187,6 +213,12 @@ describe("merchant reward queries", () => {
 			{ tenantId: TENANT_ID, capability: "merchant:manage_rewards", target },
 			{ tenantId: TENANT_ID, capability: "merchant:publish_rewards", target },
 		]);
+	});
+});
+
+describe("rewardManager", () => {
+	it("refuses a caller that is neither a member nor an API key", () => {
+		expect(() => rewardManager(jobActor(), { tenantId: TENANT_ID, locationScope: "ALL_LOCATIONS", locationIds: [] })).toThrow(AuthenticationError);
 	});
 });
 
@@ -295,6 +327,17 @@ describe("RewardInventoryApplicationService", () => {
 		await expect(inventory.release(REWARD_ID, NOW)).rejects.toThrow(RewardReservationMissingError);
 	});
 
+	it("turns a held unit into a claim under the row lock", async () => {
+		const scope = fakeRewardsScope();
+		scope.rewards.seed(rewardState("PUBLISHED", { inventory: { quantityTotal: 2, quantityRemaining: 1, quantityReserved: 1, claimCount: 0, redemptionCount: 0 } }));
+		const inventory = new RewardInventoryApplicationService(scope.rewards);
+
+		await inventory.claimHeldUnit(REWARD_ID, NOW, CUSTOMER_ID);
+
+		expect(scope.rewards.lockedForInventory).toEqual([REWARD_ID]);
+		expect(scope.rewards.rows.get(REWARD_ID)?.inventory).toMatchObject({ quantityRemaining: 1, quantityReserved: 1, claimCount: 1 });
+	});
+
 	it("checks claimability without locking and propagates a lost compare-and-set", async () => {
 		const scope = fakeRewardsScope();
 		scope.rewards.seed(rewardState("PUBLISHED"));
@@ -363,6 +406,20 @@ describe("the customers a reward is given to", () => {
 		expect(page.items).toEqual([{ userId: BOB, fullName: "Bob", maskedEmail: "b•••@example.com", lastClaimedAt: epochMs(NOW), claimCount: 1, tier: "GOLD" }]);
 		expect(access.requests.at(0)?.request).toEqual({ tenantId: TENANT_ID, capability: "merchant:manage_rewards" });
 		expect(uow.committed.map((entry) => entry.operation)).toEqual([REWARD_CUSTOMERS_READ_OPERATION]);
+	});
+
+	it("sorts by the requested order with no search, and shows no tier for a customer the tier map leaves out", async () => {
+		const scope = fakeRewardsScope();
+		scope.customers.add(customer(CUSTOMER_ID, "Alice"), customer(BOB, "Bob"));
+		const onlyBob = { tiersOf: (): Promise<ReadonlyMap<string, CustomerTier>> => Promise.resolve(new Map([[BOB, "GOLD"]])) };
+		const page = await new ListRewardCustomersHandler(new FakeMerchantAccessPort(), new InMemoryUnitOfWork<RewardsScope>(scope), onlyBob).execute(
+			new ListRewardCustomersQuery(userActor(), { tenantId: TENANT_ID, page: 1, limit: 20, sort: "claimCount", filter: undefined }),
+		);
+
+		expect(page.items.map((item) => [item.fullName, item.tier])).toEqual([
+			["Alice", null],
+			["Bob", "GOLD"],
+		]);
 	});
 
 	it("answers who a reward was given to, and 404 for a reward the caller may not see", async () => {

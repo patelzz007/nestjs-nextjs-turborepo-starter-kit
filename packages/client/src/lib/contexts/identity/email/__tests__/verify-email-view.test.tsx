@@ -105,6 +105,12 @@ describe("VerifyEmailView", () => {
 		expect(mocks.verifyEmail).toHaveBeenCalledTimes(1);
 	});
 
+	it("spends nothing for a link without a token", () => {
+		render(<VerifyEmailView token="" settingsHref={SETTINGS} loginHref="/auth/login" />);
+
+		expect(mocks.verifyEmail).not.toHaveBeenCalled();
+	});
+
 	it("shows the friendly message of a failed verification", async () => {
 		mocks.verifyEmail.mockRejectedValue(new ApiError({ message: "Invalid or expired verification token", statusCode: 401 }));
 

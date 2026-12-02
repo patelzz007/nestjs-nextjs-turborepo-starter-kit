@@ -4,7 +4,9 @@ import { APP_GUARD, HttpAdapterHost, Reflector } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { ApiErrorResponseSchema, JsonValueSchema, type JsonObject, type JsonValue } from "@workspace/shared";
-import type { FastifyRequest } from "fastify";
+import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
+import { fastify, type FastifyReply, type FastifyRequest } from "fastify";
+import { lastValueFrom, of } from "rxjs";
 import { z } from "zod";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,7 +31,12 @@ import {
 	IDEMPOTENT_REPLAYED_HEADER,
 	type IdempotentOptions,
 } from "../idempotency.constants";
-import { IdempotencyKeyReusedError, IdempotencyRequestInProgressError } from "../idempotency.errors";
+import {
+	IdempotencyKeyReusedError,
+	IdempotencyRequestInProgressError,
+	IdempotencyResponseNotStorableError,
+	IdempotencyUnsupportedContentTypeError,
+} from "../idempotency.errors";
 import { IdempotencyInterceptor } from "../idempotency.interceptor";
 import { Idempotent } from "../../../presentation/http/idempotency/idempotent.decorator";
 
@@ -320,6 +327,18 @@ class ThingsController {
 	public createStrict(body: JsonValue): Promise<{ body: JsonValue }> {
 		return Promise.resolve({ body });
 	}
+
+	/** A route without `@Idempotent()`: the interceptor stays out of its way. */
+	public createPlain(body: JsonValue): Promise<{ body: JsonValue }> {
+		handlerState.calls += 1;
+		return Promise.resolve({ body });
+	}
+
+	/** Answers a value with no JSON form, which cannot be stored for a replay. */
+	public createUnstorable(): Promise<{ total: number }> {
+		handlerState.calls += 1;
+		return Promise.resolve({ total: Number.POSITIVE_INFINITY });
+	}
 }
 
 /**
@@ -360,17 +379,21 @@ const ledger = new IdempotencyLedgerService(records, new InMemoryIdempotencyKeyL
 const interceptor = new IdempotencyInterceptor(new Reflector(), ledger, requestContext);
 
 // Decorators applied as calls — the unit-test transformer does not compile decorator syntax.
-function applyRoute(method: "create" | "createStrict", path: string, options: IdempotentOptions): void {
+function applyRoute(method: "create" | "createStrict" | "createPlain" | "createUnstorable", path: string, options: IdempotentOptions | null): void {
 	const descriptor = Object.getOwnPropertyDescriptor(ThingsController.prototype, method);
 	if (descriptor === undefined) {
 		throw new Error(`Missing ${method}`);
 	}
 	Post(path)(ThingsController.prototype, method, descriptor);
-	SetMetadata(IDEMPOTENT_OPTIONS_METADATA, options)(ThingsController.prototype, method, descriptor);
+	if (options !== null) {
+		SetMetadata(IDEMPOTENT_OPTIONS_METADATA, options)(ThingsController.prototype, method, descriptor);
+	}
 	Body()(ThingsController.prototype, method, 0);
 }
 applyRoute("create", "things", { required: false });
 applyRoute("createStrict", "strict-things", { required: true });
+applyRoute("createPlain", "plain-things", null);
+applyRoute("createUnstorable", "unstorable-things", { required: false });
 Controller()(ThingsController);
 Module({ controllers: [ThingsController], providers: [{ provide: APP_GUARD, useValue: new FakeAuthGuard() }] })(ThingsModule);
 
@@ -565,6 +588,121 @@ describe("@Idempotent() over HTTP (global interceptor)", () => {
 
 		expect(response.statusCode).toBe(HttpStatus.BAD_REQUEST);
 		expect(ApiErrorResponseSchema.parse(response.json()).error.code).toBe("IDEMPOTENCY_KEY_REQUIRED");
+	});
+
+	it("leaves a route without @Idempotent() alone, even with a key", async () => {
+		await post("/plain-things", { name: "a" }, { "idempotency-key": "key-00000001" });
+		await post("/plain-things", { name: "a" }, { "idempotency-key": "key-00000001" });
+
+		expect(handlerState.calls).toBe(2);
+		expect(records.rows.size).toBe(0);
+	});
+
+	it("replays a body that is not an envelope exactly as stored, and keys a request without a body", async () => {
+		await post("/strict-things", { name: "a" }, { "idempotency-key": "key-00000002" });
+		const replay = await post("/strict-things", { name: "a" }, { "idempotency-key": "key-00000002" });
+		const bodiless = await app.inject({ method: "POST", url: "/things", headers: { "idempotency-key": "key-00000003" } });
+
+		expect(replay.json()).toStrictEqual({ body: { name: "a" } });
+		expect(replay.headers[IDEMPOTENT_REPLAYED_HEADER.toLowerCase()]).toBe("true");
+		expect(bodiless.statusCode).toBe(HttpStatus.CREATED);
+	});
+
+	it("still answers a result it could not store for replays, and says so", async () => {
+		const error = vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);
+
+		const response = await post("/unstorable-things", { name: "a" }, { "idempotency-key": "key-00000004" });
+
+		expect(response.statusCode).toBe(HttpStatus.CREATED);
+		const [firstCall = []] = error.mock.calls;
+		const [logged] = firstCall;
+		expect(logged).toMatchObject({ event: "idempotency.store_failed", error: new IdempotencyResponseNotStorableError().message });
+	});
+
+	it("sends the handler's own failure when releasing the key fails too", async () => {
+		const error = vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);
+		vi.spyOn(ledger, "release").mockRejectedValueOnce(new Error("database unavailable"));
+		handlerState.fail = true;
+
+		const failed = await post("/things", { name: "a" }, { "idempotency-key": "key-00000005" });
+
+		expect(failed.statusCode).toBe(HttpStatus.INTERNAL_SERVER_ERROR);
+		const events = error.mock.calls.map(([logged]): string => JSON.stringify(logged));
+		expect(events.some((logged: string): boolean => logged.includes('"event":"idempotency.release_failed"') && logged.includes("database unavailable"))).toBe(true);
+	});
+});
+
+describe("IdempotencyInterceptor on requests the router did not shape", () => {
+	/** A request Fastify answered with its not-found handler: no route template, so the scope falls back to the URL. */
+	async function unroutedRequest(): Promise<FastifyRequest> {
+		const server = fastify();
+		const captured: FastifyRequest[] = [];
+		server.setNotFoundHandler((request: FastifyRequest, reply: FastifyReply): void => {
+			captured.push(request);
+			void reply.code(HttpStatus.NOT_FOUND).send();
+		});
+		await server.inject({ method: "POST", url: "/unrouted?page=1", headers: { "idempotency-key": "key-00000009" } });
+		await server.close();
+		const [request] = captured;
+		if (request === undefined) {
+			throw new Error("Fastify did not answer the unrouted request");
+		}
+		return request;
+	}
+
+	/** A handler declared `@Idempotent()` the way the decorator records it: the options as metadata on the function. */
+	const idempotentHandler = (): void => undefined;
+	SetMetadata(IDEMPOTENT_OPTIONS_METADATA, { required: false })(idempotentHandler);
+
+	function handlerContext(request: FastifyRequest): ExecutionContextHost {
+		return new ExecutionContextHost([request, {}], ThingsController, idempotentHandler);
+	}
+
+	function inPrincipalContext<T>(work: () => Promise<T>): Promise<T> {
+		return requestContext.run({ correlationId: "corr-direct", ip: undefined, userAgent: undefined, edgeLocation: undefined }, () => {
+			requestContext.bindPrincipal({
+				userId: "user-9",
+				impersonatorId: undefined,
+				impersonationSessionId: undefined,
+				authMethod: "SESSION_COOKIE",
+				sessionId: undefined,
+				identity: { email: "user9@example.com", fullName: undefined },
+			});
+			return work();
+		});
+	}
+
+	beforeEach(() => {
+		records.rows.clear();
+	});
+
+	it("keys an unrouted request by its URL", async () => {
+		const request = await unroutedRequest();
+
+		const answered = await inPrincipalContext(() => lastValueFrom(interceptor.intercept(handlerContext(request), { handle: () => of({ ok: true }) })));
+
+		expect(answered).toStrictEqual({ ok: true });
+		expect([...records.rows.keys()]).toStrictEqual(["http:user:user-9|org:-:loc:-|POST /unrouted?page=1|key-00000009"]);
+	});
+
+	it("refuses a body that has no JSON form before running the handler", async () => {
+		const request = await unroutedRequest();
+		request.body = { callback: (): number => 1 };
+		let ran = false;
+
+		const refused = inPrincipalContext(() =>
+			lastValueFrom(
+				interceptor.intercept(handlerContext(request), {
+					handle: () => {
+						ran = true;
+						return of({ ok: true });
+					},
+				}),
+			),
+		);
+
+		await expect(refused).rejects.toThrow(IdempotencyUnsupportedContentTypeError);
+		expect(ran).toBe(false);
 	});
 });
 

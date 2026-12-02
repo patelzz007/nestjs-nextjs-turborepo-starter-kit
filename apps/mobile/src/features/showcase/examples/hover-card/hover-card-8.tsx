@@ -6,7 +6,7 @@ import { cn } from "@workspace/ui-native/lib/cn";
 import * as React from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { ignorePress } from "../example-support";
+import { ignorePress, itemAt, type NonEmpty } from "../example-support";
 
 const LINK = "What's new";
 
@@ -15,7 +15,7 @@ interface Note {
 	readonly text: string;
 }
 
-const NOTES: readonly Note[] = [
+const NOTES: NonEmpty<Note> = [
 	{ version: "2.4", text: "Dark mode for every chart." },
 	{ version: "2.3", text: "Search across all workspaces." },
 	{ version: "2.2", text: "Two-factor sign-in with passkeys." },
@@ -23,7 +23,7 @@ const NOTES: readonly Note[] = [
 
 export function HoverCard8Example(): React.JSX.Element {
 	const [index, setIndex] = React.useState(0);
-	const note = NOTES.at(index);
+	const note = itemAt(NOTES, index);
 	const back = React.useCallback((): void => {
 		setIndex((value: number): number => Math.max(value - 1, 0));
 	}, []);
@@ -32,8 +32,8 @@ export function HoverCard8Example(): React.JSX.Element {
 	}, []);
 	const content = (
 		<View className="gap-3">
-			<Text className="text-body-lg font-sans-semibold text-foreground">{`Version ${note?.version ?? ""}`}</Text>
-			<Text className="text-body font-sans text-foreground">{note?.text ?? ""}</Text>
+			<Text className="text-body-lg font-sans-semibold text-foreground">{`Version ${note.version}`}</Text>
+			<Text className="text-body font-sans text-foreground">{note.text}</Text>
 			<View className="flex-row items-center justify-between">
 				<View className="flex-row gap-1.5">
 					{NOTES.map((entry: Note, at: number): React.JSX.Element => (

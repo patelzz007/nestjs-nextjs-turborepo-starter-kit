@@ -13,8 +13,8 @@ import * as React from "react";
 import { View } from "react-native";
 
 import { AlertDialog } from "@workspace/ui-native/components/alert-dialog";
-import { Button } from "@workspace/ui-native/components/button";
 import { DeviceSessionRow } from "../../../components/device-session-row";
+import { LoadMoreButton } from "../../../components/load-more-button";
 import { Screen } from "../../../components/screen";
 import { EmptyState, ErrorState, LoadingState } from "@workspace/ui-native/components/empty";
 import { clientTypeLabelOf, DEVICES_COPY, platformLineOf, sessionDetailItems, SignOutEverywhere } from "../../../contexts/identity";
@@ -49,34 +49,34 @@ export default function DevicesScreen(): React.JSX.Element {
 		},
 		[revoke],
 	);
+	// The dialog cannot be closed while the revoke is in flight (`pending`), so a cancel always closes it.
 	const cancelRevoke = React.useCallback((): void => {
-		if (!revoke.isPending) {
-			setDeviceToRevoke(null);
-		}
-	}, [revoke.isPending]);
+		setDeviceToRevoke(null);
+	}, []);
+	// The dialog is open only while a device is chosen, so there is one to revoke.
 	const confirmRevoke = React.useCallback((): void => {
-		if (deviceToRevoke === null) {
-			return;
-		}
-		const target = deviceToRevoke;
-		revoke
-			.mutateAsync({ sessionId: target.id })
-			.then(async (): Promise<void> => {
-				setDeviceToRevoke(null);
-				toast.success(DEVICES_COPY.revoked(target.label));
-				// Back to the first page: the revoke shifted every later row, so cursors taken before it
-				// would start the next pages in the wrong place (a row twice, or one skipped).
-				pages.reset();
-				await refreshList();
-			})
-			.catch((): void => {
-				// The dialog stays open with the error so the user can retry.
+		[deviceToRevoke]
+			.filter((device: Session | null): device is Session => device !== null)
+			.forEach((target: Session): void => {
+				revoke
+					.mutateAsync({ sessionId: target.id })
+					.then(async (): Promise<void> => {
+						setDeviceToRevoke(null);
+						toast.success(DEVICES_COPY.revoked(target.label));
+						// Back to the first page: the revoke shifted every later row, so cursors taken before it
+						// would start the next pages in the wrong place (a row twice, or one skipped).
+						pages.reset();
+						await refreshList();
+					})
+					.catch((): void => {
+						// The dialog stays open with the error so the user can retry.
+					});
 			});
 	}, [deviceToRevoke, pages, refreshList, revoke, toast]);
 
-	const revokingId = revoke.isPending ? (deviceToRevoke?.id ?? null) : null;
+	const revokingId = revoke.isPending ? revoke.variables.sessionId : null;
 	return (
-		<Screen description={DEVICES_COPY.description} refreshing={refreshing} onRefresh={refresh}>
+		<Screen description={DEVICES_COPY.description} refreshing={refreshing} onRefresh={refresh} testID="devices">
 			<View accessibilityLabel={DEVICES_COPY.title}>
 				{pages.cursors.map((cursor: string | undefined, index: number): React.JSX.Element => (
 					<DevicesPage
@@ -125,11 +125,6 @@ function DevicesPage({ cursor, isLast, onLoadMore, onRevokeRequest, revokingId }
 		void page.refetch();
 	}, [page]);
 	const nextCursor = ApiPaginatedMetaSchema.safeParse(page.data?.meta).data?.nextCursor ?? null;
-	const loadMore = React.useCallback((): void => {
-		if (nextCursor !== null) {
-			onLoadMore(nextCursor);
-		}
-	}, [nextCursor, onLoadMore]);
 
 	if (page.isPending) {
 		return <LoadingState label={DEVICES_COPY.loading} />;
@@ -148,7 +143,7 @@ function DevicesPage({ cursor, isLast, onLoadMore, onRevokeRequest, revokingId }
 			))}
 			{isLast && nextCursor !== null ? (
 				<View className="pt-4">
-					<Button label={DEVICES_COPY.loadMore} variant="outline" onPress={loadMore} testID="devices-load-more" />
+					<LoadMoreButton label={DEVICES_COPY.loadMore} cursor={nextCursor} onLoadMore={onLoadMore} testID="devices-load-more" />
 				</View>
 			) : null}
 		</View>

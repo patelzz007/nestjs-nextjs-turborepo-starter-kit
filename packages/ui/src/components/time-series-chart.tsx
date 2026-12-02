@@ -141,8 +141,8 @@ interface DotRenderProps {
 	readonly index?: number | undefined;
 }
 
-/** A recharts `dot` renderer drawing the slot's marker shape at each point. */
-function markerRenderer(shape: ChartMarkerShape, color: string, radius: number): (props: DotRenderProps) => React.ReactElement {
+/** A recharts `dot` renderer drawing the slot's marker shape at each point (an empty group for a point recharts could not place). */
+export function markerRenderer(shape: ChartMarkerShape, color: string, radius: number): (props: DotRenderProps) => React.ReactElement {
 	return function SlotMarker({ cx, cy, index }: DotRenderProps): React.ReactElement {
 		if (cx === undefined || cy === undefined) {
 			return <g key={`empty-${String(index ?? 0)}`} />;
@@ -207,6 +207,66 @@ function readBucketStart(value: number | string | undefined): number | undefined
 	}
 	const start = Number(value);
 	return Number.isFinite(start) ? start : undefined;
+}
+
+/** The point a recharts tick value or tooltip label names (a bucket start), or `undefined` for anything else. */
+function findBucketPoint<TKey extends string>(
+	pointByStart: ReadonlyMap<number, TimeSeriesPoint<TKey>>,
+	value: number | string | undefined,
+): TimeSeriesPoint<TKey> | undefined {
+	const start = readBucketStart(value);
+	return start === undefined ? undefined : pointByStart.get(start);
+}
+
+/** The x-axis tick formatter: the bucket's tick label, or nothing for a value that names no bucket. */
+export function createTimeSeriesTickFormatter<TKey extends string>(
+	pointByStart: ReadonlyMap<number, TimeSeriesPoint<TKey>>,
+	formatBucketTick: (point: TimeSeriesPoint<TKey>) => string,
+): (value: number | string) => string {
+	return (value: number | string): string => {
+		const point = findBucketPoint(pointByStart, value);
+		return point === undefined ? "" : formatBucketTick(point);
+	};
+}
+
+/** What the plot's tooltip renders from. */
+export interface TimeSeriesTooltipOptions<TKey extends string> {
+	readonly pointByStart: ReadonlyMap<number, TimeSeriesPoint<TKey>>;
+	readonly series: readonly TimeSeriesDefinition<TKey>[];
+	readonly kind: TimeSeriesKind;
+	readonly formatValue: (value: number) => string;
+	readonly formatBucketLabel: (point: TimeSeriesPoint<TKey>) => string;
+	readonly partialLabel: string;
+	readonly scope: string;
+}
+
+/** The recharts tooltip content: every series at the hovered bucket, or nothing while inactive or off a bucket. */
+export function createTimeSeriesTooltipRenderer<TKey extends string>({
+	pointByStart,
+	series,
+	kind,
+	formatValue,
+	formatBucketLabel,
+	partialLabel,
+	scope,
+}: TimeSeriesTooltipOptions<TKey>): (props: Pick<TooltipContentProps, "active" | "label">) => React.ReactNode {
+	return function renderTooltip({ active, label }: Pick<TooltipContentProps, "active" | "label">): React.ReactNode {
+		const point = findBucketPoint(pointByStart, label);
+		if (!active || point === undefined) {
+			return null;
+		}
+		return (
+			<SeriesTooltip
+				point={point}
+				series={series}
+				formatValue={formatValue}
+				bucketLabel={formatBucketLabel(point)}
+				partialLabel={partialLabel}
+				keyKind={kind === "line" ? "line" : "fill"}
+				scope={scope}
+			/>
+		);
+	};
 }
 
 interface LegendProps<TKey extends string> {
@@ -359,34 +419,14 @@ function Plot<TKey extends string>({
 	const pointByStart = React.useMemo((): ReadonlyMap<number, TimeSeriesPoint<TKey>> => new Map(points.map((point) => [point.start, point])), [points]);
 	const partialStarts = React.useMemo((): readonly number[] => points.filter((point) => point.isPartial).map((point) => point.start), [points]);
 
-	const formatTick = React.useCallback(
-		(value: number | string): string => {
-			const start = readBucketStart(value);
-			const point = start === undefined ? undefined : pointByStart.get(start);
-			return point === undefined ? "" : formatBucketTick(point);
-		},
+	const formatTick = React.useMemo(
+		(): ((value: number | string) => string) => createTimeSeriesTickFormatter(pointByStart, formatBucketTick),
 		[formatBucketTick, pointByStart],
 	);
 
-	const renderTooltip = React.useCallback(
-		(props: TooltipContentProps): React.ReactNode => {
-			const start = readBucketStart(props.label);
-			const point = start === undefined ? undefined : pointByStart.get(start);
-			if (!props.active || point === undefined) {
-				return null;
-			}
-			return (
-				<SeriesTooltip
-					point={point}
-					series={series}
-					formatValue={formatValue}
-					bucketLabel={formatBucketLabel(point)}
-					partialLabel={partialLabel}
-					keyKind={kind === "line" ? "line" : "fill"}
-					scope={scope}
-				/>
-			);
-		},
+	const renderTooltip = React.useMemo(
+		(): ((props: Pick<TooltipContentProps, "active" | "label">) => React.ReactNode) =>
+			createTimeSeriesTooltipRenderer({ pointByStart, series, kind, formatValue, formatBucketLabel, partialLabel, scope }),
 		[formatBucketLabel, formatValue, kind, partialLabel, pointByStart, scope, series],
 	);
 

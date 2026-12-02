@@ -21,6 +21,7 @@ import { z } from "zod";
 import { BYTES_PER_KIB, BudgetsSchema, baselineBudgets, compareToBudgets, failingRows } from "./budgets.ts";
 import { readNextRouteChunks } from "./next-routes.ts";
 import { readExpoBundleSizes, sumGzipSizes } from "./sizes.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 import { settings } from "../shared/settings.ts";
 
 /** The repository root, four levels above this file (packages/tooling/src/bundle-budget). */
@@ -90,9 +91,12 @@ async function main(): Promise<void> {
 	try {
 		budgets = BudgetsSchema.parse(JSON.parse(await readFile(budgetsPath, "utf8")));
 	} catch (error) {
-		throw new Error(`cannot read ${BUDGETS_FILE} (${error instanceof Error ? error.message : String(error)}); generate it with \`pnpm tools bundle:check --write-baseline\``, {
-			cause: error,
-		});
+		throw new Error(
+			`cannot read ${BUDGETS_FILE} (${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}); generate it with \`pnpm tools bundle:check --write-baseline\``,
+			{
+				cause: error,
+			},
+		);
 	}
 	const rows = compareToBudgets(measured, budgets);
 	for (const row of rows) {
@@ -108,6 +112,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-	process.stderr.write(`bundle:check failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`bundle:check failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 });

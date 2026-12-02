@@ -57,9 +57,6 @@ export const ScrollToTop = React.forwardRef<HTMLElement, ScrollToTopProps>(funct
 	const visible = visibleProp ?? scrolledPast;
 	const buttonRef = React.useRef<HTMLElement>(null);
 	const setButtonRef = React.useMemo(() => mergeRefs(buttonRef, ref), [ref]);
-	// The detected scroller, resolved once in the effect and reused by the
-	// click handler — avoids a second DOM walk per click.
-	const containerRef = React.useRef<Window | HTMLElement | null>(null);
 	// Latest callback, read by the scroll listener without re-subscribing.
 	const onVisibleChangeRef = React.useRef(onVisibleChange);
 
@@ -69,8 +66,9 @@ export const ScrollToTop = React.forwardRef<HTMLElement, ScrollToTopProps>(funct
 
 	React.useEffect(() => {
 		const container = findPageScrollContainer(buttonRef.current);
-		containerRef.current = container;
-		const getScrollTop = (): number => (container instanceof Window ? container.scrollY : container.scrollTop);
+		// An element scroller, else the window (asked as "is it an element": a window from another realm, such as a
+		// test DOM's, is no `instanceof Window` here).
+		const getScrollTop = (): number => (container instanceof HTMLElement ? container.scrollTop : window.scrollY);
 		let lastVisible: boolean | null = null;
 
 		const handleScroll = (): void => {
@@ -92,7 +90,8 @@ export const ScrollToTop = React.forwardRef<HTMLElement, ScrollToTopProps>(funct
 	const handleClick = React.useCallback<NonNullable<ScrollToTopProps["onClick"]>>(
 		(event): void => {
 			onClick?.(event);
-			(containerRef.current ?? findPageScrollContainer(buttonRef.current)).scrollTo({ top: 0, behavior });
+			// Found again at the click (a short walk up from the button), so it is the scroller the button is in now.
+			findPageScrollContainer(buttonRef.current).scrollTo({ top: 0, behavior });
 		},
 		[behavior, onClick],
 	);

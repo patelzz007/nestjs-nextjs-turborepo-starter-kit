@@ -10,7 +10,7 @@ import PenToolIcon from "lucide-react-native/icons/pen-tool";
 import * as React from "react";
 import { Text, View } from "react-native";
 
-import { PORTRAITS } from "./table-sample";
+import { portraitOf } from "./table-sample";
 
 type Column = "name" | "owner" | "sharing" | "size" | "modified";
 
@@ -73,7 +73,7 @@ const ROWS: readonly TableRow<Column>[] = FILES.map((file: SharedFile): TableRow
 		),
 		owner: (
 			<View className="flex-row items-center gap-2">
-				<Avatar name={file.owner} imageUrl={PORTRAITS[file.owner] ?? null} size="sm" />
+				<Avatar name={file.owner} imageUrl={portraitOf(file.owner)} size="sm" />
 				<Text numberOfLines={1} className="text-label shrink font-sans text-foreground">
 					{file.owner}
 				</Text>

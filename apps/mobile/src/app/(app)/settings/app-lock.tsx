@@ -69,15 +69,13 @@ export default function AppLockScreen(): React.JSX.Element {
 				},
 			);
 	}, [enabled, labels, preferenceLabels, preferences, toast]);
+	// A radio group reports only a new choice (pressing the chosen one changes nothing).
 	const changeTimeout = React.useCallback(
 		(next: AppLockTimeoutMs): void => {
-			if (next === timeoutMs) {
-				return;
-			}
 			preferences.appLockTimeoutChanged(next);
 			toast.success(preferenceLabels.messages.appLockTimeoutChanged[next]);
 		},
-		[preferenceLabels, preferences, timeoutMs, toast],
+		[preferenceLabels, preferences, toast],
 	);
 
 	return (

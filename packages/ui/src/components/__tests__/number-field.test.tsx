@@ -32,6 +32,23 @@ function Fixture({ value, defaultValue, onValueChange, disabled, invalid, size }
 	);
 }
 
+describe("NumberField scrubbing", () => {
+	it("shows its own grow cursor while the label is dragged", (): void => {
+		Object.defineProperty(HTMLElement.prototype, "requestPointerLock", { configurable: true, value: vi.fn((): Promise<void> => Promise.resolve()) });
+		render(<Fixture defaultValue={3} />, { wrapper: UiKitTestProviders });
+
+		const scrubArea = document.querySelector<HTMLElement>('[data-slot="number-field-scrub-area"]');
+		if (scrubArea === null) {
+			throw new Error("no scrub area");
+		}
+		fireEvent.pointerDown(scrubArea, { pointerType: "mouse", button: 0, isPrimary: true });
+
+		// The double-headed arrow the cursor draws (its own 24×14 icon).
+		expect(document.querySelector("svg[viewBox='0 0 24 14']")).not.toBeNull();
+		Reflect.deleteProperty(HTMLElement.prototype, "requestPointerLock");
+	});
+});
+
 describe("NumberField", () => {
 	it("labels the input from the scrub area and names the stepper buttons from the kit labels", (): void => {
 		render(<Fixture defaultValue={3} />, { wrapper: UiKitTestProviders });

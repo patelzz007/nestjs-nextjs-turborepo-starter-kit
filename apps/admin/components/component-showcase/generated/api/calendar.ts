@@ -23,6 +23,15 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		signature: null,
 	},
 	{
+		name: "CalendarChevron",
+		kind: "component",
+		module: "@workspace/ui/components/calendar",
+		description: "The calendar's chevrons: the month arrows point left and right; DayPicker draws up and down ones in its own captions.",
+		props: [],
+		inherits: [],
+		signature: null,
+	},
+	{
 		name: "CalendarDayButton",
 		kind: "component",
 		module: "@workspace/ui/components/calendar",

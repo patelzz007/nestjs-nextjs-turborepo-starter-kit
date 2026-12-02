@@ -27,7 +27,6 @@ interface DisplayUser {
 	readonly isSuperAdmin: boolean;
 	readonly hasAdminAccess: boolean;
 	readonly roles: readonly { readonly id: string; readonly name: string }[];
-	readonly permissions?: readonly string[];
 	readonly isActive?: boolean;
 	readonly createdAt?: number;
 }
@@ -182,12 +181,7 @@ export default function HelloView({ initialEnvelope }: { readonly initialEnvelop
 									<span className="text-muted-foreground">Roles</span>
 									<span>{user.roles.map((r) => r.name).join(", ") || "None"}</span>
 								</div>
-								{user.permissions !== undefined ? (
-									<div className="flex justify-between">
-										<span className="text-muted-foreground">Permissions</span>
-										<span>{user.permissions.length}</span>
-									</div>
-								) : permissionCount !== undefined ? (
+								{permissionCount !== undefined ? (
 									<div className="flex justify-between">
 										<span className="text-muted-foreground">Permissions</span>
 										<span>{permissionCount}</span>

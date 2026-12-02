@@ -3,12 +3,11 @@
 import { resolveAuthErrorMessage } from "../../../api/error-messages";
 import { useAuth } from "../index";
 import { Button } from "@workspace/ui/components/button";
-import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { useCallback, useState, type JSX } from "react";
-import { PLATFORM_DISPLAY_REGION } from "@workspace/shared";
+import { PLATFORM_DISPLAY_REGION, type MfaRecoveryRequestStatus } from "@workspace/shared";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { catchCaught } from "../../../caught";
@@ -52,24 +51,17 @@ function formatDateTime(ms: number): string {
 	return formatEpochMs(ms, "dateTime", PLATFORM_DISPLAY_REGION);
 }
 
-function formatRecoveryStatus(status: string): string {
-	if (status === "NONE") {
-		return "No active request";
-	}
-	if (status === "PENDING") {
-		return "Pending administrator review";
-	}
-	if (status === "APPROVED") {
-		return "Approved — MFA will be cleared after the security delay";
-	}
-	if (status === "DENIED") {
-		return "Denied";
-	}
-	if (status === "COMPLETED") {
-		return "Completed — you can enroll a new authenticator";
-	}
-	return status;
-}
+/** How each request status reads — a `Record` over the shared enum, so a new status fails to compile until it has words. */
+const RECOVERY_STATUS_LABELS: Readonly<Record<MfaRecoveryRequestStatus, string>> = {
+	NONE: "No active request",
+	PENDING: "Pending administrator review",
+	APPROVED: "Approved — MFA will be cleared after the security delay",
+	DENIED: "Denied",
+	COMPLETED: "Completed — you can enroll a new authenticator",
+};
+
+/** The request statuses that leave room for a new request. */
+const STATUSES_ALLOWING_A_NEW_REQUEST: ReadonlySet<MfaRecoveryRequestStatus> = new Set(["NONE", "DENIED", "COMPLETED"]);
 
 export function MfaRecoveryRequestPanel(): JSX.Element {
 	const { api } = useAuth();
@@ -121,7 +113,7 @@ export function MfaRecoveryRequestPanel(): JSX.Element {
 		);
 	}
 
-	const canInitiate: boolean = recoveryStatus === undefined || recoveryStatus.status === "NONE" || recoveryStatus.status === "DENIED" || recoveryStatus.status === "COMPLETED";
+	const canInitiate: boolean = recoveryStatus === undefined || STATUSES_ALLOWING_A_NEW_REQUEST.has(recoveryStatus.status);
 
 	return (
 		<div className="space-y-4">
@@ -140,7 +132,7 @@ export function MfaRecoveryRequestPanel(): JSX.Element {
 
 			{recoveryStatus !== undefined ? (
 				<div className="rounded-lg border bg-muted/20 px-4 py-3 text-sm">
-					<p className="font-medium text-foreground">{formatRecoveryStatus(recoveryStatus.status)}</p>
+					<p className="font-medium text-foreground">{RECOVERY_STATUS_LABELS[recoveryStatus.status]}</p>
 					<p className="mt-1 text-muted-foreground">{recoveryStatus.message}</p>
 					{recoveryStatus.scheduledUnlockAt !== undefined ? (
 						<p className="mt-2 text-xs text-muted-foreground">Scheduled unlock: {formatDateTime(recoveryStatus.scheduledUnlockAt)}</p>
@@ -154,8 +146,14 @@ export function MfaRecoveryRequestPanel(): JSX.Element {
 			{canInitiate ? (
 				<form className="space-y-3" onSubmit={handleSubmit}>
 					<div className="space-y-2">
-						<Label htmlFor="recovery-reason">Why you need help (optional)</Label>
-						<Textarea id="recovery-reason" value={reason} onChange={handleReasonChange} placeholder="e.g. Lost phone with authenticator app" rows={3} />
+						<Textarea
+							id="recovery-reason"
+							label="Why you need help (optional)"
+							value={reason}
+							onChange={handleReasonChange}
+							placeholder="e.g. Lost phone with authenticator app"
+							rows={3}
+						/>
 					</div>
 					<Button type="submit" variant="outline" loading={initiateMutation.isPending}>
 						Request MFA recovery

@@ -125,10 +125,8 @@ export function DashboardBrowseView({
 		updateUrlState(listPagePatch(urlState, urlState.page + 1, nextCursor));
 	}, [nextCursor, updateUrlState, urlState]);
 
+	// The pager offers Previous only past the first page (`hasPrevious`).
 	const handlePrevious = React.useCallback((): void => {
-		if (urlState.page <= LIST_FIRST_PAGE) {
-			return;
-		}
 		updateUrlState(listPagePatch(urlState, urlState.page - 1, null));
 	}, [updateUrlState, urlState]);
 

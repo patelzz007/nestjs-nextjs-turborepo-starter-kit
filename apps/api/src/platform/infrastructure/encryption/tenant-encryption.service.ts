@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { TenantEncryptionKey } from "@prisma/client";
-import { nowEpochMs } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, nowEpochMs } from "@workspace/shared";
 import { randomBytes } from "node:crypto";
 
 import { RequestContextService } from "../context/request-context";
@@ -154,10 +154,8 @@ export class TenantEncryptionService {
 		try {
 			next = await this.kms.wrapDataKey(await this.kms.unwrapDataKey(row));
 		} catch (error) {
-			if (error instanceof Error) {
-				return { reason: error.message };
-			}
-			throw error;
+			// Reported per key, never thrown: one unreadable key must not stop the others being re-wrapped.
+			return { reason: caughtValueMessage(CaughtValueSchema.safeParse(error).data) };
 		}
 		return this.system("encryption.tenant_key.rewrap", "Swap in the re-wrapped tenant key", actorUserId, async (db) => {
 			const swapped: number = await this.keys.swapWrappedKey(row.id, row, next, nowEpochMs(), db);

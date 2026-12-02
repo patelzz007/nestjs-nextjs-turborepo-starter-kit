@@ -166,6 +166,30 @@ describe("ImageResizer", () => {
 		expect(onValueChange).toHaveBeenLastCalledWith({ width: 395, height: 300 });
 	});
 
+	it("narrows with ArrowLeft, and reports a drag that lands on the same size only once", () => {
+		const { onValueChange } = renderResizer();
+		const corner = handle("Resize from the bottom-right corner");
+
+		fireEvent.keyDown(corner, { key: "ArrowLeft" });
+		// One default step.
+		expect(onValueChange).toHaveBeenLastCalledWith({ width: 390, height: 300 });
+
+		onValueChange.mockClear();
+		fireEvent.pointerDown(corner, { pointerId: POINTER, button: 0, clientX: 100, clientY: 100 });
+		fireEvent.pointerMove(corner, { pointerId: POINTER, clientX: 110, clientY: 100 });
+		fireEvent.pointerMove(corner, { pointerId: POINTER, clientX: 110, clientY: 100 });
+		expect(onValueChange).toHaveBeenCalledTimes(1);
+	});
+
+	it("shows the stock broken-image icon, and no hidden name, for a failed image with no alt text or fallback", () => {
+		renderResizer({ alt: "" });
+		finishLoad("error");
+
+		const fallback = document.querySelector('[data-slot="image-resizer-fallback"]');
+		expect(fallback?.querySelector("svg")).not.toBeNull();
+		expect(fallback?.querySelector(".sr-only")).toBeNull();
+	});
+
 	it("ignores keys that would not change the size", () => {
 		const { onValueChange } = renderResizer({ minHeight: 300 });
 

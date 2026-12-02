@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { LIST_SLOT_INDEX } from "@workspace/shared";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -187,6 +187,58 @@ describe("useFileUpload", () => {
 		expect(screen.getByTestId("names").textContent).toBe("first.png");
 	});
 
+	it("stays dragging over a child of the zone, and stops once the drag leaves it", (): void => {
+		render(<DropZone />, { wrapper: UiKitTestProviders });
+		const zone = screen.getByTestId("zone");
+		const inside = document.createElement("span");
+		zone.append(inside);
+
+		// jsdom's drag events drop `relatedTarget`: set it on the event itself.
+		const leaveTo = (target: Node): Event => {
+			const leave = createEvent.dragLeave(zone);
+			Object.defineProperty(leave, "relatedTarget", { value: target });
+			return leave;
+		};
+
+		fireEvent.dragEnter(zone);
+		fireEvent.dragOver(zone);
+		fireEvent(zone, leaveTo(inside));
+		expect(zone.dataset.dragging).toBe("true");
+
+		fireEvent(zone, leaveTo(document.body));
+		expect(zone.dataset.dragging).toBe("false");
+	});
+
+	it("ignores an empty batch and a file it does not hold", (): void => {
+		const { result } = setup({ multiple: true });
+
+		act((): void => {
+			actionsOf(result).addFiles([]);
+			actionsOf(result).removeFile("missing");
+		});
+
+		expect(stateOf(result).files).toEqual([]);
+		expect(stateOf(result).errors).toEqual([]);
+	});
+
+	it("adds every dropped file in multiple mode", (): void => {
+		render(<DropZone multiple />, { wrapper: UiKitTestProviders });
+		fireEvent.drop(screen.getByTestId("zone"), { dataTransfer: { files: [makeFile("a.png", "image/png"), makeFile("b.png", "image/png")] } });
+		expect(screen.getByTestId("names").textContent).toBe("a.png,b.png");
+	});
+
+	it("adds nothing from a drop that carries no file, such as dragged text", (): void => {
+		render(<DropZone />, { wrapper: UiKitTestProviders });
+		fireEvent.drop(screen.getByTestId("zone"), { dataTransfer: { files: [] } });
+		expect(screen.getByTestId("names").textContent).toBe("");
+	});
+
+	it("adds nothing when the input reports no file list", (): void => {
+		render(<DropZone />, { wrapper: UiKitTestProviders });
+		fireEvent.change(screen.getByTestId("input"), { target: { files: null } });
+		expect(screen.getByTestId("names").textContent).toBe("");
+	});
+
 	it("ignores drops while the file input is disabled", (): void => {
 		render(<DropZone disabled />, { wrapper: UiKitTestProviders });
 		fireEvent.drop(screen.getByTestId("zone"), { dataTransfer: { files: [makeFile("a.png", "image/png")] } });
@@ -230,10 +282,11 @@ describe("useFileUpload", () => {
 
 interface DropZoneProps {
 	readonly disabled?: boolean | undefined;
+	readonly multiple?: boolean | undefined;
 }
 
-function DropZone({ disabled = false }: DropZoneProps): React.JSX.Element {
-	const [{ files, isDragging }, { handleDragEnter, handleDragLeave, handleDragOver, handleDrop, openFileDialog, getInputProps }] = useFileUpload();
+function DropZone({ disabled = false, multiple = false }: DropZoneProps): React.JSX.Element {
+	const [{ files, isDragging }, { handleDragEnter, handleDragLeave, handleDragOver, handleDrop, openFileDialog, getInputProps }] = useFileUpload({ multiple });
 	return (
 		<>
 			<button
@@ -260,6 +313,11 @@ describe("isFileAccepted", () => {
 		expect(isFileAccepted({ name: "a.PNG", type: "" }, ".png")).toBe(true);
 		expect(isFileAccepted({ name: "a.txt", type: "text/plain" }, "image/*, .pdf")).toBe(false);
 		expect(isFileAccepted({ name: "README", type: "" }, ".md")).toBe(false);
+		expect(isFileAccepted({ name: "notes.txt", type: "text/plain" }, "image/*, *")).toBe(true);
+		expect(isFileAccepted({ name: "report", type: "Application/PDF" }, "application/pdf")).toBe(true);
+		expect(isFileAccepted({ name: "report", type: "application/json" }, "application/pdf")).toBe(false);
+		// A wildcard keeps to its own family: `image/*` is not `imagery/png`.
+		expect(isFileAccepted({ name: "a", type: "imagery/png" }, "image/*")).toBe(false);
 	});
 });
 

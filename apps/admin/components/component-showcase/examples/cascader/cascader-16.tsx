@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GlobeIcon } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { itemAt } from "@workspace/shared";
 import { Badge, type BadgeProps } from "@workspace/ui/components/badge";
 import {
 	Cascader,
@@ -308,7 +309,7 @@ interface CountryRows {
  * emoji, which carries a generous line box of its own, from setting the height
  * of every row in the list.
  */
-function prepareCountry([iso2, country, list]: CountrySeed): CountryRows {
+export function prepareCountry([iso2, country, list]: CountrySeed): CountryRows {
 	return {
 		iso2,
 		country,
@@ -329,8 +330,8 @@ function prepareCountry([iso2, country, list]: CountrySeed): CountryRows {
 function marketRow(regionId: string, regionIndex: number, rowIndex: number, k: number, seed: CountryRows): CascaderNode<Market> {
 	// Wrapped rather than indexed straight in, so a country seeded with a
 	// shorter city list still lands on a zone instead of on `undefined`.
-	const zone = MARKET_ZONES[Math.floor(k / seed.cities.length) % MARKET_ZONES.length] ?? "";
-	const city = seed.cities[k % seed.cities.length] ?? seed.country;
+	const zone = itemAt(MARKET_ZONES, Math.floor(k / seed.cities.length) % MARKET_ZONES.length, "");
+	const city = itemAt(seed.cities, k % seed.cities.length, seed.country);
 	const area = zone === "" ? city : `${city} ${zone}`;
 
 	return {
@@ -357,7 +358,7 @@ function marketRow(regionId: string, regionIndex: number, rowIndex: number, k: n
  * divide by ten simply leaves the first few countries one row longer, which is
  * what an uneven catalogue looks like.
  */
-function regionMarkets(regionId: string, regionIndex: number, markets: number, seeds: readonly CountryRows[]): CascaderNode<Market>[] {
+export function regionMarkets(regionId: string, regionIndex: number, markets: number, seeds: readonly CountryRows[]): CascaderNode<Market>[] {
 	const rows: CascaderNode<Market>[] = [];
 	if (seeds.length === 0) return rows;
 	for (let k = 0; rows.length < markets; k += 1) {
@@ -385,7 +386,7 @@ const LIST_MAX_HEIGHT_PX = 288;
 const NO_MARKETS: readonly CascaderNode<Market>[] = [];
 
 /** Branches read as plain labels; a market row gets its territory and a reach badge. */
-function renderMarketLabel(node: CascaderNode<Market>, state: CascaderItemState<CascaderNode<Market>>): React.ReactNode {
+export function renderMarketLabel(node: CascaderNode<Market>, state: CascaderItemState<CascaderNode<Market>>): React.ReactNode {
 	if (state.branch) {
 		return <span className="w-full truncate text-start font-medium">{node.label}</span>;
 	}

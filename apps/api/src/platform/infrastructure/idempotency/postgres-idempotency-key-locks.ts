@@ -1,8 +1,8 @@
 import { CaughtValueSchema } from "@workspace/shared";
 import { createHash } from "node:crypto";
 
-import { Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
-import { DatabaseError, Pool, type PoolClient } from "pg";
+import { Inject, Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
+import { DatabaseError, Pool } from "pg";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
 import type { IdempotencyRecordKey } from "./idempotency-record.repository";
@@ -26,11 +26,40 @@ function advisoryLockKey(key: IdempotencyRecordKey): [number, number] {
 	return [digest.readInt32BE(LOCK_KEY_HIGH_OFFSET), digest.readInt32BE(LOCK_KEY_LOW_OFFSET)];
 }
 
+/** One pooled session of the lock pool: the statements the locks run, and its return (`true`: drop the session). */
+export interface IdempotencyLockSession {
+	query(text: string, values?: readonly (string | number)[]): Promise<object>;
+	release(destroy?: boolean): void;
+}
+
+/** The part of a `pg` pool the locks use (a test hands in a scripted one; unit tests reach no database). */
+export interface IdempotencyLockPool {
+	connect(): Promise<IdempotencyLockSession>;
+	end(): Promise<void>;
+}
+
+/** Injection token of the lock pool ({@link idempotencyLockPool}). */
+export const IDEMPOTENCY_LOCK_POOL: unique symbol = Symbol("IDEMPOTENCY_LOCK_POOL");
+
 /**
- * {@link IdempotencyKeyLocks} on Postgres session-level advisory locks (ADR 061).
+ * The dedicated lock pool, because a held lock pins its connection for the length of the handler: the request pool
+ * must never be starved by waiting duplicates. Opens no connection until the first lock.
+ */
+export function idempotencyLockPool(config: Pick<TypedConfigService, "database">): IdempotencyLockPool {
+	return new Pool({
+		// A session advisory lock is held across statements: it needs a real session, never a transaction pooler.
+		connectionString: config.database.sessionUrl,
+		max: IDEMPOTENCY_LOCK_POOL_MAX,
+		connectionTimeoutMillis: IDEMPOTENCY_DUPLICATE_WAIT_MS,
+		idleTimeoutMillis: config.database.idleTimeoutMs,
+		allowExitOnIdle: config.database.allowExitOnIdle,
+		application_name: IDEMPOTENCY_LOCK_APPLICATION_NAME,
+	});
+}
+
+/**
+ * {@link IdempotencyKeyLocks} on Postgres session-level advisory locks (ADR 061), over {@link idempotencyLockPool}.
  *
- * A dedicated pool, because a held lock pins its connection for the length of
- * the handler: the request pool must never be starved by waiting duplicates.
  * The wait is `pg_advisory_lock` under `lock_timeout` — Postgres wakes the
  * waiter the moment the holder unlocks (or its session ends, e.g. the process
  * crashed), so a duplicate issues exactly one lock statement however long it waits.
@@ -38,23 +67,12 @@ function advisoryLockKey(key: IdempotencyRecordKey): [number, number] {
 @Injectable()
 export class PostgresIdempotencyKeyLocks implements IdempotencyKeyLocks, OnApplicationShutdown {
 	private readonly logger: Logger = new Logger(PostgresIdempotencyKeyLocks.name);
-	private readonly pool: Pool;
 
-	public constructor(config: TypedConfigService) {
-		this.pool = new Pool({
-			// A session advisory lock is held across statements: it needs a real session, never a transaction pooler.
-			connectionString: config.database.sessionUrl,
-			max: IDEMPOTENCY_LOCK_POOL_MAX,
-			connectionTimeoutMillis: IDEMPOTENCY_DUPLICATE_WAIT_MS,
-			idleTimeoutMillis: config.database.idleTimeoutMs,
-			allowExitOnIdle: config.database.allowExitOnIdle,
-			application_name: IDEMPOTENCY_LOCK_APPLICATION_NAME,
-		});
-	}
+	public constructor(@Inject(IDEMPOTENCY_LOCK_POOL) private readonly pool: IdempotencyLockPool) {}
 
 	public async acquire(key: IdempotencyRecordKey, waitMs: number): Promise<IdempotencyKeyLockOutcome> {
 		const [high, low] = advisoryLockKey(key);
-		const client: PoolClient = await this.pool.connect();
+		const client: IdempotencyLockSession = await this.pool.connect();
 		try {
 			await client.query("SELECT set_config('lock_timeout', $1, false)", [`${String(waitMs)}ms`]);
 			await client.query("SELECT pg_advisory_lock($1, $2)", [high, low]);
@@ -81,7 +99,7 @@ export class PostgresIdempotencyKeyLocks implements IdempotencyKeyLocks, OnAppli
 		await this.pool.end();
 	}
 
-	private heldLock(client: PoolClient, high: number, low: number): IdempotencyKeyLock {
+	private heldLock(client: IdempotencyLockSession, high: number, low: number): IdempotencyKeyLock {
 		let released = false;
 		return {
 			release: async (): Promise<void> => {
@@ -102,7 +120,7 @@ export class PostgresIdempotencyKeyLocks implements IdempotencyKeyLocks, OnAppli
 	}
 
 	/** Back to the pool with the default `lock_timeout`; a session that cannot reset is dropped. */
-	private async returnClient(client: PoolClient): Promise<void> {
+	private async returnClient(client: IdempotencyLockSession): Promise<void> {
 		try {
 			await client.query("RESET lock_timeout");
 			client.release();

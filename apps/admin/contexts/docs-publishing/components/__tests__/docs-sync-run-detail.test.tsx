@@ -3,9 +3,22 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { ClientTestProviders } from "@workspace/client/testing/client-test-providers";
 import { DocsSyncRunDetailSchema, type DocsSyncRunDetail } from "@workspace/shared";
 import * as React from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DocsSyncRunRecord } from "../docs-sync-run-detail";
+import DocsSyncRunDetailView, { DocsSyncRunRecord } from "../docs-sync-run-detail";
+
+/** The run query, swapped per test. */
+interface RunQueryStub {
+	useQuery: () => object;
+}
+
+const authStub = vi.hoisted((): { readonly api: { readonly docsPublishing: { readonly run: RunQueryStub } } } => ({
+	api: { docsPublishing: { run: { useQuery: (): object => ({ data: undefined, error: null }) } } },
+}));
+
+vi.mock("@workspace/client/lib/contexts/identity", () => ({
+	useAuth: (): object => authStub,
+}));
 
 const RUN: DocsSyncRunDetail = DocsSyncRunDetailSchema.parse({
 	id: "0193f3a8-3b1c-7c4e-9d2a-5b6c7d8e9f01",
@@ -78,5 +91,58 @@ describe("DocsSyncRunRecord", () => {
 
 		expect(screen.queryByRole("link", { name: "Open the page" })).toBeNull();
 		expect(screen.getByText("No slug yet")).toBeTruthy();
+	});
+
+	it("reads a page-level issue with no block, and a run with no pull request or commit", () => {
+		const [page] = RUN.heldBack;
+		if (page === undefined) {
+			throw new Error("The fixture holds one page");
+		}
+		show({
+			...RUN,
+			pullRequestUrl: null,
+			commitSha: null,
+			heldBack: [{ ...page, issues: [{ blockId: null, blockType: null, reason: "The page has no title.", fix: "Give the page a title." }] }],
+		});
+
+		expect(screen.getByText("The page has no title.")).toBeTruthy();
+		expect(screen.queryByRole("link", { name: "Open on GitHub" })).toBeNull();
+	});
+});
+
+describe("DocsSyncRunDetailView", () => {
+	interface RunQueryState {
+		record: DocsSyncRunDetail | undefined;
+		error: Error | null;
+	}
+
+	const query: RunQueryState = { record: undefined, error: null };
+
+	function Harness(): React.JSX.Element {
+		return (
+			<ClientTestProviders>
+				<DocsSyncRunDetailView id={RUN.id} />
+			</ClientTestProviders>
+		);
+	}
+
+	beforeEach((): void => {
+		authStub.api.docsPublishing.run.useQuery = (): object => ({ data: query.record === undefined ? undefined : { data: query.record }, error: query.error });
+	});
+
+	it("waits on a skeleton, says when the run cannot be loaded, and shows it once loaded", () => {
+		query.record = undefined;
+		query.error = null;
+		const { container, rerender } = render(<Harness />);
+		expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+
+		query.error = new Error("gone");
+		rerender(<Harness />);
+		expect(screen.getByText("Failed to load this sync run.")).toBeTruthy();
+
+		query.record = RUN;
+		rerender(<Harness />);
+		expect(screen.getByText("Rewards walkthrough")).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Back to Docs sync" })).toBeTruthy();
 	});
 });

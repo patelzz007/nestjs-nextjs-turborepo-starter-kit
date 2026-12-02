@@ -1,6 +1,25 @@
 import { ApiError, SessionRefreshUnavailableError } from "@workspace/api-client";
 
-import { errorMessageOf, GENERIC_ERROR_MESSAGE, OFFLINE_ERROR_MESSAGE } from "../error-messages";
+import { CaughtValueSchema } from "@workspace/shared";
+
+import { caughtError, errorMessageOf, firstIssueMessage, GENERIC_ERROR_MESSAGE, OFFLINE_ERROR_MESSAGE } from "../error-messages";
+
+describe("firstIssueMessage", () => {
+	it("reads the first issue, and the fallback when there is none", () => {
+		expect(firstIssueMessage([{ message: "Too long." }, { message: "Not allowed." }], "Check it.")).toBe("Too long.");
+		expect(firstIssueMessage([], "Check it.")).toBe("Check it.");
+	});
+});
+
+describe("caughtError", () => {
+	it("keeps a caught Error, and reads a rejection that carries none as no error (the generic message)", () => {
+		const failure = new TypeError("Network request failed");
+
+		expect(caughtError(CaughtValueSchema.safeParse(failure).data)).toBe(failure);
+		expect(caughtError(CaughtValueSchema.safeParse("offline").data)).toBeNull();
+		expect(errorMessageOf(caughtError(CaughtValueSchema.safeParse(undefined).data))).toBe(GENERIC_ERROR_MESSAGE);
+	});
+});
 
 describe("errorMessageOf", () => {
 	it("maps the API's auth codes to friendly copy", () => {

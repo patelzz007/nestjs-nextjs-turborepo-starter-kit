@@ -114,11 +114,16 @@ export class GithubPullRequestCache implements GithubPullRequestCachePort {
 		this.contentEdits.invalidate((): boolean => true);
 	}
 
-	/** Everything about every pull request of one repository, for every user, and every list — a change GitHub did not tie to one pull request. */
+	/**
+	 * Everything about every pull request of one repository, for every user, and every list — a change GitHub did not
+	 * tie to one pull request. Comment edit histories are keyed by node id, not by repository, so (as for one pull
+	 * request) they are all dropped.
+	 */
 	public invalidateRepository(owner: string, repository: string): void {
 		const prefix = `${KEY_SEPARATOR}${`${owner}/${repository}#`.toLowerCase()}`;
 		const list = `${KEY_SEPARATOR}${LIST_PART}${KEY_SEPARATOR}`;
 		this.invalidateAll((key: string): boolean => key.includes(prefix) || key.includes(list));
+		this.contentEdits.invalidate((): boolean => true);
 	}
 
 	private invalidateAll(matches: (key: string) => boolean): void {

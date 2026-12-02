@@ -1,11 +1,21 @@
 import type { LookupAddress } from "node:dns";
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { createGuardedLookup, GuardedHttpClient, OutboundAddressBlockedError, type HostResolver } from "../guarded-http-client";
+import {
+	createGuardedLookup,
+	GuardedHttpClient,
+	lookupHostResolver,
+	OutboundAddressBlockedError,
+	readAnswer,
+	type AnswerStream,
+	type HostResolver,
+	type RequestSettled,
+} from "../guarded-http-client";
 
 const LOOPBACK_ALLOWED = { allowLoopback: true };
 const STRICT = { allowLoopback: false };
@@ -185,5 +195,89 @@ describe("createGuardedLookup", () => {
 			});
 		});
 		expect(outcome?.message).toBe("hooks.example.com has no address");
+	});
+
+	it("passes on the resolver's own failure", async () => {
+		const lookup = createGuardedLookup(STRICT, resolverOf({}));
+		const outcome = await new Promise<Error | null>((resolve) => {
+			lookup("hooks.example.com", {}, (error) => {
+				resolve(error);
+			});
+		});
+		expect(outcome?.message).toBe("getaddrinfo ENOTFOUND hooks.example.com");
+	});
+});
+
+describe("lookupHostResolver", () => {
+	const ADDRESSES: LookupAddress[] = [{ address: "93.184.216.34", family: 4 }];
+
+	it("asks for every address in the resolver's order, and rejects with the resolver's error", async () => {
+		const asked: string[] = [];
+		const resolver = lookupHostResolver((hostname, options, callback): void => {
+			asked.push(`${hostname} all=${String(options.all)} order=${options.order}`);
+			if (hostname === "missing.example.com") {
+				callback(new Error("getaddrinfo ENOTFOUND missing.example.com"), []);
+				return;
+			}
+			callback(null, ADDRESSES);
+		});
+
+		await expect(resolver("hooks.example.com")).resolves.toStrictEqual(ADDRESSES);
+		await expect(resolver("missing.example.com")).rejects.toThrow("getaddrinfo ENOTFOUND missing.example.com");
+		expect(asked).toStrictEqual(["hooks.example.com all=true order=verbatim", "missing.example.com all=true order=verbatim"]);
+	});
+});
+
+describe("readAnswer", () => {
+	/** An answer stream the test feeds by hand. */
+	class ScriptedAnswer extends EventEmitter implements AnswerStream {
+		public destroyed = 0;
+
+		public constructor(public readonly statusCode: number | undefined) {
+			super();
+		}
+
+		public destroy(): this {
+			this.destroyed += 1;
+			return this;
+		}
+	}
+
+	it("keeps at most the cap of the body, drops the connection once it is reached, and ignores what still arrives", () => {
+		const answer = new ScriptedAnswer(HTTP_OK);
+		const settled: RequestSettled[] = [];
+
+		readAnswer(answer, 4, (outcome: RequestSettled): void => void settled.push(outcome));
+		answer.emit("data", Buffer.from("abc"));
+		answer.emit("data", Buffer.from("def"));
+		answer.emit("data", Buffer.from("ghi"));
+
+		expect(settled).toStrictEqual([
+			{ kind: "answered", status: HTTP_OK, bodyExcerpt: "abcd" },
+			{ kind: "answered", status: HTTP_OK, bodyExcerpt: "abcd" },
+		]);
+		expect(answer.destroyed).toBe(2);
+	});
+
+	it("settles with what arrived when the answer ends or fails, and with an error when it has no status", () => {
+		const settled: RequestSettled[] = [];
+		const record = (outcome: RequestSettled): void => void settled.push(outcome);
+		const ended = new ScriptedAnswer(HTTP_OK);
+		const failed = new ScriptedAnswer(HTTP_FOUND);
+		const statusless = new ScriptedAnswer(undefined);
+
+		readAnswer(ended, MAX_RESPONSE_BYTES, record);
+		readAnswer(failed, MAX_RESPONSE_BYTES, record);
+		readAnswer(statusless, MAX_RESPONSE_BYTES, record);
+		ended.emit("data", Buffer.from("ok"));
+		ended.emit("end");
+		failed.emit("error");
+		statusless.emit("end");
+
+		expect(settled).toStrictEqual([
+			{ kind: "answered", status: HTTP_OK, bodyExcerpt: "ok" },
+			{ kind: "answered", status: HTTP_FOUND, bodyExcerpt: "" },
+			{ kind: "error", error: new Error("The answer had no HTTP status") },
+		]);
 	});
 });

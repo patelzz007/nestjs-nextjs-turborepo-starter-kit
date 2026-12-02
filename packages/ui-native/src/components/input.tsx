@@ -18,9 +18,18 @@ import * as React from "react";
 import { ActivityIndicator, TextInput, type TextInputInstance, type TextInputProps, View } from "react-native";
 
 import { cn } from "../lib/cn";
-import { isInactiveState, resolveControlState } from "../lib/control-state";
+import { isInactiveState, resolveControlState, type ControlState } from "../lib/control-state";
 import { FIELD_SURFACE_FILL, useFieldSurface } from "../lib/field-surface";
 import { useFieldContext } from "./field";
+import { FloatingLabel, type FloatingLabelTone } from "./floating-label";
+
+/** A floating label's colour: an error's, else the focus colour while the field has focus, else muted. */
+export function resolveFloatingLabelTone(state: ControlState, focused: boolean): FloatingLabelTone {
+	if (state === "error") {
+		return "error";
+	}
+	return focused ? "focused" : "default";
+}
 
 /** The box around the text: border, fill, height, padding. */
 export const inputVariants = cva("flex-row gap-2", {
@@ -155,6 +164,7 @@ export const Input = React.memo(
 			trailing,
 			accessibilityLabel,
 			accessibilityHint,
+			placeholder,
 			className,
 			testID,
 			...inputProps
@@ -188,8 +198,26 @@ export const Input = React.memo(
 			onBlur?.();
 		}, [onBlur]);
 
+		// A floating label (a `Field` with `labelPlacement="floating"`) stands in for the placeholder while the
+		// field rests empty; the placeholder shows once the field has focus. A leading addon holds the label up,
+		// since the label could not rest where the addon is.
+		const floatingLabel = field?.floatingLabel;
+		const isLabelRaised = isFocused || value.length > 0 || leading !== undefined;
+
 		return (
 			<View className={cn(inputVariants({ variant, size, state, focused: isFocused, multiline, surface }), className)}>
+				{floatingLabel === undefined ? null : (
+					<FloatingLabel
+						label={floatingLabel}
+						raised={isLabelRaised}
+						size={size}
+						multiline={multiline}
+						tone={resolveFloatingLabelTone(state, isFocused)}
+						fillClassName={variant === "default" ? FIELD_SURFACE_FILL[surface] : undefined}
+						nativeID={field?.labelId}
+						testID={testID === undefined ? undefined : `${testID}-label`}
+					/>
+				)}
 				{leading}
 				<TextInput
 					ref={ref}
@@ -209,6 +237,7 @@ export const Input = React.memo(
 					testID={testID}
 					className={inputTextVariants({ size })}
 					{...inputProps}
+					placeholder={floatingLabel !== undefined && !isFocused ? undefined : placeholder}
 				/>
 				{isLoading ? <ActivityIndicator size="small" colorClassName="accent-muted-foreground" /> : null}
 				{trailing}

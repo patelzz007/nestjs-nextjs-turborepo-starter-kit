@@ -98,6 +98,21 @@ describe("runLoadTest", () => {
 		expect(outcome).toMatchObject({ status: "ABORTED", abortReason: "Stopped on request", error: null });
 	});
 
+	it("reads the lines k6 wrote just before it exited", async () => {
+		const { deps } = harness({ lines: [], ticks: 1, exitCode: 0 });
+		let reads = 0;
+		// The loop reads once after the tick that saw k6 exit; the drain after the loop reads again.
+		deps.readNewLines = (): Promise<string[]> => {
+			reads += 1;
+			return Promise.resolve(reads === 2 ? [k6Line("http_req_duration", T0, 100)] : []);
+		};
+
+		const outcome = await runLoadTest(loadTestJob(), deps);
+
+		expect(reads).toBe(2);
+		expect(outcome.totals.requests).toBe(1);
+	});
+
 	it("ends in ERROR when k6 fails on its own", async () => {
 		const { deps, state } = harness({ lines: [], ticks: 1, exitCode: 107 });
 

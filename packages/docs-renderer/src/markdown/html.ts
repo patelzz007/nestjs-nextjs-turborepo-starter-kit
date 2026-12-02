@@ -9,5 +9,6 @@ const HTML_ESCAPES: Readonly<Record<string, string>> = {
 
 /** Escapes a string for safe use as HTML text or a double-quoted attribute value. */
 export function escapeHtml(value: string): string {
-	return value.replace(/[&<>"']/g, (character) => HTML_ESCAPES[character] ?? character);
+	// `&` first, so the entities the later replacements add are not escaped again.
+	return Object.entries(HTML_ESCAPES).reduce((escaped, [character, entity]) => escaped.replaceAll(character, entity), value);
 }

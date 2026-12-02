@@ -167,9 +167,12 @@ export const Tooltip = React.memo(
 			const control = React.Children.only(children);
 			return (
 				<View ref={ref} testID={testID} className={cn(tooltipVariants({ variant, size, state }), className)}>
-					{React.isValidElement<TooltipTriggerProps>(control)
-						? React.cloneElement(control, { onLongPress: isInactive ? undefined : show, onPressOut: hide, accessibilityHint: content })
-						: control}
+					{/* `Children.only` has already refused anything but one element. */}
+					{[control]
+						.filter((child): child is React.ReactElement<TooltipTriggerProps> => React.isValidElement<TooltipTriggerProps>(child))
+						.map((child): React.ReactElement<TooltipTriggerProps> =>
+							React.cloneElement(child, { key: "control", onLongPress: isInactive ? undefined : show, onPressOut: hide, accessibilityHint: content }),
+						)}
 					{bubble}
 				</View>
 			);

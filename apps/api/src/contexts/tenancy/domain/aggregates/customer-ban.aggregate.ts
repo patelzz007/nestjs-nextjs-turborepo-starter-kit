@@ -39,7 +39,7 @@ export class CustomerBan extends AggregateRoot<TenantsDomainEvent> {
 	public static issue(id: string, input: Omit<CustomerBanState, "id">): CustomerBan {
 		const reason = input.reason.trim();
 		if (reason.length === 0) {
-			throw new CorruptAggregateStateError("tenant", id);
+			throw new CorruptAggregateStateError("customer_ban", id);
 		}
 		return new CustomerBan({ ...input, id, reason }, true);
 	}

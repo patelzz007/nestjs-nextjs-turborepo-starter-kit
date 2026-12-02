@@ -54,6 +54,7 @@ import {
 	getViewDateRange,
 	stepDate,
 	toZoned,
+	weekBarLaneCount,
 	zonedStartOfDay,
 	type EventCalendarDayBucket,
 	type EventCalendarEventOrder,
@@ -80,7 +81,9 @@ import {
 	type EventCalendarSlotInfo,
 	type EventCalendarUpdateAdjustment,
 	type EventCalendarUpdateResult,
+	type EventCalendarTimedSegment,
 	type EventCalendarViewSettings,
+	type EventCalendarWeekBar,
 	type WeekStartsOn,
 } from "./event-calendar-types";
 
@@ -94,7 +97,9 @@ export const EMPTY_SELECTION: EventCalendarSelection = { eventKeys: [], slot: nu
 const EMPTY_VIEW_SETTINGS: EventCalendarViewSettings = {};
 const EMPTY_RESOURCES: readonly EventCalendarResource[] = [];
 const EMPTY_SEGMENTS: readonly EventCalendarSegment[] = [];
-const EMPTY_BUCKET: EventCalendarDayBucket = { allDay: EMPTY_SEGMENTS, timed: EMPTY_SEGMENTS };
+const EMPTY_WEEK_BARS: readonly EventCalendarWeekBar[] = [];
+const EMPTY_TIMED: readonly EventCalendarTimedSegment[] = [];
+const EMPTY_BUCKET: EventCalendarDayBucket = { allDay: EMPTY_SEGMENTS, timed: EMPTY_TIMED };
 
 const DEFAULT_DAY_COUNT = 3;
 const DEFAULT_DAY_START_HOUR = 0;
@@ -208,6 +213,11 @@ export interface EventCalendarInternals {
 	readonly requestFocus: (eventId: string) => void;
 	readonly consumeFocusRequest: (eventId: string) => boolean;
 	readonly getRootElement: () => HTMLElement | null;
+	/**
+	 * The calendar as of the latest commit. A pointer gesture outlives the render (and the chip) that started it, so
+	 * it reads the calendar through this at every step: its drop then sees the current `events` and callbacks.
+	 */
+	readonly readLatest: () => EventCalendarContextValue;
 }
 
 export interface EventCalendarContextValue {
@@ -831,16 +841,8 @@ const EventCalendarRoot = React.forwardRef<HTMLDivElement, EventCalendarRootProp
 			setViewSettings: (patch: EventCalendarViewSettings): void => onViewSettingsChange?.({ ...viewSettings, ...patch }),
 			getOccurrencesForDay: (day: Date): EventCalendarOccurrence[] => {
 				const bucket = index.byDay.get(getDayKey(day, timeZone)) ?? EMPTY_BUCKET;
-				const seen = new Set<string>();
-				return [...bucket.allDay, ...bucket.timed]
-					.map((segment: EventCalendarSegment): EventCalendarOccurrence => segment.occurrence)
-					.filter((occurrence: EventCalendarOccurrence): boolean => {
-						if (seen.has(occurrence.key)) {
-							return false;
-						}
-						seen.add(occurrence.key);
-						return true;
-					});
+				// An occurrence has one segment per day, in `allDay` or in `timed`, so no key repeats.
+				return [...bucket.allDay, ...bucket.timed].map((segment: EventCalendarSegment): EventCalendarOccurrence => segment.occurrence);
 			},
 			findOverlapping: (candidate: EventCalendarOverlapCandidate): EventCalendarOccurrence[] =>
 				index.occurrences.filter((occurrence: EventCalendarOccurrence): boolean => occurrence.eventId !== candidate.excludeEventId && eventsOverlap(occurrence, candidate)),
@@ -917,6 +919,7 @@ const EventCalendarRoot = React.forwardRef<HTMLDivElement, EventCalendarRootProp
 				return true;
 			},
 			getRootElement: (): HTMLElement | null => rootRef.current,
+			readLatest: (): EventCalendarContextValue => latestRef.current,
 		};
 	}, [
 		canDropEvent,
@@ -934,6 +937,11 @@ const EventCalendarRoot = React.forwardRef<HTMLDivElement, EventCalendarRootProp
 	]);
 
 	const contextValue = React.useMemo((): EventCalendarContextValue => ({ settings, state, index, api, internals }), [settings, state, index, api, internals]);
+	// Written after each commit, read by `internals.readLatest` (pointer gestures that outlive their render).
+	const latestRef = React.useRef(contextValue);
+	React.useLayoutEffect((): void => {
+		latestRef.current = contextValue;
+	});
 	const dragValue = React.useMemo((): EventCalendarDragContextValue => ({ drag, slotDraft }), [drag, slotDraft]);
 
 	const viewConfig = React.useMemo(
@@ -1026,17 +1034,15 @@ const EventCalendarRoot = React.forwardRef<HTMLDivElement, EventCalendarRootProp
 			api.setView(target);
 		}
 	});
-	React.useEffect((): (() => void) | undefined => {
+	React.useEffect((): (() => void) => {
+		// The root div renders unconditionally, so it is mounted here; `?.` only answers the ref's type.
 		const root = rootRef.current;
-		if (root === null) {
-			return undefined;
-		}
 		const listener = (event: KeyboardEvent): void => {
 			handleShortcut(event);
 		};
-		root.addEventListener("keydown", listener);
+		root?.addEventListener("keydown", listener);
 		return (): void => {
-			root.removeEventListener("keydown", listener);
+			root?.removeEventListener("keydown", listener);
 		};
 	}, []);
 
@@ -1068,29 +1074,38 @@ const EventCalendarRoot = React.forwardRef<HTMLDivElement, EventCalendarRootProp
 	);
 });
 
-/** The occurrence with its typed source event, or null when the event left the array. */
-function retypeOccurrence<TData extends EventCalendarEventData>(
+/**
+ * The ONE place a callback gets the consumer's typed event back. `apply` runs on the event with id `eventId`;
+ * `otherwise` is the answer when that event has left the array, which happens when the parent drops an
+ * event mid-gesture (a drag that lands after its event was removed). Everything the calendar renders comes
+ * from the same `events`, so render-time callers never take that path, but they share this helper.
+ */
+function withTypedEvent<TData extends EventCalendarEventData, TResult>(
+	eventId: string,
+	eventsById: ReadonlyMap<string, CalendarEvent<TData>>,
+	apply: (event: CalendarEvent<TData>) => TResult,
+	otherwise: TResult,
+): TResult {
+	const event = eventsById.get(eventId);
+	return event === undefined ? otherwise : apply(event);
+}
+
+/** A proposed update carried over to its typed occurrence. */
+function typedUpdate<TData extends EventCalendarEventData>(
+	update: EventCalendarProposedUpdate,
+	occurrence: EventCalendarOccurrence<TData>,
+): EventCalendarProposedUpdate<TData> {
+	return { ...update, event: occurrence.event, occurrence };
+}
+
+/** `withTypedEvent` for an occurrence: `apply` receives the occurrence carrying its typed event. */
+function withTypedOccurrence<TData extends EventCalendarEventData, TResult>(
 	occurrence: EventCalendarOccurrence,
 	eventsById: ReadonlyMap<string, CalendarEvent<TData>>,
-): EventCalendarOccurrence<TData> | null {
-	const event = eventsById.get(occurrence.eventId);
-	return event === undefined ? null : { ...occurrence, event };
-}
-
-function retypeRenderProps<TData extends EventCalendarEventData>(
-	props: EventCalendarRenderEventProps,
-	eventsById: ReadonlyMap<string, CalendarEvent<TData>>,
-): EventCalendarRenderEventProps<TData> | null {
-	const occurrence = retypeOccurrence(props.occurrence, eventsById);
-	return occurrence === null ? null : { ...props, occurrence, segment: { ...props.segment, occurrence } };
-}
-
-function retypeUpdate<TData extends EventCalendarEventData>(
-	update: EventCalendarProposedUpdate,
-	eventsById: ReadonlyMap<string, CalendarEvent<TData>>,
-): EventCalendarProposedUpdate<TData> | null {
-	const occurrence = retypeOccurrence(update.occurrence, eventsById);
-	return occurrence === null ? null : { ...update, event: occurrence.event, occurrence };
+	apply: (typed: EventCalendarOccurrence<TData>) => TResult,
+	otherwise: TResult,
+): TResult {
+	return withTypedEvent(occurrence.eventId, eventsById, (event: CalendarEvent<TData>): TResult => apply({ ...occurrence, event }), otherwise);
 }
 
 /**
@@ -1129,10 +1144,14 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 			handler === undefined
 				? undefined
 				: (occurrence: EventCalendarOccurrence, event: React.MouseEvent<HTMLElement>): void => {
-						const typed = retypeOccurrence(occurrence, eventsById);
-						if (typed !== null) {
-							handler(typed, event);
-						}
+						withTypedOccurrence(
+							occurrence,
+							eventsById,
+							(typed: EventCalendarOccurrence<TData>): void => {
+								handler(typed, event);
+							},
+							undefined,
+						);
 					},
 		[eventsById],
 	);
@@ -1143,20 +1162,21 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 		() =>
 			onEventUpdate === undefined
 				? undefined
-				: (update: EventCalendarProposedUpdate): EventCalendarUpdateResult => {
-						const typed = retypeUpdate(update, eventsById);
-						return typed === null ? false : onEventUpdate(typed);
-					},
+				: (update: EventCalendarProposedUpdate): EventCalendarUpdateResult =>
+						withTypedOccurrence(
+							update.occurrence,
+							eventsById,
+							(occurrence: EventCalendarOccurrence<TData>): EventCalendarUpdateResult => onEventUpdate(typedUpdate(update, occurrence)),
+							false,
+						),
 		[onEventUpdate, eventsById],
 	);
 	const handleCanDrop = React.useMemo(
 		() =>
 			canDropEvent === undefined
 				? undefined
-				: (update: EventCalendarProposedUpdate): boolean => {
-						const typed = retypeUpdate(update, eventsById);
-						return typed !== null && canDropEvent(typed);
-					},
+				: (update: EventCalendarProposedUpdate): boolean =>
+						withTypedOccurrence(update.occurrence, eventsById, (occurrence: EventCalendarOccurrence<TData>): boolean => canDropEvent(typedUpdate(update, occurrence)), false),
 		[canDropEvent, eventsById],
 	);
 	const handleDragBlocked = React.useMemo(
@@ -1164,10 +1184,14 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 			onDragBlocked === undefined
 				? undefined
 				: (occurrence: EventCalendarOccurrence, info: EventCalendarDragBlockedInfo): void => {
-						const typed = retypeOccurrence(occurrence, eventsById);
-						if (typed !== null) {
-							onDragBlocked(typed, info);
-						}
+						withTypedOccurrence(
+							occurrence,
+							eventsById,
+							(typed: EventCalendarOccurrence<TData>): void => {
+								onDragBlocked(typed, info);
+							},
+							undefined,
+						);
 					},
 		[onDragBlocked, eventsById],
 	);
@@ -1176,9 +1200,9 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 			onMoreClick === undefined
 				? undefined
 				: (day: Date, occurrences: readonly EventCalendarOccurrence[], event: React.MouseEvent<HTMLElement>): void => {
-						const typed = occurrences
-							.map((occurrence: EventCalendarOccurrence): EventCalendarOccurrence<TData> | null => retypeOccurrence(occurrence, eventsById))
-							.filter((occurrence: EventCalendarOccurrence<TData> | null): occurrence is EventCalendarOccurrence<TData> => occurrence !== null);
+						const typed = occurrences.flatMap((occurrence: EventCalendarOccurrence): EventCalendarOccurrence<TData>[] =>
+							withTypedOccurrence(occurrence, eventsById, (one: EventCalendarOccurrence<TData>): EventCalendarOccurrence<TData>[] => [one], []),
+						);
 						onMoreClick(day, typed, event);
 					},
 		[onMoreClick, eventsById],
@@ -1193,37 +1217,31 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 		[onEventsChange, events],
 	);
 
-	const typedEvent = React.useCallback((event: CalendarEvent): CalendarEvent<TData> | undefined => eventsById.get(event.id), [eventsById]);
 	const handleEventPriority = React.useMemo(
-		() =>
-			getEventPriority === undefined
-				? undefined
-				: (event: CalendarEvent): number => {
-						const typed = typedEvent(event);
-						return typed === undefined ? 0 : getEventPriority(typed);
-					},
-		[getEventPriority, typedEvent],
+		() => (getEventPriority === undefined ? undefined : (event: CalendarEvent): number => withTypedEvent(event.id, eventsById, getEventPriority, 0)),
+		[getEventPriority, eventsById],
 	);
 	const handleEventOrder = React.useMemo(
 		() =>
 			eventOrder === undefined
 				? undefined
-				: (left: EventCalendarOccurrence, right: EventCalendarOccurrence): number => {
-						const typedLeft = retypeOccurrence(left, eventsById);
-						const typedRight = retypeOccurrence(right, eventsById);
-						return typedLeft === null || typedRight === null ? 0 : eventOrder(typedLeft, typedRight);
-					},
+				: (left: EventCalendarOccurrence, right: EventCalendarOccurrence): number =>
+						withTypedOccurrence(
+							left,
+							eventsById,
+							(typedLeft: EventCalendarOccurrence<TData>): number =>
+								withTypedOccurrence(right, eventsById, (typedRight: EventCalendarOccurrence<TData>): number => eventOrder(typedLeft, typedRight), 0),
+							0,
+						),
 		[eventOrder, eventsById],
 	);
 	const handleGetOccurrences = React.useMemo(
 		() =>
 			getOccurrences === undefined
 				? undefined
-				: (event: CalendarEvent, range: EventCalendarDateRange, context: { readonly timeZone: string }): readonly EventCalendarDateRange[] | null => {
-						const typed = typedEvent(event);
-						return typed === undefined ? null : getOccurrences(typed, range, context);
-					},
-		[getOccurrences, typedEvent],
+				: (event: CalendarEvent, range: EventCalendarDateRange, context: { readonly timeZone: string }): readonly EventCalendarDateRange[] | null =>
+						withTypedEvent(event.id, eventsById, (typed: CalendarEvent<TData>): readonly EventCalendarDateRange[] | null => getOccurrences(typed, range, context), null),
+		[getOccurrences, eventsById],
 	);
 
 	const renderProp = React.useCallback(
@@ -1232,10 +1250,13 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 		): ((renderProps: EventCalendarRenderEventProps) => React.ReactNode) | undefined =>
 			render === undefined
 				? undefined
-				: (renderProps: EventCalendarRenderEventProps): React.ReactNode => {
-						const typed = retypeRenderProps(renderProps, eventsById);
-						return typed === null ? null : render(typed);
-					},
+				: (renderProps: EventCalendarRenderEventProps): React.ReactNode =>
+						withTypedOccurrence(
+							renderProps.occurrence,
+							eventsById,
+							(occurrence: EventCalendarOccurrence<TData>): React.ReactNode => render({ ...renderProps, occurrence, segment: { ...renderProps.segment, occurrence } }),
+							null,
+						),
 		[eventsById],
 	);
 	const handleRenderEvent = React.useMemo(() => renderProp(renderEvent), [renderProp, renderEvent]);
@@ -1244,10 +1265,7 @@ export function EventCalendar<TData extends EventCalendarEventData = EventCalend
 		() =>
 			renderAgendaEventDetails === undefined
 				? undefined
-				: (occurrence: EventCalendarOccurrence): React.ReactNode => {
-						const typed = retypeOccurrence(occurrence, eventsById);
-						return typed === null ? null : renderAgendaEventDetails(typed);
-					},
+				: (occurrence: EventCalendarOccurrence): React.ReactNode => withTypedOccurrence(occurrence, eventsById, renderAgendaEventDetails, null),
 		[renderAgendaEventDetails, eventsById],
 	);
 
@@ -1435,7 +1453,7 @@ export function useEventCalendarDay(day: Date): UseEventCalendarDayResult {
 }
 
 export interface UseEventCalendarWeekResult {
-	readonly bars: readonly EventCalendarSegment[];
+	readonly bars: readonly EventCalendarWeekBar[];
 	readonly laneCount: number;
 	readonly rowStart: Date | null;
 }
@@ -1454,9 +1472,8 @@ export function useEventCalendarWeek(day: Date): UseEventCalendarWeekResult {
 			const endMs = addZonedDays(candidate.rowStart, DAYS_IN_ROW, timeZone).getTime();
 			return dayStartMs >= startMs && dayStartMs < endMs;
 		});
-		const bars = row?.bars ?? EMPTY_SEGMENTS;
-		const laneCount = bars.reduce((max: number, bar: EventCalendarSegment): number => Math.max(max, (bar.lane ?? 0) + 1), 0);
-		return { bars, laneCount, rowStart: row?.rowStart ?? null };
+		const bars = row?.bars ?? EMPTY_WEEK_BARS;
+		return { bars, laneCount: weekBarLaneCount(bars), rowStart: row?.rowStart ?? null };
 	}, [index, timeZone, dayStartMs]);
 }
 

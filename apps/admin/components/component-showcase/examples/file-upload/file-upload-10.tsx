@@ -124,12 +124,13 @@ export function FileUpload10Example(): React.JSX.Element {
 	const [cover] = files;
 	const preview = cover?.preview;
 
+	// Remove shows only while a cover is set; it takes that one file away.
 	const handleRemove = React.useCallback((): void => {
-		if (cover !== undefined) {
-			removeFile(cover.id);
-			forget(cover.id);
+		for (const attached of files.slice(0, 1)) {
+			removeFile(attached.id);
+			forget(attached.id);
 		}
-	}, [cover, forget, removeFile]);
+	}, [files, forget, removeFile]);
 
 	return (
 		<div className="w-full space-y-4">

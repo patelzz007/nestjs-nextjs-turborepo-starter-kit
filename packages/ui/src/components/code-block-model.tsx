@@ -14,7 +14,9 @@ export interface CodeBlockFoldRegion {
 export const INDENT_RE = /^(?<indent>[ \t]*)/;
 
 export function indentOf(text: string): number {
-	return (INDENT_RE.exec(text)?.groups?.indent ?? "").replace(/\t/g, "  ").length;
+	// The pattern always matches (possibly nothing), so what it strips is the indent.
+	const indent = text.slice(0, text.length - text.replace(INDENT_RE, "").length);
+	return indent.replace(/\t/g, "  ").length;
 }
 
 export function isBlank(text: string): boolean {
@@ -41,10 +43,10 @@ export function computeFoldRegions(lines: CodeBlockLine[]): CodeBlockFoldRegion[
 	const stack: OpenFoldRegion[] = [];
 	let previous: { number: number; indent: number } | null = null;
 
+	/* A region opens on the line before a deeper one and runs at least to that
+	   deeper line, so every one it closes holds a line to fold. */
 	const close = (open: OpenFoldRegion): void => {
-		if (open.last > open.start) {
-			regions.push({ start: open.start, end: open.last });
-		}
+		regions.push({ start: open.start, end: open.last });
 	};
 
 	for (const line of lines) {

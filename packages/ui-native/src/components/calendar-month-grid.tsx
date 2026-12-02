@@ -14,6 +14,7 @@ import { cva } from "class-variance-authority";
 import * as React from "react";
 import { Pressable, Text, View, type ViewInstance } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { calendarDayMsOf, isoWeekOf, monthWeeks, type CalendarMonth, type RangeDayRole, type WeekStart } from "../lib/calendar";
 import { cn } from "../lib/cn";
 
@@ -131,9 +132,14 @@ export const CalendarMonthGrid = React.memo(
 			<View ref={ref} className={cn("gap-2", className)} testID={testID}>
 				<WeekdayHeader format={formats.weekday} showWeekNumbers={showWeekNumbers} weekStartsOn={weekStartsOn} />
 				{weeks.map((week: readonly (LocalDate | null)[]): React.JSX.Element => {
-					const firstDay = week.find((day: LocalDate | null): boolean => day !== null) ?? null;
+					// Every week of a month holds at least one of its days, so each row is keyed by its first.
+					const firstDay = itemAt<LocalDate | null>(
+						week.filter((day: LocalDate | null): day is LocalDate => day !== null),
+						0,
+						null,
+					);
 					return (
-						<View key={firstDay ?? ""} className="flex-row items-center">
+						<View key={String(firstDay)} className="flex-row items-center">
 							{showWeekNumbers && firstDay !== null ? <WeekNumber day={firstDay} /> : null}
 							{week.map((day: LocalDate | null, slot: number): React.JSX.Element =>
 								day === null ? (

@@ -87,6 +87,34 @@ describe("KanbanPaletteResults", () => {
 		expect(onOpenItem).toHaveBeenCalledWith(RESULT.id);
 	});
 
+	it("offers the actions alone while the search found no items", () => {
+		render(
+			inPalette(
+				<KanbanPaletteResults
+					focus={{ heading: "STORY-7", actions: [] }}
+					actions={[{ id: "edit", label: "Edit", icon: ArrowRightLeft, run: vi.fn() }]}
+					items={[]}
+					onRunAction={vi.fn()}
+					onOpenItem={vi.fn()}
+				/>,
+			),
+			{ wrapper: UiKitTestProviders },
+		);
+
+		expect(screen.getByText("Actions for STORY-7")).toBeDefined();
+		expect(screen.queryByText("Items")).toBeNull();
+	});
+
+	it("names a parent that has no key yet by its title in the chain", () => {
+		const draftParent: KanbanSearchResult = { ...RESULT, ancestors: [{ id: "e", key: null, type: "EPIC", title: "Payments" }] };
+		render(inPalette(<KanbanPaletteResults focus={null} actions={[]} items={[draftParent]} onRunAction={vi.fn()} onOpenItem={vi.fn()} />), {
+			wrapper: UiKitTestProviders,
+		});
+
+		expect(screen.getByText("Payments")).toBeDefined();
+		expect(screen.queryByText(/Actions for/u)).toBeNull();
+	});
+
 	it("renders nothing when there is nothing to offer", () => {
 		const { container } = render(inPalette(<KanbanPaletteResults focus={null} actions={[]} items={[]} onRunAction={vi.fn()} onOpenItem={vi.fn()} />), {
 			wrapper: UiKitTestProviders,

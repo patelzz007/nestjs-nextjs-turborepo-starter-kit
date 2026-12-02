@@ -20,8 +20,8 @@ function merchantAuthRequired(): UnauthorizedException {
  */
 export class MerchantAccessAdapter implements MerchantAccessPort, MerchantCapabilityQueryPort {
 	public constructor(
-		private readonly auth: TenantRewardAuthService,
-		private readonly context: TenantContextService,
+		private readonly auth: Pick<TenantRewardAuthService, "resolveTenantFromSlug" | "holdsMembershipCapability" | "requireCapabilityForSlug">,
+		private readonly context: Pick<TenantContextService, "assertAccessibleLocation" | "resolveBySlug">,
 		private readonly apiKeys: ApiKeyCapabilitiesPort,
 	) {}
 

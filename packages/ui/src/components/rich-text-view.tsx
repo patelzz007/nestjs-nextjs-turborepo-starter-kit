@@ -60,8 +60,9 @@ function Inlines({ inlines }: { readonly inlines: readonly RichTextInline[] }): 
 	return <>{positioned(inlines, "i").map(({ id, item }): React.JSX.Element => (item.type === "hardBreak" ? <br key={id} /> : <TextRun key={id} text={item} />))}</>;
 }
 
-function plainText(inlines: readonly RichTextInline[]): string {
-	return inlines.map((inline): string => (inline.type === "text" ? inline.text : "\n")).join("");
+/** A code block's text: its content is text runs only, by the document's own schema. */
+function plainText(runs: readonly RichTextText[]): string {
+	return runs.map((run): string => run.text).join("");
 }
 
 interface BlockProps {

@@ -3,7 +3,7 @@
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@workspace/ui/components/alert-dialog";
 import { toastMessage } from "@workspace/ui/components/toast";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
-import { useCallback, useState, type JSX } from "react";
+import { useCallback, useMemo, useState, type JSX } from "react";
 
 import { catchCaught } from "../../../caught";
 import { resolveAuthErrorMessage } from "../../../api/error-messages";
@@ -94,22 +94,27 @@ export function useImpersonation({ onIdentityChanged }: UseImpersonationOptions 
 	}, [api.auth.me, login, onIdentityChanged, reportFailure, stopMutation]);
 
 	const handleOpenChange = useCallback(
-		(open: boolean): void => {
-			if (!open && !impersonateMutation.isPending) {
+		// The dialog has no trigger (choosing a member opens it), so it only ever reports closing.
+		(): void => {
+			if (!impersonateMutation.isPending) {
 				setTarget(null);
 			}
 		},
 		[impersonateMutation.isPending],
 	);
 
-	const handleConfirm = useCallback((): void => {
-		if (target === null) {
-			return;
-		}
-		void start(target.userId).finally((): void => {
-			setTarget(null);
-		});
-	}, [start, target]);
+	// Only while a member is chosen is there anything to confirm (the dialog is closed otherwise).
+	const handleConfirm = useMemo(
+		(): (() => void) | undefined =>
+			target === null
+				? undefined
+				: (): void => {
+						void start(target.userId).finally((): void => {
+							setTarget(null);
+						});
+					},
+		[start, target],
+	);
 
 	const confirmDialog = (
 		<AlertDialog open={target !== null} onOpenChange={handleOpenChange}>
@@ -119,7 +124,7 @@ export function useImpersonation({ onIdentityChanged }: UseImpersonationOptions 
 				actionOrder="cancel-first"
 				labels={IMPERSONATION_DIALOG_LABELS}
 				confirmLoading={impersonateMutation.isPending}
-				onConfirm={handleConfirm}>
+				{...(handleConfirm === undefined ? {} : { onConfirm: handleConfirm })}>
 				<AlertDialogTitle>Impersonate {target?.label ?? "this user"}?</AlertDialogTitle>
 				<AlertDialogDescription>
 					This tab will act as that account until you stop. Every action is recorded against your super-admin identity and theirs.

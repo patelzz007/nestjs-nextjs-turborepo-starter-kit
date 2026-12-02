@@ -87,6 +87,17 @@ describe("CreateRewardHandler (D02)", () => {
 		expect(h.scope.events.recordedNames()).toEqual(["rewards.RewardCreated"]);
 	});
 
+	it("stores a discount with no free item and the rules the merchant sent", async () => {
+		const h = harness();
+		await new CreateRewardHandler(h.uow, h.access, new SequentialIds(), h.clock, new RecordingMerchantDisplay(), h.tiers).execute(
+			new CreateRewardCommand(userActor(), createInput({ rewardType: "DISCOUNT", rewardValue: 10, freeItem: undefined, rules: { minSpendMyr: 20, maxUsePerUser: 2 } })),
+		);
+		const [rewardId] = h.scope.rewards.added;
+		const stored = h.scope.rewards.rows.get(rewardId ?? "");
+		expect(stored?.offer.freeItem).toBeNull();
+		expect(stored?.rules.toApi()).toEqual({ minSpendMyr: 20, maxUsePerUser: 2 });
+	});
+
 	it("creates the referrer child in the same aggregate when referrals are on", async () => {
 		const h = harness();
 		await new CreateRewardHandler(h.uow, h.access, new SequentialIds(), h.clock, new RecordingMerchantDisplay(), h.tiers).execute(
@@ -233,6 +244,15 @@ describe("ReviseRewardHandler (D03)", () => {
 			new ReviseRewardCommand(apiKeyActor(TENANT_ID), { tenantId: TENANT_ID, rewardId: REWARD_ID, imageFileIds: [IMAGE_ID] }),
 		);
 		expect(h.scope.rewards.imageReplacements).toEqual([{ actorId: API_KEY_ID, at: NOW }]);
+	});
+
+	it("replaces the rules when the edit sends them", async () => {
+		const h = harness();
+		h.scope.rewards.seed(rewardState("DRAFT"));
+		await new ReviseRewardHandler(h.uow, h.access, h.clock, new RecordingMerchantDisplay(), h.tiers).execute(
+			new ReviseRewardCommand(userActor(), { tenantId: TENANT_ID, rewardId: REWARD_ID, rules: { maxUsePerUser: 1 } }),
+		);
+		expect(h.scope.rewards.rows.get(REWARD_ID)?.rules.toApi()).toEqual({ maxUsePerUser: 1 });
 	});
 
 	it("does not lock images when the edit leaves them alone", async () => {

@@ -22,15 +22,33 @@ const QUERIES: readonly SearchQuery[] = [
 	{ query: "httponly cookie spa refresh token", results: 6 },
 ];
 
-const SOURCES: readonly Source[] = [
-	{ id: 1, title: "Session management cheat sheet", domain: "owasp.org", href: "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" },
-	{ id: 2, title: "Window: localStorage property", domain: "developer.mozilla.org", href: "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage" },
-	{ id: 3, title: "Set-Cookie header", domain: "developer.mozilla.org", href: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie" },
-	{ id: 4, title: "OAuth 2.0 for browser-based apps", domain: "datatracker.ietf.org", href: "https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/" },
-];
+/** The sources the answer cites, in reading order. */
+const SESSION_CHEAT_SHEET: Source = {
+	id: 1,
+	title: "Session management cheat sheet",
+	domain: "owasp.org",
+	href: "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+};
+const LOCAL_STORAGE_API: Source = {
+	id: 2,
+	title: "Window: localStorage property",
+	domain: "developer.mozilla.org",
+	href: "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+};
+const SET_COOKIE: Source = {
+	id: 3,
+	title: "Set-Cookie header",
+	domain: "developer.mozilla.org",
+	href: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie",
+};
+const BROWSER_APPS: Source = {
+	id: 4,
+	title: "OAuth 2.0 for browser-based apps",
+	domain: "datatracker.ietf.org",
+	href: "https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/",
+};
 
-/** The source ids the answer cites, in reading order. */
-const CITATION = { localStorageRisk: 1, localStorageApi: 2, setCookie: 3, browserApps: 4 };
+const SOURCES: readonly Source[] = [SESSION_CHEAT_SHEET, LOCAL_STORAGE_API, SET_COOKIE, BROWSER_APPS];
 
 function SourceLink({ source, isCited }: { readonly source: Source; readonly isCited: boolean }): React.JSX.Element {
 	const open = React.useCallback((): void => {
@@ -53,18 +71,17 @@ function SourceLink({ source, isCited }: { readonly source: Source; readonly isC
 }
 
 /** A citation: a pill inside the answer's text that opens the sources at the one it cites. */
-function Cite({ id, onSelect }: { readonly id: number; readonly onSelect: (id: number) => void }): React.JSX.Element {
-	const source = SOURCES.find((item: Source): boolean => item.id === id);
+function Cite({ source, onSelect }: { readonly source: Source; readonly onSelect: (id: number) => void }): React.JSX.Element {
 	const press = React.useCallback((): void => {
-		onSelect(id);
-	}, [id, onSelect]);
+		onSelect(source.id);
+	}, [onSelect, source.id]);
 	return (
 		<Text
 			accessibilityRole="button"
-			accessibilityLabel={`Source ${String(id)}: ${source?.title ?? ""}`}
+			accessibilityLabel={`Source ${String(source.id)}: ${source.title}`}
 			onPress={press}
 			className="text-caption font-sans-medium text-muted-foreground">
-			{` [${String(id)}]`}
+			{` [${String(source.id)}]`}
 		</Text>
 	);
 }
@@ -97,10 +114,10 @@ export function Trace6Example(): React.JSX.Element {
 			</Trace>
 			<Text className="text-body font-sans text-foreground">
 				No. Any XSS bug can read it
-				<Cite id={CITATION.localStorageRisk} onSelect={showSource} />
-				<Cite id={CITATION.localStorageApi} onSelect={showSource} />. Use an HttpOnly cookie
-				<Cite id={CITATION.setCookie} onSelect={showSource} /> and keep access tokens in memory
-				<Cite id={CITATION.browserApps} onSelect={showSource} />.
+				<Cite source={SESSION_CHEAT_SHEET} onSelect={showSource} />
+				<Cite source={LOCAL_STORAGE_API} onSelect={showSource} />. Use an HttpOnly cookie
+				<Cite source={SET_COOKIE} onSelect={showSource} /> and keep access tokens in memory
+				<Cite source={BROWSER_APPS} onSelect={showSource} />.
 			</Text>
 		</View>
 	);

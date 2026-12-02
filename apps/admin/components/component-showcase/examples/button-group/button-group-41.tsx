@@ -46,33 +46,43 @@ const models: readonly Model[] = [
 	},
 ];
 
+interface ModelButtonProps {
+	readonly model: Model;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One model with its tooltip; pressing it makes it the active one. */
+function ModelButton({ model, active, onSelect }: ModelButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(model.id);
+	}, [model.id, onSelect]);
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<Button variant="outline" className={cn(active ? "bg-muted" : "")} aria-pressed={active} onClick={handleClick}>
+						{model.icon}
+						{model.label}
+						<Badge variant={model.badgeVariant} size="xs">
+							{model.badge}
+						</Badge>
+					</Button>
+				}
+			/>
+			<TooltipContent>{model.tooltip}</TooltipContent>
+		</Tooltip>
+	);
+}
+
 export function ButtonGroup41Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("claude");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup>
 			{models.map((model) => (
-				<Tooltip key={model.id}>
-					<TooltipTrigger
-						render={
-							<Button variant="outline" className={cn(active === model.id ? "bg-muted" : "")} data-id={model.id} aria-pressed={active === model.id} onClick={handleSelect}>
-								{model.icon}
-								{model.label}
-								<Badge variant={model.badgeVariant} size="xs">
-									{model.badge}
-								</Badge>
-							</Button>
-						}
-					/>
-					<TooltipContent>{model.tooltip}</TooltipContent>
-				</Tooltip>
+				<ModelButton key={model.id} model={model} active={active === model.id} onSelect={setActive} />
 			))}
 		</ButtonGroup>
 	);

@@ -9,7 +9,7 @@ import { TrustedProxies } from "../platform/infrastructure/http/client-ip";
 import { ACCESS_TOKEN_STATE, ACCESS_TOKEN_VERIFIER, type AccessTokenStatePort, type AccessTokenVerifierPort } from "../platform/application/ports/access-token.port";
 import type { IncomingMessage } from "node:http";
 
-import { type NestApplicationOptions } from "@nestjs/common";
+import { type NestApplicationOptions, type Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { OpenAPIObject } from "@nestjs/swagger";
@@ -40,8 +40,17 @@ const KEEP_ALIVE_TIMEOUT_MS = 65_000;
 /** pino binding carrying the per-request id — the same value as `meta.correlationId`. */
 const REQUEST_ID_LOG_LABEL = "correlationId";
 
-/** Creates the app from the already-validated config, mounts plugins/docs, and listens. */
-export async function bootstrapApp(config: ApiConfig): Promise<void> {
+/** What the app is built from: the application module, and Nest's instrumentation hook when Observe is enabled. */
+export interface AppComposition {
+	readonly rootModule: Type;
+	readonly instrument: NestApplicationOptions["instrument"] | undefined;
+}
+
+/** The API itself: `AppModule`, instrumented by Observe when the config enables it. */
+const API_COMPOSITION: AppComposition = { rootModule: AppModule, instrument: ObserveInstrument };
+
+/** Creates the app from the already-validated config, mounts plugins/docs, listens, and returns the running app. */
+export async function bootstrapApp(config: ApiConfig, composition: AppComposition = API_COMPOSITION): Promise<NestFastifyApplication> {
 	const bootStart: number = performance.now();
 	let phaseStart: number = bootStart;
 	const heapUsed = (): string => (process.memoryUsage().heapUsed / 1024 / 1024).toFixed(1);
@@ -99,9 +108,9 @@ export async function bootstrapApp(config: ApiConfig): Promise<void> {
 		// Every Nest `Logger` follows LOG_LEVEL, in every environment (the same
 		// setting as pino above). `LOG_LEVEL=info` also prints the mapped-route list on boot.
 		logger: nestLoggerLevelsFor(config.observability.logLevel),
-		...(ObserveInstrument !== undefined ? { instrument: ObserveInstrument } : {}),
+		...(composition.instrument !== undefined ? { instrument: composition.instrument } : {}),
 	};
-	const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, nestOptions);
+	const app = await NestFactory.create<NestFastifyApplication>(composition.rootModule, adapter, nestOptions);
 	markPhase("NestJS app created");
 
 	// ── API versioning (ADR 094) ─────────────────────────────────────
@@ -174,10 +183,11 @@ export async function bootstrapApp(config: ApiConfig): Promise<void> {
 	// Only now, with the server answering: compile the request validators in the background, in
 	// batches between requests (ajv-warmup.ts). A request that needs one first compiles it itself.
 	void warmupAjvValidators();
-	registerGracefulShutdown(app, healthService, logService, config.http.shutdownTimeoutMs);
+	registerGracefulShutdown(app, healthService, logService, config.http.shutdownTimeoutMs, process);
 	if (docsPolicy.enabled) {
 		process.stdout.write(`✓ Swagger docs at http://${listenHost}:${String(port)}${apiDocsPath()}\n`);
 	}
 	// Intentional boot banner.
 	process.stdout.write(`\n🚀 API ready in ${(performance.now() - bootStart).toFixed(0)}ms [peak heap: ${heapUsed()}MB]\n`);
+	return app;
 }

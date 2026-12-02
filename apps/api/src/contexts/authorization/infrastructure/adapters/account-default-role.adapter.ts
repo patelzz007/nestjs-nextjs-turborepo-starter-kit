@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 
 import { ActorContextSchema, type ActorContext } from "../../../../platform/application/actor-context";
@@ -15,8 +15,8 @@ import type { AccountDefaultRolePort } from "../../application/ports/default-rol
 @Injectable()
 export class AccountDefaultRoleAdapter implements AccountDefaultRolePort {
 	public constructor(
-		private readonly commandBus: CommandBus,
-		private readonly requestContext: RequestContextService,
+		@Inject(CommandBus) private readonly commandBus: Pick<CommandBus, "execute">,
+		@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "current" | "correlationId">,
 	) {}
 
 	public async ensureDefaultRole(userId: string): Promise<void> {

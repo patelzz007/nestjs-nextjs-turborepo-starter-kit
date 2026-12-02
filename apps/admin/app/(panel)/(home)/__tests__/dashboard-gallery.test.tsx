@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import type * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import DashboardGallery from "../dashboard-gallery";
+
+/** A cold chunk is Vite transforming its module tree on demand, far slower than `waitFor`'s 1 s default. */
+const CHUNK_LOAD_TIMEOUT_MS = 30_000;
 
 /** The overview's live data is the cards' own concern; here they only mark their place. */
 vi.mock("@/components/dashboard/platform-sales-cards", () => ({
@@ -34,6 +37,38 @@ describe("the admin landing page", () => {
 		expect(screen.getByRole("navigation", { name: "Jump to component demos" })).toBeDefined();
 		expect(screen.getByRole("heading", { name: "Component gallery" })).toBeDefined();
 	});
+
+	it(
+		"loads each sample as it scrolls into view, and jumps to one from the index",
+		async () => {
+			vi.stubGlobal(
+				"IntersectionObserver",
+				vi.fn(function OnScreenObserver(callback: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {
+					return {
+						observe: (): void => {
+							callback([{ isIntersecting: true }]);
+						},
+						disconnect: vi.fn(),
+					};
+				}),
+			);
+			const scrolled = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+			Element.prototype.scrollIntoView = scrolled;
+			render(<DashboardGallery showShowcase />, { wrapper: UiKitTestProviders });
+
+			for (const id of ["demo-breadcrumbs", "demo-table", "demo-accordion", "demo-combobox", "demo-select", "demo-alerts", "demo-toasts"]) {
+				await waitFor(
+					(): void => {
+						expect(document.getElementById(id)?.querySelector('[data-skeleton="section"]')).toBeNull();
+					},
+					{ timeout: CHUNK_LOAD_TIMEOUT_MS },
+				);
+			}
+			fireEvent.click(screen.getByRole("button", { name: "Toasts" }));
+			expect(scrolled).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+		},
+		CHUNK_LOAD_TIMEOUT_MS,
+	);
 
 	it("shows the overview alone in a deployment without the gallery", () => {
 		render(<DashboardGallery showShowcase={false} />, { wrapper: UiKitTestProviders });

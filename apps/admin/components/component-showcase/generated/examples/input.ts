@@ -35,6 +35,7 @@ import { Input28Example } from "@/components/component-showcase/examples/input/i
 import { Input29Example } from "@/components/component-showcase/examples/input/input-29";
 import { Input30Example } from "@/components/component-showcase/examples/input/input-30";
 import { Input31Example } from "@/components/component-showcase/examples/input/input-31";
+import { Input32Example } from "@/components/component-showcase/examples/input/input-32";
 import { InputDo1Example } from "@/components/component-showcase/examples/input/input-do-1";
 import { InputDont1Example } from "@/components/component-showcase/examples/input/input-dont-1";
 import { InputDo2Example } from "@/components/component-showcase/examples/input/input-do-2";
@@ -72,6 +73,7 @@ export const FEATURE_EXAMPLES: readonly ShowcaseFeatureExample[] = [
 	{ id: "c-input-29", label: "Range", anchor: "range", component: Input29Example },
 	{ id: "c-input-30", label: "Pill Shape", anchor: "pill-shape", component: Input30Example },
 	{ id: "c-input-31", label: "Borderless", anchor: "borderless", component: Input31Example },
+	{ id: "c-input-32", label: "Floating Label", anchor: "floating-label", component: Input32Example },
 ];
 
 export const GUIDELINE_EXAMPLES: readonly ShowcaseGuidelineExample[] = [

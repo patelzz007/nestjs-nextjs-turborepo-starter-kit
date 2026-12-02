@@ -6,7 +6,7 @@ const TITLE = "User Profile";
 const DESCRIPTION = "Manage your personal account details";
 
 interface Panel {
-	readonly heading: string | null;
+	readonly heading: string;
 	readonly text: string;
 }
 
@@ -21,7 +21,7 @@ export function Frame11Example(): React.JSX.Element {
 			</FrameHeader>
 			{PANELS.map((panel: Panel, position: number): React.JSX.Element => (
 				<FramePanel key={`${String(position)}-${panel.text}`} className="gap-1">
-					{panel.heading === null ? null : <Text className="text-label font-sans-semibold text-foreground">{panel.heading}</Text>}
+					<Text className="text-label font-sans-semibold text-foreground">{panel.heading}</Text>
 					<Text className="text-label font-sans text-muted-foreground">{panel.text}</Text>
 				</FramePanel>
 			))}

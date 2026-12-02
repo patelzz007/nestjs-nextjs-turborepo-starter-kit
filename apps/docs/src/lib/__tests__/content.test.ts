@@ -109,6 +109,26 @@ describe("createContentStore", () => {
 		expect(page?.coverImage).toBeNull();
 	});
 
+	it("should leave out the neighbour the first and last posts do not have", async () => {
+		await expect(store.post("epoch")).resolves.toMatchObject({ previous: null });
+		await expect(store.post("fastify")).resolves.toMatchObject({ next: null });
+	});
+
+	it("should keep a post's cover, and give a guide without one no cover and no quick links when its file is missing", async () => {
+		const bare = createContentStore({
+			...sources(fakeRender),
+			docs: { "plain.md": '---\ntitle: "Plain"\nauthor: "A"\ncategory: "Engineering"\ndate: 1\nlastUpdated: 1\neditedAt: 1\n---\nBody.' },
+			blog: { "shiny.md": post("Shiny", 1).replace("---\nPost", 'coverImage: "/images/shiny.png"\n---\nPost') },
+			docsMeta: { pages: ["--- Engineering ---", "plain", "ghost"] },
+			blogMeta: { pages: [] },
+		});
+		await expect(bare.post("shiny")).resolves.toMatchObject({ coverImage: "/images/shiny.png" });
+		await expect(bare.guide("plain")).resolves.toMatchObject({ coverImage: null });
+		const center = await bare.learningCenter();
+		expect(center.covers).toEqual({});
+		expect(center.quickLinks).toMatchObject({ plain: [] });
+	});
+
 	it("should give the learning center each guide's first h2s as quick links", async () => {
 		const center = await store.learningCenter();
 		expect(center.quickLinks["technical/overview"]?.map((item) => item.slug)).toEqual(["first-part", "second-part"]);

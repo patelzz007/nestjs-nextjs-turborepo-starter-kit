@@ -111,7 +111,7 @@ export function ServersScreen(): React.JSX.Element {
 	);
 	const servers = overview.data?.data.servers;
 	return (
-		<Screen title={SERVERS_TITLE} description="Every machine the platform runs on, live." refreshing={overview.isRefetching} onRefresh={refresh}>
+		<Screen title={SERVERS_TITLE} description="Every machine the platform runs on, live." refreshing={overview.isRefetching} onRefresh={refresh} testID="servers">
 			{servers === undefined ? (
 				overview.isError ? (
 					<ErrorState message="The servers could not be loaded." retryLabel="Try again" onRetry={refresh} retrying={overview.isRefetching} />

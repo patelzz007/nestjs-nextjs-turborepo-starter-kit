@@ -4,16 +4,14 @@ import { epochMs, SavedListKeySchema, type SavedListKey } from "@workspace/share
 import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import type { NewSavedListView, SavedListViewRecord, SavedListViewStore, SaveViewOutcome } from "../../application/ports/saved-list-view.store";
 
 const SHARED_READ_OPERATION: SystemOperationName = "saved_views.shared.read";
 /** Postgres' unique_violation: the partial unique on (userId, listKey, name) caught a race the check didn't. */
 const UNIQUE_VIOLATION = "P2002";
 
-export interface SavedViewTransactions extends PersonTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, handler: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
+export interface SavedViewTransactions extends PersonTransactions, SystemOperationRunner {}
 
 function toRecord(row: SavedListViewRow, ownerName: string | null): SavedListViewRecord {
 	return {

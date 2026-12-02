@@ -7,24 +7,32 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 import type * as React from "react";
 import { createDonutCenterLabel } from "@/components/component-showcase/examples/chart/donut-center-label";
 
+/** The plan nobody pays for: everyone outside it is a paid user. */
+const FREE_PLAN = { plan: "free", users: 12800, fill: "var(--color-free)" };
+
 const chartData = [
-	{ plan: "free", users: 12800, fill: "var(--color-free)" },
+	FREE_PLAN,
 	{ plan: "starter", users: 5400, fill: "var(--color-starter)" },
 	{ plan: "pro", users: 3600, fill: "var(--color-pro)" },
 	{ plan: "enterprise", users: 1200, fill: "var(--color-enterprise)" },
 ];
 
 const totalUsers = chartData.reduce((sum, d) => sum + d.users, 0);
-const [freePlan] = chartData;
-const paidUsers = totalUsers - (freePlan?.users ?? 0);
+const paidUsers = totalUsers - FREE_PLAN.users;
 const PERCENT = 100;
 const conversionRate = ((paidUsers / totalUsers) * PERCENT).toFixed(1);
 
 /** How far the hovered slice grows past the ring (px). */
 const ACTIVE_SLICE_GROWTH_PX = 10;
 
+/** The slice geometry and paint the renderer reads, out of everything recharts hands a shape. */
+export type SectorShape = Pick<
+	PieSectorShapeProps,
+	"cx" | "cy" | "innerRadius" | "outerRadius" | "startAngle" | "endAngle" | "cornerRadius" | "fill" | "stroke" | "strokeWidth" | "isActive"
+>;
+
 /** Each slice; the hovered one is drawn larger so it stands out. */
-function renderSector({ cx, cy, innerRadius, outerRadius, startAngle, endAngle, cornerRadius, fill, stroke, strokeWidth, isActive }: PieSectorShapeProps): React.JSX.Element {
+export function renderSector({ cx, cy, innerRadius, outerRadius, startAngle, endAngle, cornerRadius, fill, stroke, strokeWidth, isActive }: SectorShape): React.JSX.Element {
 	return (
 		<Sector
 			cx={cx}

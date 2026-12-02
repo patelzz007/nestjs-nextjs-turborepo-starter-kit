@@ -225,6 +225,21 @@ describe("UserAccount email verification, unlock, rename and MFA assurance", () 
 	});
 });
 
+describe("UserAccount erasure", () => {
+	it("becomes a deactivated tombstone whose old tokens all stop working", () => {
+		const account = UserAccount.rehydrate(state());
+
+		account.eraseAsTombstone("deleted+user-1@invalid", "unusable-hash", LATER);
+
+		expect(account.isActive).toBe(false);
+		expect(account.tokenVersion.value).toBe(3);
+		expect(account.pendingChanges).toEqual([
+			{ kind: "erased", tombstoneEmail: "deleted+user-1@invalid", unusablePasswordHash: "unusable-hash", previousTokenVersion: TokenVersion.of(2), at: LATER },
+		]);
+		expect(account.pullEvents()).toEqual([expect.objectContaining({ reason: "account_erased" })]);
+	});
+});
+
 describe("UserAccount ban and unban", () => {
 	const ADMIN = "admin-1";
 

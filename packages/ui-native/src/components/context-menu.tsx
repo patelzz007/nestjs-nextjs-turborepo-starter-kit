@@ -12,7 +12,7 @@
 
 import { cva } from "class-variance-authority";
 import * as React from "react";
-import { type AccessibilityActionEvent, Pressable, type ViewInstance } from "react-native";
+import { Pressable, type ViewInstance } from "react-native";
 
 import { cn } from "../lib/cn";
 import type { OptionSelectHandler } from "./bottom-sheet";
@@ -71,14 +71,6 @@ export const ContextMenu: ContextMenuComponent = React.memo(
 		const hide = React.useCallback((): void => {
 			change(false);
 		}, [change]);
-		const act = React.useCallback(
-			(event: AccessibilityActionEvent): void => {
-				if (event.nativeEvent.actionName === "longpress") {
-					show();
-				}
-			},
-			[show],
-		);
 		const accessibilityState = React.useMemo(() => ({ disabled, expanded: isOpen }), [disabled, isOpen]);
 		return (
 			<>
@@ -89,7 +81,8 @@ export const ContextMenu: ContextMenuComponent = React.memo(
 					accessibilityHint={accessibilityHint}
 					accessibilityState={accessibilityState}
 					accessibilityActions={LONG_PRESS_ACTIONS}
-					onAccessibilityAction={act}
+					// Its only action is "longpress", so every action a screen reader sends shows the menu.
+					onAccessibilityAction={show}
 					disabled={disabled}
 					onLongPress={show}
 					testID={testID}

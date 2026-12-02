@@ -24,7 +24,7 @@ export class WebhookSweepScheduler implements OnModuleInit, BeforeApplicationShu
 	private running = false;
 
 	public constructor(
-		private readonly schedulerRegistry: SchedulerRegistry,
+		@Inject(SchedulerRegistry) private readonly schedulerRegistry: Pick<SchedulerRegistry, "addInterval" | "doesExist" | "deleteInterval">,
 		@Inject(WEBHOOK_DELIVERY_ENGINE) private readonly engine: Pick<WebhookDeliveryEngine, "sweepOnce" | "purgeExpired">,
 	) {}
 

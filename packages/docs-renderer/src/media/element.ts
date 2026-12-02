@@ -37,7 +37,8 @@ function DocsImageResizer({ image, width, height, aspectRatio }: DocsImageResize
 
 	useEffect((): (() => void) | undefined => {
 		const column = frameRef.current?.parentElement;
-		if (column === null || column === undefined) {
+		// Without a ResizeObserver (an old browser) the image keeps its own size; the column only ever exists once mounted.
+		if (column === null || column === undefined || !("ResizeObserver" in globalThis)) {
 			return undefined;
 		}
 		const measure = (): void => {

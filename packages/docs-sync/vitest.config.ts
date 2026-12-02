@@ -7,8 +7,9 @@ export default defineConfig({
 			reporter: ["text-summary"],
 			include: ["src/**/*.ts"],
 			// The CLIs only wire the environment to the tested modules.
-			exclude: ["src/cli.ts", "src/sources/notion/import/cli.ts"],
-			thresholds: { lines: 90, statements: 90, functions: 90, branches: 80 },
+			// Test helpers in `__tests__/` are not product code.
+			exclude: ["src/cli.ts", "src/sources/notion/import/cli.ts", "src/**/__tests__/**"],
+			thresholds: { lines: 98, statements: 98, functions: 98, branches: 95 },
 		},
 		environment: "node",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { epochMs, type LoadTestJob, type StartLoadTestInput } from "@workspace/shared";
+import { epochMs, LOAD_TEST_READ_ENDPOINTS, type LoadTestJob, type StartLoadTestInput } from "@workspace/shared";
 
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { MAX_ACTIVE_SESSIONS_PER_USER } from "../../../identity/public-api";
-import { LoadTestAlreadyRunningError, LoadTestOverCapError } from "../../domain/errors/operations.errors";
+import { LoadTestAlreadyRunningError, LoadTestEndpointInvalidError, LoadTestingDisabledError, LoadTestOverCapError } from "../../domain/errors/operations.errors";
 import { StartLoadTestCommand } from "../commands/load-tests/load-test.commands";
 import { StartLoadTestHandler } from "../commands/load-tests/load-test.handlers";
 import type { OperationsScope } from "../operations-scope";
@@ -93,7 +93,11 @@ function runRecord(run: NewLoadTestRun): LoadTestRunRecord {
 class RecordingLoadTestTenant implements LoadTestProvisioningPort {
 	public readonly provisioned: LoadTestProvisionRequest[] = [];
 
-	public constructor(private readonly uow: () => RecordingUnitOfWork) {}
+	public constructor(
+		private readonly uow: () => RecordingUnitOfWork,
+		/** How many of the customers have a verified phone on file (all of them unless a test says fewer). */
+		private readonly phones: number | null = null,
+	) {}
 
 	public ensureTenant(): Promise<string> {
 		this.uow().log.push("ensure tenant");
@@ -107,7 +111,7 @@ class RecordingLoadTestTenant implements LoadTestProvisioningPort {
 			tenantId: TENANT_ID,
 			tenantSlug: "load-test",
 			customerEmails: Array.from({ length: input.customers }, (_unused, index) => `customer-${String(index)}@loadtest.invalid`),
-			customerPhones: Array.from({ length: input.customers }, (_unused, index) => `+6010900000${String(index)}`),
+			customerPhones: Array.from({ length: this.phones ?? input.customers }, (_unused, index) => `+6010900000${String(index)}`),
 			staffEmails: Array.from({ length: input.staff }, (_unused, index) => `staff-${String(index)}@loadtest.invalid`),
 		});
 	}
@@ -173,7 +177,7 @@ interface Fixture {
 	readonly queue: RecordingQueue;
 }
 
-function setup(active: (LoadTestRunRecord | null)[] = []): Fixture {
+function setup(active: (LoadTestRunRecord | null)[] = [], env: Readonly<Record<string, string>> = { LOAD_TESTING_ENABLED: "true" }, phones: number | null = null): Fixture {
 	const ops = new FakeOperationsUnitOfWork();
 	const runs = new ScriptedLoadTests(active);
 	let uow: RecordingUnitOfWork | null = null;
@@ -183,11 +187,11 @@ function setup(active: (LoadTestRunRecord | null)[] = []): Fixture {
 		}
 		return uow;
 	};
-	const tenant = new RecordingLoadTestTenant(current);
+	const tenant = new RecordingLoadTestTenant(current, phones);
 	const pictures = new RecordingRewardImages(current);
 	uow = new RecordingUnitOfWork({ ...ops.scope, loadTests: runs, loadTestTenant: tenant });
 	const queue = new RecordingQueue();
-	const config = createTestTypedConfig({ LOAD_TESTING_ENABLED: "true" });
+	const config = createTestTypedConfig(env);
 	return { handler: new StartLoadTestHandler(uow, queue, PASSWORDS, TRAFFIC, pictures, new FakeLiveStore(), config), uow, tenant, pictures, runs, queue };
 }
 
@@ -232,5 +236,34 @@ describe("StartLoadTestHandler", () => {
 		expect(tenant.provisioned).toEqual([]);
 		expect(runs.created).toEqual([]);
 		expect(queue.jobs).toEqual([]);
+	});
+
+	it("refuses to start where load testing is off", async () => {
+		const { handler, queue } = setup([], {});
+
+		await expect(handler.execute(new StartLoadTestCommand(superAdminActor(OPERATOR_ID), input()))).rejects.toBeInstanceOf(LoadTestingDisabledError);
+		expect(queue.jobs).toEqual([]);
+	});
+
+	it("refuses a single-endpoint run against anything but a read endpoint", async () => {
+		const { handler } = setup();
+
+		await expect(
+			handler.execute(new StartLoadTestCommand(superAdminActor(OPERATOR_ID), input({ target: "ENDPOINT", mixWeights: null, endpoint: "/v1/admin/users" }))),
+		).rejects.toBeInstanceOf(LoadTestEndpointInvalidError);
+	});
+
+	it("aims a read-endpoint run at the configured target, giving a customer without a phone none", async () => {
+		const [endpoint] = LOAD_TEST_READ_ENDPOINTS;
+		const { handler, queue } = setup([], { LOAD_TESTING_ENABLED: "true", LOAD_TEST_TARGET_URL: "https://load-target.example.test" }, 1);
+
+		const run = await handler.execute(
+			new StartLoadTestCommand(superAdminActor(OPERATOR_ID), input({ target: "ENDPOINT", mixWeights: null, endpoint: endpoint ?? null, virtualUsers: 2 })),
+		);
+
+		const [job] = queue.jobs;
+		expect(run.endpoint).toBe(endpoint);
+		expect(job?.baseUrl).toBe("https://load-target.example.test");
+		expect(job?.customers.map((customer) => customer.phone)).toEqual(["+60109000000", null]);
 	});
 });

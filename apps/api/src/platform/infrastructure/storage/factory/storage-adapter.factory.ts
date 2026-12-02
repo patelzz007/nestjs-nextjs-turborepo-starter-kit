@@ -1,7 +1,5 @@
-import { assertNever } from "@workspace/shared";
-
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import { FirebaseObjectStorageAdapter } from "../adapters/firebase/firebase-object-storage.adapter";
+import { createFirebaseObjectStorageAdapter } from "../adapters/firebase/firebase-object-storage.adapter";
 import { LocalObjectStorageAdapter } from "../adapters/local/local-object-storage.adapter";
 import type { LocalTransferTokenService } from "../adapters/local/local-transfer-token.service";
 import { createS3Client } from "../adapters/s3/s3-client.factory";
@@ -25,10 +23,8 @@ export function createStorageAdapter(config: TypedConfigService, localTokens: Lo
 		case "s3":
 			return new S3ObjectStorageAdapter(createS3Client({ region: config.storage.awsRegion }), s3PublicDeliverySettings(config));
 		case "firebase":
-			return new FirebaseObjectStorageAdapter(config);
+			return createFirebaseObjectStorageAdapter(config);
 		case "local":
 			return new LocalObjectStorageAdapter(config, localTokens);
-		default:
-			return assertNever(config.storage.provider, "storage provider");
 	}
 }

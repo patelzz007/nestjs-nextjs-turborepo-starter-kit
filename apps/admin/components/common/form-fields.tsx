@@ -1,5 +1,7 @@
 "use client";
 
+import { ApiError } from "@workspace/client/lib/api/api-request";
+import { ApiDownloadError } from "@workspace/client/lib/api/download";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { FieldError } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
@@ -22,16 +24,15 @@ import * as React from "react";
 export type FormFieldError = { readonly message?: string } | undefined;
 
 interface FieldShellProps {
-	readonly id: string;
-	readonly label: string;
 	readonly errors: readonly FormFieldError[];
+	/** The control, carrying its own floating label. */
 	readonly children: React.ReactNode;
 }
 
-function FieldShell({ id, label, errors, children }: FieldShellProps): React.JSX.Element {
+/** A field's control with its validation messages under it. */
+function FieldShell({ errors, children }: FieldShellProps): React.JSX.Element {
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
 			{children}
 			<FieldError errors={[...errors]} />
 		</div>
@@ -43,16 +44,18 @@ export interface TextFieldProps {
 	readonly label: string;
 	readonly value: string;
 	readonly onChange: (value: string) => void;
-	readonly onBlur: () => void;
-	readonly errors: readonly FormFieldError[];
+	/** A form field's touch tracking; a plain search or paste box leaves it out. */
+	readonly onBlur?: (() => void) | undefined;
+	/** The field's validation messages; a field the form does not validate leaves it out. */
+	readonly errors?: readonly FormFieldError[];
 	readonly type?: "text" | "email" | "url" | "password";
 	readonly inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 	readonly multiline?: boolean;
 	readonly placeholder?: string;
 }
 
-/** Labelled, controlled text input (or textarea) with its validation messages. */
-export function TextField({ id, label, value, onChange, onBlur, errors, type = "text", inputMode, multiline = false, placeholder }: TextFieldProps): React.JSX.Element {
+/** Labelled, controlled text input (or textarea) with its validation messages. The label floats: it rests in the empty box and rises onto its border. */
+export function TextField({ id, label, value, onChange, onBlur, errors = [], type = "text", inputMode, multiline = false, placeholder }: TextFieldProps): React.JSX.Element {
 	const isInvalid = errors.length > 0;
 	const handleChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
@@ -61,11 +64,21 @@ export function TextField({ id, label, value, onChange, onBlur, errors, type = "
 		[onChange],
 	);
 	return (
-		<FieldShell id={id} label={label} errors={errors}>
+		<FieldShell errors={errors}>
 			{multiline ? (
-				<Textarea id={id} value={value} placeholder={placeholder} aria-invalid={isInvalid} onBlur={onBlur} onChange={handleChange} />
+				<Textarea id={id} label={label} value={value} placeholder={placeholder} aria-invalid={isInvalid} onBlur={onBlur} onChange={handleChange} />
 			) : (
-				<Input id={id} type={type} value={value} inputMode={inputMode} placeholder={placeholder} aria-invalid={isInvalid} onBlur={onBlur} onChange={handleChange} />
+				<Input
+					id={id}
+					label={label}
+					type={type}
+					value={value}
+					inputMode={inputMode}
+					placeholder={placeholder}
+					aria-invalid={isInvalid}
+					onBlur={onBlur}
+					onChange={handleChange}
+				/>
 			)}
 		</FieldShell>
 	);
@@ -99,9 +112,11 @@ export function OptionSelectField<TOption extends string>({
 }: OptionSelectFieldProps<TOption>): React.JSX.Element {
 	const handleValueChange = React.useCallback(
 		(next: string | null): void => {
-			const option = options.find((candidate) => candidate === next);
-			if (option !== undefined) {
-				onChange(option);
+			// Hands back the typed option the value names; a value that names none (a cleared select) changes nothing.
+			for (const option of options) {
+				if (option === next) {
+					onChange(option);
+				}
 			}
 		},
 		[onChange, options],
@@ -113,9 +128,9 @@ export function OptionSelectField<TOption extends string>({
 		[labelOf, options],
 	);
 	return (
-		<FieldShell id={id} label={label} errors={errors}>
+		<FieldShell errors={errors}>
 			<Select items={selectOptions} value={value} onValueChange={handleValueChange}>
-				<SelectTrigger id={id} className="w-full">
+				<SelectTrigger id={id} label={label} className="w-full">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>
@@ -213,14 +228,29 @@ export function CheckboxGroupField<TOption extends string>({
 }
 
 /**
+ * Ends a submit that failed. The form library has already marked it unsuccessful and rethrown. An API failure has
+ * already been shown to the person by its mutation's `onError` (every admin mutation has one: lib/api/mutation-error.ts),
+ * so it stops here. Anything else is a defect, raised again so it still surfaces.
+ */
+export function settleFailedSubmit(error: Error): void {
+	if (error instanceof ApiError || error instanceof ApiDownloadError) {
+		return;
+	}
+	queueMicrotask((): void => {
+		throw error;
+	});
+}
+
+/**
  * A `<form onSubmit>` handler that suppresses the browser submission and
- * hands control to the form library (`form.handleSubmit`).
+ * hands control to the form library (`form.handleSubmit`). A submit that fails
+ * goes to `settleFailedSubmit`, never into the void as an unhandled rejection.
  */
 export function useFormSubmitHandler(submit: () => Promise<void>): (event: React.SubmitEvent<HTMLFormElement>) => void {
 	return React.useCallback(
 		(event: React.SubmitEvent<HTMLFormElement>): void => {
 			event.preventDefault();
-			void submit();
+			submit().catch(settleFailedSubmit);
 		},
 		[submit],
 	);

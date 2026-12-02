@@ -2,6 +2,7 @@
 
 import { CalendarIcon, CalendarRangeIcon } from "lucide-react";
 import * as React from "react";
+import { z } from "zod";
 
 import { Button } from "@workspace/ui/components/button";
 import { Calendar } from "@workspace/ui/components/calendar";
@@ -41,13 +42,16 @@ interface CalendarRange {
 	readonly to?: Date | undefined;
 }
 
+/** A range once a day has been pressed: the calendar fills both ends (a first press makes a one-day range). */
+const PickedRangeSchema = z.object({ from: z.date(), to: z.date() });
+
 /** The clock, read at the display edge only. The date helpers take `now` explicitly. */
 function readClock(): Date {
 	return new Date();
 }
 
 /** The one date a single-date operator holds, or the start of a stored range. */
-function singleDateOf(value: FilterValue | undefined): FilterDateValue | undefined {
+export function singleDateOf(value: FilterValue | undefined): FilterDateValue | undefined {
 	if (isFilterDateValue(value)) return value;
 	if (isFilterValueList(value)) {
 		const [first] = value;
@@ -57,7 +61,7 @@ function singleDateOf(value: FilterValue | undefined): FilterDateValue | undefin
 }
 
 /** Both bounds of a stored range, or undefined until both are dates. */
-function dateRangeOf(value: FilterValue | undefined): DateRangeValue | undefined {
+export function dateRangeOf(value: FilterValue | undefined): DateRangeValue | undefined {
 	if (!isFilterValueList(value)) return undefined;
 	const [from, to] = value;
 	return isFilterDateValue(from) && isFilterDateValue(to) ? [from, to] : undefined;
@@ -143,9 +147,10 @@ function SingleDateBody({ value, onValueChange, commit, cancel, autoFocusProps, 
 	// A day is a COMPLETE pick, so it commits rather than waiting for an Apply:
 	// both a typed phrase and a click on a day finish the filter. Escape and a
 	// click outside still leave without writing.
+	// `required`: pressing the picked day again keeps it, so every select hands over a day.
 	const handleSelect = React.useCallback(
-		(date: Date | undefined): void => {
-			if (date !== undefined) commit(toFilterDateValue(date));
+		(date: Date): void => {
+			commit(toFilterDateValue(date));
 		},
 		[commit],
 	);
@@ -153,7 +158,7 @@ function SingleDateBody({ value, onValueChange, commit, cancel, autoFocusProps, 
 	return (
 		<div className="flex flex-col gap-2 p-2">
 			<Input {...autoFocusProps} value={text} placeholder="today, next friday..." aria-label={field.label} onChange={handleChange} onKeyDown={handleKeyDown} />
-			<Calendar mode="single" className={DAY_GRID} selected={selected} month={month} onMonthChange={setMonth} onSelect={handleSelect} />
+			<Calendar mode="single" required className={DAY_GRID} selected={selected} month={month} onMonthChange={setMonth} onSelect={handleSelect} />
 		</div>
 	);
 }
@@ -213,10 +218,11 @@ function CalendarRangeBody({ value, onValueChange, commit, cancel, labels }: Fil
 	const selected = React.useMemo((): CalendarRange => ({ from, to }), [from, to]);
 	const [month, setMonth] = React.useState<Date>(from ?? now);
 
+	// `required`: a press always leaves a range, its first press already a one-day one (from and to on that day).
 	const handleSelect = React.useCallback(
-		(range: CalendarRange | undefined): void => {
-			if (range?.from === undefined) return;
-			const next: DateRangeValue = [toFilterDateValue(range.from), toFilterDateValue(range.to ?? range.from)];
+		(range: CalendarRange): void => {
+			const { from: start, to: end } = PickedRangeSchema.parse(range);
+			const next: DateRangeValue = [toFilterDateValue(start), toFilterDateValue(end)];
 			onValueChange(next);
 		},
 		[onValueChange],
@@ -233,7 +239,7 @@ function CalendarRangeBody({ value, onValueChange, commit, cancel, labels }: Fil
 				))}
 			</div>
 
-			<Calendar mode="range" numberOfMonths={RANGE_MONTHS} className={DAY_GRID} selected={selected} month={month} onMonthChange={setMonth} onSelect={handleSelect} />
+			<Calendar mode="range" required numberOfMonths={RANGE_MONTHS} className={DAY_GRID} selected={selected} month={month} onMonthChange={setMonth} onSelect={handleSelect} />
 
 			{/*
 				A range keeps its confirm, for the reason the primitive's own range

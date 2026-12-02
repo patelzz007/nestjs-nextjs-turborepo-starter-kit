@@ -86,4 +86,27 @@ describe("loadServerSessionOutcome", () => {
 		expect(log).toHaveBeenCalledWith("[auth] auth.permissions failed during server render: network (ECONNREFUSED)");
 		expect(serverRenderedSessionOf(outcome)).toBeUndefined();
 	});
+
+	it("reports the profile call first when it is the one that could not answer, on the server log by default", async () => {
+		const consoleError = vi.spyOn(console, "error").mockImplementation((): void => undefined);
+
+		const outcome = await loadServerSessionOutcome(serverAnswering({ me: UNREACHABLE }));
+
+		expect(outcome.kind === "unavailable" ? outcome.error.message : "").toBe("auth.me failed during server render: network (ECONNREFUSED)");
+		expect(consoleError).toHaveBeenCalledWith("[auth] auth.me failed during server render: network (ECONNREFUSED)");
+		consoleError.mockRestore();
+	});
+
+	it("records a rejection that is not an Error as an unclassified failure", async () => {
+		const server: ServerSessionReader = {
+			auth: {
+				me: { query: vi.fn<() => Promise<typeof PROFILE>>().mockRejectedValue("socket closed") },
+				permissions: { query: (): Promise<typeof PERMISSIONS> => Promise.resolve(PERMISSIONS) },
+			},
+		};
+
+		const outcome = await loadServerSessionOutcome(server, vi.fn<(message: string) => void>());
+
+		expect(outcome.kind === "unavailable" ? outcome.error.cause : null).toEqual(new Error("the request rejected with a non-Error value"));
+	});
 });

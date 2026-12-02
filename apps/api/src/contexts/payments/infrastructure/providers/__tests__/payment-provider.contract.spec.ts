@@ -47,12 +47,12 @@ const CASES: readonly ContractCase[] = [
 				scriptedHttp([{ status: 200, body: JSON.stringify({ id: "bill_1", url: "https://www.billplz-sandbox.com/bills/bill_1", paid: false, state: "due", amount: 1_000 }) }])
 					.http,
 			),
-		paidCallback: (_provider, id) => {
+		paidCallback: (_provider, id): ProviderCallback => {
 			const fields = { id, paid: "true", state: "paid", amount: "1000" };
 			return { rawBody: Buffer.from(new URLSearchParams({ ...fields, x_signature: billplzSignature(new Map(Object.entries(fields)), "x") }).toString()), headers: {} };
 		},
 		// Billplz signs inside the form body: remove the `x_signature` field.
-		unsigned: (callback) => {
+		unsigned: (callback): ProviderCallback => {
 			const fields = new URLSearchParams(callback.rawBody.toString());
 			fields.delete("x_signature");
 			return { rawBody: Buffer.from(fields.toString()), headers: {} };
@@ -65,7 +65,7 @@ const CASES: readonly ContractCase[] = [
 				{ secretKey: "s", brandId: "b", publicKeyPem: RSA.publicKey.export({ type: "spki", format: "pem" }) },
 				scriptedHttp([{ status: 201, body: JSON.stringify({ id: "pur_1", status: "created", reference: "pi-1", checkout_url: "https://gate.chip-in.asia/p/pur_1/" }) }]).http,
 			),
-		paidCallback: (_provider, id) => {
+		paidCallback: (_provider, id): ProviderCallback => {
 			const rawBody = Buffer.from(JSON.stringify({ id, status: "paid", reference: "pi-1", purchase: { total: 1_000 } }));
 			return { rawBody, headers: { "x-signature": sign("sha256", rawBody, RSA.privateKey).toString("base64") } };
 		},

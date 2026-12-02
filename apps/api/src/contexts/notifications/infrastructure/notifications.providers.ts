@@ -37,10 +37,11 @@ import { NotificationAccountService } from "../application/services/notification
 import { NotificationAdminService } from "../application/services/notification-admin.service";
 import { NotificationDispatcher } from "../application/services/notification-dispatcher";
 import { NotificationsMaintenance } from "../application/services/notifications-maintenance";
+import { findNotificationType, NOTIFICATION_CATALOG } from "../domain/catalog/notification-catalog";
 import type { NotificationRenderContext } from "../domain/catalog/notification-type";
 import { MailpitEmailTransport } from "./adapters/transports/mailpit-email.transport";
 import { ApnsPushSender } from "./channels/apns-push.sender";
-import { FcmPushSender } from "./channels/fcm-push.sender";
+import { fcmMessagingFor, FcmPushSender } from "./channels/fcm-push.sender";
 import { DisabledPushSender, MailpitPushSender, NativePushSender } from "./channels/push-senders";
 import { DisabledSmsSender, MailpitSmsSender, TwilioSmsSender } from "./channels/sms-senders";
 import { GcmPushTokenCipher } from "./crypto/gcm-push-token.cipher";
@@ -64,7 +65,7 @@ export function createPushSender(config: TypedConfigService, logService: LogServ
 			return new MailpitPushSender(new MailpitEmailTransport(config.email, logService), config.email.fromAddress);
 		case "native":
 			return new NativePushSender(
-				settings.fcmServiceAccountJson === null ? null : new FcmPushSender(settings.fcmServiceAccountJson),
+				settings.fcmServiceAccountJson === null ? null : new FcmPushSender(fcmMessagingFor(settings.fcmServiceAccountJson)),
 				settings.apns === null ? null : new ApnsPushSender(settings.apns),
 			);
 	}
@@ -179,6 +180,7 @@ export function notificationProviders(
 						clock,
 						renderContext,
 						unsubscribe,
+						findType: findNotificationType,
 						settings: {
 							pushEnabled: config.notifications.pushProvider !== "none",
 							smsEnabled: config.notifications.smsProvider !== "none",
@@ -204,7 +206,7 @@ export function notificationProviders(
 				inline: InlineNotificationQueues,
 				dispatcher: NotificationDispatcher,
 			): ChannelDelivery => {
-				const delivery = new ChannelDelivery({ uow, clock, push, sms, cipher, renderContext });
+				const delivery = new ChannelDelivery({ uow, clock, push, sms, cipher, renderContext, findType: findNotificationType });
 				inline.bind(dispatcher, delivery);
 				return delivery;
 			},
@@ -271,6 +273,7 @@ export function notificationProviders(
 						apnsConfigured: config.notifications.apns !== null,
 					},
 					merchantAccess,
+					NOTIFICATION_CATALOG,
 				),
 		},
 	];

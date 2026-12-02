@@ -267,6 +267,52 @@ describe("TenantAccessService — sharing one record", () => {
 	});
 });
 
+describe("TenantAccessService — reassignments and rows that aren't there", () => {
+	it("refuses to reassign a holder to the role being emptied, or to a role that doesn't exist", async () => {
+		const role = await access.createRole(as("owner"), { name: "Floor", permissions: [READ_REWARD] });
+		await access.changeMemberRole(as("owner"), cashierMember, role.id);
+		const { holdersVersion } = await access.roleHolders(as("owner"), role.id);
+
+		await expect(access.reassignHolders(as("owner"), role.id, { holdersVersion, assignments: [{ membershipId: cashierMember, roleId: role.id }] })).rejects.toBeInstanceOf(
+			StaleHoldersError,
+		);
+		await expect(access.reassignHolders(as("owner"), role.id, { holdersVersion, assignments: [{ membershipId: cashierMember, roleId: "missing" }] })).rejects.toBeInstanceOf(
+			NotFoundError,
+		);
+	});
+
+	it("moves Owners off the Owner role one by one, refusing the move that would leave none", async () => {
+		await access.changeMemberRole(as("owner"), cashierMember, tenant.roleIdOf("OWNER"));
+		const ownerRole = tenant.roleIdOf("OWNER");
+		const { holdersVersion } = await access.roleHolders(as("owner"), ownerRole);
+		const manager = tenant.roleIdOf("MANAGER");
+
+		await expect(
+			access.reassignHolders(as("owner"), ownerRole, {
+				holdersVersion,
+				assignments: [
+					{ membershipId: ownerMember, roleId: manager },
+					{ membershipId: cashierMember, roleId: manager },
+				],
+			}),
+		).rejects.toBeInstanceOf(OwnerRequiredError);
+	});
+
+	it("answers 404 for removing a member that doesn't exist, and taking back a share that doesn't exist", async () => {
+		await expect(access.removeMember(as("owner"), "nobody")).rejects.toBeInstanceOf(NotFoundError);
+		await expect(access.unshare(as("cashier"), "missing-share")).rejects.toBeInstanceOf(AccessDeniedError);
+	});
+
+	it("refuses to share when the caller's access facts can no longer be read", async () => {
+		tenant.records.REWARD.push({ id: "reward-1", locationIds: ["store-1"] });
+		tenant.read = (): Promise<null> => Promise.resolve(null);
+
+		await expect(access.share(as("owner"), { resource: "REWARD", resourceId: "reward-1", membershipId: cashierMember, level: "VIEW" })).rejects.toBeInstanceOf(
+			AccessDeniedError,
+		);
+	});
+});
+
 describe("holdersVersionOf", () => {
 	it("is the same for the same holders in any order, and changes when they change", () => {
 		expect(holdersVersionOf(["b", "a"])).toBe(holdersVersionOf(["a", "b"]));

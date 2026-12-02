@@ -86,6 +86,22 @@ describe("loading a language pack", () => {
 		expect(screen.getByText(UI_KIT_LABELS_EN.dialog.close)).toBeTruthy();
 	});
 
+	// The test above renders inside an async act, which React only flushes once the pack is in: this one renders first,
+	// so the provider meets a pack that is still loading. (The resumed render is the test above's.)
+	it("shows the fallback while a pack that is not loaded yet arrives", async (): Promise<void> => {
+		render(
+			<React.Suspense fallback={<span>loading</span>}>
+				<UiKitLanguageProvider language="ta">
+					<DialogCloseLabel />
+				</UiKitLanguageProvider>
+			</React.Suspense>,
+		);
+
+		expect(screen.getByText("loading")).toBeTruthy();
+		expect(screen.queryByText(UI_KIT_LANGUAGE_PACKS.ta.dialog.close)).toBeNull();
+		await loadUiKitLanguagePack("ta");
+	});
+
 	it("loads each pack once, and loads the right one", async (): Promise<void> => {
 		for (const language of UI_KIT_LANGUAGES) {
 			expect(loadUiKitLanguagePack(language)).toBe(loadUiKitLanguagePack(language));

@@ -2,6 +2,8 @@
 // (a month's column) sits, the paths of lines and areas (straight, smooth or stepped), stacked series, donut
 // slices, and points around a circle (radar and radial charts).
 
+import { itemAt } from "./array";
+
 /** A point in the chart's drawing, in points from its top left. */
 export interface ChartPoint {
 	readonly x: number;
@@ -24,7 +26,8 @@ export function niceScale(max: number, steps: number = NICE_STEPS): { readonly t
 	}
 	const rough = max / steps;
 	const magnitude = DECIMAL_BASE ** Math.floor(Math.log10(rough));
-	const factor = NICE_FACTORS.find((candidate: number): boolean => candidate * magnitude >= rough) ?? DECIMAL_BASE;
+	// The smallest nice factor that reaches the rough step; the largest (ten) always does, as `rough < 10 × magnitude`.
+	const factor = Math.min(...NICE_FACTORS.filter((candidate: number): boolean => candidate * magnitude >= rough));
 	const step = factor * magnitude;
 	return { top: Math.ceil(max / step) * step, step };
 }
@@ -71,14 +74,15 @@ function joinPoints(points: readonly ChartPoint[], curve: ChartCurve): string {
 		if (index === 0) {
 			return;
 		}
-		const previous = points.at(index - 1) ?? point;
+		// Neighbours are read within the list (index ≥ 1, positions clamped to its ends).
+		const previous = itemAt(points, index - 1, point);
 		if (curve === "linear") {
 			commands.push(`L${formatPoint(point)}`);
 		} else if (curve === "step") {
 			commands.push(`L${formatPoint({ x: point.x, y: previous.y })}`, `L${formatPoint(point)}`);
 		} else {
-			const before = points.at(Math.max(index - 2, 0)) ?? previous;
-			const after = points.at(Math.min(index + 1, points.length - 1)) ?? point;
+			const before = itemAt(points, Math.max(index - 2, 0), previous);
+			const after = itemAt(points, Math.min(index + 1, points.length - 1), point);
 			const first = { x: previous.x + (point.x - before.x) * SMOOTHING, y: previous.y + (point.y - before.y) * SMOOTHING };
 			const second = { x: point.x - (after.x - previous.x) * SMOOTHING, y: point.y - (after.y - previous.y) * SMOOTHING };
 			commands.push(`C${formatPoint(first)} ${formatPoint(second)} ${formatPoint(point)}`);
@@ -98,13 +102,14 @@ export function chartLinePath(points: readonly ChartPoint[], curve: ChartCurve):
 
 /** The area between a line through `top` and the line through `bottom` (the baseline, or the series below). */
 export function chartAreaPath(top: readonly ChartPoint[], bottom: readonly ChartPoint[], curve: ChartCurve): string {
+	// The bottom line is walked backwards, from its last point.
+	const back = [...bottom].reverse();
 	const [first] = top;
-	const last = bottom.at(-1);
+	const [last] = back;
 	if (first === undefined || last === undefined) {
 		return "";
 	}
-	const back = [...bottom].reverse();
-	return `M${formatPoint(first)} ${joinPoints(top, curve)} L${formatPoint(back.at(0) ?? last)} ${joinPoints(back, curve)} Z`;
+	return `M${formatPoint(first)} ${joinPoints(top, curve)} L${formatPoint(last)} ${joinPoints(back, curve)} Z`;
 }
 
 /** Each series' running total, bottom series first: `[series][point]` gives the top of that series' band. */

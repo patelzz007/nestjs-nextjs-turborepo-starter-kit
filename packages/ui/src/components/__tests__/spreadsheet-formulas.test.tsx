@@ -142,6 +142,28 @@ describe("Spreadsheet: A1 headers", () => {
 		expect(bar?.textContent).toContain("=B2*C2");
 	});
 
+	it("letters grouped columns, keeps a declared title and a custom cell, and reads off-grid references as empty", () => {
+		const grouped: SpreadsheetColumns<Line> = [
+			{
+				id: "goods",
+				header: "Goods",
+				columns: [
+					{ accessorKey: "item", header: (): string => "Item", cell: ({ getValue }): string => `#${String(getValue())}` },
+					{ accessorKey: "quantity", header: "Quantity", meta: { headerTitle: "Qty", cellEdit: {} } },
+				],
+			},
+			{ accessorKey: "total", header: "Total" },
+		];
+		const offGrid: readonly Line[] = [{ id: "l-1", item: "Paper", quantity: 4, price: 5, total: "=Z9+1" }];
+		renderSheet({ headers: "a1", columns: grouped, data: offGrid });
+		expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toContain("B");
+		expect(cell("l-1", "item").textContent).toBe("#Paper");
+		expect(cell("l-1", "total").textContent).toBe("1");
+		pressCell("l-1", "quantity");
+		fireEvent.keyDown(screen.getByRole("grid"), { key: "Enter" });
+		expect(screen.getByRole("textbox", { name: "Qty" })).toBeTruthy();
+	});
+
 	it("keeps each column's own title for the editor", () => {
 		renderSheet({ headers: "a1" });
 		pressCell("l-1", "quantity");

@@ -45,6 +45,62 @@ describe("useScrollActiveNavItem", () => {
 		});
 	});
 
+	it("jumps instead of gliding when the reader asks for less motion", async () => {
+		window.matchMedia = vi.fn().mockReturnValue({ matches: true });
+		render(<Harness navigationKey="/a" activeTop={300} />);
+
+		await vi.waitFor(() => {
+			expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "auto" });
+		});
+	});
+
+	it("waits for a branch's height transition to finish before measuring", async () => {
+		let finishTransition: () => void = (): void => undefined;
+		const transition = {
+			finished: new Promise<void>((resolve): void => {
+				finishTransition = resolve;
+			}),
+		};
+		function AnimatedHarness(): React.JSX.Element {
+			const containerRef = React.useRef<HTMLDivElement>(null);
+			useScrollActiveNavItem(containerRef, "/a");
+			const attach = React.useCallback((node: HTMLDivElement | null): void => {
+				if (node !== null) {
+					Object.defineProperty(node, "getAnimations", { configurable: true, value: (): readonly { readonly finished: Promise<void> }[] => [transition] });
+				}
+				containerRef.current = node;
+			}, []);
+			return (
+				<div ref={attach}>
+					<a href="/a" aria-current="page" data-top={300}>
+						A
+					</a>
+				</div>
+			);
+		}
+		render(<AnimatedHarness />);
+		await transitionsSettled([]);
+		expect(scrollIntoView).not.toHaveBeenCalled();
+
+		finishTransition();
+
+		await vi.waitFor(() => {
+			expect(scrollIntoView).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it("does nothing while its sidebar is not on the page", async () => {
+		function Detached(): null {
+			const containerRef = React.useRef<HTMLDivElement>(null);
+			useScrollActiveNavItem(containerRef, "/a");
+			return null;
+		}
+		render(<Detached />);
+		await transitionsSettled([]);
+
+		expect(scrollIntoView).not.toHaveBeenCalled();
+	});
+
 	it("leaves the scroll position alone when the row is already visible", async () => {
 		render(<Harness navigationKey="/a" activeTop={10} />);
 		await transitionsSettled([]);

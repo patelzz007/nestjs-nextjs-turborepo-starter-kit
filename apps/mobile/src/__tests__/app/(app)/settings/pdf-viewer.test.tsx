@@ -1,5 +1,6 @@
 import { buildTextPdf, PDF_MEDIA_TYPE } from "@workspace/shared";
 import { DEFAULT_PDF_VIEWER_LABELS } from "@workspace/ui-native/components/pdf-viewer";
+import { File } from "expo-file-system";
 import { Slot } from "expo-router";
 import { act } from "@testing-library/react-native";
 import { fireEvent, screen, waitFor, within } from "expo-router/testing-library";
@@ -130,6 +131,18 @@ describe("PDF viewer screen", () => {
 		await fireEvent.press(screen.getByTestId("pdf-viewer-sample"));
 		await expectOfferedToAnotherApp();
 		expect(screen.getByRole("header", { name: SAMPLE_PDF_NAME })).toBeOnTheScreen();
+	});
+
+	it("says so when the sample document cannot be written", async () => {
+		const writeSync = jest.spyOn(File.prototype, "writeSync").mockImplementationOnce((): void => {
+			throw new Error("disk full");
+		});
+		await renderViewer();
+
+		await fireEvent.press(screen.getByTestId("pdf-viewer-sample"));
+		expect(await screen.findByText(PDF_VIEWER_COPY.sampleFailed)).toBeOnTheScreen();
+		expect(screen.queryByRole("header", { name: SAMPLE_PDF_NAME })).toBeNull();
+		writeSync.mockRestore();
 	});
 
 	it("says so when the picker cannot open", async () => {

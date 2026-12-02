@@ -32,7 +32,8 @@ function combine(values: readonly number[], strategy: RollupStrategy): number {
 		case "sum":
 			return values.reduce((total, value) => total + value, 0);
 		case "last":
-			return values.at(-1) ?? 0;
+			// `values` is never empty: `rollUp` answers no points with null, and an optional figure with no value too.
+			return values.reduce((_earlier, value) => value);
 	}
 }
 

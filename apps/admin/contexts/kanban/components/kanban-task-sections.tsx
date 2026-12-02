@@ -4,6 +4,7 @@ import { readPaginatedHasNext, readPaginatedHasPrevious, readPaginatedTotalPages
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import {
 	KANBAN_BOARD_OF_TYPE,
+	itemAt,
 	KANBAN_CHILD_TYPE,
 	KanbanItemTypeSchema,
 	KanbanLinkKindSchema,
@@ -16,7 +17,6 @@ import {
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
-import { Label } from "@workspace/ui/components/label";
 import { ListPager } from "@workspace/ui/components/list-pager";
 import { TimelineDate } from "@workspace/ui/components/timeline";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -77,7 +77,7 @@ function ChecklistRow({ id, title, depth, isDone, assignee, canEdit, isPending, 
 		},
 		[id, onToggle],
 	);
-	const level = KANBAN_STEP_DEPTH_LABEL.at(depth) ?? "Step";
+	const level = itemAt(KANBAN_STEP_DEPTH_LABEL, depth, "Step");
 	return (
 		<li className={cn("-mx-2 flex min-h-8 items-center gap-2.5 rounded-md px-2 py-1 transition-colors hover:bg-muted/50", INDENT_CLASS.at(depth))}>
 			<Checkbox checked={isDone} disabled={!canEdit || isPending} onCheckedChange={handleChange} aria-label={`${title} done`} />
@@ -199,6 +199,37 @@ function ItemRow({ item, trailing }: { readonly item: KanbanItemSummary; readonl
  * tasks, a task's subtasks), with a link to them on their own board and — with CREATE — "Add …"
  * already under this item.
  */
+interface AddChildButtonProps {
+	readonly label: string;
+	/** The new child's starting values; `null` while there is no column to put it in yet. */
+	readonly draft: KanbanTaskFormValues | null;
+	readonly onAdd: (draft: KanbanTaskFormValues) => void;
+}
+
+/** "Add task": opens the new-item form for a child of this item (disabled until it has a column to start in). */
+function AddChildButton({ label, draft, onAdd }: AddChildButtonProps): React.JSX.Element {
+	return draft === null ? (
+		<Button variant="ghost" size="sm" className="text-muted-foreground" disabled>
+			<Plus data-icon="inline-start" />
+			{label}
+		</Button>
+	) : (
+		<ReadyAddChildButton label={label} draft={draft} onAdd={onAdd} />
+	);
+}
+
+function ReadyAddChildButton({ label, draft, onAdd }: AddChildButtonProps & { readonly draft: KanbanTaskFormValues }): React.JSX.Element {
+	const handleClick = React.useCallback((): void => {
+		onAdd(draft);
+	}, [draft, onAdd]);
+	return (
+		<Button variant="ghost" size="sm" className="text-muted-foreground" onClick={handleClick}>
+			<Plus data-icon="inline-start" />
+			{label}
+		</Button>
+	);
+}
+
 export function KanbanChildrenSection({ task, canCreate }: { readonly task: KanbanTaskDetail; readonly canCreate: boolean }): React.JSX.Element | null {
 	const { api } = useAuth();
 	const childType = KANBAN_CHILD_TYPE[task.type];
@@ -207,11 +238,6 @@ export function KanbanChildrenSection({ task, canCreate }: { readonly task: Kanb
 	const boardQuery = api.kanban.board.useQuery({ board: childBoard ?? "EXECUTION" }, { enabled: childBoard !== null && canCreate });
 	const columns = React.useMemo((): readonly KanbanColumnHeading[] => (boardQuery.data?.data.columns ?? []).map(columnHeadingOf), [boardQuery.data]);
 	const firstColumnId = columns.at(LIST_SLOT_INDEX.first)?.id;
-	const handleAdd = React.useCallback((): void => {
-		if (childType !== null && firstColumnId !== undefined) {
-			setDraft(emptyTaskFormValues({ columnId: firstColumnId, type: childType, parentId: task.id }));
-		}
-	}, [childType, firstColumnId, task.id]);
 	const handleClose = React.useCallback((): void => {
 		setDraft(null);
 	}, []);
@@ -238,10 +264,12 @@ export function KanbanChildrenSection({ task, canCreate }: { readonly task: Kanb
 					))}
 					{canCreate ? (
 						<li className="-mx-2">
-							<Button variant="ghost" size="sm" className="text-muted-foreground" disabled={firstColumnId === undefined} onClick={handleAdd}>
-								<Plus data-icon="inline-start" />
-								Add {display.label.toLowerCase()}
-							</Button>
+							<AddChildButton
+								label={`Add ${display.label.toLowerCase()}`}
+								// Closed until the child's board has loaded: a new child starts in its first column.
+								draft={firstColumnId === undefined ? null : emptyTaskFormValues({ columnId: firstColumnId, type: childType, parentId: task.id })}
+								onAdd={setDraft}
+							/>
 						</li>
 					) : null}
 				</ul>
@@ -306,10 +334,9 @@ export function KanbanLinksSection({ task, canEdit }: { readonly task: KanbanTas
 			toastMutationError("Could not remove the link", error, LINK_ERROR_MESSAGES);
 		},
 	});
+	// The Link button stays disabled until an item is picked.
 	const handleAdd = React.useCallback((): void => {
-		if (targetId.length > 0) {
-			addLink.mutate({ taskId: task.id, targetTaskId: targetId, kind });
-		}
+		addLink.mutate({ taskId: task.id, targetTaskId: targetId, kind });
 	}, [addLink, kind, targetId, task.id]);
 	const handleRemove = React.useCallback(
 		(linkId: string): void => {
@@ -340,9 +367,9 @@ export function KanbanLinksSection({ task, canEdit }: { readonly task: KanbanTas
 						<OptionSelectField id="kanban-link-kind" label="This item" value={kind} options={KanbanLinkKindSchema.options} labelOf={linkKindLabel} onChange={setKind} />
 						{/* The same label and spacing as the select's field shell, so the row lines up. */}
 						<div className="min-w-0 space-y-1.5">
-							<Label htmlFor="kanban-link-target">Item</Label>
 							<KanbanItemPicker
 								id="kanban-link-target"
+								label="Item"
 								value={targetId}
 								onChange={setTargetId}
 								types={KanbanItemTypeSchema.options}

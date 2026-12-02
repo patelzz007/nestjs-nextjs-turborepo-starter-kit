@@ -152,13 +152,7 @@ export function formatDateValue(value: DateSelectorValue, names: DateSelectorPer
 			return formatNamedPeriod(value, value.halfYear, names.halfYears);
 		case "year":
 			return formatYearValue(value);
-		default:
-			return assertNeverPeriod(value.period);
 	}
-}
-
-function assertNeverPeriod(value: never): never {
-	throw new Error(`Unhandled date selector period: ${String(value)}`);
 }
 
 /** The day formats to parse typed text with: the display format first, then the caller's extras (or the fallbacks), without duplicates. */

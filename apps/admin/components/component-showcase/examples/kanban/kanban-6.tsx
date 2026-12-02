@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GripVerticalIcon } from "lucide-react";
 import { useCallback, useState, type ComponentProps } from "react";
+import { requireMapValue } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import {
 	Kanban,
@@ -26,11 +27,16 @@ interface Task {
 	priority: "low" | "medium" | "high";
 }
 
-const COLUMN_TITLES: Record<string, string> = {
-	todo: "To Do",
-	inProgress: "In Progress",
-	done: "Done",
-};
+const COLUMN_TITLES: ReadonlyMap<string, string> = new Map<string, string>([
+	["todo", "To Do"],
+	["inProgress", "In Progress"],
+	["done", "Done"],
+]);
+
+/** A column's heading; the board only ever holds these three columns. */
+function columnTitle(column: string): string {
+	return requireMapValue(COLUMN_TITLES, column, "column");
+}
 
 // Simulated backend. In a real app this would be a tRPC mutation or a fetch
 // to your API. It rejects roughly one in four calls so the optimistic
@@ -53,11 +59,10 @@ function persistBoard(): Promise<void> {
 
 interface TaskCardProps extends Omit<ComponentProps<typeof KanbanItem>, "value" | "children"> {
 	task: Task;
-	asHandle?: boolean | undefined;
-	isOverlay?: boolean | undefined;
 }
 
-function TaskCard({ task, asHandle, isOverlay, ...props }: TaskCardProps): React.JSX.Element {
+// The board's overlay is a plain dashed placeholder, so every card on it is its own drag handle.
+function TaskCard({ task, ...props }: TaskCardProps): React.JSX.Element {
 	const cardContent = (
 		<Card>
 			<CardContent className="flex items-center justify-between gap-2">
@@ -73,23 +78,22 @@ function TaskCard({ task, asHandle, isOverlay, ...props }: TaskCardProps): React
 
 	return (
 		<KanbanItem value={task.id} {...props}>
-			{asHandle && !isOverlay ? <KanbanItemHandle>{cardContent}</KanbanItemHandle> : cardContent}
+			<KanbanItemHandle>{cardContent}</KanbanItemHandle>
 		</KanbanItem>
 	);
 }
 
 interface TaskColumnProps extends Omit<ComponentProps<typeof KanbanColumn>, "children"> {
 	tasks: Task[];
-	isOverlay?: boolean | undefined;
 }
 
-function TaskColumn({ value, tasks, isOverlay, ...props }: TaskColumnProps): React.JSX.Element {
+function TaskColumn({ value, tasks, ...props }: TaskColumnProps): React.JSX.Element {
 	return (
 		<KanbanColumn value={value} {...props}>
 			<Card className="mb-2.5">
 				<CardHeader className="flex items-center justify-between">
 					<div className="flex items-center gap-2.5">
-						<span className="text-sm font-semibold">{COLUMN_TITLES[value]}</span>
+						<span className="text-sm font-semibold">{columnTitle(value)}</span>
 						<Badge variant="outline">{tasks.length}</Badge>
 					</div>
 					<KanbanColumnHandle render={COLUMN_HANDLE_BUTTON}>
@@ -99,7 +103,7 @@ function TaskColumn({ value, tasks, isOverlay, ...props }: TaskColumnProps): Rea
 				<CardContent>
 					<KanbanColumnContent value={value} className="flex flex-col gap-2.5">
 						{tasks.map((task) => (
-							<TaskCard key={task.id} task={task} asHandle={!isOverlay} isOverlay={isOverlay} />
+							<TaskCard key={task.id} task={task} />
 						))}
 					</KanbanColumnContent>
 				</CardContent>
@@ -135,10 +139,7 @@ export function Kanban6Example(): React.JSX.Element {
 	// it live), so we only need meta.previousValue to roll back on failure.
 	const handleValueCommit = useCallback((_next: Record<string, Task[]>, meta: KanbanCommitMeta<Task>): void => {
 		const previous = meta.previousValue;
-		const label =
-			meta.kind === "column"
-				? `Reordered "${COLUMN_TITLES[meta.activeContainer] ?? meta.activeContainer}"`
-				: `Moved to "${COLUMN_TITLES[meta.overContainer] ?? meta.overContainer}"`;
+		const label = meta.kind === "column" ? `Reordered "${columnTitle(meta.activeContainer)}"` : `Moved to "${columnTitle(meta.overContainer)}"`;
 
 		toastMessage
 			.promise(persistBoard(), {

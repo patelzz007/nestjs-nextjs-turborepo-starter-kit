@@ -72,6 +72,13 @@ export interface FilterActionsContextValue {
 	readonly resolveEditor: (field: FilterField, operator: FilterOperator | undefined) => FilterEditor | undefined;
 	/** Value-to-label store shared by every `useFilterOptions` under the root. */
 	readonly resolution: FilterResolutionStore;
+	/**
+	 * The consumer's CURRENT field for an indexed one. The index only rebuilds
+	 * when the schema's shape changes, so a fetching callback is read from here
+	 * at call time: a `loadOptions` that closed over new state must be the one
+	 * that runs.
+	 */
+	readonly liveField: (field: FilterField) => FilterField;
 
 	/** Appends a rule. Defaults to the ROOT group. */
 	readonly addRule: (rule: FilterRule, parentId?: string) => void;

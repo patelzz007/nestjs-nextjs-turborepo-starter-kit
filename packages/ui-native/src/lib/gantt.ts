@@ -52,12 +52,15 @@ export function ganttStepMinutes(event: Pick<GanttEvent, "allDay">, scale: Gantt
 	return (event.allDay ?? false) || scale !== "day" ? MINUTES_PER_DAY : MINUTES_PER_HOUR;
 }
 
-/** A row's place among its siblings: its parent's id (null at the top) and its index, or null when it is not in the tree. */
-export function ganttSiblingPosition(
-	resources: readonly GanttResource[],
-	id: string,
-	parentId: string | null = null,
-): { readonly parentId: string | null; readonly index: number; readonly count: number } | null {
+/** A row's place among its siblings: its parent's id (null at the top), its index and how many siblings share the parent. */
+export interface GanttSiblingPosition {
+	readonly parentId: string | null;
+	readonly index: number;
+	readonly count: number;
+}
+
+/** A row's place among its siblings, or null when it is not in the tree. */
+export function ganttSiblingPosition(resources: readonly GanttResource[], id: string, parentId: string | null = null): GanttSiblingPosition | null {
 	const index = resources.findIndex((resource): boolean => resource.id === id);
 	if (index !== NOT_FOUND) {
 		return { parentId, index, count: resources.length };

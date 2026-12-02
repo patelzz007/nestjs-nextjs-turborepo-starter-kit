@@ -43,8 +43,9 @@ export function pdfEmbedFileName(url: string, title: string | null): string {
 	if (title !== null) {
 		return pdfFileName(title);
 	}
-	const path = url.split(/[?#]/).at(0) ?? "";
-	return pdfFileName(decodeURIComponent(path.split("/").at(-1) ?? ""));
+	// The URL's path without its query or fragment, then its last segment.
+	const path = url.replace(/[?#].*$/su, "");
+	return pdfFileName(decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));
 }
 
 /** The HTML of one embed. Throws (failing the build) when the fence body is not a usable URL. */

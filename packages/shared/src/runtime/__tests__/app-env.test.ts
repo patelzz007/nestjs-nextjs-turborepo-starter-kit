@@ -249,6 +249,13 @@ describe("parseEnvOrThrow", () => {
 		expect(error.message).toContain("API_SECRET: is required but not set");
 	});
 
+	it("keeps a short value's message whole, and names a rule over the whole env (env)", () => {
+		const short = z.strictObject({ CODE: z.string().min(4, "must be at least 4 characters") });
+		expect(captureEnvError(() => parseEnvOrThrow(short, { CODE: "ab" }, SCOPE)).issues).toEqual([{ variable: "CODE", problem: "must be at least 4 characters" }]);
+		const whole = z.strictObject({ CODE: z.string().optional() }).refine(() => false, { message: "set CODE or MODE" });
+		expect(captureEnvError(() => parseEnvOrThrow(whole, {}, SCOPE)).issues).toEqual([{ variable: "(env)", problem: "set CODE or MODE" }]);
+	});
+
 	it("reports an empty value as missing, like an unset one", () => {
 		const error = captureEnvError(() => parseEnvOrThrow(schema, { NEXT_PUBLIC_API_URL: "", API_SECRET: "s".repeat(32) }, SCOPE));
 		expect(error.issues).toEqual([{ variable: "NEXT_PUBLIC_API_URL", problem: "is required but not set" }]);

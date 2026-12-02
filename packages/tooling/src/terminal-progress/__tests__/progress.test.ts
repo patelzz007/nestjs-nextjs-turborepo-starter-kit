@@ -131,6 +131,8 @@ describe("finishCheck", () => {
 		const finished = finishCheck(startCheck(test, 1000), false, 4000, ["broke"]);
 
 		expect(finished).toMatchObject({ status: "failed", elapsedMs: 3000, failureLog: ["broke"], currentWorkspace: undefined });
+		// A check that never started (it could not be launched) took no time.
+		expect(finishCheck(test, false, 4000).elapsedMs).toBe(0);
 	});
 });
 

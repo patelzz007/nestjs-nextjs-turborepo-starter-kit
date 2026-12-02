@@ -56,7 +56,7 @@ export function SignedInDevicesSection({ labels = SIGNED_IN_DEVICES_LABELS }: Si
 	const pager = useUrlListPager(urlState, updateUrlState, sessionsQuery.data?.meta);
 	const isRevoking: boolean = revokeMutation.isPending;
 	/** The session whose revoke is in flight, if any. */
-	const revokingSessionId: string | null = isRevoking ? (deviceToRevoke?.id ?? null) : null;
+	const revokingSessionId: string | null = isRevoking && deviceToRevoke !== null ? deviceToRevoke.id : null;
 	const revokeDialogLabels = useMemo((): UiKitLabelsOverride<"alertDialog"> => ({ confirm: labels.revokeConfirm, loading: labels.revokePending }), [labels]);
 	const loadingLabels = useMemo((): UiKitLabelsOverride<"skeletonRegion"> => ({ loading: labels.loading }), [labels]);
 	const signOutEverywhereDialogLabels = useMemo(
@@ -87,21 +87,25 @@ export function SignedInDevicesSection({ labels = SIGNED_IN_DEVICES_LABELS }: Si
 		[isRevoking],
 	);
 
-	const handleConfirmRevoke = useCallback((): void => {
-		if (deviceToRevoke === null) {
-			return;
-		}
-		const revoked: Session = deviceToRevoke;
-		// On failure the dialog stays open with the error, so the member can retry.
-		void catchCaught(
-			revokeMutation.mutateAsync({ sessionId: revoked.id }).then(async (): Promise<void> => {
-				setDeviceToRevoke(null);
-				toastMessage.success({ title: labels.revokedTitle, description: labels.revokedDescription(revoked.label) });
-				await queryClient.invalidateQueries({ queryKey: apiRouter.auth.sessions.scopeKey(undefined) });
-			}),
-			(): void => undefined,
-		);
-	}, [deviceToRevoke, labels, queryClient, revokeMutation]);
+	// Only while a device is chosen is there anything to confirm (the dialog is closed otherwise).
+	const handleConfirmRevoke = useMemo(
+		(): (() => void) | undefined =>
+			deviceToRevoke === null
+				? undefined
+				: (): void => {
+						const revoked: Session = deviceToRevoke;
+						// On failure the dialog stays open with the error, so the member can retry.
+						void catchCaught(
+							revokeMutation.mutateAsync({ sessionId: revoked.id }).then(async (): Promise<void> => {
+								setDeviceToRevoke(null);
+								toastMessage.success({ title: labels.revokedTitle, description: labels.revokedDescription(revoked.label) });
+								await queryClient.invalidateQueries({ queryKey: apiRouter.auth.sessions.scopeKey(undefined) });
+							}),
+							(): void => undefined,
+						);
+					},
+		[deviceToRevoke, labels, queryClient, revokeMutation],
+	);
 
 	const handleSignOutEverywhereRequest = useCallback((): void => {
 		setSignOutEverywhereOpen(true);
@@ -195,7 +199,7 @@ export function SignedInDevicesSection({ labels = SIGNED_IN_DEVICES_LABELS }: Si
 					actionOrder="cancel-first"
 					labels={revokeDialogLabels}
 					confirmLoading={isRevoking}
-					onConfirm={handleConfirmRevoke}>
+					{...(handleConfirmRevoke === undefined ? {} : { onConfirm: handleConfirmRevoke })}>
 					<AlertDialogMedia severity="critical">
 						<ShieldAlert aria-hidden="true" />
 					</AlertDialogMedia>

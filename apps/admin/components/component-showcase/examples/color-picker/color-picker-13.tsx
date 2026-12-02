@@ -43,7 +43,17 @@ function ContrastCheckRow({ check, ratio }: ContrastCheckRowProps): React.JSX.El
 	);
 }
 
-function previewStyleFor(text: string | null, background: string | null): React.CSSProperties {
+/** The pair's WCAG contrast ratio, or `null` while either colour is empty. */
+export function contrastRatioOf(text: string | null, background: string | null): number | null {
+	return text === null || background === null ? null : getContrastRatio(text, background);
+}
+
+/** "4.53:1", or "None" when there is no ratio to show. */
+export function ratioLabel(ratio: number | null): string {
+	return ratio === null ? "None" : `${ratio.toFixed(RATIO_DECIMALS)}:1`;
+}
+
+export function previewStyleFor(text: string | null, background: string | null): React.CSSProperties {
 	return { backgroundColor: background ?? undefined, color: text ?? undefined };
 }
 
@@ -58,7 +68,7 @@ export function ColorPicker13Example(): React.JSX.Element {
 		setBackground(text);
 	}, [background, text]);
 
-	const ratio = text && background ? getContrastRatio(text, background) : null;
+	const ratio = contrastRatioOf(text, background);
 
 	return (
 		<Card className="w-full max-w-md">
@@ -95,7 +105,7 @@ export function ColorPicker13Example(): React.JSX.Element {
 					</div>
 					<div className="flex items-center justify-between gap-4">
 						<div role="status">
-							<p className="text-3xl font-semibold tabular-nums">{ratio === null ? "None" : `${ratio.toFixed(RATIO_DECIMALS)}:1`}</p>
+							<p className="text-3xl font-semibold tabular-nums">{ratioLabel(ratio)}</p>
 							<p className="text-xs text-muted-foreground">Contrast ratio</p>
 						</div>
 						<ul className="flex flex-col items-end gap-1.5">

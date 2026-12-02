@@ -13,6 +13,13 @@ import {
 	type SystemOperationScope,
 	type TableName,
 } from "../system-operation.registry";
+import { SEED_TEST_FIXTURE_OPERATION } from "../seed-test-fixture.operation";
+
+describe("SEED_TEST_FIXTURE_OPERATION", () => {
+	it("names the allowlisted operation the two-tenant e2e fixture runs under", () => {
+		expect(isAllowlistedSystemOperation(SEED_TEST_FIXTURE_OPERATION)).toBe(true);
+	});
+});
 
 const API_ROOT: string = resolve(import.meta.dirname, "..", "..", "..");
 const SOURCE_ROOT: string = join(API_ROOT, "src");

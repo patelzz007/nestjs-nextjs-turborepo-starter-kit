@@ -1,10 +1,20 @@
 import { epochMs, type EpochMs, type QueueName } from "@workspace/shared";
-import type { Job, Metrics, Queue } from "bullmq";
+import type { Job, JobType, Metrics } from "bullmq";
 
 import type { FailedJobAction, FailedJobSummary, QueueAdminPort, QueueSnapshot } from "../../application/ports/queue-admin.port";
 
+/** What the adapter reads of, and does to, one BullMQ job. */
+export type AdministeredJob = Pick<Job, "id" | "name" | "failedReason" | "attemptsMade" | "opts" | "timestamp" | "finishedOn" | "retry" | "remove" | "isFailed">;
+
 /** What the adapter needs from one BullMQ queue (narrowed so tests can hand it a real queue or a small fake). */
-export type AdministeredQueue = Pick<Queue, "getJobCounts" | "isPaused" | "getMetrics" | "getFailed" | "getFailedCount" | "getJob">;
+export interface AdministeredQueue {
+	getJobCounts(...types: JobType[]): Promise<Record<string, number>>;
+	isPaused(): Promise<boolean>;
+	getMetrics(type: "completed" | "failed", start?: number, end?: number): Promise<Pick<Metrics, "meta" | "data">>;
+	getFailed(start?: number, end?: number): Promise<AdministeredJob[]>;
+	getFailedCount(): Promise<number>;
+	getJob(jobId: string): Promise<AdministeredJob | undefined>;
+}
 
 /** BullMQ's default for a job enqueued without `attempts`. */
 const DEFAULT_ATTEMPTS = 1;
@@ -33,7 +43,7 @@ export function jobsInWindow(metrics: Pick<Metrics, "meta" | "data">, now: Epoch
 	return pending + metrics.data.slice(0, Math.max(0, pointsInWindow)).reduce((total: number, perMinute: number): number => total + perMinute, 0);
 }
 
-function summarize(job: Job): FailedJobSummary {
+function summarize(job: AdministeredJob): FailedJobSummary {
 	return {
 		id: job.id ?? "",
 		name: job.name,
@@ -106,8 +116,8 @@ export class BullMqQueueAdmin implements QueueAdminPort {
 		return "done";
 	}
 
-	private async failedJob(name: QueueName, jobId: string): Promise<Job | null> {
-		const job: Job | undefined = await this.queueFor(name).getJob(jobId);
+	private async failedJob(name: QueueName, jobId: string): Promise<AdministeredJob | null> {
+		const job: AdministeredJob | undefined = await this.queueFor(name).getJob(jobId);
 		return job !== undefined && (await job.isFailed()) ? job : null;
 	}
 }

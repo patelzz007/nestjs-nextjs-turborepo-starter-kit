@@ -68,4 +68,20 @@ describe("withGoogleCodeScannerModule", () => {
 		expect(AndroidManifestModSchema.safeParse(config).success).toBe(true);
 		expect(withGoogleCodeScannerModuleDefault).toBe(withGoogleCodeScannerModule);
 	});
+
+	it("requests the scanner in the manifest prebuild hands it", async () => {
+		const RunnableManifestModSchema = z.object({
+			mods: z.object({ android: z.object({ manifest: z.function({ input: [z.looseObject({})], output: z.promise(z.looseObject({})) }) }) }),
+		});
+		const config = RunnableManifestModSchema.parse(withGoogleCodeScannerModule({ name: "Starter", slug: "starter" }));
+
+		const result = await config.mods.android.manifest({
+			name: "Starter",
+			slug: "starter",
+			modResults: manifestWith([]),
+			modRequest: { platform: "android", modName: "manifest", projectRoot: "/project", platformProjectRoot: "/project/android", introspect: true },
+		});
+
+		expect(JSON.stringify(result)).toContain(GOOGLE_CODE_SCANNER_MODULE);
+	});
 });

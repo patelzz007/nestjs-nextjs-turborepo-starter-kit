@@ -6,7 +6,8 @@ export interface RewardEditorSectionProps {
 	/** The section's anchor — the preview's checklist links here. */
 	readonly id: RewardEditorSectionId;
 	readonly title: string;
-	readonly description?: string;
+	/** The line on what the section is for — every section has one. */
+	readonly description: string;
 	readonly children: React.ReactNode;
 	readonly className?: string;
 }
@@ -29,7 +30,7 @@ export function RewardEditorSection({ id, title, description, children, classNam
 				<h2 id={headingId} className="text-base font-semibold text-foreground">
 					{title}
 				</h2>
-				{description === undefined ? null : <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
+				<p className="max-w-prose text-sm text-muted-foreground">{description}</p>
 			</header>
 			{children}
 		</section>

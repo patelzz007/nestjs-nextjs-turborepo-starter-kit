@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, type DynamicModule, type NestApplicationOptions, type NestModule } from "@nestjs/common";
+import { MiddlewareConsumer, Module, type NestApplicationOptions, type NestModule } from "@nestjs/common";
 import { CqrsModule } from "@nestjs/cqrs";
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { ScheduleModule } from "@nestjs/schedule";
@@ -14,7 +14,7 @@ import { HttpSecurityModule } from "./platform/presentation/http/security/http-s
 import { SystemCommandModule } from "./platform/infrastructure/system-command.module";
 import { RequestContextMiddleware } from "./platform/presentation/http/middleware/request-context.middleware";
 import { getApiConfig } from "./config/api-config";
-import type { ObserveConfig } from "./config/api-config.schema";
+import { featureFlagsQueueImports, observeWiring, type ObserveWiring } from "./app-module.wiring";
 import { ConfigModule } from "./config/config.module";
 import { JobsModule } from "./platform/infrastructure/jobs/jobs.module";
 import { MaintenanceSchedulerModule } from "./platform/infrastructure/jobs/maintenance-scheduler.module";
@@ -41,7 +41,7 @@ import { NotificationsModule } from "./contexts/notifications/public-api";
 import { PaymentsModule } from "./contexts/payments/public-api";
 import { PrivacyModule } from "./contexts/privacy/public-api";
 import { SavedViewsModule } from "./contexts/saved-views/public-api";
-import { FeatureFlagsModule, FeatureFlagsQueueModule } from "./contexts/feature-flags/public-api";
+import { FeatureFlagsModule } from "./contexts/feature-flags/public-api";
 import { PersonalDataModule } from "./platform/infrastructure/personal-data/personal-data.module";
 import { AuditLogInterceptor } from "./platform/infrastructure/audit/audit-log.interceptor";
 import { AuditLogModule } from "./platform/infrastructure/audit/audit-log.module";
@@ -65,25 +65,10 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { RlsInterceptor } from "./platform/presentation/http/interceptors/rls.interceptor";
 import { TenancyModule } from "./platform/infrastructure/tenancy/tenancy.module";
 
-// ── Optional ObserveModule (ESM-compatible dynamic import) ──────────────────
-// Loaded only when the validated config enables it (OBSERVE_ENABLED=1, or
-// production, with credentials set). Off by default in dev — instrumentation +
-// the agent worker add measurable boot overhead. The config was already
-// parsed (and validated) by main.ts before this module was imported.
-const observeConfig: ObserveConfig | null = getApiConfig().observability.observe;
-
-/** The feature flags maintenance worker runs where BullMQ does (Redis configured), as the claims workers do. */
-const featureFlagsQueueImports: (typeof FeatureFlagsQueueModule)[] = getApiConfig().messaging.redisUrl !== undefined ? [FeatureFlagsQueueModule] : [];
-
-let observeImports: DynamicModule[] = [];
-export let ObserveInstrument: NestApplicationOptions["instrument"] | undefined = undefined;
-
-if (observeConfig !== null) {
-	const { bootstrapObserve } = await import("./observe.bootstrap");
-	const observeBootstrap = bootstrapObserve(observeConfig);
-	observeImports = observeBootstrap.imports;
-	ObserveInstrument = observeBootstrap.instrument;
-}
+// ── Load-time wiring from the validated config (parsed by main.ts before this module is imported) ──
+// Optional ObserveModule (ESM-compatible dynamic import, only when enabled).
+const observe: ObserveWiring = await observeWiring(getApiConfig().observability.observe);
+export const ObserveInstrument: NestApplicationOptions["instrument"] | undefined = observe.instrument;
 
 @Module({
 	imports: [
@@ -120,7 +105,7 @@ if (observeConfig !== null) {
 		PrivacyModule,
 		SavedViewsModule,
 		FeatureFlagsModule,
-		...featureFlagsQueueImports,
+		...featureFlagsQueueImports(getApiConfig().messaging.redisUrl),
 		ReferenceDataModule,
 		GithubModule,
 		AuditLogModule,
@@ -140,7 +125,7 @@ if (observeConfig !== null) {
 		OperationsModule,
 		DocsPublishingModule,
 		// Conditionally include ObserveModule
-		...observeImports,
+		...observe.imports,
 	],
 	providers: [
 		// One error envelope for every failure — docs/technical/api/errors.md, ADR 016.

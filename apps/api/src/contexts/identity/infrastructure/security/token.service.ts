@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
+import { Inject, Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 // `jsonwebtoken` is CJS; its named export `TokenExpiredError` is not statically
 // detectable by Node's ESM-CJS interop (cjs-module-lexer), so a named import
@@ -56,9 +56,9 @@ export interface SessionTokenGenerationOptions {
 export class TokenService implements IdentityTokensPort, AccessTokenVerifierPort {
 	private readonly logger: Logger = new Logger(TokenService.name);
 
-	constructor(
-		private readonly jwtService: JwtService,
-		private readonly config: TypedConfigService,
+	public constructor(
+		@Inject(JwtService) private readonly jwtService: Pick<JwtService, "signAsync" | "verifyAsync">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "auth">,
 	) {}
 
 	/**
@@ -233,9 +233,7 @@ export class TokenService implements IdentityTokensPort, AccessTokenVerifierPort
 				}),
 			);
 			return payload.sub;
-		} catch (error) {
-			const caught = CaughtValueSchema.parse(error);
-			if (caught instanceof UnauthorizedException) throw caught;
+		} catch {
 			throw new UnauthorizedException("Invalid or expired verification token");
 		}
 	}
@@ -297,9 +295,6 @@ export class TokenService implements IdentityTokensPort, AccessTokenVerifierPort
 			};
 		} catch (error) {
 			const caught = CaughtValueSchema.parse(error);
-			if (caught instanceof UnauthorizedException) {
-				throw caught;
-			}
 			if (caught instanceof TokenExpiredError) {
 				throw new UnauthorizedException("MFA challenge expired — sign in again");
 			}

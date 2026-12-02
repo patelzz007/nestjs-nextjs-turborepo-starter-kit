@@ -9,7 +9,7 @@ import { FilterBar, PRIORITIES, scalarText, STATUSES } from "./filters-sample";
 const NAMED = 2;
 
 /** Picks read as their names, folding to a count past two. */
-function pickedText(options: typeof STATUSES): (value: FilterValue) => string {
+export function pickedText(options: typeof STATUSES): (value: FilterValue) => string {
 	return (value: FilterValue): string => {
 		const labels = filterValueItems(value).map((item) => options.find((option) => option.value === scalarText(item))?.label ?? scalarText(item));
 		return labels.length > NAMED ? `${labels.slice(0, NAMED).join(", ")} +${String(labels.length - NAMED)}` : labels.join(", ");

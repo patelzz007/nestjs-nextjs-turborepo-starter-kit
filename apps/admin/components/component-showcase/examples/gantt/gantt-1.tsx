@@ -19,6 +19,7 @@ import { RotateCcwIcon, SettingsIcon } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 import { z } from "zod";
+import { leafResourceTitles } from "@/components/component-showcase/examples/gantt/gantt-resource-titles";
 
 /** The sample clock: Wednesday 17 June 2026, 09:30 local — fixed so the timeline always opens on the same bars. */
 const SAMPLE_NOW = parseISO("2026-06-17T09:30:00");
@@ -74,9 +75,7 @@ const RESOURCES: readonly GanttResource[] = [
 ];
 
 /** Leaf id -> title, for naming bars scheduled from empty rows. */
-const RESOURCE_TITLES: ReadonlyMap<string, string> = new Map(
-	RESOURCES.flatMap((group: GanttResource): readonly GanttResource[] => group.children ?? []).map((leaf: GanttResource): readonly [string, string] => [leaf.id, leaf.title]),
-);
+const RESOURCE_TITLES: ReadonlyMap<string, string> = leafResourceTitles(RESOURCES);
 
 /** Small white-label fixture built around the sample week. */
 function buildBars(anchor: Date): readonly GanttEvent[] {
@@ -127,9 +126,10 @@ interface DemoLocale {
 
 const ENGLISH: DemoLocale = { id: "en", label: "English", locale: undefined, dir: "ltr", i18n: undefined };
 
-const LOCALES: readonly DemoLocale[] = [
-	ENGLISH,
-	{
+/** Every preset by its id: a record over the whole id union, so the active setting always names one. */
+const LOCALE_BY_ID: Readonly<Record<LocaleId, DemoLocale>> = {
+	en: ENGLISH,
+	de: {
 		id: "de",
 		label: "Deutsch",
 		locale: de,
@@ -144,7 +144,7 @@ const LOCALES: readonly DemoLocale[] = [
 			},
 		},
 	},
-	{
+	fr: {
 		id: "fr",
 		label: "Français",
 		locale: fr,
@@ -159,7 +159,7 @@ const LOCALES: readonly DemoLocale[] = [
 			},
 		},
 	},
-	{
+	es: {
 		id: "es",
 		label: "Español",
 		locale: es,
@@ -174,7 +174,7 @@ const LOCALES: readonly DemoLocale[] = [
 			},
 		},
 	},
-	{
+	ja: {
 		id: "ja",
 		label: "日本語",
 		locale: ja,
@@ -189,7 +189,7 @@ const LOCALES: readonly DemoLocale[] = [
 			},
 		},
 	},
-	{
+	ar: {
 		id: "ar",
 		label: "العربية",
 		locale: ar,
@@ -204,7 +204,9 @@ const LOCALES: readonly DemoLocale[] = [
 			},
 		},
 	},
-];
+};
+
+const LOCALES: readonly DemoLocale[] = Object.values(LOCALE_BY_ID);
 
 const LOCALE_OPTIONS: readonly SelectOption<LocaleId>[] = LOCALES.map((entry: DemoLocale): SelectOption<LocaleId> => ({ value: entry.id, label: entry.label }));
 
@@ -221,13 +223,16 @@ interface DemoTimeZone {
 
 const BROWSER_TIME_ZONE: DemoTimeZone = { id: "local", label: "Browser", value: undefined };
 
-const TIME_ZONES: readonly DemoTimeZone[] = [
-	BROWSER_TIME_ZONE,
-	{ id: "ny", label: "New York", value: "America/New_York" },
-	{ id: "london", label: "London", value: "Europe/London" },
-	{ id: "tokyo", label: "Tokyo", value: "Asia/Tokyo" },
-	{ id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
-];
+/** Every zone by its id: a record over the whole id union, so the active setting always names one. */
+const TIME_ZONE_BY_ID: Readonly<Record<TimeZoneId, DemoTimeZone>> = {
+	local: BROWSER_TIME_ZONE,
+	ny: { id: "ny", label: "New York", value: "America/New_York" },
+	london: { id: "london", label: "London", value: "Europe/London" },
+	tokyo: { id: "tokyo", label: "Tokyo", value: "Asia/Tokyo" },
+	kolkata: { id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
+};
+
+const TIME_ZONES: readonly DemoTimeZone[] = Object.values(TIME_ZONE_BY_ID);
 
 const TIME_ZONE_OPTIONS: readonly SelectOption<TimeZoneId>[] = TIME_ZONES.map((entry: DemoTimeZone): SelectOption<TimeZoneId> => ({ value: entry.id, label: entry.label }));
 
@@ -372,11 +377,14 @@ interface SettingSelectProps<TValue extends string> {
 function SettingSelect<TValue extends string>({ id, label, value, options, onValueChange }: SettingSelectProps<TValue>): React.JSX.Element {
 	const handleValueChange = useCallback(
 		(next: TValue | null): void => {
-			if (next !== null) {
-				onValueChange(next);
+			// Hand on the option that was picked (the select always holds one of them).
+			for (const option of options) {
+				if (option.value === next) {
+					onValueChange(option.value);
+				}
 			}
 		},
-		[onValueChange],
+		[onValueChange, options],
 	);
 	return (
 		<div className="flex items-center justify-between gap-4 py-1">
@@ -422,19 +430,15 @@ function SettingsMenu({
 }: SettingsMenuProps): React.JSX.Element {
 	const handleBarLabelChange = useCallback(
 		(value: string): void => {
-			const parsed = GanttBarLabelSchema.safeParse(value);
-			if (parsed.success) {
-				onBarLabelChange(parsed.data);
-			}
+			// The radios only carry bar-label modes, so the picked one always parses.
+			onBarLabelChange(GanttBarLabelSchema.parse(value));
 		},
 		[onBarLabelChange],
 	);
 	const handleTimelineLinesChange = useCallback(
 		(value: string): void => {
-			const parsed = TIMELINE_LINES_SCHEMA.safeParse(value);
-			if (parsed.success) {
-				onTimelineLinesChange(parsed.data);
-			}
+			// The radios only carry the line modes, so the picked one always parses.
+			onTimelineLinesChange(TIMELINE_LINES_SCHEMA.parse(value));
 		},
 		[onTimelineLinesChange],
 	);
@@ -519,12 +523,38 @@ function SettingsMenu({
 	);
 }
 
+/** Whether `slot` lands on a named row that has no bar yet. An unscheduled row accepts one schedule. */
+export function canScheduleRow(api: GanttApi | null, slot: GanttSlotDraft): boolean {
+	const { resourceId } = slot;
+	if (resourceId === undefined || resourceId === "") {
+		return false;
+	}
+	return !(api?.getEvents() ?? []).some((event: GanttEvent): boolean => event.resourceId === resourceId);
+}
+
+/** Turns a proposed slot on a named row into a real bar, titled after its row. */
+export function scheduleRow(api: GanttApi | null, slot: GanttSlotDraft): void {
+	const { resourceId } = slot;
+	if (api === null || resourceId === undefined || resourceId === "") {
+		return;
+	}
+	api.addEvent({
+		id: `scheduled-${resourceId}`,
+		title: RESOURCE_TITLES.get(resourceId) ?? "New schedule",
+		start: slot.start,
+		end: slot.end,
+		allDay: true,
+		color: "var(--tone-orange)",
+		resourceId,
+	});
+}
+
 export function Gantt1Example(): React.JSX.Element {
 	const apiRef = useRef<GanttApi | null>(null);
 	const [settings, setSettings] = useState<DemoSettings>(SETTINGS_DEFAULTS);
 
-	const activeLocale = LOCALES.find((entry: DemoLocale): boolean => entry.id === settings.localeId) ?? ENGLISH;
-	const activeTimeZone = TIME_ZONES.find((entry: DemoTimeZone): boolean => entry.id === settings.timeZoneId) ?? BROWSER_TIME_ZONE;
+	const activeLocale = LOCALE_BY_ID[settings.localeId];
+	const activeTimeZone = TIME_ZONE_BY_ID[settings.timeZoneId];
 
 	const handleSettingChange = useCallback((setting: BooleanSettingKey, value: boolean): void => {
 		setSettings((prev: DemoSettings): DemoSettings => ({ ...prev, [setting]: value }));
@@ -550,28 +580,9 @@ export function Gantt1Example(): React.JSX.Element {
 
 	// Unscheduled rows accept ONE schedule: the hint tile (or a drag-create
 	// range) proposes a slot, and the handler turns it into a real bar.
-	const canSelectSlot = useCallback((slot: GanttSlotDraft): boolean => {
-		const { resourceId } = slot;
-		if (resourceId === undefined || resourceId === "") {
-			return false;
-		}
-		return !(apiRef.current?.getEvents() ?? []).some((event: GanttEvent): boolean => event.resourceId === resourceId);
-	}, []);
+	const canSelectSlot = useCallback((slot: GanttSlotDraft): boolean => canScheduleRow(apiRef.current, slot), []);
 	const handleSelectSlot = useCallback((slot: GanttSlotDraft): void => {
-		const api = apiRef.current;
-		const { resourceId } = slot;
-		if (api === null || resourceId === undefined || resourceId === "") {
-			return;
-		}
-		api.addEvent({
-			id: `scheduled-${resourceId}`,
-			title: RESOURCE_TITLES.get(resourceId) ?? "New schedule",
-			start: slot.start,
-			end: slot.end,
-			allDay: true,
-			color: "var(--tone-orange)",
-			resourceId,
-		});
+		scheduleRow(apiRef.current, slot);
 	}, []);
 
 	return (

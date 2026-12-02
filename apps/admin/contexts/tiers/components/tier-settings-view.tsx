@@ -8,7 +8,6 @@ import type { TierSettingsResponse } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { toastMessage } from "@workspace/ui/components/toast";
 import * as React from "react";
@@ -16,11 +15,11 @@ import * as React from "react";
 import {
 	checkTierSettings,
 	TIER_RULE_FIELDS,
-	TierSettingsDraftFieldSchema,
 	toTierSettingsDraft,
 	withDraftField,
 	type TierRuleField,
 	type TierSettingsDraft,
+	type TierSettingsDraftField,
 } from "@/contexts/tiers/lib/tier-settings-form";
 import { toastMutationError } from "@/lib/api/mutation-error";
 
@@ -108,13 +107,15 @@ function TierSettingsForm({ settings }: { readonly settings: TierSettingsRespons
 		},
 		[draft, mutate],
 	);
-	const handleChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
-		const { name, value } = event.currentTarget;
-		const field = TierSettingsDraftFieldSchema.safeParse(name);
-		if (field.success) {
-			setDraft((current) => withDraftField(current, field.data, value));
-		}
+	const handleFieldChange = React.useCallback((field: TierSettingsDraftField, value: string): void => {
+		setDraft((current) => withDraftField(current, field, value));
 	}, []);
+	const handleReason = React.useCallback(
+		(event: React.ChangeEvent<HTMLInputElement>): void => {
+			handleFieldChange("reason", event.currentTarget.value);
+		},
+		[handleFieldChange],
+	);
 
 	return (
 		<form className="flex flex-col gap-4" onSubmit={handleSubmit} aria-label="Change the tier rules" noValidate>
@@ -127,17 +128,17 @@ function TierSettingsForm({ settings }: { readonly settings: TierSettingsRespons
 						hint={entry.hint}
 						value={draft[entry.field]}
 						error={errors[entry.field]}
-						onChange={handleChange}
+						onChange={handleFieldChange}
 					/>
 				))}
 			</div>
 			<div className="flex flex-col gap-1.5">
-				<Label htmlFor="tier-reason">Why (kept in the audit log)</Label>
 				<Input
 					id="tier-reason"
+					label="Why (kept in the audit log)"
 					name="reason"
 					value={draft.reason}
-					onChange={handleChange}
+					onChange={handleReason}
 					placeholder="e.g. Gold was too easy to reach in the pilot"
 					aria-invalid={errors.reason !== undefined}
 				/>
@@ -158,15 +159,31 @@ interface RuleFieldProps {
 	readonly hint: string;
 	readonly value: string;
 	readonly error: string | undefined;
-	readonly onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+	/** The box's new text, with the rule it belongs to. */
+	readonly onChange: (field: TierRuleField, value: string) => void;
 }
 
 function RuleField({ field, label, hint, value, error, onChange }: RuleFieldProps): React.JSX.Element {
 	const id = `tier-${field}`;
+	const handleChange = React.useCallback(
+		(event: React.ChangeEvent<HTMLInputElement>): void => {
+			onChange(field, event.currentTarget.value);
+		},
+		[field, onChange],
+	);
 	return (
 		<div className="flex flex-col gap-1.5">
-			<Label htmlFor={id}>{label}</Label>
-			<Input id={id} name={field} type="number" inputMode="numeric" value={value} onChange={onChange} aria-invalid={error !== undefined} aria-describedby={`${id}-hint`} />
+			<Input
+				id={id}
+				label={label}
+				name={field}
+				type="number"
+				inputMode="numeric"
+				value={value}
+				onChange={handleChange}
+				aria-invalid={error !== undefined}
+				aria-describedby={`${id}-hint`}
+			/>
 			<p id={`${id}-hint`} className="text-xs text-muted-foreground">
 				{hint}
 			</p>

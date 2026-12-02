@@ -87,11 +87,13 @@ function redirectToLogin(request: NextRequest, pathname: string, rotatedCookies:
 	return clearCookies(applyRotatedCookies(NextResponse.redirect(loginUrl), rotatedCookies), [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE]);
 }
 
-function serveGuestResponse(response: NextResponse, rotatedCookies: readonly string[], accessToken: string | undefined): NextResponse {
-	if (accessToken !== undefined) {
-		return clearCookies(applyRotatedCookies(response, rotatedCookies), [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE]);
-	}
-	return applyRotatedCookies(response, rotatedCookies);
+/**
+ * Serve the page to a guest whose session cookies are dead or orphaned, expiring both. Unconditional: a dead refresh
+ * cookie with no access cookie beside it must go too, or every visit to an auth page (which bypasses the refresh
+ * cooldown) retries it against the API.
+ */
+function serveGuestResponse(response: NextResponse, rotatedCookies: readonly string[]): NextResponse {
+	return clearCookies(applyRotatedCookies(response, rotatedCookies), [ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE]);
 }
 
 /**
@@ -153,7 +155,7 @@ async function handleRequest(request: NextRequest, next: () => NextResponse, att
 		if (!isAuthRoute) {
 			return redirectToLogin(request, pathname, rotatedCookies);
 		}
-		return serveGuestResponse(next(), rotatedCookies, accessToken);
+		return serveGuestResponse(next(), rotatedCookies);
 	}
 
 	const isAuthenticated = hasRouteSession(refreshToken);
@@ -167,7 +169,7 @@ async function handleRequest(request: NextRequest, next: () => NextResponse, att
 			return applyRotatedCookies(NextResponse.redirect(new URL(targetUrl, request.url)), rotatedCookies);
 		}
 		if (!isAuthenticated && accessToken !== undefined) {
-			return serveGuestResponse(next(), rotatedCookies, accessToken);
+			return serveGuestResponse(next(), rotatedCookies);
 		}
 		return applyRotatedCookies(next(), rotatedCookies);
 	}

@@ -112,6 +112,13 @@ describe("PlatformBroadcastDetailView", () => {
 		expect(scheduleMutate).toHaveBeenCalledWith({ broadcastId: ID });
 	});
 
+	it("names an account notice by its kind", () => {
+		broadcastData.mockReturnValue(broadcast({ category: "ACCOUNT" }));
+		renderDetail();
+
+		expect(screen.getByText("Account notice")).toBeTruthy();
+	});
+
 	it("offers approval while it waits for a second person, and cancelling until it finishes", () => {
 		broadcastData.mockReturnValue(broadcast({ status: "PENDING_APPROVAL" }));
 		renderDetail();

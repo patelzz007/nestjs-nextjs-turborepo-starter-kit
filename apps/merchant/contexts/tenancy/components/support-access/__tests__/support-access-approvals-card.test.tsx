@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { epochMs, type MembershipRole, type SupportAccessGrantDetail } from "@workspace/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
@@ -9,10 +9,23 @@ import { SupportAccessApprovalsCard } from "../support-access-approvals-card";
 
 const TENANT_ID = "7f5f0f0e-7a53-4f5c-9d0a-0d6a6b8f2c11";
 
-const { roleHolder, grantsHolder, approve, listQuery } = vi.hoisted(() => {
+/** What the card hands `approve.useMutation`, so a test can play the API's answer. */
+interface ApproveCallbacks {
+	readonly onSuccess: () => Promise<void>;
+	readonly onError: (caught: Error) => void;
+}
+
+const { roleHolder, grantsHolder, approve, listQuery, approveCallbacks } = vi.hoisted(() => {
 	const role: { current: MembershipRole | undefined } = { current: undefined };
-	const grants: { current: readonly SupportAccessGrantDetail[] } = { current: [] };
-	return { roleHolder: role, grantsHolder: grants, approve: vi.fn<(input: object) => void>(), listQuery: vi.fn<(input: object, options: object) => void>() };
+	const grants: { current: readonly SupportAccessGrantDetail[] | undefined } = { current: [] };
+	const callbacks: { current: ApproveCallbacks | undefined } = { current: undefined };
+	return {
+		roleHolder: role,
+		grantsHolder: grants,
+		approveCallbacks: callbacks,
+		approve: vi.fn<(input: object) => void>(),
+		listQuery: vi.fn<(input: object, options: object) => void>(),
+	};
 });
 
 vi.mock("@/features/tenant-context/facade", () => ({
@@ -26,10 +39,15 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 				tenantList: {
 					useQuery: (input: object, options: object): object => {
 						listQuery(input, options);
-						return { data: { data: grantsHolder.current } };
+						return { data: grantsHolder.current === undefined ? undefined : { data: grantsHolder.current } };
 					},
 				},
-				approve: { useMutation: (): object => ({ mutate: approve, isPending: false }) },
+				approve: {
+					useMutation: (callbacks: ApproveCallbacks): object => {
+						approveCallbacks.current = callbacks;
+						return { mutate: approve, isPending: false };
+					},
+				},
 			},
 		},
 	}),
@@ -76,6 +94,48 @@ describe("SupportAccessApprovalsCard", () => {
 
 		expect(approve).toHaveBeenCalledWith({ grantId: "0199a1b2-0000-7000-8000-0000000000a1" });
 		expect(screen.getByText(/Ticket SUP-7/)).toBeDefined();
+	});
+
+	it("says nothing is waiting before the list arrives", () => {
+		grantsHolder.current = undefined;
+		renderAs("OWNER");
+
+		expect(screen.getByText("No requests are waiting for you.")).toBeTruthy();
+	});
+
+	it("names an unknown support agent generically, and a read-write request without a ticket as such", () => {
+		grantsHolder.current = [{ ...grant("PENDING_TENANT_APPROVAL", "0199a1b2-0000-7000-8000-0000000000a3"), supportUser: null, mode: "WRITE_ELEVATED", ticketRef: null }];
+		renderAs("OWNER");
+
+		expect(screen.getByText("Platform support")).toBeTruthy();
+		expect(screen.getByText("Read and write")).toBeTruthy();
+		expect(screen.queryByText(/Ticket/u)).toBeNull();
+	});
+
+	it("refreshes the list once a request is approved, and shows why an approval failed", async () => {
+		grantsHolder.current = [grant("PENDING_TENANT_APPROVAL", "0199a1b2-0000-7000-8000-0000000000a1")];
+		const queryClient = new QueryClient();
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		roleHolder.current = "OWNER";
+		render(
+			<QueryClientProvider client={queryClient}>
+				<SupportAccessApprovalsCard tenantSlug="acme-coffee" />
+			</QueryClientProvider>,
+		);
+
+		await act(async (): Promise<void> => {
+			await approveCallbacks.current?.onSuccess();
+		});
+		expect(invalidate).toHaveBeenCalledTimes(1);
+
+		act((): void => {
+			approveCallbacks.current?.onError(new Error("The request has expired."));
+		});
+		expect(screen.getByRole("alert").textContent).not.toBe("");
+
+		// Trying again clears the old error first.
+		fireEvent.click(screen.getByRole("button", { name: "Approve access" }));
+		expect(screen.queryByRole("alert")).toBeNull();
 	});
 
 	it("never asks the API for anyone but the owner", () => {

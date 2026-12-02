@@ -65,6 +65,12 @@ describe("sortTasks", () => {
 		expect(sortTasks(items, "priority").map((item) => item.id)).toEqual(["none", "early", "late"]);
 	});
 
+	it("keeps items due the same day in the board's order", () => {
+		const sameDay = [task({ id: "first", dueAt: epochMs(2_000) }), task({ id: "second", dueAt: epochMs(2_000) })];
+
+		expect(sortTasks(sameDay, "due").map((item) => item.id)).toEqual(["first", "second"]);
+	});
+
 	it("never reorders the list it was given", () => {
 		sortTasks(items, "due");
 		expect(items.map((item) => item.id)).toEqual(["late", "none", "early"]);
@@ -136,6 +142,10 @@ describe("swimlanes", () => {
 		const merged = replaceLane(value, FEATURE_ID, { [TODO_ID]: [], [DOING_ID]: [story, sub] }, "FEATURE");
 
 		expect(merged).toEqual({ [TODO_ID]: [loose], [DOING_ID]: [story, sub] });
+	});
+
+	it("leaves a column the merged lane does not list without that lane's items", () => {
+		expect(replaceLane(value, FEATURE_ID, { [DOING_ID]: [sub] }, "FEATURE")).toEqual({ [TODO_ID]: [loose], [DOING_ID]: [sub] });
 	});
 
 	it("groups a task under its story when the lanes are stories, the story leading its own lane", () => {

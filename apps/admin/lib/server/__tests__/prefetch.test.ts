@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { prefetch, prefetchResultFromFailure, resolvePrefetchedData, resolvePrefetchedQuery, type PrefetchFailureLogger } from "@/lib/server/prefetch";
+import {
+	logPrefetchFailureToConsole,
+	prefetch,
+	prefetchResultFromFailure,
+	resolvePrefetchedData,
+	resolvePrefetchedQuery,
+	type PrefetchFailureLogger,
+} from "@/lib/server/prefetch";
 
 const redirectMock = vi.hoisted(() =>
 	vi.fn((path: string): void => {
@@ -47,6 +54,27 @@ describe("prefetch", () => {
 		const result = await prefetch(SITE, () => Promise.reject(new Error("ECONNREFUSED")), log);
 		expect(result).toEqual({ status: "failed", failure: { kind: "unreachable", cause: "ECONNREFUSED" } });
 		expect(log).toHaveBeenCalledWith("error", "[admin] prefetch of user detail for /users/[id] failed (network (ECONNREFUSED))");
+	});
+
+	it("writes to the server console by default: an auth outcome as a warning, anything else as an error", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation((): void => undefined);
+		const error = vi.spyOn(console, "error").mockImplementation((): void => undefined);
+
+		logPrefetchFailureToConsole("warn", "signed out");
+		await prefetch(SITE, () => Promise.reject(new Error("ECONNREFUSED")));
+
+		expect(warn).toHaveBeenCalledWith("signed out");
+		expect(error).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+		error.mockRestore();
+	});
+
+	it("classifies a rejection that is not an Error as a failure", async () => {
+		const log = vi.fn<PrefetchFailureLogger>();
+		const load = vi.fn<() => Promise<object>>().mockRejectedValue("offline");
+
+		await expect(prefetch(SITE, load, log)).resolves.toMatchObject({ status: "failed" });
+		expect(log).toHaveBeenCalledWith("error", expect.stringContaining("failed"));
 	});
 });
 

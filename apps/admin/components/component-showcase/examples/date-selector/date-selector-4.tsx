@@ -170,7 +170,32 @@ const languageMetadata: Readonly<Record<LanguageCode, LanguageMeta>> = {
 };
 
 // Language options for the selector
-const languageOptions: readonly { readonly value: LanguageCode; readonly label: string; readonly flag: string }[] = LanguageSchema.options.map((value: LanguageCode) => ({
+interface LanguageOption {
+	readonly value: LanguageCode;
+	readonly label: string;
+	readonly flag: string;
+}
+
+interface LanguageMenuItemProps {
+	readonly language: LanguageOption;
+	readonly onChoose: (language: LanguageCode) => void;
+}
+
+/** One language; it reports its own code, so the menu binds one stable handler and needs no parsing back. */
+function LanguageMenuItem({ language, onChoose }: LanguageMenuItemProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onChoose(language.value);
+	}, [language.value, onChoose]);
+
+	return (
+		<DropdownMenuItem onClick={handleClick} className="flex items-center gap-2">
+			<span>{language.flag}</span>
+			<span>{language.label}</span>
+		</DropdownMenuItem>
+	);
+}
+
+const languageOptions: readonly LanguageOption[] = LanguageSchema.options.map((value: LanguageCode) => ({
 	value,
 	label: languageMetadata[value].label,
 	flag: languageMetadata[value].flag,
@@ -210,13 +235,6 @@ export function DateSelector4Example(): React.JSX.Element {
 		setOpen(false);
 	}, [value]);
 
-	const handleLanguageClick = useCallback((event: React.MouseEvent<HTMLElement>): void => {
-		const parsed = LanguageSchema.safeParse(event.currentTarget.dataset.language);
-		if (parsed.success) {
-			setCurrentLanguage(parsed.data);
-		}
-	}, []);
-
 	return (
 		<div className="flex h-full w-full grow flex-col items-stretch gap-4">
 			<div className="flex w-full justify-end">
@@ -232,10 +250,7 @@ export function DateSelector4Example(): React.JSX.Element {
 					/>
 					<DropdownMenuContent align="start">
 						{languageOptions.map((lang) => (
-							<DropdownMenuItem key={lang.value} data-language={lang.value} onClick={handleLanguageClick} className="flex items-center gap-2">
-								<span>{lang.flag}</span>
-								<span>{lang.label}</span>
-							</DropdownMenuItem>
+							<LanguageMenuItem key={lang.value} language={lang} onChoose={setCurrentLanguage} />
 						))}
 					</DropdownMenuContent>
 				</DropdownMenu>

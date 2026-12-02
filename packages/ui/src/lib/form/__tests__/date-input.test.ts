@@ -21,6 +21,7 @@ describe("dateInputStringToEpochMs", () => {
 	it("rejects a malformed or impossible day", () => {
 		expect(dateInputStringToEpochMs("01/10/2026")).toBeUndefined();
 		expect(dateInputStringToEpochMs("2026-02-30")).toBeUndefined();
+		expect(parseDateInputString("2026-02-30")).toBeUndefined();
 	});
 });
 
@@ -41,7 +42,9 @@ describe("DateInputEpochMsSchema", () => {
 	});
 
 	it("rejects a day that does not exist", () => {
-		expect(DateInputEpochMsSchema.safeParse("2026-13-01").success).toBe(false);
+		const result = DateInputEpochMsSchema.safeParse("2026-13-01");
+		expect(result.success).toBe(false);
+		expect(result.error?.issues.map((issue) => issue.message)).toStrictEqual(["Enter a valid date"]);
 	});
 });
 

@@ -5,6 +5,7 @@
 import { useForm } from "@tanstack/react-form";
 import {
 	BACKUP_CODE_LENGTH,
+	CaughtValueSchema,
 	LoginTwoFactorSchema,
 	normalizeBackupCodeInput,
 	TOTP_CODE_LENGTH,
@@ -30,7 +31,7 @@ import {
 	useSignInStepHandler,
 } from "../../../contexts/identity";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { useRouteParams } from "../../../lib/route-params";
 import { sanitizeCodeInput } from "../../../lib/code-input";
@@ -81,7 +82,7 @@ function TwoFactorChallenge({ tempToken, passkeyAvailable, onStartOver }: TwoFac
 			try {
 				setRequestError(await handleStep(await passkeySignIn.finishWithPasskey(tempToken)));
 			} catch (error) {
-				setRequestError(passkeyErrorMessage(error instanceof Error ? error : null));
+				setRequestError(passkeyErrorMessage(caughtError(CaughtValueSchema.safeParse(error).data)));
 			} finally {
 				setPasskeyPending(false);
 			}
@@ -95,7 +96,7 @@ function TwoFactorChallenge({ tempToken, passkeyAvailable, onStartOver }: TwoFac
 				const response = await request();
 				setRequestError(await handleStep(response.data));
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 		[handleStep],

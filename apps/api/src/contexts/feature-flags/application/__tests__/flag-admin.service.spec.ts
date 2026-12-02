@@ -1,9 +1,21 @@
-import type { ConfigRevisionContent, DeploymentEnvironment, FlagRule } from "@workspace/shared";
+import {
+	epochMs,
+	ExposureStatsSchema,
+	type ConfigRevisionContent,
+	type DeploymentEnvironment,
+	type Experiment,
+	type ExposureStats,
+	type FlagRule,
+	type KillSwitchState,
+	type Revision,
+} from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import {
 	FlagOverrideNotFoundError,
 	FlagRevisionConflictError,
+	FlagRevisionNotFoundError,
+	FlagRevisionNotPendingError,
 	FlagRulesInvalidError,
 	FlagSelfApprovalError,
 	FlagSubjectNotFoundError,
@@ -12,12 +24,45 @@ import { ConfigAdminService } from "../services/config-admin.service";
 import { FlagAdminService } from "../services/flag-admin.service";
 import { RevisionWorkflow } from "../services/revision-workflow";
 import type { ExperimentStore } from "../ports/experiment.store";
+import type { RevisionDecisionOutcome, Written } from "../ports/flag-admin.store";
 import { FakeCatalogSource, FixedClock, InMemoryFlagAdminStore, NOW, OTHER_STAFF_ID, staff } from "./fakes/feature-flag.fakes";
 
 const RULE = "019b76da-a800-7000-8000-0000000000a1";
 const SUBJECT = "019b76da-a800-7000-8000-000000000001";
 const WEEK_MS = 604_800_000;
 const EVERYONE: FlagRule = { id: RULE, name: "Everyone", conditions: [], rollout: { kind: "FIXED", percentage: 100 } };
+
+/** The last day's exposures: two rows adding up to five. */
+const STATS: ExposureStats = ExposureStatsSchema.parse({
+	last24h: [
+		{ source: "RULE", ruleId: RULE, value: "on", exposures: 3, subjects: 2 },
+		{ source: "DEFAULT", ruleId: null, value: "off", exposures: 2, subjects: 2 },
+	],
+	last7d: [],
+	lastExposureAt: NOW,
+});
+
+/** A planned experiment on the config, as the store lists it. */
+const EXPERIMENT: Experiment = {
+	id: "planned",
+	key: "bold-claim",
+	configKey: "reward-claim-cta",
+	name: "Bold claim",
+	hypothesis: "Bold claims more",
+	trafficPercentage: 50,
+	variants: [{ valueName: "bold", allocation: 100 }],
+	controlValueName: "bold",
+	primaryMetric: "reward-claims",
+	guardrailMetrics: [],
+	plannedEndAt: null,
+	rolloutUnit: "USER",
+	status: "DRAFT",
+	startedAt: null,
+	stoppedAt: null,
+	conclusion: null,
+	createdByName: null,
+	updatedAt: epochMs(NOW),
+};
 
 const NO_EXPERIMENTS: ExperimentStore = {
 	list: () => Promise.resolve([]),
@@ -122,6 +167,53 @@ describe("FlagAdminService and its revision workflow", () => {
 		expect(list.flags.find((flag) => flag.key === "web-activity")).toMatchObject({ liveRevision: 1, ruleCount: 1, exposures24h: 12, readyToRemove: null });
 		expect((await flags.revisions(staff(), "web-activity")).revisions).toHaveLength(1);
 	});
+
+	it("counts each flag's own overrides in the list, sums the last day's exposures in the detail, and announces only a real change", async () => {
+		const { flags, store, catalog } = setup();
+		store.subjects = new Set([SUBJECT]);
+		await flags.setOverride(staff(), "web-activity", { unit: "USER", subjectId: SUBJECT, on: true, reason: "QA account" });
+		store.exposureStats = (): Promise<ExposureStats> => Promise.resolve(STATS);
+		store.setKillSwitch = (): Promise<Written<KillSwitchState>> =>
+			Promise.resolve({ value: { on: false, reason: "Already off", changedAt: epochMs(NOW), changedByName: null }, version: null });
+
+		expect((await flags.list(staff())).flags.filter((flag) => flag.overrideCount > 0).map((flag) => flag.key)).toStrictEqual(["web-activity"]);
+		await expect(flags.detail(staff(), "web-activity")).resolves.toMatchObject({ exposures24h: 5 });
+		await flags.setKillSwitch(staff(), "web-activity", { on: false, reason: "Already off" });
+		expect(catalog.announced).toStrictEqual([1]);
+	});
+});
+
+describe("RevisionWorkflow.decide when the store's answer changed meanwhile", () => {
+	async function pendingIn(store: InMemoryFlagAdminStore, flags: FlagAdminService): Promise<number> {
+		store.groups = new Set();
+		return (await flags.saveRevision(staff(), "web-activity", { rules: [EVERYONE], reason: "Everyone gets it", basedOn: null })).number;
+	}
+
+	it("answers a revision that doesn't exist, or that the store no longer finds, as not found", async () => {
+		const { flags, store } = setup("production");
+		await expect(flags.decideRevision(staff(OTHER_STAFF_ID), "web-activity", 9, { decision: "APPROVE", reason: "Reviewed" })).rejects.toBeInstanceOf(
+			FlagRevisionNotFoundError,
+		);
+
+		const number = await pendingIn(store, flags);
+		store.decideRevision = (): Promise<RevisionDecisionOutcome> => Promise.resolve({ kind: "NOT_FOUND" });
+		await expect(flags.decideRevision(staff(OTHER_STAFF_ID), "web-activity", number, { decision: "APPROVE", reason: "Reviewed" })).rejects.toBeInstanceOf(
+			FlagRevisionNotFoundError,
+		);
+	});
+
+	it("maps a decision already taken, a self-approval the store caught, and a conflicting live revision to their errors", async () => {
+		const { flags, store } = setup("production");
+		const number = await pendingIn(store, flags);
+		const decide = (): Promise<Revision> => flags.decideRevision(staff(OTHER_STAFF_ID), "web-activity", number, { decision: "APPROVE", reason: "Reviewed" });
+
+		store.decideRevision = (): Promise<RevisionDecisionOutcome> => Promise.resolve({ kind: "NOT_PENDING" });
+		await expect(decide()).rejects.toBeInstanceOf(FlagRevisionNotPendingError);
+		store.decideRevision = (): Promise<RevisionDecisionOutcome> => Promise.resolve({ kind: "SELF" });
+		await expect(decide()).rejects.toBeInstanceOf(FlagSelfApprovalError);
+		store.decideRevision = (): Promise<RevisionDecisionOutcome> => Promise.resolve({ kind: "CONFLICT", live: 3 });
+		await expect(decide()).rejects.toBeInstanceOf(FlagRevisionConflictError);
+	});
 });
 
 describe("ConfigAdminService", () => {
@@ -144,6 +236,38 @@ describe("ConfigAdminService", () => {
 		await expect(configs.saveRevision(staff(), "reward-claim-cta", { content: invalid, reason: "A style that doesn't exist", basedOn: null })).rejects.toBeInstanceOf(
 			FlagRulesInvalidError,
 		);
+	});
+
+	it("lists a config with nothing live, its exposures and the experiment running on it", async () => {
+		const store = new InMemoryFlagAdminStore();
+		const clock = new FixedClock();
+		const running: ExperimentStore = {
+			...NO_EXPERIMENTS,
+			list: () =>
+				Promise.resolve([
+					{ ...EXPERIMENT, id: "other", configKey: "reward-claim-cta", status: "DRAFT" },
+					{ ...EXPERIMENT, id: "live-test", configKey: "reward-claim-cta", status: "RUNNING" },
+				]),
+		};
+		store.totals = new Map([["reward-claim-cta", { count: 7, lastAt: NOW }]]);
+		store.exposureStats = (): Promise<ExposureStats> => Promise.resolve(STATS);
+		const configs = new ConfigAdminService(store, running, new RevisionWorkflow(store, new FakeCatalogSource(), clock, "development"), clock);
+
+		expect((await configs.list(staff())).configs).toMatchObject([
+			{ key: "reward-claim-cta", liveRevision: null, valueCount: 0, exposures24h: 7, runningExperimentId: "live-test", updatedAt: null },
+		]);
+		await expect(configs.detail(staff(), "reward-claim-cta")).resolves.toMatchObject({ live: null, pending: null, exposures24h: 5 });
+	});
+
+	it("dates a live revision by its creation when it was never decided", async () => {
+		const { configs, store } = setup();
+		await configs.saveRevision(staff(), "reward-claim-cta", { content, reason: "Add the bold style", basedOn: null });
+		const [live] = store.rows;
+		if (live !== undefined) {
+			store.rows.splice(0, 1, { ...live, decidedAt: null });
+		}
+
+		expect((await configs.list(staff())).configs).toMatchObject([{ liveRevision: 1, updatedAt: NOW }]);
 	});
 
 	it("decides a pending config change in production", async () => {

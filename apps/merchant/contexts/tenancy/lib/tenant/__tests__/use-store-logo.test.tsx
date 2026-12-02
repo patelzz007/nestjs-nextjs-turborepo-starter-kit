@@ -114,6 +114,18 @@ describe("useRemoveStoreLogo", () => {
 		expect(invalidate).toHaveBeenCalledWith({ queryKey: apiRouter.tenants.context.scopeKey({ tenantSlug: TENANT_SLUG }) });
 		expect(options.onSuccess).toHaveBeenCalledTimes(1);
 	});
+
+	it("hands a failed delete to the caller", () => {
+		deleteMutation.mockReturnValue({ mutate: vi.fn() });
+		const { options, wrapper } = harness();
+		renderHook(() => useRemoveStoreLogo(options), { wrapper });
+
+		const [[given] = []] = deleteMutation.mock.calls;
+		const failure = new Error("Delete refused");
+		given?.onError(failure);
+
+		expect(options.onError).toHaveBeenCalledWith(failure);
+	});
 });
 
 describe("store logo policy", () => {

@@ -25,6 +25,7 @@ import { Alert } from "@workspace/ui-native/components/alert";
 import { Button } from "@workspace/ui-native/components/button";
 import { Card } from "@workspace/ui-native/components/card";
 import { LineCounts } from "../../../components/line-counts";
+import { LoadMoreButton } from "../../../components/load-more-button";
 import { ListGroup } from "@workspace/ui-native/components/list-group";
 import { ListRow } from "@workspace/ui-native/components/list-row";
 import { Screen } from "../../../components/screen";
@@ -278,14 +279,10 @@ function Conversation({ detail, nowMs, onShowEdits, onOpenCommit }: Conversation
 	const author = detail.author?.login ?? null;
 	const [cursors, setCursors] = React.useState<readonly string[]>([]);
 	const loadMore = React.useCallback((cursor: string): void => {
-		setCursors((current: readonly string[]): readonly string[] => (current.includes(cursor) ? current : [...current, cursor]));
+		// A cursor asked for twice (a double tap) is read once.
+		setCursors((current: readonly string[]): readonly string[] => [...new Set([...current, cursor])]);
 	}, []);
 	const firstNext = detail.timeline.nextCursor;
-	const loadFirstMore = React.useCallback((): void => {
-		if (firstNext !== null) {
-			loadMore(firstNext);
-		}
-	}, [firstNext, loadMore]);
 	return (
 		<View>
 			<PullRequestTimeline items={detail.timeline.items} nowMs={nowMs} pullRequestAuthor={author} onShowEdits={onShowEdits} onOpenCommit={onOpenCommit} />
@@ -302,7 +299,7 @@ function Conversation({ detail, nowMs, onShowEdits, onOpenCommit }: Conversation
 					onLoadMore={loadMore}
 				/>
 			))}
-			{cursors.length === 0 && firstNext !== null ? <LoadMoreEntry onPress={loadFirstMore} /> : null}
+			{cursors.length === 0 && firstNext !== null ? <LoadMoreEntry cursor={firstNext} onLoadMore={loadMore} /> : null}
 		</View>
 	);
 }
@@ -325,11 +322,6 @@ function TimelinePage({ pullRequest, pullRequestAuthor, cursor, isLast, nowMs, o
 		void page.refetch();
 	}, [page]);
 	const nextCursor = page.data?.data.nextCursor ?? null;
-	const loadMore = React.useCallback((): void => {
-		if (nextCursor !== null) {
-			onLoadMore(nextCursor);
-		}
-	}, [nextCursor, onLoadMore]);
 	if (page.isPending) {
 		return (
 			<TimelineRailItem node={<TimelineRailIcon icon={EllipsisIcon} />} compact>
@@ -347,21 +339,21 @@ function TimelinePage({ pullRequest, pullRequestAuthor, cursor, isLast, nowMs, o
 	return (
 		<View>
 			<PullRequestTimeline items={page.data.data.items} nowMs={nowMs} pullRequestAuthor={pullRequestAuthor} onShowEdits={onShowEdits} onOpenCommit={onOpenCommit} />
-			{isLast && nextCursor !== null ? <LoadMoreEntry onPress={loadMore} /> : null}
+			{isLast && nextCursor !== null ? <LoadMoreEntry cursor={nextCursor} onLoadMore={onLoadMore} /> : null}
 		</View>
 	);
 }
 
 /** "Load more" on the conversation's line, where the hidden entries would be. */
-function LoadMoreEntry({ onPress }: { readonly onPress: () => void }): React.JSX.Element {
+function LoadMoreEntry({ cursor, onLoadMore }: { readonly cursor: string; readonly onLoadMore: (cursor: string) => void }): React.JSX.Element {
 	return (
 		<TimelineRailItem node={<TimelineRailIcon icon={EllipsisIcon} />} compact>
 			<View className="self-start">
-				<Button
+				<LoadMoreButton
 					label="Load more"
-					variant="outline"
 					size="sm"
-					onPress={onPress}
+					cursor={cursor}
+					onLoadMore={onLoadMore}
 					accessibilityHint="Shows older entries of the conversation"
 					testID="pull-request-timeline-more"
 				/>

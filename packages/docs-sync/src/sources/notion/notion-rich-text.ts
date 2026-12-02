@@ -17,8 +17,6 @@ const LINE_BREAK = /\n/gu;
 const HARD_BREAK = "\\\n";
 const PAGE_ID_PATTERN = /(?<id>[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[?#].*)?$/iu;
 const NOTION_HOSTS: ReadonlySet<string> = new Set(["www.notion.so", "notion.so", "app.notion.com"]);
-const LEADING_SPACE = /^\s*/u;
-const TRAILING_SPACE = /\s*$/u;
 
 function escapeText(text: string): string {
 	return text.replace(SPECIAL_CHARACTERS, "\\$&").replace(LINE_BREAK, HARD_BREAK);
@@ -33,9 +31,10 @@ function codeSpan(text: string): string {
 
 /** Wraps text in a marker, keeping its outer spaces outside: `**word **` is not bold in Markdown. */
 function wrap(text: string, marker: string): string {
-	const leading = LEADING_SPACE.exec(text)?.at(0) ?? "";
-	const trailing = TRAILING_SPACE.exec(text)?.at(0) ?? "";
-	const core = text.slice(leading.length, text.length - trailing.length);
+	// `trim` drops exactly what `\s` matches, so the outer spaces are whatever it removed at each end.
+	const leading = text.slice(0, text.length - text.trimStart().length);
+	const trailing = text.slice(text.trimEnd().length);
+	const core = text.trim();
 	return core.length === 0 ? text : `${leading}${marker}${core}${marker}${trailing}`;
 }
 

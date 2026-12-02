@@ -12,6 +12,8 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@workspace/ui/components/input-group";
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@workspace/ui/components/message";
 import { Separator } from "@workspace/ui/components/separator";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
+import { fieldSelection } from "@/components/component-showcase/examples/emoji-picker/field-selection";
 
 interface Author {
 	readonly name: string;
@@ -104,19 +106,18 @@ export function EmojiPicker2Example(): React.JSX.Element {
 	/* Keyed on the array, not its length: a follow-up joins your last group
      and leaves the length unchanged. */
 	useEffect(() => {
-		const log = logRef.current;
-		if (log) log.scrollTop = log.scrollHeight;
+		// The log is always mounted by the time an effect runs.
+		const log = requireCurrent(logRef, "message log");
+		log.scrollTop = log.scrollHeight;
 	}, [groups]);
 
 	/* A blurred input keeps its selection, so the emoji replaces it and the
      caret lands after it. Set here rather than after focus returns, because
      a Shift+click pick keeps the picker open. */
 	const insert = React.useCallback((emoji: string): void => {
-		const field = inputRef.current;
-		if (field === null) return;
+		const field = requireCurrent(inputRef, "message field");
 		const { value } = field;
-		const start = field.selectionStart ?? value.length;
-		const end = field.selectionEnd ?? start;
+		const { start, end } = fieldSelection(field);
 		const next = value.slice(0, start) + emoji + value.slice(end);
 		const caret = start + emoji.length;
 		field.value = next;

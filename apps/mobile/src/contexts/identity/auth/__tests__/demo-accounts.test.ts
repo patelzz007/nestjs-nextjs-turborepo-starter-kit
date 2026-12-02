@@ -1,6 +1,7 @@
-import { renderHook, waitFor } from "@testing-library/react-native";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 
 import { MOBILE_DEMO_ACCOUNTS } from "../../../../lib/demo-account-list";
+import * as Env from "../../../../lib/env";
 import { loadDemoAccounts, useDemoAccounts, type DemoAccount } from "../demo-accounts";
 
 describe("loadDemoAccounts", () => {
@@ -30,5 +31,35 @@ describe("useDemoAccounts", () => {
 		await waitFor(() => {
 			expect(result.current).toBe(MOBILE_DEMO_ACCOUNTS);
 		});
+	});
+
+	it("offers none when the list cannot be loaded", async () => {
+		const load = jest.spyOn(Env, "loadBundledDemoAccounts").mockRejectedValue(new Error("bundle missing"));
+		const { result } = await renderHook(() => useDemoAccounts());
+
+		await waitFor(() => {
+			expect(load).toHaveBeenCalledTimes(1);
+		});
+		await act(async (): Promise<void> => {
+			await Promise.resolve();
+		});
+		expect(result.current).toStrictEqual([]);
+	});
+
+	it("keeps nothing that arrives after the screen has gone", async () => {
+		let deliver: (accounts: readonly DemoAccount[]) => void = (): void => undefined;
+		jest.spyOn(Env, "loadBundledDemoAccounts").mockReturnValue(
+			new Promise((resolve: (accounts: readonly DemoAccount[]) => void): void => {
+				deliver = resolve;
+			}),
+		);
+		const { result, unmount } = await renderHook(() => useDemoAccounts());
+
+		await unmount();
+		await act(async (): Promise<void> => {
+			deliver(MOBILE_DEMO_ACCOUNTS);
+			await Promise.resolve();
+		});
+		expect(result.current).toStrictEqual([]);
 	});
 });

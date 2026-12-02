@@ -9,6 +9,7 @@ import { UiKitTestProviders } from "../../testing/ui-kit-test-providers";
 import { AppPanelShell } from "../app-panel-shell";
 import { AppShellHeader } from "../app-shell-header";
 import { AppShellSidebarAccount } from "../app-shell-sidebar-account";
+import { useLayoutTransitionListener } from "../layout-transition";
 import { PanelSidebarHeader } from "../panel-sidebar-header";
 import { SidebarProvider, useSidebar, useSidebarControls } from "../sidebar";
 
@@ -187,8 +188,16 @@ describe("AppPanelShell (app shell 3)", () => {
 
 	it("springs the shell's progress from open to collapsed — the one value the gap, the slide and the page column follow", async (): Promise<void> => {
 		stubMedia({ reducedMotion: true });
+		const layoutMotion = vi.fn<(isMoving: boolean) => void>();
 		render(
-			<AppPanelShell sidebar={<OpenProbe />} topbar={<SidebarToggleProbe />}>
+			<AppPanelShell
+				sidebar={
+					<>
+						<OpenProbe />
+						<LayoutMotionProbe listener={layoutMotion} />
+					</>
+				}
+				topbar={<SidebarToggleProbe />}>
 				<p>Page</p>
 			</AppPanelShell>,
 			{ wrapper: UiKitTestProviders },
@@ -209,6 +218,11 @@ describe("AppPanelShell (app shell 3)", () => {
 			expect(progress.style.getPropertyValue("--sidebar-progress")).toBe("0");
 		});
 		expect(sidebarRoot().dataset.state).toBe("collapsed");
+		// The layout reports it is moving from the toggle, and at rest once the spring settles (charts refit then). The
+		// settle comes a frame after the value lands, so the test waits for it rather than ending on the value alone.
+		await waitFor((): void => {
+			expect(layoutMotion.mock.calls).toStrictEqual([[true], [false]]);
+		});
 	});
 
 	it("re-renders only the sidebar on a toggle — the panel, its header and the page keep still", (): void => {
@@ -246,6 +260,12 @@ describe("AppPanelShell (app shell 3)", () => {
 		expect(document.querySelector<HTMLElement>('[data-slot="sidebar-progress"]')?.style.getPropertyValue("--sidebar-progress")).toBe("0");
 	});
 });
+
+/** Hears every start (`true`) and end (`false`) of the layout's motion inside the shell. */
+function LayoutMotionProbe({ listener }: { readonly listener: (isMoving: boolean) => void }): null {
+	useLayoutTransitionListener(listener);
+	return null;
+}
 
 function SidebarToggleProbe(): React.JSX.Element {
 	const { toggleSidebar } = useSidebarControls();

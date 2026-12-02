@@ -13,15 +13,23 @@ export interface OperatorIdentityProvider {
 	current(): OperatorIdentity;
 }
 
+/** What the provider asks the operating system (`node:os`; a test passes its own answers). */
+export interface OperatingSystemIdentity {
+	userInfo(): { readonly username: string };
+	hostname(): string;
+}
+
 /** The OS user and hostname of the process. */
 export class NodeOperatorIdentityProvider implements OperatorIdentityProvider {
+	public constructor(private readonly os: OperatingSystemIdentity = { userInfo, hostname }) {}
+
 	public current(): OperatorIdentity {
 		return { osUser: this.osUser(), host: this.host() };
 	}
 
 	private osUser(): string {
 		try {
-			return userInfo().username;
+			return this.os.userInfo().username;
 		} catch {
 			// `userInfo()` throws when the uid has no passwd entry; the audit row still names the host.
 			return UNKNOWN_OPERATOR_FIELD;
@@ -29,6 +37,6 @@ export class NodeOperatorIdentityProvider implements OperatorIdentityProvider {
 	}
 
 	private host(): string {
-		return hostname() || UNKNOWN_OPERATOR_FIELD;
+		return this.os.hostname() || UNKNOWN_OPERATOR_FIELD;
 	}
 }

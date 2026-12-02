@@ -301,6 +301,15 @@ describe("DataTable examples", () => {
 		expect(screen.queryByRole("columnheader", { name: /Reviewer/u })).toBeNull();
 	});
 
+	it("tells how far a section runs over its page budget", async (): Promise<void> => {
+		render(<DataTable33Example />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByText("Technical approach"));
+
+		const panel = await screen.findByRole("dialog", { name: "Technical approach" });
+		expect(panel.textContent).toContain("27 planned of 23 allowed (4 over)");
+	});
+
 	it("writes a pivot figure as money, a count, or a dash for an empty cell", () => {
 		expect(formatPivotFigure(1234, "sum")).toBe("$1,234");
 		expect(formatPivotFigure(12, "count")).toBe("12");

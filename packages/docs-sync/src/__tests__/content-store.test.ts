@@ -28,6 +28,13 @@ describe("FileContentStore", () => {
 		await expect(store.list("docs/none")).resolves.toEqual([]);
 	});
 
+	it("lets any other disk failure through: reading a folder as a file, or listing a file as a folder", async () => {
+		await store.write("docs/a/b.md", "Hello");
+
+		await expect(store.read("docs/a")).rejects.toMatchObject({ code: "EISDIR" });
+		await expect(store.list("docs/a/b.md")).rejects.toMatchObject({ code: "ENOTDIR" });
+	});
+
 	it.each(["../outside.md", "docs/../../outside.md", "/etc/passwd"])("refuses a path that leaves the repository: %s", async (file) => {
 		await expect(store.write(file, "x")).rejects.toBeInstanceOf(UnsafePathError);
 	});

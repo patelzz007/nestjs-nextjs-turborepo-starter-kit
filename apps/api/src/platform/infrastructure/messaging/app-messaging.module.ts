@@ -14,16 +14,14 @@ import { buildAppMessagingConfig } from "./app-messaging.config";
 @Module({})
 export class AppMessagingModule {
 	public static register(): DynamicModule {
-		const options = buildAppMessagingConfig(getApiConfig().messaging);
-		const resolved = resolveMessagingOptions(options);
-		const messaging = registerMessagingInfrastructureModule(options);
-		const imports = resolved.redisUrl !== undefined ? [messaging, OutboxQueueModule] : [messaging];
-
-		return {
-			module: AppMessagingModule,
-			global: true,
-			imports,
-			exports: imports,
-		};
+		return appMessagingModule(getApiConfig().messaging);
 	}
+}
+
+/** The messaging infrastructure for `messaging` — and, with Redis, the outbox's BullMQ queue. */
+export function appMessagingModule(messaging: Parameters<typeof buildAppMessagingConfig>[0]): DynamicModule {
+	const options = buildAppMessagingConfig(messaging);
+	const infrastructure = registerMessagingInfrastructureModule(options);
+	const imports = resolveMessagingOptions(options).redisUrl !== undefined ? [infrastructure, OutboxQueueModule] : [infrastructure];
+	return { module: AppMessagingModule, global: true, imports, exports: imports };
 }

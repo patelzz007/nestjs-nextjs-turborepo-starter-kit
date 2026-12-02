@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { GANTT_LABELS_EN } from "../gantt-i18n";
 import { buildEventIndex, MS_PER_DAY } from "../gantt-lib";
-import type { GanttEvent, GanttResource, GanttSegment } from "../gantt-types";
+import type { GanttEvent, GanttResource, GanttScale, GanttSegment } from "../gantt-types";
+import { z } from "zod";
 import {
 	applyDraftLane,
 	buildDependencyEdges,
@@ -22,11 +23,14 @@ import {
 	fractionOfRange,
 	hasUniformUnits,
 	laneBlockRem,
+	laneOfOccurrence,
 	laneTopRem,
 	lowestFreeLane,
 	resolveCenterTarget,
 	resolveHintStop,
 	resolveLabelPlacement,
+	rowBarMetrics,
+	segmentPlacement,
 	type RowBarsInput,
 	type TimelineAxisInput,
 	type TimelineUnit,
@@ -115,6 +119,19 @@ describe("buildTimelineAxis", (): void => {
 		expect(hasUniformUnits(year.units)).toBe(false);
 	});
 
+	it("labels whole-hour day units with the plain time format, and gives a year axis its default unit width", (): void => {
+		const hourly = buildTimelineAxis(axisInput({ scale: "day", interval: 60, range: { start: at(2026, 2, 10), end: at(2026, 2, 11) } }));
+		expect(hourly.units[LIST_SLOT_INDEX.second]?.label).toBe("1 AM");
+
+		const year = buildTimelineAxis(axisInput({ scale: "year", range: { start: at(2026, 0, 1), end: at(2027, 0, 1) } }));
+		expect(year.unitWidthRem).toBeGreaterThan(0);
+	});
+
+	it("draws no group boundaries over units that weigh nothing", (): void => {
+		const flat = { key: "x", label: "x", ms: 0, weight: 0, isToday: false, isOff: false };
+		expect(computeGroupBoundaries([{ key: "g", label: "g", span: 0 }], [flat])).toEqual([]);
+	});
+
 	it("computes fractions, group boundaries and the hint stop", (): void => {
 		const axis = buildTimelineAxis(axisInput({ scale: "month", range: { start: at(2026, 2, 1), end: at(2026, 3, 1) } }));
 		const fractions = computeUnitFractions(axis.units);
@@ -183,6 +200,70 @@ describe("buildRowBars", (): void => {
 	});
 });
 
+describe("buildRowBars at its edges", (): void => {
+	/** A group with a plan but no work yet, a member with an unplanned task, a planned milestone and a repeating stand-up. */
+	const EDGE_TREE: readonly GanttResource[] = [
+		{ id: "h", title: "Planned only", baselineStart: at(2026, 2, 9), baselineEnd: at(2026, 2, 11), children: [{ id: "x", title: "X" }] },
+		{ id: "p", title: "Pending", children: [{ id: "y", title: "Y" }] },
+		{ id: "m", title: "Milestone", baselineStart: at(2026, 2, 15), baselineEnd: at(2026, 2, 15) },
+		{ id: "s", title: "Stand-up" },
+	];
+	const EDGE_EVENTS: readonly GanttEvent[] = [
+		{ id: "loose", title: "No row", start: at(2026, 2, 9), end: at(2026, 2, 10) },
+		{ id: "y1", title: "Unscored", start: at(2026, 2, 9), end: at(2026, 2, 10), resourceId: "y" },
+		{ id: "s1", title: "Stand-up", start: at(2026, 2, 9, 9), end: at(2026, 2, 9, 10), resourceId: "s", recurrence: "FREQ=DAILY;COUNT=3" },
+		{ id: "after", title: "After stand-up", start: at(2026, 2, 12), end: at(2026, 2, 13), resourceId: "y", dependencies: ["s1"] },
+	];
+
+	function edgeInput(extra: Partial<RowBarsInput> = {}): RowBarsInput {
+		const rows = buildTimelineRows(EDGE_TREE, new Set());
+		const descendantIds = buildDescendantIds(EDGE_TREE);
+		return {
+			...barsInput(),
+			rows,
+			occurrences: buildEventIndex(EDGE_EVENTS, WEEK, { timeZone: UTC }).occurrences,
+			events: EDGE_EVENTS,
+			descendantIds,
+			subtreeProgress: computeSubtreeProgress(rows, EDGE_EVENTS, descendantIds),
+			...extra,
+		};
+	}
+
+	it("rolls up no progress for a group without work or without a scored task, and ignores a task in no row", (): void => {
+		const rows = buildTimelineRows(EDGE_TREE, new Set());
+		const progress = computeSubtreeProgress(rows, EDGE_EVENTS, buildDescendantIds(EDGE_TREE));
+
+		expect(progress.get("h")).toBeNull();
+		expect(progress.get("p")).toBeNull();
+	});
+
+	it("draws a group's plan with no variance until work lands, and keeps a planned milestone on the range's edge", (): void => {
+		const { bars } = buildRowBars(edgeInput());
+
+		expect(bars.get("h")?.rowBaseline).toMatchObject({ variance: null });
+		expect(bars.get("m")?.rowBaseline?.baseline.milestone).toBe(true);
+		expect(bars.get("h")?.summary).toBeNull();
+		expect(bars.get("h")?.extent).toBeNull();
+	});
+
+	it("puts a drag-create draft on the only lane of a single-lane schedule", (): void => {
+		const { bars } = buildRowBars(edgeInput({ scheduleMode: "single" }));
+
+		const drafted = applyDraftLane(bars, { resourceId: "y", startMs: at(2026, 2, 9).getTime(), endMs: at(2026, 2, 10).getTime() }, { laneHeightRem: 1, laneGapRem: 0 });
+
+		expect(drafted.get("y")?.draftLane).toBe(0);
+	});
+
+	it("draws no arrow from a repeating task, which has no single bar to anchor to", (): void => {
+		const input = edgeInput();
+		const { bars } = buildRowBars(input);
+
+		const { edges } = buildDependencyEdges({ rows: input.rows, bars, range: WEEK, trackRemWidth: 70, geometry: input.geometry });
+
+		expect(edges).toEqual([]);
+	});
+});
+
 describe("dependencies", (): void => {
 	it("anchors arrows to visible bars and skips unknown ids", (): void => {
 		const input = barsInput();
@@ -214,12 +295,43 @@ describe("geometry helpers", (): void => {
 		expect(resolveLabelPlacement({ ...base, mode: "inside", isMilestone: true })).toBe("after");
 	});
 
+	it("places a packed segment by its window and lane, and an unpacked one at the start on lane 0", (): void => {
+		const { bars } = buildRowBars(barsInput());
+		const segment =
+			[...bars.values()].flatMap((rowBars) => rowBars.segments).find((candidate) => (candidate.column ?? 0) > 0) ??
+			[...bars.values()].flatMap((rowBars) => rowBars.segments).at(LIST_SLOT_INDEX.first);
+		if (segment === undefined) {
+			throw new Error("no segment built");
+		}
+
+		expect(segmentPlacement(segment)).toEqual({ startMin: segment.startMin, endMin: segment.endMin, lane: segment.column });
+		const unpacked = { ...segment, startMin: undefined, endMin: undefined, column: undefined };
+		expect(segmentPlacement(unpacked)).toEqual({ startMin: 0, endMin: 0, lane: 0 });
+
+		expect(laneOfOccurrence([segment], segment.occurrence.key)).toBe(segment.column);
+		expect(laneOfOccurrence([segment], "missing")).toBe(0);
+	});
+
+	it("reads a row's height and band from its bars, and the minimum row height for a row without any", (): void => {
+		const { bars } = buildRowBars(barsInput());
+		const [built] = [...bars];
+		if (built === undefined) {
+			throw new Error("no bars built");
+		}
+		const [resourceId, rowBars] = built;
+		const minRowRem = 2.5;
+
+		expect(rowBarMetrics(bars, resourceId, minRowRem)).toEqual({ heightRem: rowBars.heightRem, bandRem: rowBars.bandRem });
+		expect(rowBarMetrics(bars, "missing", minRowRem)).toEqual({ heightRem: minRowRem, bandRem: minRowRem });
+	});
+
 	it("windows rows around the viewport", (): void => {
 		const offsets = computeRowOffsets([2, 2, 2, 2, 2]);
 		expect(offsets).toEqual([0, 2, 4, 6, 8, 10]);
 		expect(computeRowWindow(offsets, 3, 2, 0)).toEqual({ start: 1, end: 3 });
 		expect(computeRowWindow(offsets, 3, 2, 1)).toEqual({ start: 0, end: 4 });
 		expect(computeRowWindow(computeRowOffsets([]), 0, 10, 2)).toEqual({ start: 0, end: 0 });
+		expect(computeRowWindow(offsets, 9, 20, 0)).toEqual({ start: 4, end: 5 });
 	});
 
 	it("keeps the timeline its minimum width", (): void => {
@@ -236,5 +348,54 @@ describe("geometry helpers", (): void => {
 		expect(resolveCenterTarget("now", 1, now + 30 * MS_PER_DAY, active)).toBe(1);
 		expect(resolveCenterTarget("anchor", 1, now, active)).toBe(1);
 		expect(resolveCenterTarget(42, 1, now, active)).toBe(42);
+	});
+});
+
+describe("plans whose bars fall outside the range", (): void => {
+	/** Row "c" with a plan (Mar 9–10) for a task done after the visible week. */
+	const outside: GanttEvent = {
+		id: "late",
+		title: "Late",
+		start: at(2026, 2, 20),
+		end: at(2026, 2, 21),
+		resourceId: "c",
+		baselineStart: at(2026, 2, 9),
+		baselineEnd: at(2026, 2, 10),
+	};
+
+	function lanesOf(events: readonly GanttEvent[], scheduleMode: "single" | "multiple"): readonly number[] | undefined {
+		const { bars } = buildRowBars(barsInput({ events, occurrences: buildEventIndex(events, WEEK, { timeZone: UTC }).occurrences, scheduleMode }));
+		return bars.get("c")?.baselines.map((baseline) => baseline.lane);
+	}
+
+	it("draws an orphan plan on the first lane of an empty row, or of a single-lane one", (): void => {
+		expect(lanesOf([outside], "multiple")).toEqual([0]);
+		expect(lanesOf([outside, { id: "c1", title: "C1", start: at(2026, 2, 9), end: at(2026, 2, 10), resourceId: "c" }], "single")).toEqual([0]);
+	});
+
+	it("puts an orphan plan on the lowest free lane, and leaves it out when every lane is busy", (): void => {
+		const early: GanttEvent = { id: "c1", title: "C1", start: at(2026, 2, 12), end: at(2026, 2, 13), resourceId: "c" };
+		expect(lanesOf([outside, early], "multiple")).toEqual([0]);
+		const overlapping: GanttEvent = { id: "c2", title: "C2", start: at(2026, 2, 9), end: at(2026, 2, 10), resourceId: "c" };
+		expect(lanesOf([outside, overlapping], "multiple")).toEqual([]);
+	});
+});
+
+describe("layout without lookups", (): void => {
+	it("rolls up and sizes a group whose descendants were not listed", (): void => {
+		const rows = buildTimelineRows(TREE, new Set());
+		const empty = new Map<string, string[]>();
+		const { bars } = buildRowBars(barsInput({ descendantIds: empty, subtreeProgress: computeSubtreeProgress(rows, EVENTS, empty) }));
+		expect(bars.get("g")).toBeDefined();
+	});
+
+	it("gives a row with no bars the minimum height when drawing arrows", (): void => {
+		const input = barsInput();
+		// No bars anywhere: every row takes the minimum height, and there is nothing to connect.
+		expect(buildDependencyEdges({ rows: input.rows, bars: new Map(), range: WEEK, trackRemWidth: 70, geometry: input.geometry }).edges).toEqual([]);
+	});
+
+	it("refuses an axis scale the types rule out", (): void => {
+		expect(() => buildTimelineAxis(axisInput({ scale: z.custom<GanttScale>(() => true).parse("decade") }))).toThrow();
 	});
 });

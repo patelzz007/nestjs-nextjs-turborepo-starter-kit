@@ -19,7 +19,7 @@ export const EMAIL_RECIPIENT_POLICY = "EMAIL_RECIPIENT";
 @Injectable()
 export class EmailRecipientRateLimiter {
 	public constructor(
-		private readonly config: TypedConfigService,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "email">,
 		@Inject(RATE_LIMITER) private readonly limiter: RateLimiter,
 	) {}
 

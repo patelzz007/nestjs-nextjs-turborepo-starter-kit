@@ -129,6 +129,14 @@ export function isNodeList(value: CascaderNodeBase | CascaderNodeBase[] | null):
 	return isArrayValue(value);
 }
 
+/** Base UI's change value read as a list: the list itself, one value as a list of one, or none as an empty list. */
+export function nodeListOf(value: CascaderNodeBase | CascaderNodeBase[] | null): readonly CascaderNodeBase[] {
+	if (isNodeList(value)) {
+		return value;
+	}
+	return value === null ? [] : [value];
+}
+
 export function itemToStringValue(item: CascaderNodeBase): string {
 	return item.value;
 }
@@ -147,6 +155,16 @@ export function isItemEqualToValue(item: CascaderNodeBase, value: CascaderNodeBa
 
 /** The pre-split shape, merged, so `useCascader()` returns what it always did. */
 export interface CascaderContextValue extends CascaderActionsContextValue, CascaderStateContextValue {}
+
+/**
+ * Both halves merged: the body behind the deprecated `useCascader`. Kept apart
+ * so the deprecation marks only the public name; inside the kit, read one half.
+ */
+export function useMergedCascaderContext(): CascaderContextValue {
+	const actions = useCascaderActions();
+	const state = useCascaderState();
+	return React.useMemo((): CascaderContextValue => ({ ...actions, ...state }), [actions, state]);
+}
 
 export interface CascaderSelection<TNode extends CascaderNodeBase = CascaderNodeBase> {
 	/** The selected nodes, resolved. Empty when nothing is selected. */

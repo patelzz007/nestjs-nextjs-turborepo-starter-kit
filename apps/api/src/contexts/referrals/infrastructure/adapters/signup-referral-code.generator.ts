@@ -7,8 +7,8 @@ export function generateSignupReferralCode(): string {
 	const alphabet = SIGNUP_REFERRAL_CODE_ALPHABET;
 	let code = "";
 	for (let index = 0; index < SIGNUP_REFERRAL_CODE_LENGTH; index += 1) {
-		const slot = randomInt(alphabet.length);
-		code += alphabet[slot] ?? "";
+		// `randomInt(n)` is always below n, so `charAt` always answers one letter of the alphabet.
+		code += alphabet.charAt(randomInt(alphabet.length));
 	}
 	return code;
 }

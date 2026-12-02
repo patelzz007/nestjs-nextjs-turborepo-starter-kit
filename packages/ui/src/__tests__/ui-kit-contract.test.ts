@@ -433,6 +433,9 @@ describe("UI kit private internals", () => {
 		"ios",
 		".output",
 		".tanstack",
+		// The API's local object store: uploaded files, not source, and tens of thousands of them on a used dev
+		// machine (walking it pushed this test past its time limit).
+		".object-storage",
 	]);
 	const SOURCE_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/u;
 	/**

@@ -70,7 +70,7 @@ function DotLabel(node: CascaderNode, _state: CascaderItemState): React.JSX.Elem
 }
 
 /** The field: the group, then the value's dot and label. */
-function GroupAndDot(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
+export function GroupAndDot(paths: readonly (readonly CascaderNode[])[]): React.JSX.Element {
 	const [path = []] = paths;
 	const leaf = path.at(-1);
 	return (

@@ -15,6 +15,8 @@ export interface CategoryPickerProps {
 	readonly value: string;
 	readonly onChange: (categoryId: string) => void;
 	readonly invalid: boolean;
+	/** A floating label on the picker's outline, in place of a separate `<label>`. */
+	readonly label?: string | undefined;
 }
 
 /**
@@ -23,7 +25,7 @@ export interface CategoryPickerProps {
  * name comes from `GET /sample-category/:id`, so a pre-filled value shows its
  * label even when it is not among the current matches.
  */
-export function CategoryPicker({ id, value, onChange, invalid }: CategoryPickerProps): React.JSX.Element {
+export function CategoryPicker({ id, value, onChange, invalid, label }: CategoryPickerProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [search, setSearch] = React.useState<string>("");
 
@@ -38,6 +40,7 @@ export function CategoryPicker({ id, value, onChange, invalid }: CategoryPickerP
 	return (
 		<SearchableEntityPicker
 			id={id}
+			label={label}
 			value={value}
 			onChange={onChange}
 			options={options}

@@ -117,4 +117,8 @@ describe("readSessionDeviceContext", () => {
 
 		expect(context.device.clientType).toBe("web");
 	});
+
+	it("records no User-Agent when the request sent none", () => {
+		expect(readSessionDeviceContext(testRequest({ headers: {}, ip: "198.51.100.7" }))).toMatchObject({ ipAddress: "198.51.100.7", userAgent: null });
+	});
 });

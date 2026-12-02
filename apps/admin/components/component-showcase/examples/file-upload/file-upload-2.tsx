@@ -22,11 +22,12 @@ export function FileUpload2Example(): React.JSX.Element {
 	const [currentFile] = files;
 	const previewUrl = currentFile?.preview;
 
+	// Remove shows only once an avatar is attached; it takes that one file away.
 	const handleRemove = React.useCallback((): void => {
-		if (currentFile !== undefined) {
-			removeFile(currentFile.id);
+		for (const attached of files.slice(0, 1)) {
+			removeFile(attached.id);
 		}
-	}, [currentFile, removeFile]);
+	}, [files, removeFile]);
 
 	return (
 		<div className="flex flex-col items-center gap-4">

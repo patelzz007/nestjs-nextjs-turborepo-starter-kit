@@ -308,14 +308,13 @@ function createValidator(selectorName, context, allConfigs) {
 					return null;
 				}
 				return trimSingle();
-			case UNDERSCORE.requireDouble:
+			// UNDERSCORE.requireDouble: the option schema allows no other value, so it is the last case.
+			default:
 				if (!hasDouble) {
 					context.report({ node, messageId: "missingUnderscore", data: reportData({ count: "two", originalName, position }) });
 					return null;
 				}
 				return trimDouble();
-			default:
-				return name;
 		}
 	}
 
@@ -399,7 +398,7 @@ function createValidator(selectorName, context, allConfigs) {
 
 /** The identifiers a binding pattern declares (upstream uses scope-manager's PatternVisitor). */
 function identifiersOf(pattern) {
-	switch (pattern?.type) {
+	switch (pattern.type) {
 		case "Identifier":
 			return [pattern];
 		case "ObjectPattern":
@@ -408,10 +407,9 @@ function identifiersOf(pattern) {
 			return pattern.elements.flatMap((element) => (element === null ? [] : identifiersOf(element)));
 		case "RestElement":
 			return identifiersOf(pattern.argument);
-		case "AssignmentPattern":
-			return identifiersOf(pattern.left);
+		// AssignmentPattern: the only binding pattern left (a parameter or declarator binds nothing else).
 		default:
-			return [];
+			return identifiersOf(pattern.left);
 	}
 }
 

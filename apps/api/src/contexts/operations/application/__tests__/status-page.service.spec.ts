@@ -48,7 +48,13 @@ const DEPENDENCIES: readonly OpsDependencyStatus[] = MONITORED.map((dependency):
 	stats: null,
 }));
 
-function service(options: { readonly publicIncidents?: readonly StatusIncidentRecord[]; readonly staff?: Partial<StatusIncidentRepository> } = {}): {
+function service(
+	options: {
+		readonly publicIncidents?: readonly StatusIncidentRecord[];
+		readonly staff?: Partial<StatusIncidentRepository>;
+		readonly dependencies?: readonly OpsDependencyStatus[];
+	} = {},
+): {
 	readonly service: StatusPageService;
 	readonly since: EpochMs[];
 	readonly operations: SystemOperationName[];
@@ -61,7 +67,7 @@ function service(options: { readonly publicIncidents?: readonly StatusIncidentRe
 		since,
 		operations,
 		service: new StatusPageService({
-			live: { dependencies: (): Promise<readonly OpsDependencyStatus[]> => Promise.resolve(DEPENDENCIES) },
+			live: { dependencies: (): Promise<readonly OpsDependencyStatus[]> => Promise.resolve(options.dependencies ?? DEPENDENCIES) },
 			publicReads: {
 				incidents: (_actor: ActorContext, resolvedSince: EpochMs): Promise<readonly StatusIncidentRecord[]> => {
 					since.push(resolvedSince);
@@ -97,6 +103,12 @@ describe("StatusPageService.publicPage", () => {
 		expect(result.recent.map((entry) => entry.id)).toStrictEqual([resolved.id]);
 		expect(JSON.stringify(result)).not.toContain("Sam Staff");
 		expect(JSON.stringify(result)).not.toContain("staff-1");
+	});
+
+	it("has no checked time before the monitor has checked anything", async () => {
+		const { service: page } = service({ dependencies: [] });
+
+		expect((await page.publicPage(superAdminActor())).checkedAt).toBeNull();
 	});
 });
 

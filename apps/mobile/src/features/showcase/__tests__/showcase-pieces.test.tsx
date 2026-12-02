@@ -1,16 +1,21 @@
-import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react-native";
 import * as React from "react";
 import { Linking, Text } from "react-native";
 
-import { codeLinesOf, loadHighlightedCode } from "../feature-code";
+import { codeLinesOf, FeatureCode, loadHighlightedCode } from "../feature-code";
+import { SHOWCASE_CODE } from "../generated/code";
 import { anchorOf } from "../showcase-anchor";
+import type { ApiEntry } from "../showcase-api";
+import { ShowcaseApiReference } from "../showcase-api-reference";
+import { PREVIEW_BATCH, useProgressiveCount } from "../showcase-feature-list";
 import { codeRoleAt, decodeHighlightedCode, TOKEN_SEPARATOR } from "../showcase-code";
 import { showcaseHrefOf } from "../showcase-links";
 import { ShowcaseMarkdown } from "../showcase-markdown";
 import { SHOWCASE_ROUTES } from "../showcase-routes";
 import { groupShowcaseResults } from "../showcase-search";
 import type { ShowcaseSearchEntry } from "../showcase-search-index";
-import { API_FENCE } from "../showcase-fences";
+import { docsFencesOf } from "../showcase-docs-screen";
+import { API_FENCE, EXAMPLE_FENCE } from "../showcase-fences";
 import { useLoaded } from "../use-loaded";
 
 /** Where a link in the showcase's Markdown takes the reader: recorded, never followed. */
@@ -25,6 +30,8 @@ const EVERY_KIND = [
 	"# Title",
 	"",
 	"#### Small heading",
+	"",
+	"###### Smallest heading with ![an icon](/icon.png)",
 	"",
 	"Some **bold**, *slanted* and ~~struck~~ text with `code`, a line  ",
 	"break and ![a diagram](/diagram.png).",
@@ -90,6 +97,31 @@ describe("the code colouring", () => {
 	});
 });
 
+describe("FeatureCode", () => {
+	async function settle(): Promise<void> {
+		await act(async (): Promise<void> => {
+			await Promise.resolve();
+		});
+	}
+
+	it("keeps an example its component has no colouring for readable, uncoloured", async () => {
+		await render(<FeatureCode slug="no-colouring" file="no-colouring-1" source={"const plain = 1;\n"} testID="code" />);
+		await settle();
+
+		expect(screen.getByText("no-colouring-1.tsx")).toBeOnTheScreen();
+		expect(within(screen.getByTestId("code")).getByText("const plain = 1;")).toBeOnTheScreen();
+	});
+
+	it("keeps the code readable, uncoloured, when its colouring cannot load", async () => {
+		const failingLoad = (): Promise<ReadonlyMap<string, string>> => Promise.reject(new Error("chunk failed"));
+		jest.spyOn(SHOWCASE_CODE, "get").mockReturnValueOnce(failingLoad);
+		await render(<FeatureCode slug="failing-colouring" file="failing-colouring-1" source="const plain = 2;" testID="code" />);
+		await settle();
+
+		expect(within(screen.getByTestId("code")).getByText("const plain = 2;")).toBeOnTheScreen();
+	});
+});
+
 describe("showcaseHrefOf", () => {
 	it("opens showcase links in the app, and leaves every other link alone", () => {
 		expect(showcaseHrefOf("/showcase")).toBe(SHOWCASE_ROUTES.index);
@@ -117,6 +149,77 @@ describe("groupShowcaseResults", () => {
 	});
 });
 
+describe("useProgressiveCount", () => {
+	it("mounts a batch at first, at least up to the linked one, then a batch a frame until all are", async () => {
+		jest.useFakeTimers();
+		try {
+			const total = PREVIEW_BATCH * 2 + 1;
+			const { result, unmount } = await renderHook(() => useProgressiveCount(total, PREVIEW_BATCH + 1));
+			expect(result.current).toBe(PREVIEW_BATCH + 1);
+			await act((): void => {
+				jest.runOnlyPendingTimers();
+			});
+			expect(result.current).toBe(total);
+			await unmount();
+
+			const small = await renderHook(() => useProgressiveCount(2, 0));
+			expect(small.result.current).toBe(2);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it("stops counting when the page is gone", async () => {
+		jest.useFakeTimers();
+		try {
+			const { result, unmount } = await renderHook(() => useProgressiveCount(PREVIEW_BATCH * 3, 0));
+			expect(result.current).toBe(PREVIEW_BATCH);
+			await unmount();
+			await act((): void => {
+				jest.runOnlyPendingTimers();
+			});
+			expect(result.current).toBe(PREVIEW_BATCH);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+});
+
+describe("ShowcaseApiReference", () => {
+	it("says so when there is nothing to document", async () => {
+		await render(<ShowcaseApiReference entries={[]} />);
+		expect(screen.getByText("This component exports nothing to document.")).toBeOnTheScreen();
+	});
+
+	it("draws a hook's signature, and leaves out what an entry does not have", async () => {
+		const hook: ApiEntry = {
+			name: "useThing",
+			kind: "hook",
+			module: "@workspace/ui-native/lib/thing",
+			description: "",
+			props: [],
+			inherits: [],
+			signature: "useThing(): Thing",
+		};
+		const component: ApiEntry = {
+			name: "Thing",
+			kind: "component",
+			module: "@workspace/ui-native/components/thing",
+			description: "Draws a thing.",
+			props: [{ name: "size", type: '"sm" | "md"', defaultValue: null, description: "", required: true }],
+			inherits: ["React Native view props"],
+			signature: null,
+		};
+		await render(<ShowcaseApiReference entries={[hook, component]} />);
+		expect(screen.getByText("useThing(): Thing")).toBeOnTheScreen();
+		expect(screen.getByText("Draws a thing.")).toBeOnTheScreen();
+		expect(screen.getByText("Required")).toBeOnTheScreen();
+		expect(screen.queryByText(/^Default: /u)).toBeNull();
+		expect(screen.getByText("Also accepts: React Native view props.")).toBeOnTheScreen();
+		expect(within(screen.getByTestId("showcase-api-usething")).queryByText(/^Also accepts/u)).toBeNull();
+	});
+});
+
 describe("ShowcaseMarkdown", () => {
 	it("draws headings, lists, inline code and links, and the showcase's own fences through the caller", async () => {
 		const source = "## Usage\n\nCall `run()` — see [Button](/showcase/button).\n\n- one\n- two\n\n```showcase-api\n\n```";
@@ -128,12 +231,25 @@ describe("ShowcaseMarkdown", () => {
 	});
 });
 
+describe("the docs' fences", () => {
+	it("draw nothing for an example the docs do not have", async () => {
+		await render(<ShowcaseMarkdown source={`Before\n\n\`\`\`${EXAMPLE_FENCE}\nmissing-example\n\`\`\`\n\nAfter`} fences={docsFencesOf("button", [], [])} testID="docs" />);
+
+		expect(screen.getByText("Before")).toBeOnTheScreen();
+		expect(screen.getByText("After")).toBeOnTheScreen();
+		expect(screen.queryByText("missing-example")).toBeNull();
+		expect(screen.queryAllByRole("link")).toHaveLength(0);
+	});
+});
+
 describe("ShowcaseMarkdown's every kind", () => {
 	it("draws each block and inline, and opens a showcase link in the app, a web link in the browser and nothing else", async () => {
 		const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
 		await render(<ShowcaseMarkdown source={EVERY_KIND} testID="markdown" />);
 		expect(screen.getByRole("header", { name: "Title" })).toBeOnTheScreen();
 		expect(screen.getByRole("header", { name: "Small heading" })).toBeOnTheScreen();
+		// A heading keeps its picture inline, as its text; a level past the styled ones is drawn as body text.
+		expect(screen.getByRole("header", { name: "Smallest heading with an icon" })).toHaveProp("className", expect.stringContaining("text-body font-sans"));
 		expect(screen.getByText("3.")).toBeOnTheScreen();
 		expect(screen.getByText("4.")).toBeOnTheScreen();
 		expect(screen.getByText("Quoted")).toBeOnTheScreen();
@@ -175,5 +291,26 @@ describe("useLoaded", () => {
 		await waitFor((): void => {
 			expect(result.current.state).toStrictEqual({ status: "ready", value: "done" });
 		});
+	});
+
+	it("drops a load that settles after it is gone, whether it worked or failed", async () => {
+		const settlers: { resolve: (value: string) => void; reject: (error: Error) => void }[] = [];
+		const load = (): Promise<string> =>
+			new Promise((resolve: (value: string) => void, reject: (error: Error) => void): void => {
+				settlers.push({ resolve, reject });
+			});
+		const first = await renderHook(() => useLoaded(load));
+		const second = await renderHook(() => useLoaded(load));
+		expect(first.result.current.state.status).toBe("loading");
+		await first.unmount();
+		await second.unmount();
+		const [worked, failed] = settlers;
+		await act(async (): Promise<void> => {
+			worked?.resolve("late");
+			failed?.reject(new Error("late"));
+			await Promise.resolve();
+		});
+		expect(first.result.current.state.status).toBe("loading");
+		expect(second.result.current.state.status).toBe("loading");
 	});
 });

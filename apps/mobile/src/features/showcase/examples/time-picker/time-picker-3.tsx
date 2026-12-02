@@ -10,8 +10,12 @@ const TWO_DIGITS = 2;
 
 /** "14:32" → "14:30": to the nearest 5 minutes. */
 function snapToStep(value: string): string {
-	const [hours = 0, minutes = 0] = value.split(":").map(Number);
-	const total = Math.round((hours * MINUTES_PER_HOUR + minutes) / STEP_MINUTES) * STEP_MINUTES;
+	// "14:32" read left to right: each part carries the one before it up an hour.
+	const minutes = value
+		.split(":")
+		.map(Number)
+		.reduce((sum: number, part: number): number => sum * MINUTES_PER_HOUR + part, 0);
+	const total = Math.round(minutes / STEP_MINUTES) * STEP_MINUTES;
 	return `${String(Math.floor(total / MINUTES_PER_HOUR) % 24).padStart(TWO_DIGITS, "0")}:${String(total % MINUTES_PER_HOUR).padStart(TWO_DIGITS, "0")}`;
 }
 

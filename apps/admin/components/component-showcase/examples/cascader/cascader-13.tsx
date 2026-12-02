@@ -784,7 +784,8 @@ function MediaValue(): React.JSX.Element {
 
 	return (
 		<span className="flex min-w-0 flex-1 items-center gap-2">
-			<span className="shrink-0">{first.data === undefined ? null : kindIcons[first.data.kind]}</span>
+			{/* Only items can be picked, and an item's icon is already its kind's mark. */}
+			<span className="shrink-0">{first.icon}</span>
 			<span className="min-w-0 truncate font-medium">{first.label}</span>
 			<span className="min-w-0 truncate text-xs text-muted-foreground">{collectionNode?.label}</span>
 			<LengthBadge className="ms-auto">{first.data?.length}</LengthBadge>

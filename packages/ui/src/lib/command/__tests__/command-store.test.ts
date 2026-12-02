@@ -39,6 +39,18 @@ describe("createCommandStore", () => {
 		expect(store.isItemVisible("b")).toBe(true);
 	});
 
+	it("counts a change of keywords as a change, and the same keywords as none", () => {
+		const store = createCommandStore();
+		const listener = vi.fn<() => void>();
+		store.subscribe(listener);
+		store.upsert("a", record("Users", { keywords: ["people", "staff"] }));
+		store.upsert("a", record("Users", { keywords: ["people", "staff"] }));
+		expect(listener).toHaveBeenCalledTimes(1);
+
+		store.upsert("a", record("Users", { keywords: ["people", "crew"] }));
+		expect(listener).toHaveBeenCalledTimes(2);
+	});
+
 	it("uses a custom filter", () => {
 		const store = createCommandStore();
 		store.upsert("a", record("Users", { keywords: ["people"] }));

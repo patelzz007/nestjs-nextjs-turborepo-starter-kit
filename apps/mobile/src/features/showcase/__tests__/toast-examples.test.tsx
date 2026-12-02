@@ -9,7 +9,7 @@ import { Sonner10Example } from "../examples/toast/sonner-10";
 import { Sonner21Example } from "../examples/toast/sonner-21";
 import { Sonner3Example } from "../examples/toast/sonner-3";
 import { Sonner6Example } from "../examples/toast/sonner-6";
-import { Sonner7Example } from "../examples/toast/sonner-7";
+import { Sonner7Example, type Deployment } from "../examples/toast/sonner-7";
 import { Sonner8Example } from "../examples/toast/sonner-8";
 
 /** An example inside the app's toast store, with the host that shows its toasts. */
@@ -59,6 +59,14 @@ describe("the toast examples", () => {
 		expect(screen.getByText("Deploying to production…")).toBeOnTheScreen();
 		await advance(2_000);
 		expect(screen.getByText("Deployed to production successfully")).toBeOnTheScreen();
+	});
+
+	it("says so when the deploy fails", async () => {
+		const failingDeploy = jest.fn((): Promise<Deployment> => Promise.reject(new Error("Build failed")));
+		await renderWithHost(<Sonner7Example runDeploy={failingDeploy} />);
+		await fireEvent.press(screen.getByRole("button", { name: "Deploy" }));
+		await advance(0);
+		expect(screen.getByText("Deployment failed. Please try again.")).toBeOnTheScreen();
 	});
 
 	it("keeps a deletion prompt until Cancel closes it", async () => {

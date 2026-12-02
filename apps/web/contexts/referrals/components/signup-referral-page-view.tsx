@@ -22,6 +22,8 @@ import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@workspace/ui/components/empty";
 import { Card } from "@workspace/ui/components/card";
+import { toastMessage } from "@workspace/ui/components/toast";
+import { useCopyToClipboard } from "@workspace/ui/hooks/use-copy-to-clipboard";
 import { Check, ChevronLeft, ChevronRight, Copy, Hourglass, UserPlus } from "lucide-react";
 import * as React from "react";
 import { SIGNUP_REFERRALS_DASHBOARD_PREFETCH_KEY, SIGNUP_REFERRALS_REFEREES_URL_STATE, toSignupReferralRefereesQuery } from "@/contexts/referrals/url-state/signup-referrals";
@@ -72,10 +74,28 @@ function referralStatusBadge(status: SignupReferralStatus): React.ReactNode {
 	return <StatusBadge tone={REFERRAL_STATUS_TONES[status]}>{SIGNUP_REFERRAL_STATUS_LABELS[status]}</StatusBadge>;
 }
 
+/** A refused clipboard (permission, insecure origin, lost focus) is said, never swallowed. */
+function reportCopyFailure(): void {
+	toastMessage.error({ title: "Could not copy the code", description: "Select the code and copy it by hand." });
+}
+
+/** "Copy code" for a shareable code, confirming the copy for a moment. */
+function CopyCodeButton({ code }: { readonly code: string }): React.JSX.Element {
+	const { isCopied, copyToClipboard } = useCopyToClipboard({ timeout: COPIED_FEEDBACK_MS, onError: reportCopyFailure });
+	const handleCopy = React.useCallback((): void => {
+		copyToClipboard(code);
+	}, [code, copyToClipboard]);
+	return (
+		<Button type="button" variant="secondary" size="sm" onClick={handleCopy} className="gap-2">
+			{isCopied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+			{isCopied ? "Copied" : "Copy code"}
+		</Button>
+	);
+}
+
 export function SignupReferralPageView({ initialDashboard, initialReferees }: SignupReferralPageViewProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [urlState, updateUrlState] = useUrlState(SIGNUP_REFERRALS_REFEREES_URL_STATE);
-	const [copied, setCopied] = React.useState(false);
 
 	const prefetchedDashboard = prefetchedDataFor(initialDashboard, SIGNUP_REFERRALS_DASHBOARD_PREFETCH_KEY);
 	const dashboardQuery = api.auth.signupReferralsDashboard.useQuery(undefined, initialDataOption(prefetchedDashboard));
@@ -90,26 +110,13 @@ export function SignupReferralPageView({ initialDashboard, initialReferees }: Si
 	const totalReferees = refereesQuery.data === undefined ? "—" : String(readPaginatedTotal(refereesQuery.data.meta));
 
 	const shareableCode: string | null = dashboard?.shareable === true ? dashboard.code : null;
-	const handleCopy = React.useCallback((): void => {
-		if (shareableCode === null) {
-			return;
-		}
-		void navigator.clipboard.writeText(shareableCode).then((): void => {
-			setCopied(true);
-			window.setTimeout((): void => {
-				setCopied(false);
-			}, COPIED_FEEDBACK_MS);
-		});
-	}, [shareableCode]);
 
 	const handleNext = React.useCallback((): void => {
 		updateUrlState(listPagePatch(urlState, urlState.page + 1, nextCursor));
 	}, [nextCursor, updateUrlState, urlState]);
 
+	// Only reachable past the first page: the button is disabled there (`hasPrevious`).
 	const handlePrevious = React.useCallback((): void => {
-		if (urlState.page <= LIST_FIRST_PAGE) {
-			return;
-		}
 		updateUrlState(listPagePatch(urlState, urlState.page - 1, null));
 	}, [updateUrlState, urlState]);
 
@@ -138,12 +145,7 @@ export function SignupReferralPageView({ initialDashboard, initialReferees }: Si
 									<p className="font-mono text-3xl font-semibold tracking-[0.35em] text-foreground sm:text-4xl">{dashboard.code ?? "········"}</p>
 								</div>
 								{codeStateBadge(dashboard.codeState)}
-								{shareableCode !== null ? (
-									<Button type="button" variant="secondary" size="sm" onClick={handleCopy} className="gap-2">
-										{copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
-										{copied ? "Copied" : "Copy code"}
-									</Button>
-								) : null}
+								{shareableCode !== null ? <CopyCodeButton code={shareableCode} /> : null}
 							</div>
 							{dashboard.expiresAt !== null ? (
 								<p className="flex items-center gap-2 text-xs text-muted-foreground">

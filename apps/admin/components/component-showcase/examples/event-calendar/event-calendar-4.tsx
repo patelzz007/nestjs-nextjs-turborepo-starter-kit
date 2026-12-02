@@ -65,7 +65,7 @@ function buildEvents(anchor: Date): readonly CalendarEvent<EventData>[] {
 const INITIAL_EVENTS: readonly CalendarEvent<EventData>[] = buildEvents(SAMPLE_NOW);
 
 /** Fully custom chip via `renderEvent`: a compact single-row bar with an inline category icon and the title. */
-function renderChip({ occurrence }: EventCalendarRenderEventProps<EventData>): React.ReactNode {
+export function renderChip({ occurrence }: EventCalendarRenderEventProps<EventData>): React.ReactNode {
 	const category = occurrence.event.data?.category;
 	if (category === undefined) {
 		return null;

@@ -10,11 +10,17 @@ import { envelopeFixture, sessionPermissionsFixture, userFixture } from "../../.
 import { SessionRefreshUnavailableError, type RefreshResult } from "../../../api/api-request";
 import { apiRouter } from "../../../api/endpoints";
 import { isRestrictedAuthUser } from "../../../contexts/identity/session/session";
-import { SESSION_CHECK_MAX_RETRIES, SESSION_CHECK_TIMEOUT_MS, sessionCheckRetryDelayMs } from "../../../contexts/identity/session/session-check";
+import {
+	SESSION_CHECK_MAX_RETRIES,
+	SESSION_CHECK_RETRY_MAX_DELAY_MS,
+	SESSION_CHECK_TIMEOUT_MS,
+	sessionCheckRetryDelayMs,
+} from "../../../contexts/identity/session/session-check";
 import { createAuthChannel, type AuthChannel, type AuthSyncEvent } from "../../../contexts/identity/session/sync";
 import {
 	AuthProvider,
 	useAuth,
+	useAuthClientType,
 	useAuthCommands,
 	useAuthStatus,
 	useAuthUser,
@@ -1201,6 +1207,39 @@ describe("auth facade — the API is unreachable", () => {
 		expect(result.current.status).toBe("unknown");
 	});
 
+	it("asks no refresh for a superseded check whose 401 arrives late", async () => {
+		const late = holdResponse();
+		routes.me = (): Promise<Response> => late.promise;
+		const { result } = renderAuth(RETURNING_MEMBER);
+		await settle();
+		routes.me = (): Response => envelopeResponse(userFixture());
+
+		act((): void => {
+			result.current.commands.recheckSession();
+		});
+		await settle();
+		expect(result.current.status).toBe("authenticated");
+		late.release(unauthorizedResponse());
+		await settle();
+
+		expect(callCount("refresh")).toBe(0);
+		expect(result.current.status).toBe("authenticated");
+	});
+
+	it("lets a scheduled retry lapse while the tab is hidden (showing the tab again resumes it)", async () => {
+		routes.me = serviceUnavailable;
+		const { result } = renderAuth(RETURNING_MEMBER);
+		await settle();
+		expect(result.current.check).toEqual({ status: "retrying", reason: "server-error", failedAttempts: 1 });
+		const checksSoFar = callCount("me");
+		const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+		await settle(SESSION_CHECK_RETRY_MAX_DELAY_MS);
+
+		expect(callCount("me")).toBe(checksSoFar);
+		hidden.mockRestore();
+	});
+
 	it("stops retrying when the member signs out", async () => {
 		routes.me = serviceUnavailable;
 		const { result } = renderAuth(RETURNING_MEMBER);
@@ -1464,5 +1503,59 @@ describe("auth facade — the API is unreachable", () => {
 		await settle(LONG_WAIT_MS);
 
 		expect(timeline.filter((entry: string): boolean => entry.startsWith("other-tab:"))).toEqual([]);
+	});
+});
+
+describe("auth facade — routes that opt out", () => {
+	it("names the frontend inside the provider and refuses to guess outside it", () => {
+		const queryClient = new QueryClient();
+		const { result } = renderHook(useAuthClientType, {
+			wrapper: ({ children }: { readonly children: React.ReactNode }): React.JSX.Element => (
+				<QueryClientProvider client={queryClient}>
+					<AuthProvider clientType={CLIENT_TYPE}>{children}</AuthProvider>
+				</QueryClientProvider>
+			),
+		});
+		expect(result.current).toBe(CLIENT_TYPE);
+		expect(() => renderHook(useAuthClientType)).toThrow("useAuthClientType must be used within AuthProvider");
+	});
+
+	it("ignores a hidden tab, a manual recheck and another tab's sign-in while revalidation is off", async () => {
+		const { result } = renderAuth({ ...RETURNING_MEMBER, revalidateSessionEnabled: false });
+		const otherTab = openOtherTab();
+		const before = callCount("me");
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+		act((): void => {
+			document.dispatchEvent(new Event("visibilitychange"));
+			result.current.commands.recheckSession();
+			otherTab.post("logged-in");
+		});
+
+		await act(async (): Promise<void> => {
+			await Promise.resolve();
+		});
+		expect(callCount("me")).toBe(before);
+		visibility.mockRestore();
+	});
+
+	it("stays put when another tab signs out on a page that must not redirect, and logs a failed server logout", async () => {
+		const failedLogout = vi.spyOn(console, "error").mockImplementation((): void => undefined);
+		routes.logout = (): Response => statusResponse(UNAVAILABLE_STATUS);
+		const { result } = renderAuth({ ...RETURNING_MEMBER, shouldRedirectOnUnauthorized: (): boolean => false });
+		await waitFor((): void => {
+			expect(result.current.isAuthenticated).toBe(true);
+		});
+		const otherTab = openOtherTab();
+
+		act((): void => {
+			otherTab.post("logged-out");
+		});
+
+		await waitFor((): void => {
+			expect(failedLogout).toHaveBeenCalledWith("Session clear request failed:", UNAVAILABLE_STATUS);
+		});
+		expect(leaveSession).not.toHaveBeenCalled();
+		failedLogout.mockRestore();
 	});
 });

@@ -27,14 +27,9 @@ const ERRORS = (
 
 export function Sonner14Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const show = React.useCallback((): void => {
-		shownId.current = toast.error("Compilation error in 2 files. Fix errors before deploying.", {
+		toast.error("Compilation error in 2 files. Fix errors before deploying.", {
 			title: "Build Failed",
 			look: "invert",
 			content: ERRORS,

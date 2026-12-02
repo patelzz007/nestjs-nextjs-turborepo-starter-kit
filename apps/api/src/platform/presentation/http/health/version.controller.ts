@@ -9,10 +9,27 @@ import {
 	apiDocsPath,
 	type ApiVersion,
 	type ApiVersionManifest,
+	type DeprecatedApiVersion,
 } from "@workspace/shared";
 
 import { ZodRawResponse } from "../validation/decorators/zod-response.decorators";
 import { Public } from "../security/decorators/public.decorator";
+
+/**
+ * The version manifest, given the versions currently deprecated (`API_DEPRECATED_VERSIONS` in production; empty
+ * until a major is retired, so this takes the list rather than reading the constant).
+ */
+export function buildVersionManifest(deprecated: readonly DeprecatedApiVersion[]): ApiVersionManifest {
+	const sunsets: ReadonlyMap<ApiVersion, Pick<DeprecatedApiVersion, "sunsetAt">> = new Map(deprecated.map(({ version, sunsetAt }) => [version, { sunsetAt }]));
+	return {
+		current: API_VERSION,
+		default: API_VERSION,
+		// A deprecated version carries its sunset date; every other one is just its name.
+		supported: API_VERSIONS.map((version: ApiVersion) => ({ version, ...sunsets.get(version) })),
+		docs: apiDocsPath(),
+		prefix: API_VERSION_PREFIX,
+	};
+}
 
 /**
  * `GET /version` — machine-readable API version manifest. UNVERSIONED by
@@ -37,15 +54,6 @@ export class VersionController {
 	@ApiOperation({ summary: "API version manifest (current, supported, docs)" })
 	@ZodRawResponse(ApiVersionManifestSchema, { description: "Version negotiation manifest" })
 	public getVersion(): ApiVersionManifest {
-		return {
-			current: API_VERSION,
-			default: API_VERSION,
-			supported: API_VERSIONS.map((version: ApiVersion) => {
-				const deprecated = API_DEPRECATED_VERSIONS.find((entry) => entry.version === version);
-				return deprecated === undefined ? { version } : { version, sunsetAt: deprecated.sunsetAt };
-			}),
-			docs: apiDocsPath(),
-			prefix: API_VERSION_PREFIX,
-		};
+		return buildVersionManifest(API_DEPRECATED_VERSIONS);
 	}
 }

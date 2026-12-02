@@ -96,13 +96,15 @@ function oxfmtBin(appRoot: string): string {
 
 /** `files` as oxfmt formats them with the app's own config, in one run in a scratch folder. */
 export function formatFiles(layout: ShowcaseLayout, files: GeneratedFiles): GeneratedFiles {
+	// The config first: an app outside any formatted repository fails before a scratch folder is made.
+	const config = formatterConfig(layout.appRoot);
 	const scratch = mkdtempSync(path.join(tmpdir(), "mobile-showcase-"));
 	try {
 		for (const [file, source] of files) {
 			mkdirSync(path.dirname(path.join(scratch, file)), { recursive: true });
 			writeFileSync(path.join(scratch, file), source);
 		}
-		execFileSync(process.execPath, [oxfmtBin(layout.appRoot), `--config=${formatterConfig(layout.appRoot)}`, "."], { cwd: scratch, encoding: "utf8" });
+		execFileSync(process.execPath, [oxfmtBin(layout.appRoot), `--config=${config}`, "."], { cwd: scratch, encoding: "utf8" });
 		return new Map([...files.keys()].map((file: string): [string, string] => [file, readFileSync(path.join(scratch, file), "utf8")]));
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });

@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { epochMs, PasskeyDeviceTypeSchema, PasskeyTransportSchema, type EpochMs, type PasskeyTransport } from "@workspace/shared";
+import { CaughtValueSchema, epochMs, PasskeyDeviceTypeSchema, PasskeyTransportSchema, type EpochMs, type PasskeyTransport } from "@workspace/shared";
 import { z } from "zod";
 
 import { isUniqueViolationOf } from "../../../../platform/infrastructure/persistence/unique-violation";
@@ -91,7 +91,7 @@ export class PrismaPasskeyRepository implements PasskeyRepository {
 				},
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, CREDENTIAL_ID_UNIQUE_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, CREDENTIAL_ID_UNIQUE_INDEX)) {
 				throw new PasskeyAlreadyRegisteredError();
 			}
 			throw error;
@@ -175,8 +175,8 @@ export class PrismaWebAuthnChallengeRepository implements WebAuthnChallengeRepos
 	}
 
 	public async saveConsumed(challenge: WebAuthnChallenge): Promise<void> {
-		const consumedAt: EpochMs | null = challenge.snapshot.consumedAt;
-		if (!challenge.wasConsumed || consumedAt === null) {
+		const consumedAt: EpochMs | null = challenge.consumedInThisUnit;
+		if (consumedAt === null) {
 			return;
 		}
 		const written = await this.db.webAuthnChallenge.updateMany({

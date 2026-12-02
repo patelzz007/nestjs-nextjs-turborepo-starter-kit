@@ -33,6 +33,13 @@ describe("resolveAppTrail", () => {
 		expect(trailOf("/settings/language").map(([label]) => label)).toStrictEqual(["Preferences", "Display", "Region", "Language"]);
 	});
 
+	it("skips a segment of the path no screen is named for, and names the screen itself after its last segment", () => {
+		expect(trailOf("/profile/archive/item")).toStrictEqual([
+			["Profile", ROUTES.profile],
+			["Item", null],
+		]);
+	});
+
 	it("names a screen below a drawer entry by its own heading, linking the entry above it", () => {
 		const trail = trailOf("/profile/commit");
 		expect(trail.at(0)).toStrictEqual(["Profile", ROUTES.profile]);

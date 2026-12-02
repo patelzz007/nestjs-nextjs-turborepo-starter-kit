@@ -4,7 +4,7 @@ import { isNotFound } from "@tanstack/react-router";
 import { OpenApiDocumentSchema, listEndpoints } from "@workspace/docs-renderer/api-reference/openapi";
 import { describe, expect, it } from "vitest";
 
-import { contentStore, endpointIndex, imageDataUrl, relativeTo } from "../content.server";
+import { contentStore, endpointIndex, imageDataUrl, onlyFile, relativeTo } from "../content.server";
 import { assertFound } from "../functions";
 
 /**
@@ -43,6 +43,14 @@ describe("unpublished folders", () => {
 		const store = await contentStore();
 		expect(store.pagePaths().filter((page) => page.startsWith("/docs/blog"))).toEqual([]);
 		expect(store.pagePaths()).toContain("/blog/changelog");
+	});
+});
+
+describe("onlyFile", () => {
+	it("should take the one file, and refuse none or several", () => {
+		expect(onlyFile({ "a.json": "{}" }, "export")).toBe("{}");
+		expect(() => onlyFile({}, "export")).toThrow("Expected exactly one export.");
+		expect(() => onlyFile({ "a.json": "{}", "b.json": "{}" }, "export")).toThrow("Expected exactly one export.");
 	});
 });
 

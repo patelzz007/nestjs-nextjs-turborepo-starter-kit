@@ -42,13 +42,15 @@ import {
 	withoutQuery,
 	type Step,
 } from "./ci-local-plan.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 import { formatDuration } from "../shared/format-duration.ts";
 import { describeOccupiedPorts, findOccupiedPorts } from "../shared/port-preflight.ts";
 import { settings } from "../shared/settings.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
-const API_ENV_FILE = path.join(REPO_ROOT, settings.folders.api ?? "", ".env");
-const CONSUMER_ENV_FILE = path.join(REPO_ROOT, settings.folders.analyticsConsumer ?? "", ".env");
+// The repository's settings name both folders (a record lookup is optional only by type).
+const API_ENV_FILE = path.join(REPO_ROOT, [settings.folders.api].join(""), ".env");
+const CONSUMER_ENV_FILE = path.join(REPO_ROOT, [settings.folders.analyticsConsumer].join(""), ".env");
 const DEFAULT_BASE = "origin/main";
 /** Where ci:local writes CI's generated API env files (gitignored with the server logs). */
 const CI_ENV_DIR = path.join(REPO_ROOT, settings.artifacts.ci);
@@ -279,6 +281,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-	process.stderr.write(`ci:local failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`ci:local failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 });

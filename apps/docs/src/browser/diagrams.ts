@@ -46,13 +46,13 @@ function shapeClass(node: Element): string | undefined {
 	return [...node.classList].find((name) => name.startsWith("pele-shape-"));
 }
 
-function nodesById(canvas: HTMLElement, selector: string): Map<string, Element[]> {
+/** The drawn elements matching `classNames` that carry a `data-id`, grouped by it. */
+function nodesById(canvas: HTMLElement, classNames: readonly string[]): Map<string, Element[]> {
 	const byId = new Map<string, Element[]>();
-	for (const node of canvas.querySelectorAll(selector)) {
-		const id = node.getAttribute("data-id");
-		if (id !== null) {
-			byId.set(id, [...(byId.get(id) ?? []), node]);
-		}
+	// Only elements with the attribute are selected, so `String` never meets a missing one.
+	for (const node of canvas.querySelectorAll(classNames.map((className) => `${className}[data-id]`).join(", "))) {
+		const id = String(node.getAttribute("data-id"));
+		byId.set(id, [...(byId.get(id) ?? []), node]);
 	}
 	return byId;
 }
@@ -60,23 +60,25 @@ function nodesById(canvas: HTMLElement, selector: string): Map<string, Element[]
 /** Tags the freshly drawn SVG with roles and hues (Pele redraws on resize, so this runs after every render). */
 function decorate(canvas: HTMLElement, result: RenderResult, flowchart: FlowchartModel | undefined): void {
 	if (result.type === "flowchart" && flowchart !== undefined) {
-		const nodes = nodesById(canvas, ".pele-node");
-		const roles = drawnFlowchartRoles(flowchart, (id) => {
-			const [first] = nodes.get(id) ?? [];
-			return first === undefined ? undefined : shapeClass(first);
-		});
+		const nodes = nodesById(canvas, [".pele-node"]);
+		// Every id asked about was drawn; the empty default only satisfies the map's type.
+		const drawnOf = (id: string): readonly Element[] => {
+			const [drawn = []] = [nodes.get(id)];
+			return drawn;
+		};
+		const roles = drawnFlowchartRoles(flowchart, (id) => drawnOf(id).slice(0, 1).map(shapeClass).at(0));
 		for (const [id, role] of roles) {
-			for (const node of nodes.get(id) ?? []) {
+			for (const node of drawnOf(id)) {
 				node.setAttribute("data-role", role);
 			}
 		}
 		return;
 	}
 	if (result.type === "sequence") {
-		const actors = nodesById(canvas, ".pele-actor, .pele-lifeline");
-		[...actors.keys()].forEach((id, index) => {
+		const actors = nodesById(canvas, [".pele-actor", ".pele-lifeline"]);
+		[...actors.values()].forEach((elements, index) => {
 			const hue = String((index % PARTICIPANT_HUE_COUNT) + 1);
-			for (const element of actors.get(id) ?? []) {
+			for (const element of elements) {
 				element.setAttribute("data-hue", hue);
 			}
 		});

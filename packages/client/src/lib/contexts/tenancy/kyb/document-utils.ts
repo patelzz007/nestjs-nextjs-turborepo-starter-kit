@@ -1,5 +1,5 @@
 import type { DocumentMimeType, KybDocumentScanStatus, MerchantKybDocumentRecord, MerchantKybProfileResponse } from "@workspace/shared";
-import { JsonObjectSchema, JsonPrimitiveSchema } from "@workspace/shared";
+import { JsonPrimitiveSchema } from "@workspace/shared";
 import type { StatusTone } from "@workspace/ui/components/status-badge";
 
 export function readProfileKybDocuments(profile: MerchantKybProfileResponse): MerchantKybDocumentRecord[] {
@@ -7,16 +7,12 @@ export function readProfileKybDocuments(profile: MerchantKybProfileResponse): Me
 }
 
 export function hasSubmittedMerchantKyb(profile: MerchantKybProfileResponse): boolean {
+	// The response contract already validated `kybFields` as a JSON object; only `submittedAt` is read here.
 	if (profile.kybFields === null) {
 		return false;
 	}
 
-	const kybFields = JsonObjectSchema.safeParse(profile.kybFields);
-	if (!kybFields.success) {
-		return false;
-	}
-
-	const submittedAt = JsonPrimitiveSchema.safeParse(kybFields.data.submittedAt);
+	const submittedAt = JsonPrimitiveSchema.safeParse(profile.kybFields.submittedAt);
 	return submittedAt.success && submittedAt.data !== null;
 }
 

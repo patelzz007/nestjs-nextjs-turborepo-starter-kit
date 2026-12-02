@@ -139,13 +139,18 @@ export interface DateRangeDraft {
 	readonly to: LocalDate | null;
 }
 
+/** A range after a tap: a tap always sets the start, and the end once the second tap lands. */
+export interface PickedRange extends DateRangeDraft {
+	readonly from: LocalDate;
+}
+
 /**
  * The draft after a tap on `day`: the first tap (or any tap once both ends
  * are set) starts a new range; the next tap ends it — on the same day it is a
  * one-day range, and before the start it starts again from there.
  * (`YYYY-MM-DD` strings sort as dates.)
  */
-export function pickRangeDay(draft: DateRangeDraft, day: LocalDate): DateRangeDraft {
+export function pickRangeDay(draft: DateRangeDraft, day: LocalDate): PickedRange {
 	if (draft.from === null || draft.to !== null || day < draft.from) {
 		return { from: day, to: null };
 	}

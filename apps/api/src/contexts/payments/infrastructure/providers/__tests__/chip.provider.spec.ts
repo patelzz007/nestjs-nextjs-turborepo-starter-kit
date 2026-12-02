@@ -103,6 +103,40 @@ describe("ChipPaymentProvider", () => {
 		]);
 	});
 
+	it("reads a purchase's status without a body, also one with no reference or total", async () => {
+		// JSON leaves undefined fields out, so the answer carries neither a reference nor a purchase total.
+		const bare = { ...PURCHASE, status: "paid", reference: undefined, purchase: undefined };
+		const gateway = scriptedHttp([{ status: 200, body: JSON.stringify(bare) }]);
+
+		await expect(new ChipPaymentProvider(SETTINGS, gateway.http).fetchStatus("pur_1")).resolves.toStrictEqual({
+			providerPaymentId: "pur_1",
+			paymentId: null,
+			status: "PAID",
+			providerStatus: "paid",
+			amountMinor: null,
+		});
+		const [call] = gateway.calls;
+		expect(call?.url).toBe(`${CHIP_BASE_URL}/purchases/pur_1/`);
+		expect(call?.request.body).toBeUndefined();
+		expect(call?.request.headers).not.toHaveProperty("Content-Type");
+	});
+
+	it("reports a refund answer it does not recognise as a provider error", async () => {
+		const gateway = scriptedHttp([{ status: 200, body: JSON.stringify(["not", "a", "refund"]) }]);
+
+		await expect(new ChipPaymentProvider(SETTINGS, gateway.http).refund("pur_1", 2_500)).rejects.toBeInstanceOf(PaymentProviderError);
+	});
+
+	it("reports a status answer that is not a purchase as a provider error", async () => {
+		const gateway = scriptedHttp([{ status: 200, body: JSON.stringify({ hello: "world" }) }]);
+
+		await expect(new ChipPaymentProvider(SETTINGS, gateway.http).fetchStatus("pur_1")).rejects.toBeInstanceOf(PaymentProviderError);
+	});
+
+	it("refuses a correctly signed callback that is not a purchase", async () => {
+		await expect(new ChipPaymentProvider(SETTINGS).readCallback(signedCallback({ hello: "world" }))).resolves.toBeNull();
+	});
+
 	it("reports a refused call or an answer without a checkout as a provider error", async () => {
 		const gateway = scriptedHttp([
 			{ status: 400, body: "{}" },

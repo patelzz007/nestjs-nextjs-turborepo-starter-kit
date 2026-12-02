@@ -74,7 +74,7 @@ function isEligibleSuperAdmin(party: ImpersonationParty): boolean {
  */
 export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 	private readonly audits: ImpersonationAuditEntry[] = [];
-	private endedNow = false;
+	private endedNowAt: EpochMs | null = null;
 
 	private constructor(
 		private state: ImpersonationSessionState,
@@ -86,12 +86,13 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 	/**
 	 * Starts a session. Every rule of who may impersonate whom is checked here, in the order the API
 	 * has always reported them; `impersonatorHasLiveSession` was read under the impersonator's row lock.
+	 * Answers the session with the target it verified, typed as whatever party the caller passed.
 	 */
-	public static start(
+	public static start<TTarget extends ImpersonationParty>(
 		input: {
 			readonly id: string;
 			readonly impersonator: ImpersonationParty | null;
-			readonly target: ImpersonationParty | null;
+			readonly target: TTarget | null;
 			readonly targetUserId: string;
 			readonly impersonatorHasLiveSession: boolean;
 			/** The grants `assertImpersonationGrants` found covering every tenant of the target. */
@@ -100,7 +101,7 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 			readonly actionStartedAt: EpochMs;
 		},
 		now: EpochMs,
-	): ImpersonationSession {
+	): { readonly session: ImpersonationSession; readonly target: TTarget } {
 		const impersonator: ImpersonationParty | null = input.impersonator;
 		if (impersonator === null || !isEligibleSuperAdmin(impersonator)) {
 			throw new ImpersonatorNotSuperAdminError();
@@ -108,7 +109,7 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 		if (impersonator.userId === input.targetUserId) {
 			throw new CannotImpersonateSelfError();
 		}
-		const target: ImpersonationParty | null = input.target;
+		const target: TTarget | null = input.target;
 		if (target === null) {
 			throw new ImpersonationTargetNotFoundError();
 		}
@@ -138,7 +139,7 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 		);
 		session.audits.push({ action: ImpersonationAuditAction.START, ipAddress: input.origin.ipAddress, userAgent: input.origin.userAgent });
 		session.record(new ImpersonationStarted(impersonator.userId, target.userId, input.id, input.actionStartedAt, now));
-		return session;
+		return { session, target };
 	}
 
 	public static rehydrate(state: ImpersonationSessionState): ImpersonationSession {
@@ -148,14 +149,15 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 		return new ImpersonationSession(state, false);
 	}
 
-	/** Restoring the administrator at stop: they must still be an active SuperAdmin, or nothing is restored. */
-	public static assertImpersonatorRestorable(impersonator: ImpersonationParty | null): void {
+	/** Restoring the administrator at stop: they must still be an active SuperAdmin, or nothing is restored. Answers the verified party. */
+	public static assertImpersonatorRestorable<TParty extends ImpersonationParty>(impersonator: TParty | null): TParty {
 		if (impersonator === null) {
 			throw new ImpersonatorAccountNotFoundError();
 		}
 		if (!isEligibleSuperAdmin(impersonator)) {
 			throw new ImpersonatorNotEligibleError();
 		}
+		return impersonator;
 	}
 
 	public get id(): string {
@@ -172,7 +174,12 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 
 	/** Whether {@link ImpersonationSession.stop} ended the session in this unit of work (stored conditionally). */
 	public get wasEnded(): boolean {
-		return this.endedNow;
+		return this.endedNowAt !== null;
+	}
+
+	/** When {@link ImpersonationSession.stop} ended the session in this unit of work, or `null`. */
+	public get endedInThisUnit(): EpochMs | null {
+		return this.endedNowAt;
 	}
 
 	/** Live at `now`: not ended and not expired. */
@@ -189,7 +196,7 @@ export class ImpersonationSession extends AggregateRoot<IdentityEvent> {
 			throw new ImpersonationSessionInvalidError();
 		}
 		this.state = { ...this.state, endedAt: now, endedBy: claims.impersonatorId };
-		this.endedNow = true;
+		this.endedNowAt = now;
 		this.audits.push({ action: ImpersonationAuditAction.STOP, ipAddress: origin.ipAddress, userAgent: origin.userAgent });
 		this.record(new ImpersonationStopped(this.state.impersonatorId, this.state.targetUserId, this.state.id, actionStartedAt, now));
 	}

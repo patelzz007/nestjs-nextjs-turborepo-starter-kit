@@ -18,4 +18,9 @@ describe("getUserInitials", () => {
 	it("trims and collapses extra whitespace", () => {
 		expect(getUserInitials("  alex   morgan  ")).toBe("AM");
 	});
+
+	it("takes the first and last names of a longer name, and a placeholder for blanks only", () => {
+		expect(getUserInitials("Ada King Lovelace")).toBe("AL");
+		expect(getUserInitials("   ")).toBe("?");
+	});
 });

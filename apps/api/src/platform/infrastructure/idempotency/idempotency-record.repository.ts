@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Prisma, type IdempotencyRecordStatus } from "@prisma/client";
 import { JsonValueSchema, type JsonObject, type JsonValue } from "@workspace/shared";
 
@@ -50,7 +50,7 @@ export interface IdempotencyLease {
  */
 @Injectable()
 export class IdempotencyRecordRepository {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	/** Insert an IN_PROGRESS row owned by `lease`. Returns `false` when the (scope, key) row already exists. */
 	public async tryAcquire(key: IdempotencyRecordKey, lease: IdempotencyLease, leaseExpiresAtEpochMs: number, nowEpochMs: number): Promise<boolean> {

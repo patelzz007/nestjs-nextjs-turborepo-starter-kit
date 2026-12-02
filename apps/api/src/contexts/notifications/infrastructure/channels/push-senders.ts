@@ -2,6 +2,9 @@
 // notifications/infrastructure/channels/push-senders.ts — the push sender `PUSH_PROVIDER` selects (ADR 070)
 // ============================================
 
+import { CaughtValueSchema } from "@workspace/shared";
+
+import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import type { ChannelSendResult, PushMessage, PushSender, SilentSyncMessage } from "../../application/ports/channel-senders.port";
 import type { EmailTransport } from "../adapters/transports/email-transport";
 import type { ApnsPushSender } from "./apns-push.sender";
@@ -88,7 +91,7 @@ export class MailpitPushSender implements PushSender {
 			});
 			return { kind: "sent", providerMessageId: receipt.providerMessageId };
 		} catch (error) {
-			return { kind: "failed", retryable: true, error: error instanceof Error ? error.message : "Mailpit refused the push" };
+			return { kind: "failed", retryable: true, error: readCaughtErrorMessage(CaughtValueSchema.parse(error)) };
 		}
 	}
 

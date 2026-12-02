@@ -1,8 +1,8 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { API_DEPRECATED_VERSIONS, API_VERSION_OVERRIDE_HEADER, ApiVersionSchema, StringValueSchema, sunsetHeaderValue } from "@workspace/shared";
+import { API_DEPRECATED_VERSIONS, API_VERSION_OVERRIDE_HEADER, ApiVersionSchema, StringValueSchema, sunsetHeaderValue, type DeprecatedApiVersion } from "@workspace/shared";
 import { z } from "zod";
 
-import { HTTP_SERVER_ERROR_MIN_STATUS } from "../platform/application/errors/http-status";
+import { HTTP_CLIENT_ERROR_MIN_STATUS, HTTP_SERVER_ERROR_MIN_STATUS } from "../platform/application/errors/http-status";
 import { redactUrl } from "../platform/infrastructure/nest-logging/redaction";
 import { readFirstHeader, readReplyHeader } from "../platform/infrastructure/utils/http-headers";
 import { parsePreSerializationValue, serializePreSerializationValue, type PreSerializationPayload } from "../platform/infrastructure/utils/serialize-pre-serialization-value";
@@ -23,8 +23,23 @@ type CspNonce = z.output<typeof CspNonceSchema>;
 
 /** Per-route config tweaks applied in the onRoute hook. */
 interface FastifyRouteOptions {
-	readonly url?: string;
+	readonly url: string;
 	config?: Record<string, string | number | boolean>;
+}
+
+/**
+ * The status Fastify answers a failed request with: the error's own 4xx/5xx status, else 500. The `onError`
+ * hooks run BEFORE Fastify sets `reply.statusCode` (it still reads 200 there), so the hook must derive it.
+ */
+export function fastifyErrorStatus(error: { readonly statusCode?: number | undefined }): number {
+	const status: number | undefined = error.statusCode;
+	return status !== undefined && status >= HTTP_CLIENT_ERROR_MIN_STATUS ? status : HTTP_SERVER_ERROR_MIN_STATUS;
+}
+
+/** The `Sunset` header for a response served at `version` when that version is deprecated (ADR 094), else null. */
+export function sunsetHeaderFor(version: string, deprecations: readonly DeprecatedApiVersion[] = API_DEPRECATED_VERSIONS): string | null {
+	const deprecated = deprecations.find((entry) => entry.version === version);
+	return deprecated === undefined ? null : sunsetHeaderValue(deprecated.sunsetAt);
 }
 
 function readCspNonce(reply: object): CspNonce | undefined {
@@ -35,12 +50,15 @@ function readCspNonce(reply: object): CspNonce | undefined {
 	return parsed.success ? parsed.data : undefined;
 }
 
-/** Wires Fastify-native hooks for routing tweaks, tracing, access logs, and serialization. */
-export function registerFastifyHooks(app: NestFastifyApplication): void {
+/**
+ * Wires Fastify-native hooks for routing tweaks, tracing, access logs, and serialization. `deprecations`
+ * are the versions answered with a `Sunset` header (ADR 094).
+ */
+export function registerFastifyHooks(app: NestFastifyApplication, deprecations: readonly DeprecatedApiVersion[] = API_DEPRECATED_VERSIONS): void {
 	const server = app.getHttpAdapter().getInstance();
 
 	server.addHook("onRoute", (routeOptions: FastifyRouteOptions): void => {
-		const url: string = routeOptions.url ?? "";
+		const { url } = routeOptions;
 
 		if (url.includes("/stream") || url.includes("/events")) {
 			routeOptions.config = {
@@ -56,9 +74,9 @@ export function registerFastifyHooks(app: NestFastifyApplication): void {
 		const servedVersion: string | undefined = apiVersionOfUrl(request.url);
 		if (servedVersion !== undefined) {
 			reply.header("x-api-version", servedVersion);
-			const deprecated = API_DEPRECATED_VERSIONS.find((entry) => entry.version === servedVersion);
-			if (deprecated !== undefined) {
-				reply.header("Sunset", sunsetHeaderValue(deprecated.sunsetAt));
+			const sunset: string | null = sunsetHeaderFor(servedVersion, deprecations);
+			if (sunset !== null) {
+				reply.header("Sunset", sunset);
 			}
 		}
 		const contentType: string | undefined = readReplyHeader(reply.getHeader("content-type"));
@@ -98,11 +116,11 @@ export function registerFastifyHooks(app: NestFastifyApplication): void {
 		done();
 	});
 
-	server.addHook("onError", (request, reply, error, done): void => {
+	server.addHook("onError", (request, _reply, error, done): void => {
 		// Client errors (4xx: malformed JSON, oversized body, …) are already
 		// recorded by the onResponse access line and answered with the error
 		// envelope — only server failures deserve an error-level entry + stack.
-		if (reply.statusCode < HTTP_SERVER_ERROR_MIN_STATUS) {
+		if (fastifyErrorStatus(error) < HTTP_SERVER_ERROR_MIN_STATUS) {
 			done();
 			return;
 		}

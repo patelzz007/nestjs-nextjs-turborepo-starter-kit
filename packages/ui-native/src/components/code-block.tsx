@@ -31,6 +31,7 @@ import CopyIcon from "lucide-react-native/icons/copy";
 import * as React from "react";
 import { Pressable, ScrollView, Text, View, type ViewInstance } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import {
 	codeRows,
@@ -430,11 +431,9 @@ interface CodeLineRowProps {
 
 /** The text of a line that is one plain token (uncoloured code), drawn without a nested span. */
 function plainTextOf(line: CodeBlockLine): string | null {
-	const [only, ...rest] = line;
-	if (only === undefined) {
-		return EMPTY_LINE;
-	}
-	return rest.length === 0 && (only.role ?? "plain") === "plain" ? only.text || EMPTY_LINE : null;
+	// A line with no token at all reads as one empty plain token.
+	const only = itemAt<CodeBlockToken>(line, 0, { text: "" });
+	return line.length <= 1 && (only.role ?? "plain") === "plain" ? only.text || EMPTY_LINE : null;
 }
 
 /** One line of code: selectable, its tokens in their roles' colours, tinted when marked or selected, dimmed out of focus. */

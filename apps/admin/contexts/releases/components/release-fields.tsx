@@ -2,7 +2,6 @@
 
 import { PERCENTAGE_MAX, PERCENTAGE_MIN } from "@workspace/shared";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import * as React from "react";
 
 import { clampPercentage } from "./rule-editor/rollout-editor";
@@ -25,8 +24,7 @@ export function PercentInput({ id, label, value, onChange, className }: PercentI
 	);
 	return (
 		<div className={className ?? "space-y-1.5"}>
-			<Label htmlFor={id}>{label}</Label>
-			<Input id={id} type="number" inputMode="numeric" min={PERCENTAGE_MIN} max={PERCENTAGE_MAX} value={String(value)} onChange={handleChange} />
+			<Input id={id} label={label} type="number" inputMode="numeric" min={PERCENTAGE_MIN} max={PERCENTAGE_MAX} value={String(value)} onChange={handleChange} />
 		</div>
 	);
 }
@@ -41,7 +39,7 @@ export interface DateTimeInputProps {
 }
 
 /** A local date and time (controlled; empty means none). */
-export function DateTimeInput({ id, label, value, onChange, className }: DateTimeInputProps): React.JSX.Element {
+export function DateTimeInput({ id, label, value, onChange, className = "space-y-1.5" }: DateTimeInputProps): React.JSX.Element {
 	const handleChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
 			onChange(event.target.value);
@@ -49,9 +47,8 @@ export function DateTimeInput({ id, label, value, onChange, className }: DateTim
 		[onChange],
 	);
 	return (
-		<div className={className ?? "space-y-1.5"}>
-			<Label htmlFor={id}>{label}</Label>
-			<Input id={id} type="datetime-local" value={value} onChange={handleChange} />
+		<div className={className}>
+			<Input id={id} label={label} type="datetime-local" value={value} onChange={handleChange} />
 		</div>
 	);
 }

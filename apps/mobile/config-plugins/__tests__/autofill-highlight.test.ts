@@ -49,4 +49,20 @@ describe("withAutofillHighlightRemoved", () => {
 		expect(AndroidStylesModSchema.safeParse(config).success).toBe(true);
 		expect(withAutofillHighlightRemovedDefault).toBe(withAutofillHighlightRemoved);
 	});
+
+	it("takes the highlight out of the styles prebuild hands it", async () => {
+		const RunnableStylesModSchema = z.object({
+			mods: z.object({ android: z.object({ styles: z.function({ input: [z.looseObject({})], output: z.promise(z.looseObject({})) }) }) }),
+		});
+		const config = RunnableStylesModSchema.parse(withAutofillHighlightRemoved({ name: "Starter", slug: "starter" }));
+
+		const result = await config.mods.android.styles({
+			name: "Starter",
+			slug: "starter",
+			modResults: appStyles(),
+			modRequest: { platform: "android", modName: "styles", projectRoot: "/project", platformProjectRoot: "/project/android", introspect: true },
+		});
+
+		expect(JSON.stringify(result)).toContain(AUTOFILLED_HIGHLIGHT_ITEM);
+	});
 });

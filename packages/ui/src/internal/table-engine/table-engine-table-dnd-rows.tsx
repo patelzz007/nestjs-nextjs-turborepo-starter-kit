@@ -12,7 +12,7 @@
 // receives dnd-kit's event and the consumer updates its data.
 // ============================================================
 
-import { isBrowserRuntime } from "@workspace/shared";
+import { itemAt } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { useTableEngine, type TableEngineCell, type TableEngineCoreTable, type TableEngineGridVisitor } from "./table-engine";
 import {
@@ -324,7 +324,11 @@ function isFillCell(cell: Element): boolean {
  * in would make it wider than the row), its height, and each cell's inline
  * padding (a td cannot render narrower than its own padding).
  */
-export function measureTableEngineDndRow(container: HTMLElement, id: UniqueIdentifier): TableEngineDndCarriedRow | null {
+export function measureTableEngineDndRow(container: HTMLElement | null, id: UniqueIdentifier): TableEngineDndCarriedRow | null {
+	// The drag starts from the mounted viewport; a caller measuring before it mounts gets nothing.
+	if (container === null) {
+		return null;
+	}
 	const head = container.querySelector("thead tr");
 	if (head === null) {
 		return null;
@@ -352,33 +356,34 @@ interface TableEngineTableDndRowOverlayProps<TData extends RowData> {
 	readonly carried: TableEngineDndCarriedRow;
 }
 
+/** A body cell's own inline padding (`px-3`), for a cell the measurement did not reach. */
+const UNMEASURED_CELL_PADDING: TableEngineDndCarriedRow["padding"][number] = { start: "0.75rem", end: "0.75rem" };
+
 function TableEngineTableDndRowOverlay<TData extends RowData>({ row, carried }: TableEngineTableDndRowOverlayProps<TData>): React.JSX.Element {
 	const cells = row.getVisibleCells();
 	const tableStyle = React.useMemo((): React.CSSProperties => ({ width: carried.width, tableLayout: "fixed" }), [carried.width]);
 	const rowStyle = React.useMemo((): React.CSSProperties => ({ height: carried.height > 0 ? carried.height : undefined }), [carried.height]);
-	const cellStyles = cells.map((cell, index): { readonly td: React.CSSProperties; readonly inner: React.CSSProperties; readonly measured: boolean } => {
-		const padding = carried.padding.at(index);
+	// The measurement holds one width and one padding per data cell of this same row; the column's own size and the
+	// default cell padding stand in should the two ever disagree.
+	const cellViews = cells.map((cell, index) => {
+		const padding = itemAt(carried.padding, index, UNMEASURED_CELL_PADDING);
 		return {
-			// Falls back to the column's own size so a header/cell count mismatch degrades to a real width.
-			td: { width: carried.columns.at(index) ?? cell.column.getSize() },
-			inner: { paddingInlineStart: padding?.start, paddingInlineEnd: padding?.end },
-			measured: padding !== undefined,
+			cell,
+			td: { width: itemAt(carried.columns, index, cell.column.getSize()) },
+			inner: { paddingInlineStart: padding.start, paddingInlineEnd: padding.end },
 		};
 	});
 	return (
 		<table aria-hidden="true" style={tableStyle} className="pointer-events-none cursor-grabbing rounded-md border border-border bg-background shadow-lg">
 			<tbody>
 				<tr style={rowStyle} className="[&>td]:p-0 [&>td]:align-middle">
-					{cells.map((cell, index) => {
-						const styles = cellStyles.at(index);
-						return (
-							<td key={cell.id} style={styles?.td}>
-								<div className={cn("truncate", styles?.measured === true ? undefined : "px-3")} style={styles?.inner}>
-									{renderTableEngineCellContent(cell)}
-								</div>
-							</td>
-						);
-					})}
+					{cellViews.map(({ cell, td, inner }) => (
+						<td key={cell.id} style={td}>
+							<div className="truncate" style={inner}>
+								{renderTableEngineCellContent(cell)}
+							</div>
+						</td>
+					))}
 				</tr>
 			</tbody>
 		</table>
@@ -389,8 +394,9 @@ function subscribeToNothing(): () => void {
 	return (): void => undefined;
 }
 
+/** The client snapshot: `useSyncExternalStore` reads it only in a browser, the server snapshot below everywhere else. */
 function getPortalTarget(): HTMLElement | null {
-	return isBrowserRuntime() ? document.body : null;
+	return document.body;
 }
 
 function getServerPortalTarget(): HTMLElement | null {
@@ -502,8 +508,7 @@ function TableEngineTableDndRowsInner<TData extends RowData>({
 
 	const handleDragStart = React.useCallback(
 		(event: DragStartEvent): void => {
-			const container = containerRef.current;
-			setCarried(container === null ? null : measureTableEngineDndRow(container, event.active.id));
+			setCarried(measureTableEngineDndRow(containerRef.current, event.active.id));
 			onDragStart?.(event);
 		},
 		[onDragStart],

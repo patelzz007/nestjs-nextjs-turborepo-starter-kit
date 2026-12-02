@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
+import { UiKitLabelsProvider } from "@workspace/ui/components/ui-kit-labels-provider";
+import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +46,20 @@ function Page({ label, showLabel }: PageProps): React.JSX.Element {
 function trailText(): string | null {
 	return screen.getByTestId("trail").textContent;
 }
+
+describe("WebBreadcrumbProvider without a chosen language", () => {
+	it("builds the trail in English", () => {
+		pathnameMock.mockReturnValue(rewardDetailPath("reward-1"));
+		// The kit's English copy alone, with no language state above it.
+		render(
+			<UiKitLabelsProvider labels={UI_KIT_LABELS_EN}>
+				<Page label="Free coffee" showLabel />
+			</UiKitLabelsProvider>,
+		);
+
+		expect(trailText()).toBe("Browse Rewards › Free coffee");
+	});
+});
 
 describe("WebBreadcrumbTailLabel", () => {
 	it("names the final crumb after the entity when the label is known at first render", () => {

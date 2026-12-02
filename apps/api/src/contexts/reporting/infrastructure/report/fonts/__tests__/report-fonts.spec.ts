@@ -154,6 +154,20 @@ describe("ReportFontRegistry", () => {
 		}
 	});
 
+	it("refuses a font collection, and a font that cannot draw its family's sample text", () => {
+		const directory = mkdtempSync(join(tmpdir(), "report-fonts-"));
+		try {
+			const families = copiedFamilies(directory);
+			// The 12-byte header of an empty TrueType collection (`ttcf`, version 1.0, no fonts).
+			writeFileSync(families.find((family) => family.key === "han")?.files.bold.url ?? new URL("file:///missing"), Buffer.from("74746366000100000000000000", "hex"));
+			expect(() => new ReportFontRegistry(families)).toThrow(/a font collection/u);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+		const latinDrawsHan = REPORT_FONT_FAMILIES.map((family) => (family.key === FALLBACK_FONT_KEY ? { ...family, sampleText: "Aa 中" } : family));
+		expect(() => new ReportFontRegistry(latinDrawsHan)).toThrow(/no glyph for 中/u);
+	});
+
 	it("needs a fallback family", () => {
 		expect(() => new ReportFontRegistry(REPORT_FONT_FAMILIES.filter((family) => family.key !== FALLBACK_FONT_KEY))).toThrow(ReportFontInvalidError);
 	});

@@ -12,6 +12,7 @@ import {
 	KanbanItemTypeSchema,
 	kanbanTypesOnBoard,
 	LIST_SLOT_INDEX,
+	mapValue,
 	type Envelope,
 	type KanbanBoard,
 	type KanbanBoardKind,
@@ -59,7 +60,7 @@ import {
 	type KanbanView,
 } from "../url-state/kanban-board";
 import { columnHeadingOf, KanbanBoardColumns, KanbanWipBadge, type KanbanColumnHeading, type KanbanColumnStep } from "./kanban-board-columns";
-import { finishWarningFor, KanbanFinishWarningDialog, type KanbanFinishWarning } from "./kanban-finish-warning-dialog";
+import { finishWarningFor, KanbanFinishWarningDialog, type KanbanPendingFinish } from "./kanban-finish-warning-dialog";
 import { KanbanMoveToDialog, type KanbanMoveTarget } from "./kanban-move-to-dialog";
 import { KanbanRollupStrip } from "./kanban-rollup-strip";
 import { CreateKanbanTaskDialog } from "./create-kanban-task-dialog";
@@ -90,6 +91,11 @@ const DEFAULT_NEW_TYPE: Readonly<Record<KanbanBoardKind, KanbanItemType>> = { PL
 
 /** One shared track for the column grid, so swimlanes line up under the header row. */
 const COLUMN_GRID = "grid min-w-full auto-cols-[minmax(17rem,1fr)] grid-flow-col gap-3";
+
+/** A card move into a done column, held back until the person confirms it. */
+interface PendingBoardFinish extends KanbanPendingFinish {
+	readonly move: MoveKanbanTaskInput & { readonly taskId: string };
+}
 
 function taskHref(taskId: string): string {
 	return ROUTES.kanban.task(taskId);
@@ -159,8 +165,8 @@ function LaneSection({
 	const display = KANBAN_TYPE_DISPLAY[laneType];
 	const count = Object.values(lane.value).flat().length;
 	const title = lane.owner?.title ?? `No ${display.label.toLowerCase()}`;
-	// A lane's slice must hold every column the board has, even the empty ones, for the drop targets.
-	const value = React.useMemo((): KanbanBoardValue => Object.fromEntries(columns.map((column) => [column.id, lane.value[column.id] ?? []])), [columns, lane.value]);
+	// A lane's slice holds every column the board has, even the empty ones, for the drop targets (`groupIntoLanes`).
+	const { value } = lane;
 	const handleValueChange = React.useCallback(
 		(next: KanbanBoardValue): void => {
 			onValueChange(replaceLane(shown, lane.key, next, laneType));
@@ -279,9 +285,7 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 	const [collapsedLanes, setCollapsedLanes] = React.useState<ReadonlySet<string>>(new Set());
 	const [moveTarget, setMoveTarget] = React.useState<KanbanMoveTarget | null>(null);
 	// A move into a done column with work still open under the item, waiting for the person to confirm it.
-	const [pendingFinish, setPendingFinish] = React.useState<{ readonly warning: KanbanFinishWarning; readonly move: MoveKanbanTaskInput & { readonly taskId: string } } | null>(
-		null,
-	);
+	const [pendingFinish, setPendingFinish] = React.useState<PendingBoardFinish | null>(null);
 
 	const boardKey = apiRouter.kanban.board.queryKey({ board: boardKind });
 	const onMoved = React.useCallback(
@@ -345,12 +349,13 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 		},
 		[columns, moveTask, taskById],
 	);
-	const confirmFinish = React.useCallback((): void => {
-		if (pendingFinish !== null) {
-			moveTask.mutate(pendingFinish.move);
-		}
-		setPendingFinish(null);
-	}, [moveTask, pendingFinish]);
+	const confirmFinish = React.useCallback(
+		(pending: PendingBoardFinish): void => {
+			moveTask.mutate(pending.move);
+			setPendingFinish(null);
+		},
+		[moveTask],
+	);
 	const cancelFinish = React.useCallback((): void => {
 		setPendingFinish(null);
 		setDragPreview(null);
@@ -409,21 +414,18 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 	);
 	const handleSetWipLimit = React.useCallback(
 		(columnId: string): void => {
-			const column = columns.find((candidate) => candidate.id === columnId);
+			const column = board?.columns.find((candidate) => candidate.id === columnId);
 			if (column !== undefined) {
-				setWipTarget({ columnId, title: column.title, wipLimit: column.wipLimit });
+				setWipTarget({ columnId, title: column.title, wipLimit: columnHeadingOf(column).wipLimit, version: column.version });
 			}
 		},
-		[columns],
+		[board],
 	);
 	const saveWipLimit = React.useCallback(
-		(columnId: string, wipLimit: number | null): void => {
-			const version = versionOfColumn(columnId);
-			if (version !== undefined) {
-				updateColumn.mutate({ columnId, wipLimit, version });
-			}
+		(target: KanbanWipLimitTarget, wipLimit: number | null): void => {
+			updateColumn.mutate({ columnId: target.columnId, wipLimit, version: target.version });
 		},
-		[updateColumn, versionOfColumn],
+		[updateColumn],
 	);
 	const closeWipLimit = React.useCallback((): void => {
 		setWipTarget(null);
@@ -603,6 +605,7 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 	// Column order is the whole board's: rearranging is offered only while every card is shown, outside swimlanes.
 	const canDragColumns = canManageColumns && !hasActiveFilters(filters) && laneType === null && !isBusy;
 	const shown = dragPreview ?? arranged;
+	const shownCounts = new Map(Object.entries(shown).map(([columnId, tasks]): [string, number] => [columnId, tasks.length]));
 	const cardActions = React.useMemo(
 		(): KanbanCardActions => ({
 			onMoveTo: canMoveTasks ? openMoveTo : undefined,
@@ -613,15 +616,16 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 		[canMoveTasks, handleMoveToColumn, isBusy, openMoveTo, showSubtaskCards, showSubtasks, toggleSubtasks],
 	);
 	const lanes = React.useMemo((): readonly KanbanLane[] => (laneType === null ? [] : groupIntoLanes(shown, laneType)), [laneType, shown]);
-	const columnOfTask = React.useMemo((): ReadonlyMap<string, KanbanColumnHeading> => {
-		const headings = new Map(columns.map((column) => [column.id, column]));
-		return new Map(
-			Object.entries(serverValue).flatMap(([columnId, tasks]) => {
-				const heading = headings.get(columnId);
-				return heading === undefined ? [] : tasks.map((task): [string, KanbanColumnHeading] => [task.id, heading]);
-			}),
-		);
-	}, [columns, serverValue]);
+	const columnOfTask = React.useMemo(
+		(): ReadonlyMap<string, KanbanColumnHeading> =>
+			new Map(
+				(board?.columns ?? []).flatMap((column) => {
+					const heading = columnHeadingOf(column);
+					return column.tasks.map((task): [string, KanbanColumnHeading] => [task.id, heading]);
+				}),
+			),
+		[board],
+	);
 	const expandAllLanes = React.useCallback((): void => {
 		setCollapsedLanes(new Set());
 	}, []);
@@ -658,7 +662,7 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 						{columns.map((column) => (
 							<div key={column.id} className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-2.5">
 								<h2 className="truncate text-sm font-semibold text-foreground/80">{column.title}</h2>
-								<span className="text-xs text-muted-foreground tabular-nums">{itemCountLabel(shown[column.id]?.length ?? 0)}</span>
+								<span className="text-xs text-muted-foreground tabular-nums">{itemCountLabel(mapValue(shownCounts, column.id, 0))}</span>
 								<KanbanWipBadge column={column} />
 							</div>
 						))}
@@ -767,7 +771,7 @@ export function KanbanBoardView({ initialBoard }: KanbanBoardViewProps): React.J
 			<ImportKanbanTasksDialog open={isImportOpen} board={boardKind} columns={board?.columns ?? []} onClose={closeImport} />
 			<KanbanWipLimitDialog target={wipTarget} isPending={updateColumn.isPending} onSave={saveWipLimit} onClose={closeWipLimit} />
 			<KanbanMoveToDialog target={moveTarget} onClose={closeMoveTo} onMoved={handleMoved} />
-			<KanbanFinishWarningDialog warning={pendingFinish?.warning ?? null} onConfirm={confirmFinish} onCancel={cancelFinish} />
+			<KanbanFinishWarningDialog pending={pendingFinish} onConfirm={confirmFinish} onCancel={cancelFinish} />
 		</div>
 	);
 }

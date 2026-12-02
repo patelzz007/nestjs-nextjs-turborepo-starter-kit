@@ -1,4 +1,5 @@
-import { Module, type Provider, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type Provider, type OnModuleInit } from "@nestjs/common";
+import type { ErasureSystemTransactions } from "../../platform/infrastructure/personal-data/erasure-helpers";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import { kanbanEraser } from "./infrastructure/personal-data/kanban-erasure";
 import type { Prisma } from "@prisma/client";
@@ -115,8 +116,8 @@ const QUERY_HANDLERS: readonly Provider[] = [ListKanbanPeopleHandler, GetKanbanA
 })
 export class KanbanModule implements OnModuleInit {
 	public constructor(
-		private readonly erasure: PersonalDataErasureRegistry,
-		private readonly erasureTransactions: TenantTransactionService,
+		@Inject(PersonalDataErasureRegistry) private readonly erasure: Pick<PersonalDataErasureRegistry, "registerEraser">,
+		@Inject(TenantTransactionService) private readonly erasureTransactions: ErasureSystemTransactions,
 	) {}
 
 	/** Registers this context's part of account erasure (ADR 077). */

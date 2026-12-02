@@ -72,6 +72,7 @@ const DAY_FILE_PATTERN = /^transactions-(?<day>\d{4}-\d{2}-\d{2})\.txt$/;
 
 /** A wall-clock reading written as ISO (`2026-10-26T20:06:44.442Z`), split into `2026-10-26` and `20:06:44.442`. */
 const ISO_TIME_PATTERN = /^(?<day>\d{4}-\d{2}-\d{2})T(?<time>[\d:.]+)Z$/;
+const IsoTimeGroupsSchema = z.object({ day: z.string(), time: z.string() });
 
 /** Minutes in an hour, for the `+08:00` offset. */
 const MINUTES_PER_HOUR = 60;
@@ -101,16 +102,25 @@ export function readableTime(epochMs: number, timeZone: string): string {
 	// The zone's wall clock to the second; the offset is how far it is from the instant's own second.
 	const wallClockMs: number = wallClockDateInTimeZone(epochMs, timeZone).getTime();
 	const offsetMinutes: number = Math.round((wallClockMs - (epochMs - millisecond)) / MS_PER_MINUTE);
-	const iso: string = new Date(wallClockMs + millisecond).toISOString();
-	const groups = ISO_TIME_PATTERN.exec(iso)?.groups;
-	const local: string = groups?.day === undefined || groups.time === undefined ? iso : `${groups.day} ${groups.time}`;
-	return `${local} ${offsetText(offsetMinutes)}`;
+	// `toISOString` always writes `YYYY-MM-DDTHH:mm:ss.sssZ`, so the pattern always matches.
+	const { day, time } = IsoTimeGroupsSchema.parse(ISO_TIME_PATTERN.exec(new Date(wallClockMs + millisecond).toISOString())?.groups);
+	return `${day} ${time} ${offsetText(offsetMinutes)}`;
+}
+
+/** The parts that are set (not null, not empty). */
+function setParts(parts: readonly (string | null)[]): string[] {
+	return parts.filter((part: string | null): part is string => part !== null && part !== "");
 }
 
 /** The set parts joined by `separator`, or `null` when none is set. */
 function joined(parts: readonly (string | null)[], separator: string): string | null {
-	const set: string[] = parts.filter((part: string | null): part is string => part !== null && part !== "");
+	const set: string[] = setParts(parts);
 	return set.length === 0 ? null : set.join(separator);
+}
+
+/** `first`, then the set parts of `rest`, joined by `separator`. */
+function joinedAfter(first: string, rest: readonly (string | null)[], separator: string): string {
+	return [first, ...setParts(rest)].join(separator);
 }
 
 /** `admin app, Chrome 140 on macOS 15 (DESKTOP)`. */
@@ -118,13 +128,13 @@ function clientLine(entry: HttpAuditEntry): string {
 	const software: string | null = joined([joined([entry.browserName, entry.browserVersion], " "), joined([entry.osName, entry.osVersion], " ")], " on ");
 	const device: string | null = entry.deviceType === null ? null : `(${entry.deviceType})`;
 	const app: string = entry.clientType === null ? "app not named (no X-Client-Type)" : `${entry.clientType} app`;
-	return joined([app, joined([software ?? (entry.userAgent === null ? "no User-Agent" : null), device], " ")], ", ") ?? app;
+	return joinedAfter(app, [joined([software ?? (entry.userAgent === null ? "no User-Agent" : null), device], " ")], ", ");
 }
 
 /** `IP 203.0.113.7 (PUBLIC), Kuala Lumpur, Selangor, MY`. */
 function networkLine(entry: HttpAuditEntry): string {
 	const ip: string = entry.ipAddress === null ? "IP not recorded" : `IP ${entry.ipAddress}${entry.ipScope === null ? "" : ` (${entry.ipScope})`}`;
-	return joined([ip, entry.geoCity, entry.geoRegion, entry.geoCountry], ", ") ?? ip;
+	return joinedAfter(ip, [entry.geoCity, entry.geoRegion, entry.geoCountry], ", ");
 }
 
 /** `PrismaClientKnownRequestError [P2025]: Record to update not found.` — the message's own line breaks become continuation lines. */
@@ -153,14 +163,11 @@ function httpWhoLines(entry: HttpAuditEntry): string[] {
 		const identity = entry.actorIdentity;
 		lines.push(identity === null ? "a signed-in user (name not recorded)" : identity.fullName === null ? `<${identity.email}>` : `${identity.fullName} <${identity.email}>`);
 		lines.push(
-			joined(
-				[
-					`user ${entry.actorUserId}`,
-					entry.sessionId === null ? "no device session" : `session ${entry.sessionId}`,
-					entry.authMethod === null ? null : `signed in with ${entry.authMethod}`,
-				],
+			joinedAfter(
+				`user ${entry.actorUserId}`,
+				[entry.sessionId === null ? "no device session" : `session ${entry.sessionId}`, entry.authMethod === null ? null : `signed in with ${entry.authMethod}`],
 				", ",
-			) ?? `user ${entry.actorUserId}`,
+			),
 		);
 	} else if (entry.apiKeyId !== null) {
 		lines.push(`API key ${entry.apiKeyId}${entry.terminalId === null ? "" : `, POS terminal ${entry.terminalId}`}`);
@@ -214,15 +221,11 @@ function tenantLines(entry: HttpAuditEntry, origin: SystemCommandRowOrigin | nul
 }
 
 function traceLines(entry: HttpAuditEntry): string[] {
-	const ids: string =
-		joined(
-			[
-				`correlation ${entry.correlationId}`,
-				entry.traceId === entry.correlationId ? null : `trace ${entry.traceId}`,
-				entry.idempotencyKey === null ? null : `idempotency key ${entry.idempotencyKey}`,
-			],
-			", ",
-		) ?? `correlation ${entry.correlationId}`;
+	const ids: string = joinedAfter(
+		`correlation ${entry.correlationId}`,
+		[entry.traceId === entry.correlationId ? null : `trace ${entry.traceId}`, entry.idempotencyKey === null ? null : `idempotency key ${entry.idempotencyKey}`],
+		", ",
+	);
 	return entry.systemOperations.length === 0 ? [ids] : [ids, `system operations: ${entry.systemOperations.join(", ")}`];
 }
 

@@ -335,3 +335,66 @@ describe("PdfViewer — document actions", () => {
 		expect(screen.queryByRole("button", { name: DEFAULT_PDF_VIEWER_LABELS.moreActions })).toBeNull();
 	});
 });
+
+describe("PdfViewer — edges", () => {
+	it("draws its pages without a test id, and offers no other app when it was given no way to one", async () => {
+		const renderPage = instantRenderer();
+		const view = await render(<PdfViewer state={THREE_PAGES} renderPage={renderPage} testID={VIEWER} />);
+		await layOut();
+		await view.rerender(<PdfViewer state={THREE_PAGES} renderPage={renderPage} />);
+		expect(screen.queryByTestId(`${VIEWER}-page-1`)).toBeNull();
+		expect(renderPage).toHaveBeenCalled();
+
+		await render(<PdfViewer state={{ status: "external" }} renderPage={instantRenderer()} />);
+		expect(screen.queryByRole("button", { name: DEFAULT_PDF_VIEWER_LABELS.openExternally })).toBeNull();
+	});
+
+	it("keeps its size when laid out again at the same size, and takes a new height", async () => {
+		await renderViewer(THREE_PAGES, instantRenderer());
+		await layOut();
+		await layOut();
+		await fireEvent(screen.getByTestId(`${VIEWER}-viewport`), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: VIEWPORT.width, height: 500 } } });
+
+		expect(screen.getByTestId(`${VIEWER}-viewport`)).toBeOnTheScreen();
+	});
+
+	it("drops a page drawn after the viewer left, and a search that failed after a newer one began", async () => {
+		const pending: { reject: (reason: Error) => void } = { reject: (): void => undefined };
+		const late: { resolve: (uri: string) => void; reject: (reason: Error) => void }[] = [];
+		const renderPage = jest.fn(
+			(): Promise<string> =>
+				new Promise((resolve, reject): void => {
+					late.push({ resolve, reject });
+				}),
+		);
+		const onSearch = jest
+			.fn<Promise<readonly PdfTextMatch[]>, [string]>()
+			.mockImplementationOnce(
+				(): Promise<readonly PdfTextMatch[]> =>
+					new Promise((_resolve, reject): void => {
+						pending.reject = reject;
+					}),
+			)
+			.mockResolvedValue([]);
+		await renderViewer(THREE_PAGES, renderPage, { onSearch });
+		await layOut();
+
+		await searchFor("first");
+		await searchFor("second");
+		await act(async (): Promise<void> => {
+			pending.reject(new Error("engine"));
+			await Promise.resolve();
+		});
+		expect(screen.queryByText(DEFAULT_PDF_VIEWER_LABELS.searchFailed)).toBeNull();
+
+		await screen.unmount();
+		const [drawn, broken] = late;
+		await act(async (): Promise<void> => {
+			drawn?.resolve("file:///late.png");
+			broken?.reject(new Error("gone"));
+			await Promise.resolve();
+		});
+		expect(renderPage).toHaveBeenCalledTimes(late.length);
+		expect(late.length).toBeGreaterThan(1);
+	});
+});

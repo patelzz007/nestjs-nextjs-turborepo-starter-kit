@@ -17,7 +17,7 @@ import {
 	RecordTenantCustomerOnRewardClaimed,
 } from "../application/event-handlers/in-transaction/record-tenant-customer.in-transaction-handlers";
 import { ClaimsIntegrationEventsMapper } from "./outbox/claims-integration-events.mapper";
-import { ClaimsScopeFactory } from "./persistence/claims-scope.factory";
+import { ClaimsScopeFactory, type ClaimsNotificationsFactory } from "./persistence/claims-scope.factory";
 
 /**
  * Claims' mechanism-1 reactions to other contexts' events, written in the producing transaction (the
@@ -27,9 +27,9 @@ import { ClaimsScopeFactory } from "./persistence/claims-scope.factory";
 @Injectable()
 export class ClaimsRegistrations implements OnModuleInit {
 	public constructor(
-		@Inject(InTransactionEventRegistry) private readonly handlers: InTransactionEventRegistry<Prisma.TransactionClient>,
-		private readonly notifications: NotificationsTransactionalPortsFactory,
-		private readonly mappers: IntegrationEventMapperRegistry,
+		@Inject(InTransactionEventRegistry) private readonly handlers: Pick<InTransactionEventRegistry<Prisma.TransactionClient>, "register">,
+		@Inject(NotificationsTransactionalPortsFactory) private readonly notifications: ClaimsNotificationsFactory,
+		@Inject(IntegrationEventMapperRegistry) private readonly mappers: Pick<IntegrationEventMapperRegistry, "register">,
 		@Inject(CLAIM_CODES) private readonly codes: ClaimCodesPort,
 		@Inject(CLAIM_ID_GENERATOR) private readonly ids: ClaimIdGenerator,
 	) {}

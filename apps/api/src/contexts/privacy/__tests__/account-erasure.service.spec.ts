@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { ActorContextSchema, systemActor, type ActorContext } from "../../../platform/application/actor-context";
 import type { Clock } from "../../../platform/application/clock.port";
 import { PersonalDataErasureRegistry, type ErasureAccountGateway } from "../../../platform/application/personal-data/personal-data-erasure.registry";
+import { CompleteDueErasuresCommand } from "../application/commands/complete-due-erasures/complete-due-erasures.command";
+import { CompleteDueErasuresHandler } from "../application/commands/complete-due-erasures/complete-due-erasures.handler";
 import type { AccountErasureRecord, AccountErasureStore, NewAccountErasure } from "../application/ports/account-erasure.store";
 import { ACCOUNT_ERASURE_GRACE_MS, AccountErasureService } from "../application/services/account-erasure.service";
 
@@ -68,6 +70,7 @@ interface Harness {
 	readonly steps: string[];
 	readonly clock: { now: Clock["now"]; set: (at: number) => void };
 	readonly blocked: Set<string>;
+	readonly emails: Map<string, string>;
 }
 
 function harness(failingEraser = false): Harness {
@@ -107,7 +110,7 @@ function harness(failingEraser = false): Harness {
 	registry.registerBlocker({ name: "ownership", blockers: (userId) => Promise.resolve(blocked.has(userId) ? ["You own a business."] : []) });
 	let id = 0;
 	const service = new AccountErasureService({ store, registry, clock, ids: { next: (): string => `erasure-${String((id += 1))}` } });
-	return { service, store, steps, clock, blocked };
+	return { service, store, steps, clock, blocked, emails };
 }
 
 describe("AccountErasureService: asking", () => {
@@ -176,5 +179,57 @@ describe("AccountErasureService: carrying out", () => {
 		failingRun.clock.set(NOW + ACCOUNT_ERASURE_GRACE_MS);
 		await expect(failingRun.service.completeDue(CRON)).resolves.toStrictEqual({ completed: 0, failed: 1, blocked: 0 });
 		expect(failingRun.store.rows.get(request.id)?.status).toBe("PENDING");
+	});
+
+	it("only completes the bookkeeping when the account is already a tombstone (a rerun after a crash)", async () => {
+		const { service, store, steps, clock, emails } = harness();
+		const request = await service.requestOwn(person("alice"), PASSWORD);
+		emails.delete("alice");
+		clock.set(NOW + ACCOUNT_ERASURE_GRACE_MS);
+		steps.length = 0;
+
+		await expect(service.completeDue(CRON)).resolves.toStrictEqual({ completed: 1, failed: 0, blocked: 0 });
+		expect(store.masked).toStrictEqual([]);
+		expect(steps).toStrictEqual([]);
+		expect(store.rows.get(request.id)?.status).toBe("COMPLETED");
+	});
+
+	it("runs the due erasures through the command handler", async () => {
+		const { service, clock } = harness();
+		await service.requestOwn(person("alice"), PASSWORD);
+		clock.set(NOW + ACCOUNT_ERASURE_GRACE_MS);
+
+		await expect(new CompleteDueErasuresHandler(service).execute(new CompleteDueErasuresCommand(CRON))).resolves.toStrictEqual({ completed: 1, failed: 0, blocked: 0 });
+	});
+});
+
+describe("AccountErasureService: support's view", () => {
+	it("answers no request for an account that never asked, on either view", async () => {
+		const { service } = harness();
+		await expect(service.ownStatus(person("alice"))).resolves.toBeNull();
+		await expect(service.statusOf(person("support"), "alice")).resolves.toBeNull();
+	});
+
+	it("shows support a completed erasure with when it was carried out", async () => {
+		const { service, clock } = harness();
+		await service.requestBySupport(person("support"), "bob", "Asked by email on 2 Nov");
+		clock.set(NOW + ACCOUNT_ERASURE_GRACE_MS);
+		await service.completeDue(CRON);
+
+		await expect(service.statusOf(person("support"), "bob")).resolves.toMatchObject({ status: "COMPLETED", completedAt: NOW + ACCOUNT_ERASURE_GRACE_MS });
+	});
+
+	it("lets support cancel someone's open request, recording who cancelled", async () => {
+		const { service, store } = harness();
+		const request = await service.requestOwn(person("alice"), PASSWORD);
+
+		await expect(service.cancelBySupport(person("support"), "alice")).resolves.toMatchObject({ status: "CANCELLED", cancelledAt: NOW });
+		expect(store.rows.get(request.id)?.cancelledByUserId).toBe("support");
+	});
+
+	it("refuses to ask for an account that does not exist", async () => {
+		const { service, store } = harness();
+		await expect(service.requestBySupport(person("support"), "ghost", "Asked by phone")).rejects.toMatchObject({ code: "NOT_FOUND" });
+		expect(store.rows.size).toBe(0);
 	});
 });

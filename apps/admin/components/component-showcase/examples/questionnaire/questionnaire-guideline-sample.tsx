@@ -19,6 +19,7 @@ import {
 	QuestionnaireTitle,
 	type QuestionnaireItemDefinition,
 } from "@workspace/ui/components/questionnaire";
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import * as React from "react";
 
 /** One choice: what is stored and what people read. */
@@ -46,9 +47,13 @@ export function GuidelineQuestionnaire({ questions }: { readonly questions: read
 		(): readonly QuestionnaireItemDefinition[] => questions.map(({ name, required }: GuidelineQuestion): QuestionnaireItemDefinition => ({ name, required })),
 		[questions],
 	);
-	const [first] = questions;
+	const firstName = itemAt(
+		questions.map((question: GuidelineQuestion): string => question.name),
+		LIST_SLOT_INDEX.first,
+		"",
+	);
 	return (
-		<Questionnaire className="w-full max-w-md" defaultItem={first?.name ?? ""} items={items} onSubmit={preventSubmit}>
+		<Questionnaire className="w-full max-w-md" defaultItem={firstName} items={items} onSubmit={preventSubmit}>
 			<Card>
 				{questions.map((question: GuidelineQuestion): React.JSX.Element => (
 					<QuestionnaireItem key={question.name} aria-labelledby={`${titleId}-${question.name}`} name={question.name} required={question.required}>

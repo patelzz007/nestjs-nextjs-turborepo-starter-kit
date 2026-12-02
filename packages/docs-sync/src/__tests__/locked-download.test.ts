@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { AssetRefusedError, downloadImage, MAX_ASSET_BYTES, type DownloadEnvironment } from "../locked-download.ts";
+import { AssetRefusedError, downloadImage, LIVE_DOWNLOAD_ENVIRONMENT, MAX_ASSET_BYTES, type DownloadEnvironment } from "../locked-download.ts";
 
 const HOSTS: ReadonlySet<string> = new Set(["files.example"]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -126,6 +126,49 @@ describe("downloadImage", () => {
 		).rejects.toThrow("byte limit");
 	});
 
+	it.each([
+		["image/jpeg", "jpg", [0xff, 0xd8, 0xff, 0x00]],
+		["image/gif", "gif", [0x47, 0x49, 0x46, 0x38, 0x39]],
+		["image/webp", "webp", [0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]],
+		["image/avif", "avif", [0x00, 0x00, 0x00, 0x00, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]],
+	])("accepts a real %s file", async (contentType, extension, bytes) => {
+		await expect(
+			downloadImage(
+				URL_OK,
+				HOSTS,
+				environment(() => image(new Uint8Array(bytes), contentType)),
+			),
+		).resolves.toMatchObject({ extension });
+	});
+
+	it("refuses a RIFF file that is not a WebP", async () => {
+		const riff = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45]);
+		await expect(
+			downloadImage(
+				URL_OK,
+				HOSTS,
+				environment(() => image(riff, "image/webp")),
+			),
+		).rejects.toThrow("its contents are not");
+	});
+
+	it("refuses an answer with no body, or with no type", async () => {
+		await expect(
+			downloadImage(
+				URL_OK,
+				HOSTS,
+				environment(() => new Response(null, { status: 200, headers: { "content-type": "image/png" } })),
+			),
+		).rejects.toThrow("The file was empty");
+		await expect(
+			downloadImage(
+				URL_OK,
+				HOSTS,
+				environment(() => new Response(PNG, { status: 200 })),
+			),
+		).rejects.toThrow('Files of type "" are not accepted');
+	});
+
 	it("reads the type with its parameters", async () => {
 		await expect(
 			downloadImage(
@@ -134,5 +177,25 @@ describe("downloadImage", () => {
 				environment(() => image(PNG, "IMAGE/PNG; charset=binary")),
 			),
 		).resolves.toMatchObject({ extension: "png" });
+	});
+});
+
+describe("LIVE_DOWNLOAD_ENVIRONMENT", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("resolves a host name to every address it has", async () => {
+		await expect(LIVE_DOWNLOAD_ENVIRONMENT.resolveHost("localhost")).resolves.toContainEqual(expect.stringMatching(/^(?:127\.0\.0\.1|::1)$/u));
+	});
+
+	it("fetches through the global fetch, passing the request on", async () => {
+		const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(image());
+		vi.stubGlobal("fetch", fetch);
+		const init: RequestInit = { redirect: "manual" };
+
+		await LIVE_DOWNLOAD_ENVIRONMENT.fetch(URL_OK, init);
+
+		expect(fetch).toHaveBeenCalledWith(URL_OK, init);
 	});
 });

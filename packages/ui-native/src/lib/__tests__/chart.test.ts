@@ -103,6 +103,10 @@ describe("stackedTotals", () => {
 			[9, 12],
 		]);
 	});
+
+	it("stacks a point the series below does not have onto nothing", () => {
+		expect(stackedTotals([[1], [3, 4]])).toEqual([[1], [4, 4]]);
+	});
 });
 
 describe("chartBarPath", () => {

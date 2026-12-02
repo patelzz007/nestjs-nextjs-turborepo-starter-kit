@@ -17,7 +17,7 @@ const storedLineSchema = z.object({
 	total: z.number().nonnegative(),
 });
 
-type StoredLine = z.output<typeof storedLineSchema>;
+export type StoredLine = z.output<typeof storedLineSchema>;
 
 const LINES: readonly StoredLine[] = storedLineSchema.array().parse([
 	{ id: "b-1", item: "Laptops", quantity: 4, unitPrice: 1450, total: 5800 },
@@ -50,7 +50,8 @@ const COLUMNS: SpreadsheetColumns<StoredLine> = [
 	},
 ];
 
-function applyChanges(lines: readonly StoredLine[], change: SpreadsheetCellsChange<StoredLine>): readonly StoredLine[] {
+/** The stored lines with each write that still makes a valid line applied; a write the schema refuses is dropped. */
+export function applyChanges(lines: readonly StoredLine[], change: SpreadsheetCellsChange<StoredLine>): readonly StoredLine[] {
 	const written = new Map<string, StoredLine>();
 	for (const { rowId, columnId, value } of change.changes) {
 		const current = written.get(rowId) ?? lines.find((line) => line.id === rowId);

@@ -70,6 +70,30 @@ describe("CompleteFileUploadHandler", () => {
 		expect(uow.committed.map((entry) => entry.actor.tenantId)).toEqual([ORG_ID]);
 	});
 
+	it("completes a personal file in the uploader's own scope", async () => {
+		const { handler, uow } = setup(storedFileState({ tenantId: null }));
+
+		await handler.execute(complete());
+
+		expect(uow.committed.map((entry) => entry.actor)).toEqual([userActor()]);
+	});
+
+	it("answers 409 when the file was deleted while its bytes were being verified", async () => {
+		const { handler, files, dispatcher } = setup();
+		files.findLive = (): Promise<null> => Promise.resolve(null);
+
+		await expect(handler.execute(complete())).rejects.toBeInstanceOf(FileUploadAlreadyCompletedError);
+		expect(dispatcher.scans).toEqual([]);
+	});
+
+	it("is not found when the completed file can no longer be read back", async () => {
+		const { handler, reads, files } = setup();
+		reads.hidden.add(FILE_ID);
+
+		await expect(handler.execute(complete())).rejects.toMatchObject({ code: "FILE_NOT_FOUND" });
+		expect(files.status(FILE_ID)).toBe("SCANNING");
+	});
+
 	it("is not found for a file someone else uploaded — existence never leaks — and nothing is read or dispatched", async () => {
 		const { handler, storage, dispatcher } = setup();
 

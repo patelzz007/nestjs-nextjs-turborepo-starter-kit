@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
+
 /** AES-256-GCM, the only cipher tenant envelope encryption uses. */
 const ALGORITHM = "aes-256-gcm";
 /** 96-bit IV — the GCM-recommended nonce size. */
@@ -55,7 +57,7 @@ export function gcmDecrypt(key: Buffer, envelope: GcmEnvelope, aad?: Buffer): Bu
 	try {
 		return Buffer.concat([decipher.update(envelope.data), decipher.final()]);
 	} catch (error) {
-		throw new GcmEnvelopeError(`Envelope failed authentication: ${error instanceof Error ? error.message : "decipher error"}`);
+		throw new GcmEnvelopeError(`Envelope failed authentication: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 	}
 }
 

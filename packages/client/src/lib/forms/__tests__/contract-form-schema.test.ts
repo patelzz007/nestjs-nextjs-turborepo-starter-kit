@@ -15,6 +15,11 @@ describe("form input converters", () => {
 		expect(NullableTextInputSchema.parse("  Kopi  ")).toBe("Kopi");
 		expect(NullableTextInputSchema.parse("   ")).toBeNull();
 		expect(OptionalTextInputSchema.parse("")).toBeUndefined();
+		expect(OptionalTextInputSchema.parse(" Teh ")).toBe("Teh");
+	});
+
+	it("reads a filled nullable number", () => {
+		expect(NullableNumberInputSchema.parse(" 7 ")).toBe(7);
 	});
 
 	it("reads numbers from text, reporting a blank required one as missing (never 0)", () => {

@@ -57,7 +57,7 @@ export class MerchantVerification extends AggregateRoot<TenantsDomainEvent> {
 	public static rehydrate(state: MerchantVerificationState): MerchantVerification {
 		const parsed = KybStatusSchema.safeParse(state.kybStatus);
 		if (!parsed.success) {
-			throw new CorruptAggregateStateError("tenant", state.tenantId);
+			throw new CorruptAggregateStateError("merchant_verification", state.tenantId);
 		}
 		return new MerchantVerification(state.tenantId, parsed.data);
 	}

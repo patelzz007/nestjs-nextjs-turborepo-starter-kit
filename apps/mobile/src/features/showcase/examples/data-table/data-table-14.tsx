@@ -6,7 +6,6 @@
 
 import type {
 	DataTableBulkSelectionContext,
-	DataTableCellScalar,
 	DataTableCheckboxConfig,
 	DataTablePersistedPrefs,
 	DataTablePersistedPrefsPatch,
@@ -16,7 +15,7 @@ import { DataTable, type DataTableAction, type DataTableBoundAction, type DataTa
 import { DataTableCard, type DataTableCardField } from "@workspace/ui-native/components/data-table-card";
 import type { LucideIcon } from "@workspace/ui-native/components/icon";
 import { SegmentedControl, type SegmentedOption } from "@workspace/ui-native/components/segmented-control";
-import type { NativeDataTableLabels } from "@workspace/ui-native/lib/data-table";
+import type { DataTableEditedCell, NativeDataTableLabels } from "@workspace/ui-native/lib/data-table";
 import CircleCheckIcon from "lucide-react-native/icons/circle-check";
 import CopyIcon from "lucide-react-native/icons/copy";
 import EyeIcon from "lucide-react-native/icons/eye";
@@ -26,6 +25,7 @@ import * as React from "react";
 import { View } from "react-native";
 
 import { useToast } from "../../../toast/facade";
+import { lookupOr } from "../example-support";
 import { reorderSections } from "./data-table-7";
 import { type DocumentSection, DOCUMENT_SECTIONS, SECTION_COLUMNS, SECTION_PAGINATION, SectionStatusBadge, STATUS_FILTER, TYPE_FILTER } from "./data-table-sample";
 
@@ -60,7 +60,9 @@ const SESSION_STORAGE: DataTableStorageAdapter = {
 	},
 };
 
-function isSectionField(columnId: string): columnId is "header" | "target" | "limit" | "reviewer" {
+type SectionField = "header" | "target" | "limit" | "reviewer";
+
+function isSectionField(columnId: string): columnId is SectionField {
 	return EDITABLE_COLUMNS.includes(columnId);
 }
 
@@ -166,23 +168,25 @@ export function DataTable14Example(): React.JSX.Element {
 	);
 	// The table reports the column id and the row: the edit lands on the record by its id.
 	const handleCellEdit = React.useCallback(
-		(_rowIndex: number, columnId: string, value: DataTableCellScalar, row: DocumentSection): void => {
-			if (!isSectionField(columnId)) {
-				return;
-			}
-			const text = value === null ? "" : String(value);
-			setRows((current): readonly DocumentSection[] => current.map((item): DocumentSection => (item.id === row.id ? { ...item, [columnId]: text } : item)));
-			toast.success(`${COLUMN_LABELS[columnId] ?? columnId} → ${text}`, { title: `Updated “${row.header}”` });
+		(_rowIndex: number, columnId: string, value: DataTableEditedCell, row: DocumentSection): void => {
+			const text = String(value);
+			// Only the editable columns are edited: the check narrows the id to a field the record has.
+			[columnId].filter(isSectionField).forEach((field: SectionField): void => {
+				setRows((current): readonly DocumentSection[] => current.map((item): DocumentSection => (item.id === row.id ? { ...item, [field]: text } : item)));
+				toast.success(`${lookupOr(COLUMN_LABELS, field, field)} → ${text}`, { title: `Updated “${row.header}”` });
+			});
 		},
 		[toast],
 	);
 	const handleRowReorder = React.useCallback(
 		(fromIndex: number, toIndex: number, visibleRows: DocumentSection[]): void => {
 			setRows((current): readonly DocumentSection[] => reorderSections(current, visibleRows, fromIndex, toIndex));
-			const moved = visibleRows.at(fromIndex);
-			if (moved !== undefined) {
-				toast.success(`Reordered “${moved.header}”`);
-			}
+			// The table reports a row it shows, so the moved one is always there.
+			[visibleRows.at(fromIndex)]
+				.filter((moved) => moved !== undefined)
+				.forEach((moved: DocumentSection): void => {
+					toast.success(`Reordered “${moved.header}”`);
+				});
 		},
 		[toast],
 	);

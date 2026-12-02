@@ -35,6 +35,18 @@ export function filePathFor(slug: string, collection: DocsCollection): string {
 	return collection === "blog" ? `${DOCS_ROOT}/${BLOG_FOLDER}/${slug}${MARKDOWN_EXTENSION}` : `${DOCS_ROOT}/${slug}${MARKDOWN_EXTENSION}`;
 }
 
+/** Where the docs site serves the guide covers `pnpm docs:covers` draws (`docs/images/covers/`). */
+export const GUIDE_COVER_URL_FOLDER = "/images/covers/";
+export const GUIDE_COVER_EXTENSION = ".webp";
+
+/**
+ * A guide's cover: always the card drawn for that guide, named after its slug. A writer's cover in a source (a Notion
+ * page cover) is that same card uploaded, so the synced guide keeps this address rather than a copy of the image.
+ */
+export function guideCoverUrlFor(slug: string): string {
+	return `${GUIDE_COVER_URL_FOLDER}${slug}${GUIDE_COVER_EXTENSION}`;
+}
+
 /** The site address of a page. */
 export function siteUrlFor(slug: string, collection: DocsCollection): string {
 	return collection === "blog" ? `/blog/${slug}` : `/docs/${slug}`;

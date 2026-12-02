@@ -53,6 +53,53 @@ function showAvatarSuccess(title: string): void {
 	toastMessage.success({ title });
 }
 
+interface PersonalDetailsCardProps {
+	readonly profile: OwnProfile;
+	readonly isImpersonating: boolean;
+}
+
+/** The loaded profile's photo and name, saved at the version the form was loaded at. */
+function PersonalDetailsCard({ profile, isImpersonating }: PersonalDetailsCardProps): React.JSX.Element {
+	const updateProfile = useUpdateOwnProfile({
+		onSuccess: (saved: OwnProfile): void => {
+			toastMessage.success({ title: "Profile saved", description: saved.fullName });
+		},
+		onError: (error: Error): void => {
+			toastMutationError("Could not save your profile", error, UPDATE_PROFILE_ERROR_MESSAGES);
+		},
+	});
+	const { mutate } = updateProfile;
+	const { version } = profile;
+	const handleSubmit = React.useCallback(
+		(values: OwnProfileEditableFields): void => {
+			// The version the form was loaded at: the API refuses the write if the profile changed since.
+			mutate({ ...values, version });
+		},
+		[mutate, version],
+	);
+
+	return (
+		<Card>
+			<CardHeader>
+				<CardTitle>Personal details</CardTitle>
+				<CardDescription>
+					{isImpersonating ? "You are impersonating this user: the profile is read-only." : "Your name and photo are shown to your team and in the emails you send."}
+				</CardDescription>
+			</CardHeader>
+			<CardContent className="space-y-6">
+				<ProfileAvatarEditor profile={profile} isReadOnly={isImpersonating} onSuccess={showAvatarSuccess} onError={toastAvatarError} />
+				<ProfileForm
+					key={`${profile.id}:${String(profile.version)}`}
+					initialValues={{ fullName: profile.fullName }}
+					isPending={updateProfile.isPending}
+					isReadOnly={isImpersonating}
+					onSubmit={handleSubmit}
+				/>
+			</CardContent>
+		</Card>
+	);
+}
+
 const NO_ROLES: readonly SlimRoleResponse[] = [];
 const NO_PERMISSIONS: readonly PermissionDetailsResponse[] = [];
 
@@ -66,26 +113,7 @@ export function ProfileView({ initialProfile }: ProfileViewProps): React.JSX.Ele
 	const roles = session?.roles ?? NO_ROLES;
 	const permissions = session?.permissions ?? NO_PERMISSIONS;
 	const access = React.useMemo(() => summarizeAccess(permissions), [permissions]);
-	const updateProfile = useUpdateOwnProfile({
-		onSuccess: (profile: OwnProfile): void => {
-			toastMessage.success({ title: "Profile saved", description: profile.fullName });
-		},
-		onError: (error: Error): void => {
-			toastMutationError("Could not save your profile", error, UPDATE_PROFILE_ERROR_MESSAGES);
-		},
-	});
 	const profile = profileQuery.data?.data;
-
-	const handleSubmit = React.useCallback(
-		(values: OwnProfileEditableFields): void => {
-			if (profile === undefined) {
-				return;
-			}
-			// The version the form was loaded at: the API refuses the write if the profile changed since.
-			updateProfile.mutate({ ...values, version: profile.version });
-		},
-		[profile, updateProfile],
-	);
 
 	if (profile === undefined) {
 		return profileQuery.isError ? (
@@ -105,24 +133,7 @@ export function ProfileView({ initialProfile }: ProfileViewProps): React.JSX.Ele
 			<ProfileIdentityHeader profile={profile} roles={roles} permissionCount={access.permissionCount} isImpersonating={isImpersonating} />
 			<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
 				<div className="flex min-w-0 flex-col gap-6">
-					<Card>
-						<CardHeader>
-							<CardTitle>Personal details</CardTitle>
-							<CardDescription>
-								{isImpersonating ? "You are impersonating this user: the profile is read-only." : "Your name and photo are shown to your team and in the emails you send."}
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-6">
-							<ProfileAvatarEditor profile={profile} isReadOnly={isImpersonating} onSuccess={showAvatarSuccess} onError={toastAvatarError} />
-							<ProfileForm
-								key={`${profile.id}:${String(profile.version)}`}
-								initialValues={{ fullName: profile.fullName }}
-								isPending={updateProfile.isPending}
-								isReadOnly={isImpersonating}
-								onSubmit={handleSubmit}
-							/>
-						</CardContent>
-					</Card>
+					<PersonalDetailsCard profile={profile} isImpersonating={isImpersonating} />
 					<ProfileDemoDates />
 				</div>
 				<ProfileAccessPanel roles={roles} access={access} className="lg:sticky lg:top-6" />

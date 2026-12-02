@@ -12,13 +12,13 @@ const SIZES: readonly NativeSelectOption<string>[] = [
 ];
 
 export function Pagination12Example(): React.JSX.Element {
-	const [size, setSize] = React.useState<string | null>("25");
+	const [size, setSize] = React.useState<string>("25");
 	const [page, setPage] = React.useState(1);
-	const perPage = Number(size ?? "25");
+	const perPage = Number(size);
 	const pageCount = Math.ceil(ROW_COUNT / perPage);
 	const from = (page - 1) * perPage + 1;
 	const to = Math.min(page * perPage, ROW_COUNT);
-	const changeSize = React.useCallback((next: string | null): void => {
+	const changeSize = React.useCallback((next: string): void => {
 		setSize(next);
 		setPage(1);
 	}, []);

@@ -1,11 +1,13 @@
 import { spawn } from "node:child_process";
-import type { Readable } from "node:stream";
+import type { Readable, Writable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 
 import { Prisma } from "@prisma/client";
-import { Client } from "pg";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 import { z } from "zod";
 
 import type { RestoreDrillChecks, RestoreDrillPort } from "../../application/ports/restore-drill.port";
+import { pgConnection, type PgConnect } from "./pg-connection";
 import { pgEnvironment } from "./pg-dump.adapter";
 
 const RESTORE_ARGS: readonly string[] = ["--no-owner", "--no-privileges", "--exit-on-error"];
@@ -27,6 +29,28 @@ export function restoreDrillDatabaseName(at: number): string {
 	return `restore_drill_${String(at)}`;
 }
 
+/** Streams the dump into pg_restore; resolves null once all of it went in, or why it could not. */
+async function feed(dump: Readable, input: Writable): Promise<string | null> {
+	try {
+		await pipeline(dump, input);
+		return null;
+	} catch (error) {
+		return `feeding pg_restore failed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`;
+	}
+}
+
+/** Why the restore failed (pg_restore's own words first), or null when it exited cleanly on the whole dump. */
+function restoreFailure(code: number | null, stderr: string, inputFailure: string | null): string | null {
+	if (code === 0 && inputFailure === null) {
+		return null;
+	}
+	const excerpt: string = stderr.trim().slice(0, STDERR_EXCERPT_LENGTH);
+	if (excerpt !== "") {
+		return excerpt;
+	}
+	return inputFailure ?? `exited with ${String(code)}`;
+}
+
 /** Quotes an identifier for SQL (`"name"`, doubling quotes). */
 function quoteIdentifier(name: string): string {
 	return `"${name.replaceAll('"', '""')}"`;
@@ -42,6 +66,7 @@ export class PgRestoreDrillAdapter implements RestoreDrillPort {
 		/** Where `pg_restore` is looked up (the API's own `PATH`). */
 		private readonly searchPath: string,
 		private readonly now: () => number = Date.now,
+		private readonly connect: PgConnect = pgConnection,
 	) {}
 
 	public availability(): { readonly ready: true } | { readonly ready: false; readonly reason: string } {
@@ -54,7 +79,7 @@ export class PgRestoreDrillAdapter implements RestoreDrillPort {
 			return { tablesChecked: 0, rowsRestored: 0, migration: null, failures: ["RESTORE_DRILL_DATABASE_URL is not set"] };
 		}
 		const name = restoreDrillDatabaseName(this.now());
-		const admin = new Client({ connectionString: url });
+		const admin = this.connect(url);
 		await admin.connect();
 		try {
 			await admin.query(`CREATE DATABASE ${quoteIdentifier(name)}`);
@@ -81,23 +106,24 @@ export class PgRestoreDrillAdapter implements RestoreDrillPort {
 			child.stderr.on("data", (chunk: Buffer): void => {
 				stderr += chunk.toString();
 			});
+			// `pipeline` owns both ends: a dump that breaks (or a pg_restore that stops reading) ends the input and is
+			// reported here, never left as an unhandled stream error.
+			const fed: Promise<string | null> = feed(dump, child.stdin);
 			child.once("error", (error: Error): void => {
 				resolve(error.message);
 			});
 			child.once("close", (code: number | null): void => {
-				resolve(code === 0 ? null : stderr.trim().slice(0, STDERR_EXCERPT_LENGTH) || `exited with ${String(code)}`);
+				void fed.then((inputFailure: string | null): void => {
+					resolve(restoreFailure(code, stderr, inputFailure));
+				});
 			});
-			dump.on("error", (error: Error): void => {
-				child.stdin.destroy(error);
-			});
-			dump.pipe(child.stdin);
 		});
 	}
 
 	private async check(url: string, database: string): Promise<RestoreDrillChecks> {
 		const restoredUrl = new URL(url);
 		restoredUrl.pathname = `/${database}`;
-		const db = new Client({ connectionString: restoredUrl.toString() });
+		const db = this.connect(restoredUrl.toString());
 		await db.connect();
 		try {
 			const failures: string[] = [];

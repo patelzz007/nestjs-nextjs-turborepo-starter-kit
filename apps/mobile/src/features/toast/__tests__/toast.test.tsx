@@ -170,6 +170,9 @@ function RichHarness({ work }: { readonly work: Promise<string> }): React.JSX.El
 			<Pressable accessibilityRole="button" accessibilityLabel="Run" onPress={run}>
 				<Text>Run</Text>
 			</Pressable>
+			<Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={toast.dismissCurrent}>
+				<Text>Close</Text>
+			</Pressable>
 			<ToastHost top={100} bottom={40} />
 		</>
 	);
@@ -201,6 +204,20 @@ describe("ToastHost options", () => {
 		await fireEvent.press(screen.getByRole("button", { name: "Rewrite" }));
 		expect(screen.getByText("Restored.")).toBeOnTheScreen();
 		expect(screen.queryByText("Archived 3 files.")).toBeNull();
+	});
+
+	it("closes the toast on show from an action, and does nothing with none on show", async () => {
+		await render(
+			<ToastStoreProvider store={createToastStore()}>
+				<RichHarness work={Promise.resolve("acme")} />
+			</ToastStoreProvider>,
+		);
+		await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+		expect(screen.queryByTestId("app-toast")).toBeNull();
+		await fireEvent.press(screen.getByRole("button", { name: "Keep" }));
+		expect(screen.getByTestId("app-toast")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+		expect(screen.queryByTestId("app-toast")).toBeNull();
 	});
 
 	it("shows a loading toast that turns into the work's outcome", async () => {

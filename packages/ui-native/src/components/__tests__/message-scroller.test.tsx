@@ -61,6 +61,7 @@ function Readout(): React.JSX.Element {
 	const visibility = useMessageScrollerVisibility();
 	const { scrollToMessage, scrollToStart } = useMessageScroller();
 	const toFirst = React.useCallback((): void => {
+		scrollToMessage("q1");
 		scrollToMessage("q1", { align: "center" });
 		scrollToMessage("a2", { align: "end", animated: false });
 		scrollToMessage("missing");
@@ -198,7 +199,18 @@ describe("MessageScroller", () => {
 		expect(scrollTo).not.toHaveBeenCalled();
 
 		await fireEvent.press(screen.getByTestId("readout"));
-		expect(scrollTo).toHaveBeenCalledTimes(3);
+		expect(scrollTo).toHaveBeenCalledTimes(4);
+	});
+
+	it("forgets a message removed before it was ever laid out, and ignores a content size that did not change", async () => {
+		const { rerender } = await render(<Transcript />);
+		await rerender(<Transcript turns={TURNS.slice(0, 1)} />);
+		await layOut(TURNS.slice(0, 1));
+		scrollTo.mockClear();
+		await fireEvent(screen.getByTestId("viewport"), "contentSizeChange", 320, HEIGHT);
+
+		expect(scrollTo).not.toHaveBeenCalled();
+		expect(screen.getByTestId("readout")).toHaveTextContent(/q1/u);
 	});
 
 	it("forgets a removed message, and refuses parts or hooks outside a provider", async () => {

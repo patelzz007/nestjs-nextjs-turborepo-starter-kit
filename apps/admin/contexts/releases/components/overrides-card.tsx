@@ -16,11 +16,6 @@ import { formatWhen, OVERRIDE_UNIT_LABELS } from "../lib/release-labels";
 import { ReasonActionForm } from "./reason-action-form";
 
 const NO_SUBJECT = "";
-const NO_ERRORS: readonly FormFieldError[] = [];
-
-function noop(): void {
-	// The search box only narrows the picker; leaving it changes nothing.
-}
 
 const OverrideFormSchema = z.object({ unit: FlagOverrideUnitSchema, subjectId: z.uuid({ error: "Pick who it's for" }), on: z.boolean(), reason: ChangeReasonSchema });
 /** A new override as the card hands it over: who, on or off, and why. */
@@ -157,7 +152,8 @@ function AddOverrideForm({ pending, onSet }: Pick<OverridesCardProps, "pending" 
 					<OptionSelectField id="override-unit" label="For a" value={field.state.value} options={FlagOverrideUnitSchema.options} onChange={changeUnit} labelOf={unitLabel} />
 				)}
 			</form.Field>
-			<TextField id="override-search" label="Search by name" value={search} onChange={setSearch} onBlur={noop} errors={NO_ERRORS} placeholder="Name, email or store" />
+			{/* The search box only narrows the picker: leaving it changes nothing. */}
+			<TextField id="override-search" label="Search by name" value={search} onChange={setSearch} placeholder="Name, email or store" />
 			<form.Subscribe selector={selectUnit}>
 				{(unit) => (
 					<form.Field name="subjectId">

@@ -36,6 +36,13 @@ describe("ServerEventParser", () => {
 			{ type: "message", data: "a\nb" },
 		]);
 	});
+
+	it("reads a field with no value, and leaves out fields it does not use", () => {
+		expect(new ServerEventParser().feed("id: 7\nretry: 1000\ndata\n\nevent\n\n")).toEqual([
+			{ type: "message", data: "" },
+			{ type: "", data: "" },
+		]);
+	});
 });
 
 describe("openServerEventStream", () => {
@@ -97,6 +104,58 @@ describe("openServerEventStream", () => {
 		await waitForState(states, "closed");
 		expect(fetch).toHaveBeenCalledTimes(2);
 		expect(refreshSession).toHaveBeenCalledTimes(2);
+	});
+
+	it("sends no bearer token when there is none, and stops waiting to reconnect as soon as it is closed", async () => {
+		const states: ServerEventStreamState[] = [];
+		const fetch = jest.fn<ReturnType<StreamingFetch>, Parameters<StreamingFetch>>().mockResolvedValue(answer(503));
+
+		const stream = openServerEventStream({
+			url: "https://api.example.com/events",
+			fetch,
+			getAccessToken: (): Promise<null> => Promise.resolve(null),
+			refreshSession: (): Promise<boolean> => Promise.resolve(true),
+			onEvent: (): void => undefined,
+			onState: (state: ServerEventStreamState): void => {
+				states.push(state);
+			},
+		});
+		await waitForState(states, "reconnecting");
+		stream.close();
+		await waitForState(states, "closed");
+
+		expect(fetch).toHaveBeenCalledWith("https://api.example.com/events", expect.objectContaining({ headers: { Accept: "text/event-stream" } }));
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("treats a request that fails outright (no answer at all) as refused, and tries again", async () => {
+		const states: ServerEventStreamState[] = [];
+		const fetch = jest
+			.fn<ReturnType<StreamingFetch>, Parameters<StreamingFetch>>()
+			.mockRejectedValueOnce(new TypeError("Network request failed"))
+			.mockResolvedValue(answer(503));
+
+		const stream = openServerEventStream({
+			url: "https://api.example.com/events",
+			fetch,
+			getAccessToken: (): Promise<null> => Promise.resolve(null),
+			refreshSession: (): Promise<boolean> => Promise.resolve(true),
+			onEvent: (): void => undefined,
+			onState: (state: ServerEventStreamState): void => {
+				states.push(state);
+			},
+			// A real turn of the event loop between attempts, so the test can close the stream between them.
+			wait: (): Promise<void> =>
+				new Promise<void>((resolve): void => {
+					setTimeout(resolve, 0);
+				}),
+		});
+		await waitForState(states, "reconnecting");
+		stream.close();
+		await waitForState(states, "closed");
+
+		expect(states.slice(0, 2)).toEqual(["connecting", "reconnecting"]);
+		expect(fetch.mock.calls.length).toBeGreaterThan(0);
 	});
 
 	it("backs off longer after each refused attempt, at most 30 s", () => {

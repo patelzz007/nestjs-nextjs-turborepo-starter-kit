@@ -3,9 +3,12 @@ import { Image } from "expo-image";
 import * as React from "react";
 import { Text, View } from "react-native";
 
-const PHOTOS: readonly { readonly id: string; readonly by: string; readonly uri: string }[] = Array.from({ length: 10 }, (_photo: undefined, index: number) => ({
+const PHOTOGRAPHERS: readonly string[] = ["Ornella Binni", "Tom Byrom", "Vladimir Malyavko", "Anna Auza", "Joel Filipe"];
+
+/** Two photos from each photographer, in turn. */
+const PHOTOS: readonly { readonly id: string; readonly by: string; readonly uri: string }[] = [...PHOTOGRAPHERS, ...PHOTOGRAPHERS].map((by: string, index: number) => ({
 	id: `photo-${String(index)}`,
-	by: ["Ornella Binni", "Tom Byrom", "Vladimir Malyavko", "Anna Auza", "Joel Filipe"].at(index % 5) ?? "",
+	by,
 	uri: `https://picsum.photos/seed/showcase-${String(index)}/300/400`,
 }));
 

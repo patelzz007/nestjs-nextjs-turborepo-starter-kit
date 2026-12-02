@@ -21,7 +21,7 @@ function toDescriptor(file: StoredFile): KybFileDescriptor {
 
 /** KYB evidence is stored by the files context; this adapter reaches it through files' published `StoredFileAccess`. */
 export class KybFilesAdapter implements KybFileAccessPort {
-	public constructor(private readonly files: StoredFileAccess) {}
+	public constructor(private readonly files: Pick<StoredFileAccess, "findLiveFiles" | "createDownloadUrl" | "createUploadUrl" | "completeUpload">) {}
 
 	public async describe(fileIds: readonly string[]): Promise<readonly KybFileDescriptor[]> {
 		return (await this.files.findLiveFiles(fileIds)).map(toDescriptor);
@@ -49,7 +49,7 @@ export class KybFilesAdapter implements KybFileAccessPort {
 export class TransactionKybFiles implements KybFilesInTransaction {
 	public constructor(
 		private readonly db: Prisma.TransactionClient,
-		private readonly files: StoredFileAccess,
+		private readonly files: Pick<StoredFileAccess, "findLiveFiles">,
 	) {}
 
 	public async describe(fileIds: readonly string[]): Promise<readonly KybFileDescriptor[]> {

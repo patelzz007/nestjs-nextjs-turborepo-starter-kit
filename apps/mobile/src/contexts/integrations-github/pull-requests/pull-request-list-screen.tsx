@@ -22,6 +22,7 @@ import { View } from "react-native";
 import { Button } from "@workspace/ui-native/components/button";
 import { Card } from "@workspace/ui-native/components/card";
 import { FilterChip, type FilterChipOption } from "@workspace/ui-native/components/filter-chip";
+import { LoadMoreButton } from "../../../components/load-more-button";
 import { Screen } from "../../../components/screen";
 import { Skeleton, SkeletonGroup, SkeletonText } from "@workspace/ui-native/components/skeleton";
 import { EmptyState, ErrorState } from "@workspace/ui-native/components/empty";
@@ -121,11 +122,6 @@ function PullRequestPage({ filter, state, cursor, isLast, nowMs, onLoadMore }: P
 		router.push(ROUTES.githubAccount);
 	}, [router]);
 	const nextCursor = page.data?.data.nextCursor ?? null;
-	const loadMore = React.useCallback((): void => {
-		if (nextCursor !== null) {
-			onLoadMore(nextCursor);
-		}
-	}, [nextCursor, onLoadMore]);
 
 	if (page.isPending) {
 		return <ListSkeleton />;
@@ -151,7 +147,7 @@ function PullRequestPage({ filter, state, cursor, isLast, nowMs, onLoadMore }: P
 			))}
 			{isLast && nextCursor !== null ? (
 				<View className="pt-4">
-					<Button label="Load more" variant="outline" onPress={loadMore} testID="pull-requests-load-more" />
+					<LoadMoreButton label="Load more" cursor={nextCursor} onLoadMore={onLoadMore} testID="pull-requests-load-more" />
 				</View>
 			) : null}
 		</View>

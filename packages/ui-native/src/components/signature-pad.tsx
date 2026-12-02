@@ -218,15 +218,13 @@ export const SignaturePad = React.memo(
 		);
 		const canDraw = React.useCallback((): boolean => inks, [inks]);
 		const keep = React.useCallback((): boolean => false, []);
+		// The pad claims a touch only while it inks (`canDraw`), so every grant starts a stroke.
 		const start = React.useCallback(
 			(event: GestureResponderEvent): void => {
-				if (!inks) {
-					return;
-				}
 				setCurrent([pointOf(event)]);
 				onDrawingChange?.(true);
 			},
-			[inks, onDrawingChange, pointOf],
+			[onDrawingChange, pointOf],
 		);
 		const move = React.useCallback(
 			(event: GestureResponderEvent): void => {

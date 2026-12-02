@@ -7,7 +7,6 @@
 import { MINUTES_PER_DAY } from "@workspace/shared";
 
 const MS_PER_MINUTE = 60_000;
-const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 const MINUTES_PER_HOUR = 60;
 const DAYS_PER_WEEK = 7;
 /** The digest goes out at 08:00 local time. */
@@ -24,10 +23,13 @@ export interface QuietHours {
 
 /** Minute of the local day and ISO weekday (1 = Monday … 7 = Sunday) at `epochMs` in `timeZone`. */
 export function localClock(epochMs: number, timeZone: string): { readonly minuteOfDay: number; readonly isoWeekday: number } {
-	const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date(epochMs));
-	const value = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part): boolean => part.type === type)?.value ?? "0";
+	// One field per formatter: each formats to exactly that field, so nothing has to be picked out of the parts.
+	const field = (options: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(epochMs);
 	const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-	return { minuteOfDay: Number(value("hour")) * MINUTES_PER_HOUR + Number(value("minute")), isoWeekday: weekdays.indexOf(value("weekday")) + 1 };
+	return {
+		minuteOfDay: Number(field({ hour: "2-digit", hourCycle: "h23" })) * MINUTES_PER_HOUR + Number(field({ minute: "2-digit" })),
+		isoWeekday: weekdays.indexOf(field({ weekday: "short" })) + 1,
+	};
 }
 
 /** Whether `minute` falls in a window that may wrap past midnight (22:00–07:00). */
@@ -62,7 +64,7 @@ export function nextDigestAt(epochMs: number, timeZone: string, frequency: "DAIL
 		days += (MONDAY - weekday + DAYS_PER_WEEK) % DAYS_PER_WEEK;
 	}
 	const roughly = epochMs + (days * MINUTES_PER_DAY + target - minuteOfDay) * MS_PER_MINUTE;
-	// Re-anchor on the local clock at the target (a DST shift of up to an hour in between).
+	// Re-anchor on the local clock at the target: a DST shift in between (one hour, or Troll's two) moves it by the shift.
 	const drift = localClock(roughly, timeZone).minuteOfDay - target;
-	return roughly - drift * MS_PER_MINUTE + (drift > MINUTES_PER_HOUR ? MS_PER_HOUR : 0);
+	return roughly - drift * MS_PER_MINUTE;
 }

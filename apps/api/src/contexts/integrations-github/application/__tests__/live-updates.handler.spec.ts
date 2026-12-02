@@ -222,6 +222,16 @@ describe("live updates on and off", () => {
 		expect(harness.store.subscriptions.get("octo-org/hello-world")?.githubHookId).toBe(99n);
 	});
 
+	it("keeps its hook when the repository's winning row already names that same hook", async () => {
+		const harness = await linked();
+		harness.store.racingHookId = 7n;
+
+		await enable(harness).execute(new EnableLiveUpdatesCommand(userActor(), REPO));
+
+		expect(harness.webhooks.deleted).toEqual([]);
+		expect(harness.store.subscriptions.get("octo-org/hello-world")?.githubHookId).toBe(7n);
+	});
+
 	it("never deletes the shared hook when GitHub handed back the same one", async () => {
 		const harness = await linked();
 		harness.webhooks.createFailures.push(new GithubWriteRejectedError("unprocessable", "Hook already exists on this repository", "Octo-Org/Hello-World", "Webhooks"));

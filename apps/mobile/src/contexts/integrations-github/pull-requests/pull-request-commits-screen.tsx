@@ -12,14 +12,15 @@ import { useRouter } from "expo-router";
 import { View } from "react-native";
 
 import { Avatar } from "@workspace/ui-native/components/avatar";
-import { Button } from "@workspace/ui-native/components/button";
 import { ChangeRow } from "../../../components/change-row";
+import { LoadMoreButton } from "../../../components/load-more-button";
 import { Screen } from "../../../components/screen";
 import { SkeletonGroup, SkeletonText } from "@workspace/ui-native/components/skeleton";
 import { EmptyState, ErrorState } from "@workspace/ui-native/components/empty";
 import { MutedText } from "@workspace/ui-native/components/text";
 import { useApi } from "../../../lib/api-context";
 import { errorMessageOf } from "../../../lib/error-messages";
+import { useCursorPages } from "../../../lib/use-cursor-pages";
 import { useNow } from "../../../lib/use-now";
 import { ROUTES } from "../../../runtime/routes";
 import { changeSummary, commitAuthorName, commitMeta, countOf, formatCount } from "../github/labels";
@@ -36,19 +37,16 @@ export interface PullRequestCommitsScreenProps {
 export function PullRequestCommitsScreen({ pullRequest }: PullRequestCommitsScreenProps): React.JSX.Element {
 	const queryClient = useQueryClient();
 	const nowMs = useNow({ intervalMs: RELATIVE_TIME_REFRESH_MS, running: true });
-	const [cursors, setCursors] = React.useState<readonly (string | undefined)[]>([undefined]);
+	const pages = useCursorPages();
 	const router = useRouter();
 	const [refreshing, setRefreshing] = React.useState(false);
 	const refresh = React.useCallback((): void => {
 		setRefreshing(true);
-		setCursors([undefined]);
+		pages.reset();
 		void refreshPullRequest(queryClient, pullRequest).finally((): void => {
 			setRefreshing(false);
 		});
-	}, [pullRequest, queryClient]);
-	const loadMore = React.useCallback((cursor: string): void => {
-		setCursors((current: readonly (string | undefined)[]): readonly (string | undefined)[] => (current.includes(cursor) ? current : [...current, cursor]));
-	}, []);
+	}, [pages, pullRequest, queryClient]);
 	const open = React.useCallback(
 		(commit: GithubCommit): void => {
 			router.push({ pathname: ROUTES.pullRequestCommit, params: toPullRequestCommitRouteParams({ ...pullRequest, sha: commit.sha }) });
@@ -58,15 +56,15 @@ export function PullRequestCommitsScreen({ pullRequest }: PullRequestCommitsScre
 	return (
 		<Screen refreshing={refreshing} onRefresh={refresh} testID="pull-request-commits">
 			<View>
-				{cursors.map((cursor: string | undefined, index: number): React.JSX.Element => (
+				{pages.cursors.map((cursor: string | undefined, index: number): React.JSX.Element => (
 					<CommitsPage
 						key={cursor ?? "first"}
 						pullRequest={pullRequest}
 						cursor={cursor}
-						isLast={index === cursors.length - 1}
+						isLast={index === pages.cursors.length - 1}
 						nowMs={nowMs}
 						onOpen={open}
-						onLoadMore={loadMore}
+						onLoadMore={pages.loadMore}
 					/>
 				))}
 			</View>
@@ -90,11 +88,6 @@ function CommitsPage({ pullRequest, cursor, isLast, nowMs, onOpen, onLoadMore }:
 		void page.refetch();
 	}, [page]);
 	const nextCursor = page.data?.data.nextCursor ?? null;
-	const loadMore = React.useCallback((): void => {
-		if (nextCursor !== null) {
-			onLoadMore(nextCursor);
-		}
-	}, [nextCursor, onLoadMore]);
 	if (page.isPending) {
 		return (
 			<SkeletonGroup accessibilityLabel="Loading the commits" className="gap-4">
@@ -118,7 +111,7 @@ function CommitsPage({ pullRequest, cursor, isLast, nowMs, onOpen, onLoadMore }:
 			))}
 			{isLast && nextCursor !== null ? (
 				<View className="pt-4">
-					<Button label="Load more" variant="outline" onPress={loadMore} />
+					<LoadMoreButton label="Load more" cursor={nextCursor} onLoadMore={onLoadMore} />
 				</View>
 			) : null}
 		</View>

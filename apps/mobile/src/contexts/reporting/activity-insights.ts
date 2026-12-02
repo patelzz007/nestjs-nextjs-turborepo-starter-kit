@@ -8,6 +8,8 @@
 import type { AnalyticsComparison, EpochMs, MerchantBusinessCategory } from "@workspace/shared";
 import { z } from "zod";
 
+import { itemAt } from "@workspace/ui-native/lib/array";
+
 /** The days of the week, Monday first (the API's week starts on Monday). */
 export const WeekdaySchema = z.enum(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
@@ -101,5 +103,6 @@ const MONDAY_OFFSET = 6;
 
 /** The UTC weekday of an instant. */
 export function weekdayOf(epochMs: number): Weekday {
-	return WeekdaySchema.options.at((new Date(epochMs).getUTCDay() + MONDAY_OFFSET) % DAYS_PER_WEEK) ?? "monday";
+	// The remainder is 0–6: always a weekday of the list.
+	return itemAt(WeekdaySchema.options, (new Date(epochMs).getUTCDay() + MONDAY_OFFSET) % DAYS_PER_WEEK, "monday");
 }

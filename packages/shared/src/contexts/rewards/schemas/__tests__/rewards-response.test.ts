@@ -3,7 +3,19 @@ import { describe, expect, it } from "vitest";
 import { epochMs } from "../../../../schemas/api/common";
 
 import { MerchantKybDocumentRecordSchema, MerchantKybProfileResponseSchema, type MerchantKybProfileResponse } from "../../../tenancy/schemas/merchant-kyb";
-import { MAX_REWARD_IMAGES, MerchantCreateRewardSchema, RewardResponseSchema, type RewardImageResponse, type RewardResponse } from "../reward";
+import {
+	epochMsToDateInput,
+	mapMerchantCreateRewardFormToInput,
+	mapRewardResponseToFormValues,
+	MAX_REWARD_IMAGES,
+	MerchantCreateRewardSchema,
+	MerchantRewardFormFieldsSchema,
+	parseRewardDateInputToEpochMs,
+	RewardResponseSchema,
+	type MerchantRewardFormValues,
+	type RewardImageResponse,
+	type RewardResponse,
+} from "../reward";
 import { KybDocumentScanStatusSchema } from "../../../tenancy/schemas/tenant-enums";
 import { RewardRulesResponseSchema, RewardRulesSchema, type RewardRules } from "../reward-enums";
 
@@ -203,5 +215,69 @@ describe("reward images on create", () => {
 		expect(issueMessages(ids)).toContain("Add up to 10 images");
 		expect(issueMessages([IMAGE_FILE_ID, IMAGE_FILE_ID])).toContain("Each image can be added once");
 		expect(issueMessages(["not-a-file"])).toContain("Upload the image again");
+	});
+
+	it("needs a referral pool when referrals are on, and a store when availability is limited", () => {
+		const messages = MerchantCreateRewardSchema.safeParse({
+			...request,
+			imageFileIds: [IMAGE_FILE_ID],
+			referralsEnabled: true,
+			locationScopeType: "SELECTED",
+		}).error?.issues.map((issue) => issue.message);
+		expect(messages).toStrictEqual(["referralPoolTotal is required when referrals are enabled", "Select at least one store when limiting reward availability"]);
+	});
+});
+
+describe("the merchant reward form", () => {
+	const FORM: MerchantRewardFormValues = {
+		rewardType: "FREE_ITEM",
+		title: "Free coffee",
+		description: "One free coffee",
+		imageFileIds: [IMAGE_FILE_ID],
+		rewardValue: REWARD_VALUE,
+		freeItem: { name: "Flat white", sku: "BEV-FLATWHITE-12OZ" },
+		startDate: "2026-11-01",
+		expiryDate: "2026-11-30",
+		quantityTotal: QUANTITY_TOTAL,
+		maxClaimsPerUser: MAX_USE_PER_USER,
+	};
+
+	it("refuses an expiry before the start", () => {
+		expect(MerchantRewardFormFieldsSchema.safeParse(FORM).success).toBe(true);
+		expect(MerchantRewardFormFieldsSchema.safeParse({ ...FORM, expiryDate: "2026-10-31" }).error?.issues.map((issue) => issue.message)).toStrictEqual([
+			"Expiry date must be on or after the start date",
+		]);
+	});
+
+	it("sends the minimum spend and the chosen stores only when the form has them", () => {
+		const input = mapMerchantCreateRewardFormToInput(
+			{ ...FORM, saveAsDraft: false, minPurchase: MIN_SPEND_MYR, locationScopeType: "SELECTED", locationIds: [TENANT_ID] },
+			"food",
+		);
+		expect(input).toMatchObject({ rules: { minSpendMyr: MIN_SPEND_MYR, maxUsePerUser: MAX_USE_PER_USER }, locationScopeType: "SELECTED", locationIds: [TENANT_ID] });
+		expect(mapMerchantCreateRewardFormToInput({ ...FORM, saveAsDraft: true }, "food")).toMatchObject({ rules: { maxUsePerUser: MAX_USE_PER_USER }, locationIds: [] });
+	});
+
+	it("reads dates as UTC days, and refuses a malformed one", () => {
+		expect(parseRewardDateInputToEpochMs("2026-11-01")).toBe(Date.UTC(2026, 10, 1));
+		expect(() => parseRewardDateInputToEpochMs("2026-11")).toThrow();
+		expect(epochMsToDateInput(epochMs(Date.UTC(2026, 0, 5)), "x")).toBe("2026-01-05");
+		expect(epochMsToDateInput(null, "2026-01-01")).toBe("2026-01-01");
+	});
+
+	it("loads a reward into the editor, its audience when it is for chosen customers", () => {
+		expect(mapRewardResponseToFormValues(reward)).toMatchObject({
+			freeItem: { name: "Flat white", sku: "BEV-FLATWHITE-12OZ" },
+			minPurchase: MIN_SPEND_MYR,
+			maxClaimsPerUser: MAX_USE_PER_USER,
+			expiryDate: "2026-08-10",
+			audienceCustomerIds: [],
+		});
+		const forChosen = mapRewardResponseToFormValues(
+			{ ...reward, freeItem: null, rules: null, termsConditions: "Dine-in only", audienceType: "SELECTED_CUSTOMERS", startDate: epochMs(CREATED_AT_MS) },
+			[TENANT_ID],
+		);
+		expect(forChosen).toMatchObject({ maxClaimsPerUser: 1, termsConditions: "Dine-in only", audienceCustomerIds: [TENANT_ID], startDate: "2026-08-09" });
+		expect(forChosen.freeItem).toBeUndefined();
 	});
 });

@@ -58,3 +58,22 @@ describe("resolveFileType", () => {
 		expect(resolveFileType("step")).toStrictEqual({ type: "step", category: "file", label: "STEP", tone: "neutral" });
 	});
 });
+
+describe("getFileType, MIME types and URLs at their edges", () => {
+	it("reads a storage key under a MIME family by its extension", () => {
+		expect(getFileType("image/avatars.user-1.png")).toBe("png");
+	});
+
+	it("counts a media subtype only inside its own family, and falls back to the family", () => {
+		// webm is a video extension, so audio/webm is plain audio.
+		expect(getFileType("audio/webm")).toBe("audio");
+		expect(getFileType("video/webm")).toBe("webm");
+		expect(getFileType("text/x-unheard-of")).toBe("txt");
+		expect(getFileType("model/x-unheard-of")).toBe("empty");
+	});
+
+	it("treats a bare host as no file, and a name ending in a dot as one without a type", () => {
+		expect(getFileType("https://example.com/")).toBe("empty");
+		expect(getFileType("report.")).toBe("empty");
+	});
+});

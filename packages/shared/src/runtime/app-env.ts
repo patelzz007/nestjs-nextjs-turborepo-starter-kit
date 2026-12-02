@@ -242,8 +242,8 @@ export function normalizeEnvSource(source: EnvSource): Record<string, string | u
 	);
 }
 
-function redactValue(message: string, value: string | undefined): string {
-	if (value === undefined || value.length < MIN_REDACTABLE_VALUE_LENGTH) return message;
+function redactValue(message: string, value: string): string {
+	if (value.length < MIN_REDACTABLE_VALUE_LENGTH) return message;
 	return message.split(value).join(REDACTED_ENV_VALUE);
 }
 

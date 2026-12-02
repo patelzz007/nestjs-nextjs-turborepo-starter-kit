@@ -3,6 +3,7 @@
 import Image from "next/image";
 import * as React from "react";
 import { FileIcon, UploadIcon, XIcon } from "lucide-react";
+import { requireDataAttribute } from "@workspace/ui/lib/core/data-attribute";
 import { formatBytes, useFileUpload } from "@workspace/ui/hooks/use-file-upload";
 
 import {
@@ -43,10 +44,7 @@ export function Attachment6Example(): React.JSX.Element {
 
 	const handleRemove = React.useCallback(
 		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const { fileId } = event.currentTarget.dataset;
-			if (fileId !== undefined) {
-				removeFile(fileId);
-			}
+			removeFile(requireDataAttribute(event.currentTarget, "fileId"));
 		},
 		[removeFile],
 	);

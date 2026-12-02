@@ -81,6 +81,25 @@ describe("RewardCard cover", () => {
 
 		expect(screen.getByText("Sold out")).toBeDefined();
 		expect(screen.getByText("Unavailable")).toBeDefined();
+		expect(screen.queryByText("Almost gone")).toBeNull();
+	});
+
+	it("marks an offer with a fifth or less left as almost gone", () => {
+		render(<RewardCard reward={buildRewardResponse({ quantityRemaining: 4, quantityTotal: 20 })} />);
+
+		expect(screen.getByText("Almost gone")).toBeDefined();
+	});
+
+	it("still marks the last unit of a large stock, whose share rounds to 0%", () => {
+		render(<RewardCard reward={buildRewardResponse({ quantityRemaining: 1, quantityTotal: 1_000 })} />);
+
+		expect(screen.getByText("Almost gone")).toBeDefined();
+	});
+
+	it("does not call a well-stocked offer almost gone", () => {
+		render(<RewardCard reward={buildRewardResponse({ quantityRemaining: 50, quantityTotal: 100 })} />);
+
+		expect(screen.queryByText("Almost gone")).toBeNull();
 	});
 });
 

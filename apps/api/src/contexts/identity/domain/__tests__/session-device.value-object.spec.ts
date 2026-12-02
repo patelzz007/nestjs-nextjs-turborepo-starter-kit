@@ -19,6 +19,7 @@ describe("buildSessionDeviceLabel", () => {
 
 	it("uses whichever half of a browser is known", () => {
 		expect(buildSessionDeviceLabel({ ...BROWSER, browserVersion: null })).toBe("Chrome on macOS");
+		expect(buildSessionDeviceLabel({ ...BROWSER, browserVersion: "nightly" })).toBe("Chrome on macOS");
 		expect(buildSessionDeviceLabel({ ...BROWSER, osName: null })).toBe("Chrome 141");
 		expect(buildSessionDeviceLabel({ ...BROWSER, browserName: null })).toBe("macOS");
 	});

@@ -5,7 +5,7 @@
 
 import * as React from "react";
 import { type GanttLineStroke, type UseGanttSelectorOptions, isSameOccurrenceList } from "./gantt";
-import { GANTT_DEFAULT_COLOR } from "./gantt-dnd";
+import { GANTT_DEFAULT_COLOR, queryWithin } from "./gantt-dnd";
 import { type GanttLaneMemo, getDayKey, getRangeKey } from "./gantt-lib";
 import { type GanttInstance } from "./gantt-store";
 import type { GanttData, GanttDateRange, GanttOccurrence, GanttResourceReorder, GanttState } from "./gantt-types";
@@ -63,9 +63,6 @@ export const TOOLTIP_DELAY_MS = 600;
 export const TOOLTIP_TIMEOUT_MS = 300;
 /** Reorder caret sits this far above the insertion line (px). */
 export const REORDER_CARET_OFFSET_PX = 4;
-/** Fallback grab offset / row height for a reorder whose row was not measured (px). */
-export const REORDER_FALLBACK_GRAB_PX = 8;
-export const REORDER_FALLBACK_ROW_PX = 40;
 
 /** In-gantt stacking: the gantt root is an isolated stacking context, so these stay local. */
 export const GANTT_LAYER = { nowLine: 10, bar: 10, stickyHeader: 30, hint: 30, chips: 30, ghost: 40, chrome: 40, loading: 50, reorder: 60 };
@@ -128,7 +125,15 @@ export function strokeClass(stroke: GanttLineStroke | null): string {
 
 /** The pane's scrollable viewport (custom ScrollArea or native host). */
 export function getPaneViewport(pane: HTMLElement | null): HTMLElement | null {
-	return pane?.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]") ?? null;
+	return queryWithin(pane, "[data-slot=scroll-area-viewport]");
+}
+
+/** Runs `action` with the scroll viewport of `pane`, when the pane draws one. */
+export function withPaneViewport(pane: HTMLElement | null, action: (viewport: HTMLElement) => void): void {
+	const viewport = getPaneViewport(pane);
+	if (viewport !== null) {
+		action(viewport);
+	}
 }
 
 /** Distance scrolled from the inline-start edge (RTL reports negative). */
@@ -161,6 +166,20 @@ export function readLiveAxis(viewport: HTMLElement): LiveAxis | null {
  */
 export function readAxisWidth(viewport: HTMLElement): number {
 	return viewport.querySelector<HTMLElement>("[data-gantt-axis]")?.offsetWidth ?? viewport.scrollWidth;
+}
+
+/**
+ * The instant `offsetPx` past the viewport's scroll start, on the axis as rendered. `null` while no axis renders or
+ * it has no width (a hidden tab, a collapsed panel, before layout): no pixel maps onto time then, and dividing by the
+ * zero width made NaN, which a browser turns into a jump to the timeline's start.
+ */
+export function instantAtOffset(viewport: HTMLElement, offsetPx: number): number | null {
+	const live = readLiveAxis(viewport);
+	const width = readAxisWidth(viewport);
+	if (live === null || width <= 0) {
+		return null;
+	}
+	return live.startMs + ((getScrollStart(viewport) + offsetPx) / width) * (live.endMs - live.startMs);
 }
 
 /** Pointer x against an element's TIME axis: the 0..1 fraction and the pixel-snapped offset (RTL mirrored). */

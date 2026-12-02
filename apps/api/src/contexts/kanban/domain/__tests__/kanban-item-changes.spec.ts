@@ -1,4 +1,4 @@
-import { KANBAN_ACTIVITY_VALUE_MAX_LENGTH } from "@workspace/shared";
+import { epochMs, KANBAN_ACTIVITY_VALUE_MAX_LENGTH } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { applyItemEdit, changedItemFields, type KanbanItemFields } from "../services/kanban-item-changes";
@@ -20,6 +20,14 @@ const BEFORE: KanbanItemFields = {
 describe("applyItemEdit", () => {
 	it("keeps every field the edit leaves out, and clears a field the edit sets to null", () => {
 		expect(applyItemEdit(BEFORE, { version: 1, progress: 40, dueAt: null })).toEqual({ ...BEFORE, progress: 40, dueAt: null });
+	});
+
+	it("sets a start date, and records clearing every label as no labels", () => {
+		const startAt = epochMs(1_791_000_000_000);
+		const after = applyItemEdit(BEFORE, { version: 1, startAt, labels: [] });
+
+		expect(after).toEqual({ ...BEFORE, startAt, labels: [] });
+		expect(changedItemFields(BEFORE, after)).toContainEqual({ field: "LABELS", from: "api", to: null });
 	});
 });
 

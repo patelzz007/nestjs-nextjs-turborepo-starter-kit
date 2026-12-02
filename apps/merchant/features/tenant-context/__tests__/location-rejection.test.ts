@@ -44,4 +44,16 @@ describe("subscribeToLocationRejections", () => {
 		await client.query({ queryKey: REDEMPTIONS_KEY, queryFn: (): Promise<string> => Promise.reject(locationForbidden()) }).catch((): void => undefined);
 		expect(onRejected).not.toHaveBeenCalled();
 	});
+
+	it("ignores a failed query whose key or error it cannot read, and one that refused no store", async () => {
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		const onRejected = vi.fn();
+		subscribeToLocationRejections(client.getQueryCache(), TEST_ORG_SLUG, onRejected);
+
+		await client.query({ queryKey: ["not", "a", "tenant", "key"], queryFn: (): Promise<string> => Promise.reject(locationForbidden()) }).catch((): void => undefined);
+		const otherFailure = new ApiError({ message: "Forbidden", error: "FORBIDDEN", statusCode: HTTP_FORBIDDEN });
+		await client.query({ queryKey: REDEMPTIONS_KEY, queryFn: (): Promise<string> => Promise.reject(otherFailure) }).catch((): void => undefined);
+
+		expect(onRejected).not.toHaveBeenCalled();
+	});
 });

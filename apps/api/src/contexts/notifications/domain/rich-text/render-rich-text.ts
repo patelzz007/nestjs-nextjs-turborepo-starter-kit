@@ -21,10 +21,9 @@ import {
 export const PUSH_BODY_MAX_LENGTH = 240;
 const ELLIPSIS = "…";
 
-const HTML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-
 export function escapeHtml(value: string): string {
-	return value.replace(/[&<>"']/g, (character: string): string => HTML_ESCAPES[character] ?? character);
+	// `&` first, so the entities the later steps add are not escaped again.
+	return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
 const TEXT_STYLE = "margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;";
@@ -116,7 +115,7 @@ function inlinesText(inlines: readonly RichTextInline[]): string {
 		.join("");
 }
 
-function blockText(block: RichTextBlock, tableHeader: readonly string[] | null): string {
+function blockText(block: RichTextBlock): string {
 	switch (block.type) {
 		case "paragraph":
 		case "heading":
@@ -124,13 +123,11 @@ function blockText(block: RichTextBlock, tableHeader: readonly string[] | null):
 		case "codeBlock":
 			return (block.content ?? []).map((text: RichTextText): string => text.text).join("");
 		case "bulletList":
-			return block.content.map((item): string => `• ${item.content.map((child) => blockText(child, null)).join(" ")}`).join("\n");
+			return block.content.map((item): string => `• ${item.content.map((child) => blockText(child)).join(" ")}`).join("\n");
 		case "orderedList":
-			return block.content
-				.map((item, index): string => `${String((block.attrs?.start ?? 1) + index)}. ${item.content.map((child) => blockText(child, null)).join(" ")}`)
-				.join("\n");
+			return block.content.map((item, index): string => `${String((block.attrs?.start ?? 1) + index)}. ${item.content.map((child) => blockText(child)).join(" ")}`).join("\n");
 		case "blockquote":
-			return block.content.map((child) => `> ${blockText(child, null)}`).join("\n");
+			return block.content.map((child) => `> ${blockText(child)}`).join("\n");
 		case "horizontalRule":
 			return "———";
 		case "image":
@@ -140,13 +137,16 @@ function blockText(block: RichTextBlock, tableHeader: readonly string[] | null):
 		case "table": {
 			const [first, ...rest] = block.content;
 			const cellsText = (row: RichTextTableRow): string[] => row.content.map((cell) => cell.content.map((paragraph) => inlinesText(paragraph.content ?? [])).join(" "));
-			const header = first?.content.every((cell) => cell.type === "tableHeader") === true ? cellsText(first) : tableHeader;
+			const header = first?.content.every((cell) => cell.type === "tableHeader") === true ? cellsText(first) : null;
 			const bodyRows = header === null ? block.content : rest;
 			// Flattened to "Column: value" lines (push and plain-text email, ADR 073).
 			return bodyRows
 				.map((row: RichTextTableRow): string =>
 					cellsText(row)
-						.map((value: string, index: number): string => (header?.at(index) === undefined ? value : `${header.at(index) ?? ""}: ${value}`))
+						.map((value: string, index: number): string => {
+							const column = header?.at(index);
+							return column === undefined ? value : `${column}: ${value}`;
+						})
 						.join("\n"),
 				)
 				.join("\n\n");
@@ -157,7 +157,7 @@ function blockText(block: RichTextBlock, tableHeader: readonly string[] | null):
 /** Plain text in reading order: the email's text twin. */
 export function renderRichTextPlain(document: RichTextDocument): string {
 	return document.content
-		.map((block: RichTextBlock): string => blockText(block, null))
+		.map((block: RichTextBlock): string => blockText(block))
 		.filter((text: string): boolean => text.trim().length > 0)
 		.join("\n\n");
 }

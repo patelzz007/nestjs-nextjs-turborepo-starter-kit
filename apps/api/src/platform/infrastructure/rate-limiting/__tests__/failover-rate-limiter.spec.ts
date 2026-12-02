@@ -1,7 +1,16 @@
 import { Logger } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 
-import type { RateLimitDecision, RateLimiter, RateLimitRequest, SlidingWindowRule, TokenBucketRule } from "../../../application/ports/rate-limiter.port";
+import type {
+	ConcurrencyDecision,
+	ConcurrencyRequest,
+	RateLimitDecision,
+	RateLimiter,
+	RateLimitRequest,
+	RateLimitSubject,
+	SlidingWindowRule,
+	TokenBucketRule,
+} from "../../../application/ports/rate-limiter.port";
 import { FailoverRateLimiter, localShareOf } from "../failover-rate-limiter";
 import { MemoryRateLimiter } from "../memory-rate-limiter";
 
@@ -83,5 +92,88 @@ describe("FailoverRateLimiter", () => {
 		const limiter = new FailoverRateLimiter(null, new MemoryRateLimiter({ maxKeys: MAX_KEYS }), INSTANCES, silentLogger());
 
 		expect(await allowedCount(limiter, "open")).toBe(LIMIT);
+	});
+});
+
+describe("FailoverRateLimiter — concurrency leases and penalties", () => {
+	const CONCURRENCY: ConcurrencyRequest = {
+		policyName: "uploads",
+		rule: { algorithm: "concurrency", limit: 1, leaseMs: WINDOW_MS },
+		subject: { kind: "principal", id: "user:1" },
+		failMode: "closed",
+	};
+
+	/** A shared store whose concurrency and release calls fail (Redis down). */
+	class UnreachableLeases extends MemoryRateLimiter {
+		public override acquire(): Promise<ConcurrencyDecision> {
+			return Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:6379"));
+		}
+
+		public override release(): Promise<void> {
+			return Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:6379"));
+		}
+	}
+
+	it("takes a lease from the shared store while it works, and releases it in both stores", async () => {
+		const shared = new MemoryRateLimiter({ maxKeys: MAX_KEYS });
+		const local = new MemoryRateLimiter({ maxKeys: MAX_KEYS });
+		const sharedRelease = vi.spyOn(shared, "release");
+		const localRelease = vi.spyOn(local, "release");
+		const limiter = new FailoverRateLimiter(shared, local, INSTANCES, silentLogger());
+
+		const decision = await limiter.acquire(CONCURRENCY);
+		if (!decision.acquired) {
+			throw new Error("expected a lease");
+		}
+		expect((await limiter.acquire(CONCURRENCY)).acquired).toBe(false);
+		await limiter.release(decision.lease);
+
+		expect(sharedRelease).toHaveBeenCalledWith(decision.lease);
+		expect(localRelease).toHaveBeenCalledWith(decision.lease);
+		expect((await limiter.acquire(CONCURRENCY)).acquired).toBe(true);
+	});
+
+	it("leases locally when the shared store fails, and still releases the local lease when the shared release fails", async () => {
+		const { logger, warn } = silentLoggerWithWarnSpy();
+		const local = new MemoryRateLimiter({ maxKeys: MAX_KEYS });
+		const limiter = new FailoverRateLimiter(new UnreachableLeases({ maxKeys: MAX_KEYS }), local, INSTANCES, logger);
+
+		const decision = await limiter.acquire(CONCURRENCY);
+		if (!decision.acquired) {
+			throw new Error("expected a local lease");
+		}
+		await limiter.release(decision.lease);
+
+		expect((await local.acquire(CONCURRENCY)).acquired).toBe(true);
+		expect(warn.mock.calls.map(([message]): string => String(message))).toStrictEqual([
+			"rate_limit.shared_store_unavailable policy=uploads; counting locally",
+			"rate_limit.shared_store_unavailable policy=uploads; counting locally",
+		]);
+	});
+
+	it("leases and releases locally only, without Redis", async () => {
+		const limiter = new FailoverRateLimiter(null, new MemoryRateLimiter({ maxKeys: MAX_KEYS }), INSTANCES, silentLogger());
+
+		const decision = await limiter.acquire(CONCURRENCY);
+		if (!decision.acquired) {
+			throw new Error("expected a local lease");
+		}
+		await limiter.release(decision.lease);
+
+		expect((await limiter.acquire(CONCURRENCY)).acquired).toBe(true);
+	});
+
+	it("lifts a penalty in both stores, or locally only without Redis", async () => {
+		const shared = new MemoryRateLimiter({ maxKeys: MAX_KEYS });
+		const local = new MemoryRateLimiter({ maxKeys: MAX_KEYS });
+		const sharedLift = vi.spyOn(shared, "liftPenalty");
+		const localLift = vi.spyOn(local, "liftPenalty");
+		const subject: RateLimitSubject = { kind: "ip", id: "203.0.113.1" };
+
+		await new FailoverRateLimiter(shared, local, INSTANCES, silentLogger()).liftPenalty("login", subject);
+		await new FailoverRateLimiter(null, local, INSTANCES, silentLogger()).liftPenalty("login", subject);
+
+		expect(sharedLift).toHaveBeenCalledOnce();
+		expect(localLift).toHaveBeenCalledTimes(2);
 	});
 });

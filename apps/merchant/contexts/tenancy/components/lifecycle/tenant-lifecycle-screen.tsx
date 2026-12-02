@@ -14,7 +14,6 @@ import {
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { useQueryClient } from "@tanstack/react-query";
@@ -148,9 +147,9 @@ export const TenantLifecycleScreen = React.forwardRef<HTMLDivElement, TenantLife
 
 					{suspended && isOwner && !hasPendingAppeal ? (
 						<div className="space-y-2">
-							<Label htmlFor="tenant-appeal-message">Appeal the suspension</Label>
 							<Textarea
 								id="tenant-appeal-message"
+								label="Appeal the suspension"
 								value={message}
 								onChange={handleMessageChange}
 								maxLength={TENANT_LIFECYCLE_TEXT_MAX_LENGTH}

@@ -1,6 +1,6 @@
 import { Inject, Logger } from "@nestjs/common";
 import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
-import { ThrownErrorSchema } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { UserAuthorizationChanged } from "../../../domain/events/user-authorization-changed.event";
 import type { AuthorizationCacheInvalidationPort } from "../../ports/authorization-cache-invalidation.port";
@@ -22,8 +22,7 @@ export class InvalidateAuthorizationOnUserAuthorizationChanged implements IEvent
 			await this.invalidation.invalidateUsers(event.userIds, { accessTokenState: true, trigger: "rbac_mutation" });
 			this.logger.log(`Revoked all sessions for ${String(event.userIds.length)} user(s) (trigger=rbac_mutation)`);
 		} catch (error) {
-			const thrown = ThrownErrorSchema.safeParse(error);
-			this.logger.error(`Authorization invalidation after an RBAC change failed; caches converge at TTL: ${thrown.success ? thrown.data.message : "unknown error"}`);
+			this.logger.error(`Authorization invalidation after an RBAC change failed; caches converge at TTL: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

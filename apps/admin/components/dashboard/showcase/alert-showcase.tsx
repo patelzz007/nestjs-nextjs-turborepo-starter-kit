@@ -1,7 +1,6 @@
 "use client";
 
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogMedia, AlertDialogTitle, AlertDialogTrigger } from "@workspace/ui/components/alert-dialog";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { Alert, AlertAction, AlertDescription, AlertTitle, type AlertVariant } from "@workspace/ui/components/alert";
 import { Button } from "@workspace/ui/components/button";
@@ -27,8 +26,11 @@ const alertEntries: readonly AlertDemoEntry[] = [
 	{ variant: "destructive", icon: CircleX, title: "Refresh failed", description: "The proxy could not reach the auth service. Sessions were kept as-is." },
 ];
 
+/** How many users the delete dialog removes: its title and its summary's first line. */
+const DELETED_USER_COUNT = "12";
+
 const destructiveSummary: readonly { readonly label: string; readonly value: string }[] = [
-	{ label: "Users", value: "12" },
+	{ label: "Users", value: DELETED_USER_COUNT },
 	{ label: "Sessions", value: "34" },
 	{ label: "Refresh tokens", value: "12" },
 ];
@@ -39,6 +41,23 @@ const resetDialogLabels: UiKitLabelsOverride<"alertDialog"> = { confirm: "Reset 
 const lockDialogLabels: UiKitLabelsOverride<"alertDialog"> = { confirm: "Lock account" };
 const saveDialogLabels: UiKitLabelsOverride<"alertDialog"> = { confirm: "Save changes" };
 
+interface AlertDismissButtonProps {
+	readonly alertKey: string;
+	readonly onDismiss: (key: string) => void;
+}
+
+/** An entry's Dismiss: it dismisses the entry it belongs to. */
+function AlertDismissButton({ alertKey, onDismiss }: AlertDismissButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onDismiss(alertKey);
+	}, [alertKey, onDismiss]);
+	return (
+		<Button type="button" variant="ghost" size="sm" onClick={handleClick}>
+			Dismiss
+		</Button>
+	);
+}
+
 export function AlertShowcase(): React.JSX.Element {
 	const [dialogOpen, setDialogOpen] = useState<boolean>(false);
 	const [confirmLoading, setConfirmLoading] = useState<boolean>(false);
@@ -46,19 +65,10 @@ export function AlertShowcase(): React.JSX.Element {
 	const [confirmationValue, setConfirmationValue] = useState<string>("");
 	const [reasonValue, setReasonValue] = useState<string>("");
 
+	// A dismissed entry is no longer drawn, so its Dismiss can only be pressed once.
 	const handleDismiss = useCallback((key: string): void => {
-		setDismissedKeys((current) => (current.includes(key) ? current : [...current, key]));
+		setDismissedKeys((current) => [...current, key]);
 	}, []);
-
-	const handleEntryDismissClick = useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const key = event.currentTarget.dataset.alertKey;
-			if (key !== undefined) {
-				handleDismiss(key);
-			}
-		},
-		[handleDismiss],
-	);
 
 	// Dismissal is the parent's state: a dismissed entry is simply not rendered.
 	const renderEntry = useCallback(
@@ -73,14 +83,12 @@ export function AlertShowcase(): React.JSX.Element {
 					<AlertTitle>{entry.title}</AlertTitle>
 					<AlertDescription>{entry.description}</AlertDescription>
 					<AlertAction>
-						<Button type="button" variant="ghost" size="sm" data-alert-key={entry.variant} onClick={handleEntryDismissClick}>
-							Dismiss
-						</Button>
+						<AlertDismissButton alertKey={entry.variant} onDismiss={handleDismiss} />
 					</AlertAction>
 				</Alert>
 			);
 		},
-		[dismissedKeys, handleEntryDismissClick],
+		[dismissedKeys, handleDismiss],
 	);
 
 	const handleConfirm = useCallback((): void => {
@@ -104,7 +112,7 @@ export function AlertShowcase(): React.JSX.Element {
 
 				{dismissedKeys.length > 0 ? (
 					<p className="mt-3 text-xs text-muted-foreground">
-						Dismissed in this session: <span className="font-medium text-foreground">{dismissedKeys.join(", ") || "—"}</span>
+						Dismissed in this session: <span className="font-medium text-foreground">{dismissedKeys.join(", ")}</span>
 					</p>
 				) : null}
 
@@ -146,7 +154,7 @@ export function AlertShowcase(): React.JSX.Element {
 							undoHint="You have 5 seconds to undo after confirming."
 							onConfirm={handleConfirm}
 							actionOrder="cancel-first">
-							<AlertDialogTitle>Delete {destructiveSummary[LIST_SLOT_INDEX.first]?.value ?? "12"} users?</AlertDialogTitle>
+							<AlertDialogTitle>Delete {DELETED_USER_COUNT} users?</AlertDialogTitle>
 							<AlertDialogDescription>
 								This permanently removes the selected accounts and revokes every session. <strong className="font-medium text-foreground">This cannot be undone.</strong>
 							</AlertDialogDescription>

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react";
 import { useCallback, useState } from "react";
+import { itemAt } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 
 import { Button } from "@workspace/ui/components/button";
@@ -66,7 +67,7 @@ export function HoverCard8Example(): React.JSX.Element {
 
 	const isFirst = current === FIRST_INDEX;
 	const isLast = current === LAST_INDEX;
-	const release = releases.at(current) ?? LATEST_RELEASE;
+	const release = itemAt(releases, current, LATEST_RELEASE);
 
 	return (
 		<div className="flex min-h-[100px] items-center justify-center">

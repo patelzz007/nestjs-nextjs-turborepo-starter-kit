@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiPaginatedMetaSchema, epochMs, type ApiPaginatedMeta, type SignupReferralDashboard, type SignupReferralRefereeItem } from "@workspace/shared";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +26,12 @@ const { dashboardUseQuery, refereesUseQuery } = vi.hoisted(() => ({
 	refereesUseQuery: vi.fn<() => RefereesQueryStub>(),
 }));
 
+const toastError = vi.hoisted(() => vi.fn<(message: { readonly title: string; readonly description?: string }) => void>());
+vi.mock("@workspace/ui/components/toast", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@workspace/ui/components/toast")>();
+	return { ...actual, toastMessage: { ...actual.toastMessage, error: toastError } };
+});
+
 vi.mock("next/navigation", () => ({
 	useRouter: (): { readonly push: () => void } => ({ push: () => undefined }),
 }));
@@ -46,6 +52,26 @@ function meta(total: number): ApiPaginatedMeta {
 		hasNext: false,
 		hasPrevious: false,
 	});
+}
+
+/** How long the view keeps "Copied" on the button (mirrors the view's constant). */
+const COPIED_FEEDBACK_MS = 2_000;
+
+const REFEREE: SignupReferralRefereeItem = { fullName: "Carol Referee", createdAt: epochMs(JOINED_AT), status: "not_redeemed" };
+
+interface PagedMetaFixture {
+	readonly total: number;
+	readonly hasNext: boolean;
+	readonly nextCursor: string | null;
+}
+
+function pagedMeta({ total, hasNext, nextCursor }: PagedMetaFixture): ApiPaginatedMeta {
+	return ApiPaginatedMetaSchema.parse({ correlationId: "test", timestamp: EXPIRES_AT, limit: 10, total, page: 1, totalPages: 2, nextCursor, hasNext, hasPrevious: false });
+}
+
+/** The page's query string, as an object. */
+function currentParams(): Record<string, string> {
+	return Object.fromEntries(new URLSearchParams(window.location.search));
 }
 
 function showDashboard(dashboard: SignupReferralDashboard): void {
@@ -127,6 +153,92 @@ describe("SignupReferralPageView referee list", () => {
 		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
 
 		expect(screen.getByText("No one has registered with your code yet.")).toBeDefined();
+	});
+});
+
+describe("SignupReferralPageView copying the code", () => {
+	const writeText = vi.fn<(text: string) => Promise<void>>();
+
+	beforeEach((): void => {
+		writeText.mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+	});
+
+	afterEach((): void => {
+		vi.useRealTimers();
+	});
+
+	it("copies the shareable code, says so, then returns to the copy label", async () => {
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: true, codeState: "active" });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: /copy code/i }));
+		await act(async (): Promise<void> => {
+			await Promise.resolve();
+		});
+
+		expect(writeText).toHaveBeenCalledWith("AB23CD45");
+		expect(screen.getByRole("button", { name: "Copied" })).toBeDefined();
+
+		act((): void => {
+			vi.advanceTimersByTime(COPIED_FEEDBACK_MS);
+		});
+		expect(screen.getByRole("button", { name: /copy code/i })).toBeDefined();
+	});
+
+	it("tells the member when the browser refuses the clipboard, and keeps the copy label", async () => {
+		writeText.mockRejectedValue(new Error("denied"));
+		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: true, codeState: "active" });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: /copy code/i }));
+
+		await waitFor((): void => {
+			expect(toastError).toHaveBeenCalledWith({ title: "Could not copy the code", description: "Select the code and copy it by hand." });
+		});
+		expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+	});
+});
+
+describe("SignupReferralPageView paging the referees", () => {
+	beforeEach((): void => {
+		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: true, codeState: "active" });
+	});
+
+	it("moves to the next page with the API's cursor, and back to the first page", async () => {
+		refereesUseQuery.mockReturnValue({ data: { data: [REFEREE], meta: pagedMeta({ total: 12, hasNext: true, nextCursor: "cursor-2" }) } });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("12")).toBeDefined();
+		expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(true);
+
+		fireEvent.click(screen.getByRole("button", { name: "Next" }));
+		// The URL is written asynchronously (nuqs batches its updates).
+		await waitFor((): void => {
+			expect(currentParams()).toEqual({ page: "2", cursor: "cursor-2" });
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+		await waitFor((): void => {
+			expect(currentParams()).toEqual({});
+		});
+	});
+
+	it("offers no next page on the last one", () => {
+		window.history.replaceState(null, "", "/dashboard/referrals?page=2");
+		refereesUseQuery.mockReturnValue({ data: { data: [REFEREE], meta: pagedMeta({ total: 11, hasNext: false, nextCursor: null }) } });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByRole("button", { name: "Next" }).hasAttribute("disabled")).toBe(true);
+		expect(screen.getByRole("button", { name: "Previous" }).hasAttribute("disabled")).toBe(false);
+	});
+
+	it("shows a dash for the count until the referees arrive", () => {
+		refereesUseQuery.mockReturnValue({ data: undefined, isLoading: true });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		expect(screen.getByText("—")).toBeDefined();
 	});
 });
 

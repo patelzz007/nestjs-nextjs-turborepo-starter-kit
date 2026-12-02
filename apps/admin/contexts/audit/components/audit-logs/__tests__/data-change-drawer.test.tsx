@@ -68,6 +68,14 @@ describe("DataChangeDrawer", () => {
 		expect(screen.getByRole("link", { name: /Open full page/ }).getAttribute("href")).toBe(`/audit-logs/changes/${CHANGE_ID}`);
 	});
 
+	it("leaves out the request's other rows for a change no request or job is known for", () => {
+		detailQuery.mockReturnValue({ data: { data: { ...RECORD, correlationId: null } }, isLoading: false });
+		render(<DataChangeDrawer changeId={CHANGE_ID} onClose={vi.fn()} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("heading", { name: "TenantTerminal" })).toBeTruthy();
+		expect(changesQuery).not.toHaveBeenCalled();
+	});
+
 	it("shows the record's skeleton while it loads", () => {
 		detailQuery.mockReturnValue({ data: undefined, isLoading: true });
 		render(<DataChangeDrawer changeId={CHANGE_ID} onClose={vi.fn()} />, { wrapper: UiKitTestProviders });

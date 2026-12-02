@@ -181,11 +181,12 @@ export class InMemorySales implements SalesReadPort {
 	public groups: SalesGroup[] = [];
 	public tenants = 0;
 	public summaries = new Map<string, SalesMerchantSummary>();
+	public firstPaid: number | null = null;
 	public readonly aggregateScopes: SalesScope[] = [];
 	public readonly summaryCalls: { readonly tenantIds: readonly string[]; readonly actorUserId: string | null }[] = [];
 
 	public firstPaidAt(): Promise<number | null> {
-		return Promise.resolve(null);
+		return Promise.resolve(this.firstPaid);
 	}
 
 	public aggregate(scope: SalesScope): Promise<SalesAggregate> {

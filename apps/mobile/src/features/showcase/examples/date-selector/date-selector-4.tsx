@@ -86,11 +86,8 @@ export function DateSelector4Example(): React.JSX.Element {
 	const [language, setLanguage] = React.useState<Language>("en");
 	const [value, setValue] = React.useState<DateSelectorValue>(INITIAL);
 	const setup = SETUPS[language];
-	const choose = React.useCallback((code: string): void => {
-		const parsed = LanguageSchema.safeParse(code);
-		if (parsed.success) {
-			setLanguage(parsed.data);
-		}
+	const choose = React.useCallback((code: Language): void => {
+		setLanguage(code);
 	}, []);
 	const items = React.useMemo(
 		(): readonly DropdownMenuItemData<Language>[] =>

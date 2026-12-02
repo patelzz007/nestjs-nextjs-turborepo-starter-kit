@@ -56,4 +56,20 @@ describe("withReleaseKeepRulesPlugin", () => {
 		expect(AppBuildGradleModSchema.safeParse(config).success).toBe(true);
 		expect(withReleaseKeepRulesPluginDefault).toBe(withReleaseKeepRulesPlugin);
 	});
+
+	it("adds the keep rules to the app/build.gradle prebuild hands it", async () => {
+		const RunnableGradleModSchema = z.object({
+			mods: z.object({ android: z.object({ appBuildGradle: z.function({ input: [z.looseObject({})], output: z.promise(z.looseObject({})) }) }) }),
+		});
+		const config = RunnableGradleModSchema.parse(withReleaseKeepRulesPlugin({ name: "Starter", slug: "starter" }));
+
+		const result = await config.mods.android.appBuildGradle({
+			name: "Starter",
+			slug: "starter",
+			modResults: { path: "/project/android/app/build.gradle", language: "groovy", contents: BUILD_GRADLE },
+			modRequest: { platform: "android", modName: "appBuildGradle", projectRoot: "/project", platformProjectRoot: "/project/android", introspect: true },
+		});
+
+		expect(JSON.stringify(result)).toContain(JSON.stringify(RELEASE_KEEP_RULES_PATH).slice(1, -1));
+	});
 });

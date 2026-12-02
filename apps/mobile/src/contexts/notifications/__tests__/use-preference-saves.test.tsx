@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import type { Envelope, NotificationPreferencesResponse, NotificationSchedule } from "@workspace/shared";
 import { epochMs, withSchedule } from "@workspace/shared";
 import * as React from "react";
 
+import { createTestQueryClient } from "../../../../test/query-clients";
 import { ToastStoreProvider } from "../../../features/toast/facade";
 import { createToastStore, type ToastStore } from "../../../features/toast/store";
 import { NOTIFICATION_SETTINGS_COPY } from "../labels";
@@ -33,7 +34,7 @@ interface Harness {
 }
 
 async function harness(): Promise<Harness> {
-	const client = new QueryClient();
+	const client = createTestQueryClient();
 	client.setQueryData(PREFERENCES_QUERY_KEY, envelope(PREFERENCES));
 	const toasts = createToastStore();
 	function Wrapper({ children }: { readonly children: React.ReactNode }): React.JSX.Element {
@@ -65,6 +66,20 @@ describe("usePreferenceSaves", () => {
 			options.onSuccess(envelope(answer));
 		});
 		expect(cached(client)).toEqual(answer);
+	});
+
+	it("writes nothing into a cache that holds no preferences yet", async () => {
+		const { client, options } = await harness();
+		client.removeQueries({ queryKey: PREFERENCES_QUERY_KEY });
+
+		await act(async (): Promise<void> => {
+			await options.onMutate(QUIET_ON);
+		});
+		await act((): void => {
+			options.onSuccess(envelope(withSchedule(PREFERENCES, QUIET_ON)));
+		});
+
+		expect(cached(client)).toBeUndefined();
 	});
 
 	it("never lets an earlier answer put back a later tap", async () => {

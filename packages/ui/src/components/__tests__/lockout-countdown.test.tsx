@@ -59,6 +59,19 @@ describe("LockoutCountdown", () => {
 		expect(screen.getByText(locked("00:25"))).toBeTruthy();
 	});
 
+	it("waits for the tab to come back before catching up, not when it goes away", (): void => {
+		render(<LockoutCountdown remainingSeconds={65} />, { wrapper: UiKitTestProviders });
+		const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+
+		act((): void => {
+			vi.setSystemTime(Date.now() + 40 * ONE_SECOND_MS);
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+
+		expect(screen.getByText(locked("01:05"))).toBeTruthy();
+		visibility.mockRestore();
+	});
+
 	it("reaches the expired label at the deadline even if ticks were skipped", (): void => {
 		render(<LockoutCountdown remainingSeconds={3} />, { wrapper: UiKitTestProviders });
 		act((): void => {

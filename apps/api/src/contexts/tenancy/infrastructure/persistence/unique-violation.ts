@@ -18,7 +18,7 @@ export async function withUniqueViolationAs<T>(work: () => Promise<T>, toConflic
 	try {
 		return await work();
 	} catch (error) {
-		if (error instanceof Error && isUniqueConstraintViolation(error)) {
+		if (error instanceof Prisma.PrismaClientKnownRequestError && isUniqueConstraintViolation(error)) {
 			throw toConflict(error);
 		}
 		throw error;

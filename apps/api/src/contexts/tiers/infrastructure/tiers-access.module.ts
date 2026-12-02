@@ -33,7 +33,7 @@ import { PrismaTierReadRepository } from "./persistence/prisma-tier.read-reposit
 })
 export class TiersAccessModule implements OnModuleInit {
 	public constructor(
-		@Inject(SUBJECT_FACTS) private readonly facts: SubjectFactsRegistry,
+		@Inject(SUBJECT_FACTS) private readonly facts: Pick<SubjectFactsRegistry, "register">,
 		@Inject(CUSTOMER_TIER_ACCESS) private readonly tiers: CustomerTierAccessPort,
 	) {}
 

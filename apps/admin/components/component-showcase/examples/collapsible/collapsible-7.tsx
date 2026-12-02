@@ -38,15 +38,16 @@ export function Collapsible7Example(): React.JSX.Element {
 		<div className="h-54 w-full max-w-xs">
 			<Frame stacked dense spacing="sm">
 				<Collapsible defaultOpen>
-					<CollapsibleTrigger className="flex w-full">
-						<FrameHeader className="flex grow flex-row items-center justify-between gap-1.5 py-1!">
+					{/* The trigger and the Add button sit side by side: a button inside the trigger's button is invalid HTML. */}
+					<FrameHeader className="flex flex-row items-center justify-between gap-1.5 py-1!">
+						<CollapsibleTrigger className="flex grow items-center gap-1.5">
 							<ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground transition-transform in-aria-expanded:rotate-90" />
 							<FrameTitle className="text-sm font-medium">API Keys</FrameTitle>
-							<Button variant="ghost" size="icon-sm" className="ml-auto hover:border-border">
-								<PlusIcon aria-hidden="true" />
-							</Button>
-						</FrameHeader>
-					</CollapsibleTrigger>
+						</CollapsibleTrigger>
+						<Button variant="ghost" size="icon-sm" className="ml-auto hover:border-border" aria-label="Add API key">
+							<PlusIcon aria-hidden="true" />
+						</Button>
+					</FrameHeader>
 					<CollapsibleContent>
 						<FramePanel>
 							<div className="flex flex-col gap-2.5">
@@ -86,7 +87,7 @@ function ApiKeyItem({ item, onDelete }: ApiKeyItemProps): React.JSX.Element {
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						render={
-							<Button variant="ghost" size="icon-xs">
+							<Button variant="ghost" size="icon-xs" aria-label={`Actions for the ${item.name} key`}>
 								<MoreHorizontalIcon aria-hidden="true" />
 							</Button>
 						}

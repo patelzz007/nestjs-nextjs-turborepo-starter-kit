@@ -1,6 +1,7 @@
 "use client";
 
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+import { itemAt, mapValue } from "@workspace/shared";
 import { useCascaderLoader } from "@workspace/ui/components/cascader/cascader-async";
 import {
 	CASCADER_NO_HIGHLIGHT,
@@ -78,13 +79,14 @@ import {
 	PAGING_KEY_SEPARATOR,
 	createCascaderFrameStore,
 	isItemEqualToValue,
-	isNodeList,
 	itemToStringLabel,
 	itemToStringValue,
+	nodeListOf,
 	retypeCascaderNode,
 	sameValues,
 	toSingleSelection,
 	useControllable,
+	useMergedCascaderContext,
 	withoutBlank,
 } from "./cascader-model";
 import { CascaderContent, CascaderEmpty, CascaderList, CascaderPanel, CascaderStatus } from "./cascader-popup";
@@ -119,11 +121,7 @@ export {
  * The cascader's internals.
  * @deprecated Reads BOTH halves, so a caller re-renders on every keystroke. Prefer `useCascaderActions()` or `useCascaderState()`.
  */
-export function useCascader(): CascaderContextValue {
-	const actions = useCascaderActions();
-	const state = useCascaderState();
-	return React.useMemo((): CascaderContextValue => ({ ...actions, ...state }), [actions, state]);
-}
+export const useCascader: () => CascaderContextValue = useMergedCascaderContext;
 
 /* -------------------------------------------------------------------------- */
 /*                              Headless selection                            */
@@ -275,9 +273,9 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 	}, [mode, path, expandedList]);
 
 	// The level-settled callback lands in the navigation machinery declared below, through a ref written after commit.
-	const settleRef = React.useRef<(key: string) => void>((): void => undefined);
+	const settleRef = React.useRef<((key: string) => void) | null>(null);
 	const handleLevelSettled = React.useCallback((key: string): void => {
-		settleRef.current(key);
+		settleRef.current?.(key);
 	}, []);
 
 	const loader = useCascaderLoader<TData>({
@@ -347,17 +345,14 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 
 	// Remembers every selected node, so the trigger keeps a label after it leaves the loaded set. Adjusted during render.
 	const [labelCache, setLabelCache] = React.useState<ReadonlyMap<string, CascaderNode<TData>>>(new Map());
-	const staleLabels = selectedValues.filter((value: string): boolean => {
+	const staleLabels = selectedValues.flatMap((value: string): (readonly [string, CascaderNode<TData>])[] => {
 		const node = index.byValue.get(value);
-		return node !== undefined && labelCache.get(value) !== node;
+		return node !== undefined && labelCache.get(value) !== node ? [[value, node]] : [];
 	});
 	if (staleLabels.length > 0) {
 		const nextCache = new Map(labelCache);
-		for (const value of staleLabels) {
-			const node = index.byValue.get(value);
-			if (node !== undefined) {
-				nextCache.set(value, node);
-			}
+		for (const [value, node] of staleLabels) {
+			nextCache.set(value, node);
 		}
 		setLabelCache(nextCache);
 	}
@@ -416,7 +411,7 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 		}
 		const trail: CascaderColumn[] = [];
 		for (let depth = 0; depth <= path.length; depth += 1) {
-			const parentValue = depth === 0 ? null : (path.at(depth - 1) ?? null);
+			const parentValue = depth === 0 ? null : itemAt<string | null>(path, depth - 1, null);
 			const parent = parentValue === null ? null : (index.byValue.get(parentValue) ?? null);
 			const isActive = depth === path.length;
 			let columnItems: readonly CascaderNodeBase[] = levelRendered;
@@ -635,8 +630,8 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 			return { text: `${announceSignal.notice}${marker}`, defer: false };
 		}
 
-		const toggled = mode === "tree" && announceSignal.toggled !== null ? (index.byValue.get(announceSignal.toggled) ?? null) : null;
-		const pendingState = livePending === null ? null : (loadStates.get(livePending.value) ?? null);
+		const toggled = mode === "tree" && announceSignal.toggled !== null ? mapValue(index.byValue, announceSignal.toggled, null) : null;
+		const pendingState = livePending === null ? null : mapValue(loadStates, livePending.value, null);
 		const searching = query.trim() !== "";
 		const levelState = searching ? searchLoadState : currentLoadState;
 
@@ -1052,51 +1047,33 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 		[emitSelection, setPendingNavigation, setOpenWithReason, setQuery, announceNotice],
 	);
 
-	/** Safety net for paths that bypass the row-level veto (the drag-select mouseup). `details.cancel()` suppresses the commit and the close together. */
+	/**
+	 * Base UI's own commit of a pressed row (a click, Enter, or the drag-select release). The row vetoes that commit for a
+	 * branch that does not select, a paging row and a disabled row (`CascaderItem`), so every node reported here may be
+	 * selected. `details.cancel()` suppresses the commit and the close together.
+	 */
 	const handleComboboxValueChange = React.useCallback(
 		(next: CascaderNodeBase | CascaderNodeBase[] | null, details: ComboboxPrimitive.Root.ChangeEventDetails): void => {
+			const nextNodes = nodeListOf(next);
 			if (!multiple) {
-				const node = isNodeList(next) ? (next.at(0) ?? null) : next;
-				if (node === null) {
-					return;
+				// One node: the row pressed.
+				for (const node of nextNodes) {
+					// `closeOnSelect={false}` must also stop Base UI's OWN close; one shared details object, so cancelling suppresses both.
+					if (!closeOnSelect) {
+						details.cancel();
+					}
+					commit(node);
 				}
-				// The paging row is a real option, so Base UI reports it as a selection; a disabled row only gets here around the row.
-				if (isCascaderMoreNode(node) || isDisabled(node)) {
-					details.cancel();
-					return;
-				}
-				if (!isSelectable(node) && isBranch(node)) {
-					details.cancel();
-					navigate(node);
-					return;
-				}
-				// `closeOnSelect={false}` must also stop Base UI's OWN close; one shared details object, so cancelling suppresses both.
-				if (!closeOnSelect) {
-					details.cancel();
-				}
-				commit(node);
 				return;
 			}
 
-			// Take Base UI's whole array as the answer and inspect only what was ADDED.
-			const nextNodes = isNodeList(next) ? next : NO_NODES;
-			const added = nextNodes.find((node: CascaderNodeBase): boolean => !selectedSet.has(node.value));
-			if (added !== undefined && (isCascaderMoreNode(added) || isDisabled(added))) {
-				details.cancel();
-				return;
-			}
-			if (added !== undefined && !isSelectable(added) && isBranch(added)) {
-				details.cancel();
-				navigate(added);
-				return;
-			}
-			// Cascading reads Base UI's array only as the REPORT of which row was pressed.
+			// Cascading reads Base UI's array only as the REPORT of which row was pressed: the one it added or took away.
 			if (cascade) {
 				const nextValues = new Set(nextNodes.map((node: CascaderNodeBase): string => node.value));
-				const removed = selectedValues.find((entry: string): boolean => !nextValues.has(entry));
-				const toggled = added ?? (removed === undefined ? null : resolveNode(removed));
-				if (toggled !== null) {
-					commit(toggled);
+				const added = nextNodes.filter((node: CascaderNodeBase): boolean => !selectedSet.has(node.value)).map((node: CascaderNodeBase): string => node.value);
+				const removed = selectedValues.filter((entry: string): boolean => !nextValues.has(entry));
+				for (const value of [...added, ...removed].slice(0, 1)) {
+					commit(resolveNode(value));
 				}
 				return;
 			}
@@ -1108,31 +1085,12 @@ function Cascader<TData = undefined>(props: CascaderProps<TData>): React.JSX.Ele
 			setSelection(nextNodes.map((node: CascaderNodeBase): string => node.value));
 			setQuery("");
 		},
-		[
-			multiple,
-			selectedSet,
-			selectedValues,
-			max,
-			cascade,
-			closeOnSelect,
-			labels,
-			announceNotice,
-			isSelectable,
-			isDisabled,
-			isBranch,
-			navigate,
-			commit,
-			resolveNode,
-			setSelection,
-			setQuery,
-		],
+		[multiple, selectedSet, selectedValues, max, cascade, closeOnSelect, labels, announceNotice, commit, resolveNode, setSelection, setQuery],
 	);
 
 	const handleOpenChange = React.useCallback(
 		(nextOpen: boolean, details: ComboboxPrimitive.Root.ChangeEventDetails): void => {
-			if (details.isCanceled) {
-				return;
-			}
+			// No `isCanceled` check: Base UI's combobox hands fresh details straight to this, its only receiver, and cancels none itself.
 			// Escape closes ONE popup at a time: a footer flyout first.
 			if (!nextOpen && details.reason === "escape-key" && hasOpenFlyout()) {
 				details.cancel();

@@ -10,6 +10,7 @@ import { Textarea3Example } from "@/components/component-showcase/examples/texta
 import { Textarea4Example } from "@/components/component-showcase/examples/textarea/textarea-4";
 import { Textarea5Example } from "@/components/component-showcase/examples/textarea/textarea-5";
 import { Textarea6Example } from "@/components/component-showcase/examples/textarea/textarea-6";
+import { Textarea7Example } from "@/components/component-showcase/examples/textarea/textarea-7";
 import { TextareaDo1Example } from "@/components/component-showcase/examples/textarea/textarea-do-1";
 import { TextareaDont1Example } from "@/components/component-showcase/examples/textarea/textarea-dont-1";
 import { TextareaDo2Example } from "@/components/component-showcase/examples/textarea/textarea-do-2";
@@ -22,6 +23,7 @@ export const FEATURE_EXAMPLES: readonly ShowcaseFeatureExample[] = [
 	{ id: "c-textarea-4", label: "With Description", anchor: "with-description", component: Textarea4Example },
 	{ id: "c-textarea-5", label: "Disabled", anchor: "disabled", component: Textarea5Example },
 	{ id: "c-textarea-6", label: "Auto-Resize Counter", anchor: "auto-resize-counter", component: Textarea6Example },
+	{ id: "c-textarea-7", label: "Floating Label", anchor: "floating-label", component: Textarea7Example },
 ];
 
 export const GUIDELINE_EXAMPLES: readonly ShowcaseGuidelineExample[] = [

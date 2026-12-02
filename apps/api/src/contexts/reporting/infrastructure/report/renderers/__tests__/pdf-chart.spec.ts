@@ -66,6 +66,31 @@ function chartOf(kind: AnalyticsReportChart["kind"], series: readonly (readonly 
 	};
 }
 
+describe("drawChart's edge cases", () => {
+	it("steps the axis by the next power of ten when no 1, 2, 2.5 or 5 multiple holds the value", () => {
+		expect(niceAxis(35, 5)).toStrictEqual({ max: 50, step: 10, ticks: 5 });
+	});
+
+	it("draws an empty chart across the whole plot, and falls back to the axis colour without a palette", () => {
+		const canvas = new RecordingCanvas();
+
+		drawChart(canvas, AREA, chartOf("bar", [[], []]), { ...STYLE, palette: [] });
+
+		expect(canvas.calls).toContain(`fillColor ${STYLE.axisColor}`);
+		expect(canvas.texts).toContain("S0");
+	});
+
+	it("marks a short line's points but not a long one's, and labels only buckets the first series has", () => {
+		const long = Array.from({ length: 60 }, (_unused, index) => index);
+		const canvas = new RecordingCanvas();
+
+		drawChart(canvas, AREA, chartOf("line", [[1], long]), STYLE);
+
+		expect(canvas.calls.filter((call) => call === "circle")).toHaveLength(1);
+		expect(canvas.texts.filter((text) => text.startsWith("b"))).toStrictEqual(["b0"]);
+	});
+});
+
 describe("niceAxis", () => {
 	it("rounds the top of the axis up to 1, 2, 2.5 or 5 × 10^n steps", () => {
 		expect(niceAxis(8)).toEqual({ max: 8, step: 2, ticks: 4 });

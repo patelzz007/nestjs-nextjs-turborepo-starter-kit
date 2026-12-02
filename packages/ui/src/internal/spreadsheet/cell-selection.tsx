@@ -17,7 +17,7 @@
 // virtualized row unmounting can never strand `document.activeElement`.
 // ============================================================
 
-import { hasGlobalConstructor, LIST_SLOT_INDEX } from "@workspace/shared";
+import { hasGlobalConstructor, itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import {
 	useTableEngine,
 	type TableEngineCellAddress,
@@ -52,21 +52,22 @@ import {
 	FOCUSED_CELL_SELECTOR,
 	FOCUS_RETRY_ATTEMPTS,
 	FOCUS_RETRY_DELAY_MS,
-	GRID_TABLE_SELECTOR,
 	HALF,
 	KEY_DIRECTIONS,
-	PAGE_JUMP_FALLBACK_ROWS,
 	PRINTABLE_KEY_LENGTH,
-	ROW_SELECTOR,
 	buildTableEngineClearDetails,
 	buildTableEngineEditorSession,
 	buildTableEnginePasteDetails,
 	closestElement,
 	extendTableEngineSelection,
 	findTableEngineCellElement,
+	findTableEngineFocusTarget,
 	findTableEngineScroller,
+	focusFirstTableEngineControl,
 	getTableEngineActiveBound,
 	getTableEngineActiveCorner,
+	getTableEngineAppendedRows,
+	getTableEnginePageJumpSize,
 	getTableEngineActiveRegionGrid,
 	getTableEngineBoundKey,
 	getTableEngineDomRowIds,
@@ -77,7 +78,10 @@ import {
 	isTableEngineEditableTarget,
 	isTableEngineInteractiveKeyTarget,
 	mirrorTableEngineDirection,
+	onNextTableEngineFrame,
+	pointTableEngineActiveDescendant,
 	resolveTableEngineJumpRowIndex,
+	retryTableEngineAttempt,
 	scrollTableEngineCellIntoView,
 	selectTableEngineRegion,
 	toSnapshotBound,
@@ -100,6 +104,12 @@ export {
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
+/** Where a jump's target row sits among all rows, for scrolling a virtualized grid to a row it has not mounted. */
+interface TableEngineScrollJump {
+	readonly rowIndex: number;
+	readonly rowCount: number;
+}
+
 interface TableEngineCellSelectionAttachOptions<TData extends RowData> {
 	readonly viewport: HTMLElement;
 	readonly keyboard: boolean;
@@ -110,6 +120,23 @@ interface TableEngineCellSelectionAttachOptions<TData extends RowData> {
 	readonly getProps: () => TableEngineLayoutProps;
 	readonly openEditor: (session: TableEngineEditorSession) => void;
 	readonly registerApi: (api: TableEngineCellSelectionApi | null) => void;
+}
+
+/**
+ * One visual-space step of the focused cell (the order the viewport draws), the feature's own move as the fallback
+ * where the viewport cannot place it (a row on another page); at an edge the focus stays put.
+ */
+function moveTableEngineFocusVisual<TData extends RowData>(table: TableEngineCoreTable<TData>, viewport: HTMLElement, direction: TableEngineStepDirection): void {
+	const focused = table.getFocusedCell();
+	const target = focused === undefined ? null : getTableEngineStepTarget(table, viewport, { rowId: focused.row.id, columnId: focused.column.id }, direction);
+	if (target === "edge") {
+		return;
+	}
+	if (target !== null) {
+		table.setFocusedCell(target.rowId, target.columnId);
+		return;
+	}
+	table.moveCellSelection(direction);
 }
 
 /**
@@ -134,30 +161,17 @@ function attachTableEngineCellSelection<TData extends RowData>({
 
 	// The focusable element of the container-focus model: the table carries
 	// role="grid", so DOM focus and aria-activedescendant live on it.
-	const focusTarget = viewport.querySelector<HTMLElement>(GRID_TABLE_SELECTOR) ?? viewport;
+	const focusTarget = findTableEngineFocusTarget(viewport);
 
 	const syncActiveDescendant = (): void => {
-		const cell = viewport.querySelector<HTMLElement>(FOCUSED_CELL_SELECTOR);
-		if (cell !== null && cell.id !== "") {
-			focusTarget.setAttribute("aria-activedescendant", cell.id);
-		} else {
-			focusTarget.removeAttribute("aria-activedescendant");
-		}
+		pointTableEngineActiveDescendant(focusTarget, viewport.querySelector(FOCUSED_CELL_SELECTOR));
 	};
 	const nextFrame = (callback: () => void): void => {
-		if (ownerWindow === null) {
-			callback();
-			return;
-		}
-		ownerWindow.requestAnimationFrame((): void => {
-			// A grid that left the page before the frame ran has nothing to focus or scroll.
-			if (viewport.isConnected) {
-				callback();
-			}
-		});
+		onNextTableEngineFrame(ownerWindow, viewport, callback);
 	};
 
-	const scrollFocusedIntoView = (targetRowIndex?: number, rowCount?: number, explicitCell?: TableEngineCellAddress): void => {
+	// `jump` places a jump's target row among all rows (the row count is never 0: a jump starts from a focused cell).
+	const scrollFocusedIntoView = (jump?: TableEngineScrollJump, explicitCell?: TableEngineCellAddress): void => {
 		const queryScrollCell = (): Element | null =>
 			explicitCell === undefined ? viewport.querySelector(FOCUSED_CELL_SELECTOR) : findTableEngineCellElement(viewport, explicitCell.rowId, explicitCell.columnId);
 		// After the atom write React still has to commit the data attributes;
@@ -165,7 +179,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		nextFrame((): void => {
 			const cell = queryScrollCell();
 			syncActiveDescendant();
-			if (cell !== null || targetRowIndex === undefined || rowCount === undefined || rowCount === 0) {
+			if (cell !== null || jump === undefined) {
 				scrollTableEngineCellIntoView(cell);
 				return;
 			}
@@ -176,7 +190,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 			if (scroller === null) {
 				return;
 			}
-			scroller.scrollTop = ((targetRowIndex + HALF) / rowCount) * scroller.scrollHeight - scroller.clientHeight * HALF;
+			scroller.scrollTop = ((jump.rowIndex + HALF) / jump.rowCount) * scroller.scrollHeight - scroller.clientHeight * HALF;
 			nextFrame((): void => {
 				scrollTableEngineCellIntoView(queryScrollCell());
 				syncActiveDescendant();
@@ -232,47 +246,49 @@ function attachTableEngineCellSelection<TData extends RowData>({
 	// The imperative surface. One bounded timer retry (timers, unlike frames,
 	// run in background tabs) settles a freshly created row's mount.
 	let focusRetryTimer: ReturnType<typeof setTimeout> | undefined;
+	const trackFocusRetry = (timer: ReturnType<typeof setTimeout>): void => {
+		focusRetryTimer = timer;
+	};
 	const focusCell = (rowId: string, columnId: string, options?: TableEngineFocusCellOptions): void => {
 		clearTimeout(focusRetryTimer);
-		let attempts = FOCUS_RETRY_ATTEMPTS;
-		const attempt = (): void => {
-			if (!viewport.isConnected) {
-				return;
-			}
-			const cell = findTableEngineCellElement(viewport, rowId, columnId);
-			if (cell === null) {
-				attempts -= 1;
-				if (attempts >= 0) {
-					focusRetryTimer = setTimeout(attempt, FOCUS_RETRY_DELAY_MS);
+		// Each attempt reports whether it is done: a grid that left the page has nothing left to do.
+		retryTableEngineAttempt(
+			(): boolean => {
+				if (!viewport.isConnected) {
+					return true;
 				}
-				return;
-			}
-			getTable().setFocusedCell(rowId, columnId);
-			focusTarget.focus();
-			if (cell.id !== "") {
-				focusTarget.setAttribute("aria-activedescendant", cell.id);
-			}
-			scrollTableEngineCellIntoView(cell);
-			if (options?.edit !== true) {
-				return;
-			}
-			let editAttempts = FOCUS_RETRY_ATTEMPTS;
-			const attemptEdit = (): void => {
-				if (!cell.isConnected) {
-					return;
+				const cell = findTableEngineCellElement(viewport, rowId, columnId);
+				if (cell === null) {
+					return false;
 				}
-				if (cell.hasAttribute("data-cell-focused")) {
-					requestCellEdit();
-					return;
+				getTable().setFocusedCell(rowId, columnId);
+				focusTarget.focus();
+				pointTableEngineActiveDescendant(focusTarget, cell);
+				scrollTableEngineCellIntoView(cell);
+				if (options?.edit === true) {
+					// The editor opens once React has marked the cell focused; a cell that left the page opens nothing.
+					retryTableEngineAttempt(
+						(): boolean => {
+							if (!cell.isConnected) {
+								return true;
+							}
+							if (!cell.hasAttribute("data-cell-focused")) {
+								return false;
+							}
+							requestCellEdit();
+							return true;
+						},
+						FOCUS_RETRY_ATTEMPTS,
+						FOCUS_RETRY_DELAY_MS,
+						trackFocusRetry,
+					);
 				}
-				editAttempts -= 1;
-				if (editAttempts >= 0) {
-					focusRetryTimer = setTimeout(attemptEdit, FOCUS_RETRY_DELAY_MS);
-				}
-			};
-			attemptEdit();
-		};
-		attempt();
+				return true;
+			},
+			FOCUS_RETRY_ATTEMPTS,
+			FOCUS_RETRY_DELAY_MS,
+			trackFocusRetry,
+		);
 	};
 	registerApi({
 		focusCell,
@@ -297,9 +313,6 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		const rows = table.getRowsInDisplayOrder();
 		const allColumns = getTableEngineDisplayOrderedColumns(table);
 		const selectable = allColumns.filter((column) => isSelectableColumn(column));
-		if (rows.length === 0 || selectable.length === 0) {
-			return false;
-		}
 		const rowIndex = focused.row.getDisplayIndex();
 		let clampedRowIndex = resolveTableEngineJumpRowIndex(rowTarget, rowIndex, rows.length);
 		// Walk the target back toward the focus until it lands on a rendered row,
@@ -313,11 +326,11 @@ function attachTableEngineCellSelection<TData extends RowData>({
 				candidate = rows.at(clampedRowIndex);
 			}
 		}
-		const targetRow = rows.at(clampedRowIndex);
-		const targetColumn = columnTarget === "first" ? selectable.at(LIST_SLOT_INDEX.first) : columnTarget === "last" ? selectable.at(-1) : focused.column;
-		if (targetRow === undefined || targetColumn === undefined) {
-			return false;
-		}
+		// A focused cell sits in a row and a selectable column, so neither list is empty here: the clamped
+		// target is always there, and the focused cell itself stands in (no move) were it not.
+		const targetRow = itemAt(rows, clampedRowIndex, focused.row);
+		const targetColumn =
+			columnTarget === "first" ? itemAt(selectable, LIST_SLOT_INDEX.first, focused.column) : columnTarget === "last" ? itemAt(selectable, -1, focused.column) : focused.column;
 		if (extend) {
 			const corner = getTableEngineActiveCorner(table);
 			table.selectCellRange(
@@ -332,62 +345,12 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		} else {
 			table.setFocusedCell(targetRow.id, targetColumn.id);
 		}
-		scrollFocusedIntoView(clampedRowIndex, rows.length, extend ? { rowId: targetRow.id, columnId: targetColumn.id } : undefined);
+		scrollFocusedIntoView({ rowIndex: clampedRowIndex, rowCount: rows.length }, extend ? { rowId: targetRow.id, columnId: targetColumn.id } : undefined);
 		return true;
 	};
 
-	// One visual-space step, the feature's move as the fallback; edges stay put.
 	const moveFocusVisual = (direction: TableEngineStepDirection): void => {
-		const table = getTable();
-		const focused = table.getFocusedCell();
-		const target = focused === undefined ? null : getTableEngineStepTarget(table, viewport, { rowId: focused.row.id, columnId: focused.column.id }, direction);
-		if (target === "edge") {
-			return;
-		}
-		if (target !== null) {
-			table.setFocusedCell(target.rowId, target.columnId);
-			return;
-		}
-		table.moveCellSelection(direction);
-	};
-
-	// One viewport's worth of data rows for PageUp/PageDown.
-	const getPageJumpSize = (): number => {
-		const row = viewport.querySelector(ROW_SELECTOR);
-		const scroller = findTableEngineScroller(viewport);
-		const rowHeight = row === null ? 0 : row.getBoundingClientRect().height;
-		const viewHeight = scroller === null || scroller.clientHeight === 0 ? viewport.clientHeight : scroller.clientHeight;
-		if (rowHeight === 0 || viewHeight === 0) {
-			return PAGE_JUMP_FALLBACK_ROWS;
-		}
-		return Math.max(1, Math.floor(viewHeight / rowHeight) - 1);
-	};
-
-	// The rows appended after the data rows (the add-row affordance, a draft
-	// row), walked backwards from the end to the first data row.
-	const getAppendedRows = (): HTMLElement[] => {
-		const appended: HTMLElement[] = [];
-		let rowElement = viewport.querySelector("tbody")?.lastElementChild ?? null;
-		while (rowElement !== null && !rowElement.hasAttribute("data-row-id")) {
-			if (rowElement instanceof HTMLElement && !rowElement.hasAttribute("aria-hidden")) {
-				appended.unshift(rowElement);
-			}
-			rowElement = rowElement.previousElementSibling;
-		}
-		return appended;
-	};
-
-	const focusFirstIn = (row: HTMLElement | undefined): boolean => {
-		if (row === undefined) {
-			return false;
-		}
-		const focusable = row.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])');
-		if (focusable === null) {
-			return false;
-		}
-		focusable.focus();
-		// A control that refuses focus must not report success.
-		return row.ownerDocument.activeElement === focusable;
+		moveTableEngineFocusVisual(getTable(), viewport, direction);
 	};
 
 	const writeSelectionToClipboard = async (): Promise<TableEngineClipboardWrite | null> => {
@@ -451,7 +414,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		if (direction === "down" && !event.shiftKey) {
 			const focused = table.getFocusedCell();
 			const lastRenderedId = getTableEngineDomRowIds(viewport).at(-1);
-			if (focused !== undefined && focused.row.id === lastRenderedId && focusFirstIn(getAppendedRows().at(LIST_SLOT_INDEX.first))) {
+			if (focused !== undefined && focused.row.id === lastRenderedId && focusFirstTableEngineControl(getTableEngineAppendedRows(viewport).at(LIST_SLOT_INDEX.first))) {
 				event.preventDefault();
 				return;
 			}
@@ -459,22 +422,22 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		event.preventDefault();
 		if (extend) {
 			const corner = extendTableEngineSelection(table, viewport, direction);
-			scrollFocusedIntoView(undefined, undefined, corner ?? undefined);
+			scrollFocusedIntoView(undefined, corner ?? undefined);
 			return;
 		}
 		moveFocusVisual(direction);
 		scrollFocusedIntoView();
 	};
 
-	const handleAppendedRowKey = (event: KeyboardEvent, appendedRow: HTMLElement): boolean => {
-		const appended = getAppendedRows();
+	const handleAppendedRowKey = (event: KeyboardEvent, appendedRow: Element): boolean => {
+		const appended = getTableEngineAppendedRows(viewport);
 		const index = appended.indexOf(appendedRow);
 		// An id-less row that is NOT appended (expanded detail, the empty state) keeps every key native.
 		if (index === -1) {
 			return true;
 		}
 		if (event.key === "ArrowDown") {
-			if (focusFirstIn(appended.at(index + 1))) {
+			if (focusFirstTableEngineControl(appended.at(index + 1))) {
 				event.preventDefault();
 			}
 			return true;
@@ -482,7 +445,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 		if (event.key !== "ArrowUp") {
 			return true;
 		}
-		if (index > 0 && focusFirstIn(appended.at(index - 1))) {
+		if (index > 0 && focusFirstTableEngineControl(appended.at(index - 1))) {
 			event.preventDefault();
 			return true;
 		}
@@ -498,7 +461,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 			return;
 		}
 		const appendedRow = closestElement(event.target, "tbody > tr:not([data-row-id])");
-		if (appendedRow instanceof HTMLElement && viewport.contains(appendedRow) && handleAppendedRowKey(event, appendedRow)) {
+		if (appendedRow !== null && viewport.contains(appendedRow) && handleAppendedRowKey(event, appendedRow)) {
 			return;
 		}
 		if (isTableEngineInteractiveKeyTarget(event.target)) {
@@ -561,7 +524,7 @@ function attachTableEngineCellSelection<TData extends RowData>({
 			}
 			case "PageUp":
 			case "PageDown": {
-				const delta = (event.key === "PageUp" ? -1 : 1) * getPageJumpSize();
+				const delta = (event.key === "PageUp" ? -1 : 1) * getTableEnginePageJumpSize(viewport);
 				if (jumpFocus({ delta }, "same", extend)) {
 					event.preventDefault();
 				}
@@ -967,60 +930,89 @@ function TableEngineCellSelectionController<TData extends RowData>({
 
 	// The frame that hands focus back to the grid after an editor closes. Kept so a grid that leaves the page before
 	// the frame runs drops it, instead of focusing and scrolling elements that are no longer in the document.
-	const refocusFrame = React.useRef<number | null>(null);
+	const refocusFrameRef = React.useRef<number | null>(null);
 	React.useEffect(
 		() => (): void => {
-			if (refocusFrame.current !== null) {
-				cancelAnimationFrame(refocusFrame.current);
+			if (refocusFrameRef.current !== null) {
+				cancelAnimationFrame(refocusFrameRef.current);
 			}
 		},
 		[],
 	);
 
+	const closeEditorSession = React.useCallback((): void => {
+		setEditorSession(null);
+	}, []);
+
+	return (
+		<>
+			<span ref={handleAnchorRef} hidden data-slot="cell-selection" />
+			{enabled && viewportEl !== null && editorSession !== null ? (
+				<TableEngineCellEditorHost
+					key={`${editorSession.rowId}:${editorSession.columnId}`}
+					viewport={viewportEl}
+					session={editorSession}
+					gridRef={gridRef}
+					refocusFrameRef={refocusFrameRef}
+					enterAdvance={props.tableLayout.cellEditEnterAdvance}
+					onClose={closeEditorSession}
+				/>
+			) : null}
+		</>
+	);
+}
+
+interface TableEngineCellEditorHostProps<TData extends RowData> {
+	readonly viewport: HTMLElement;
+	readonly session: TableEngineEditorSession;
+	/** The latest typed grid, read when the editor finishes. */
+	readonly gridRef: React.RefObject<TableEngineTypedGrid<TData>>;
+	/** The controller's pending refocus frame; it outlives this editor, so the controller cancels it on unmount. */
+	readonly refocusFrameRef: React.RefObject<number | null>;
+	readonly enterAdvance: boolean;
+	readonly onClose: () => void;
+}
+
+/** One open editor session: commits through the grid's change handler and hands focus back to the grid on close. */
+function TableEngineCellEditorHost<TData extends RowData>({
+	viewport,
+	session,
+	gridRef,
+	refocusFrameRef,
+	enterAdvance,
+	onClose,
+}: TableEngineCellEditorHostProps<TData>): React.JSX.Element {
 	// Closing an editor finished with keys hands focus back to the grid (after
 	// an optional advance); a blur-initiated close must NOT steal focus back.
-	const closeEditorSession = React.useCallback(
+	const close = React.useCallback(
 		(advance: TableEngineEditorAdvance, refocus: boolean): void => {
-			setEditorSession(null);
-			if (viewportEl === null) {
-				return;
-			}
-			const { table } = gridRef.current;
-			const focused = table.getFocusedCell();
-			if (advance !== null && focused !== undefined) {
-				const target = getTableEngineStepTarget(table, viewportEl, { rowId: focused.row.id, columnId: focused.column.id }, advance);
-				if (target === null) {
-					table.moveCellSelection(advance);
-				} else if (target !== "edge") {
-					table.setFocusedCell(target.rowId, target.columnId);
-				}
+			onClose();
+			if (advance !== null) {
+				moveTableEngineFocusVisual(gridRef.current.table, viewport, advance);
 			}
 			if (!refocus) {
 				return;
 			}
-			if (refocusFrame.current !== null) {
-				cancelAnimationFrame(refocusFrame.current);
+			if (refocusFrameRef.current !== null) {
+				cancelAnimationFrame(refocusFrameRef.current);
 			}
-			refocusFrame.current = requestAnimationFrame((): void => {
-				refocusFrame.current = null;
-				const focusElement = viewportEl.querySelector<HTMLElement>(GRID_TABLE_SELECTOR) ?? viewportEl;
+			refocusFrameRef.current = requestAnimationFrame((): void => {
+				refocusFrameRef.current = null;
+				const focusElement = findTableEngineFocusTarget(viewport);
 				focusElement.focus();
-				const cell = viewportEl.querySelector<HTMLElement>(FOCUSED_CELL_SELECTOR);
-				if (cell !== null && cell.id !== "") {
-					focusElement.setAttribute("aria-activedescendant", cell.id);
-				}
+				const cell = viewport.querySelector<HTMLElement>(FOCUSED_CELL_SELECTOR);
+				pointTableEngineActiveDescendant(focusElement, cell);
 				scrollTableEngineCellIntoView(cell);
 			});
 		},
-		[viewportEl],
+		[viewport, gridRef, refocusFrameRef, onClose],
 	);
 
-	const commitEditorSession = React.useCallback(
+	const commit = React.useCallback(
 		(raw: string, advance: TableEngineEditorAdvance, refocus: boolean): void => {
-			const session = editorSession;
-			closeEditorSession(advance, refocus);
+			close(advance, refocus);
 			const { onCellsChange, table } = gridRef.current;
-			if (session === null || onCellsChange === undefined) {
+			if (onCellsChange === undefined) {
 				return;
 			}
 			const details = buildTableEngineEditDetails(table, session, raw);
@@ -1028,34 +1020,16 @@ function TableEngineCellSelectionController<TData extends RowData>({
 				onCellsChange(details);
 			}
 		},
-		[editorSession, closeEditorSession],
+		[session, close, gridRef],
 	);
 
-	const cancelEditorSession = React.useCallback((): void => {
-		closeEditorSession(null, true);
-	}, [closeEditorSession]);
+	const cancel = React.useCallback((): void => {
+		close(null, true);
+	}, [close]);
 
-	const validateEditorSession = React.useCallback(
-		(raw: string): string | null => (editorSession === null ? null : validateTableEngineEdit(gridRef.current.table, editorSession, raw)),
-		[editorSession],
-	);
+	const validate = React.useCallback((raw: string): string | null => validateTableEngineEdit(gridRef.current.table, session, raw), [session, gridRef]);
 
-	return (
-		<>
-			<span ref={handleAnchorRef} hidden data-slot="cell-selection" />
-			{enabled && viewportEl !== null && editorSession !== null ? (
-				<TableEngineCellEditorOverlay
-					key={`${editorSession.rowId}:${editorSession.columnId}`}
-					viewport={viewportEl}
-					session={editorSession}
-					enterAdvance={props.tableLayout.cellEditEnterAdvance}
-					onCommit={commitEditorSession}
-					onCancel={cancelEditorSession}
-					validate={validateEditorSession}
-				/>
-			) : null}
-		</>
-	);
+	return <TableEngineCellEditorOverlay viewport={viewport} session={session} enterAdvance={enterAdvance} onCommit={commit} onCancel={cancel} validate={validate} />;
 }
 
 export interface TableEngineCellSelectionProps {

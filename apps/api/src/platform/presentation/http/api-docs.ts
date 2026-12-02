@@ -78,6 +78,8 @@ const OPERATION_METHODS: readonly (keyof Pick<PathItemObject, "get" | "put" | "p
 type RouteHandler = Parameters<Reflector["get"]>[1];
 const CallableSchema = z.function();
 const RouteHandlerSchema = z.custom<RouteHandler>((value) => CallableSchema.safeParse(value).success, "route handler function");
+/** A controller instance's prototype: Nest builds every controller from its class, so it always has one. */
+const ControllerPrototypeSchema = z.custom<object>((value) => value instanceof Object, "controller prototype");
 
 /** Nest Swagger's operationId, without the version suffix it adds to versioned routes: each document holds one version. */
 function operationIdOf(controllerKey: string, methodKey: string): string {
@@ -138,8 +140,7 @@ export function collectPublicOperationIds(app: INestApplication): ReadonlySet<st
 	for (const module of app.get(ModulesContainer).values()) {
 		for (const wrapper of module.controllers.values()) {
 			const instance: object = wrapper.instance;
-			const prototype: object | null = Reflect.getPrototypeOf(instance);
-			if (prototype === null) continue;
+			const prototype: object = ControllerPrototypeSchema.parse(Reflect.getPrototypeOf(instance));
 			for (const methodName of scanner.getAllMethodNames(prototype)) {
 				const handler: RouteHandler = RouteHandlerSchema.parse(Object.getOwnPropertyDescriptor(prototype, methodName)?.value);
 				if (reflector.get(METHOD_METADATA, handler) === undefined) continue;

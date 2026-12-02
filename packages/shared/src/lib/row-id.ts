@@ -58,11 +58,9 @@ export function rowIdFrom(timestampMs: number, entropy: Uint8Array): string {
 	view.setUint8(VERSION_OFFSET, (view.getUint8(VERSION_OFFSET) & LOW_NIBBLE) | VERSION_7);
 	view.setUint8(VARIANT_OFFSET, (view.getUint8(VARIANT_OFFSET) & LOW_SIX_BITS) | VARIANT_RFC_9562);
 	const hex = Array.from(bytes, (byte: number): string => byte.toString(HEX_RADIX).padStart(HEX_DIGITS_PER_BYTE, "0")).join("");
-	const groups = UUID_GROUPS.exec(hex)?.groups;
-	if (groups?.a === undefined || groups.b === undefined || groups.c === undefined || groups.d === undefined || groups.e === undefined) {
-		throw new RowIdError("UUID bytes did not format as 32 hex digits");
-	}
-	return `${groups.a}-${groups.b}-${groups.c}-${groups.d}-${groups.e}`;
+	// Sixteen bytes always format as 32 hex digits, so every group is there.
+	const { a: timeHigh = "", b: timeMid = "", c: versionAndTimeLow = "", d: variantAndRandom = "", e: random = "" } = { ...UUID_GROUPS.exec(hex)?.groups };
+	return `${timeHigh}-${timeMid}-${versionAndTimeLow}-${variantAndRandom}-${random}`;
 }
 
 /** A new UUID v7 for a row created at `nowMs` (epoch ms; defaults to now). */

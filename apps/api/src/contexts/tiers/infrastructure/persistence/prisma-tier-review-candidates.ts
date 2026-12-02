@@ -4,11 +4,11 @@ import type { TierReviewCandidatesPort } from "../../application/ports/tier-revi
 import { TIER_STANDING_READ_OPERATION } from "../../application/ports/tiers.tokens";
 import type { TierReadTransactions } from "./prisma-tier.read-repository";
 
-/** Plain code-unit order, the order the ids' cursor pages in (ids are lower-case hex UUIDs, the same in every collation). */
+/**
+ * Plain code-unit order, the order the ids' cursor pages in (ids are lower-case hex UUIDs, the same in every collation).
+ * It only ever sorts distinct ids (they pass through a `Set` first), so no two compared ids are equal.
+ */
 function byCodeUnits(left: string, right: string): number {
-	if (left === right) {
-		return 0;
-	}
 	return left < right ? -1 : 1;
 }
 

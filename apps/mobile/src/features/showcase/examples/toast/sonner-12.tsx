@@ -5,14 +5,9 @@ import { useToast } from "../../../toast/facade";
 
 export function Sonner12Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const show = React.useCallback((): void => {
-		shownId.current = toast.info("v2.4.0 includes performance improvements and bug fixes.", {
+		toast.info("v2.4.0 includes performance improvements and bug fixes.", {
 			title: "New Version Available",
 			look: "accent",
 			actions: (

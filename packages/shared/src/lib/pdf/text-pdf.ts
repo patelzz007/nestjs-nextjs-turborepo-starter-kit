@@ -37,7 +37,7 @@ const STRING_SPECIAL_CHARACTERS = /[\\()]/g;
 /** `text` as a PDF literal string's contents: printable ASCII, with `\ ( )` escaped. */
 function pdfStringText(text: string): string {
 	const printable = Array.from(text, (character: string): string => {
-		const codePoint = character.codePointAt(0) ?? 0;
+		const codePoint = Number(character.codePointAt(0));
 		return codePoint >= FIRST_PRINTABLE_ASCII && codePoint <= LAST_PRINTABLE_ASCII ? character : "?";
 	}).join("");
 	return printable.replace(STRING_SPECIAL_CHARACTERS, (special: string): string => `\\${special}`);
@@ -71,7 +71,7 @@ export function buildTextPdf(pages: readonly TextPdfPage[]): string {
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
 	];
 	for (const [index, page] of written.entries()) {
-		const contentObjectNumber = (pageObjectNumbers.at(index) ?? 0) + 1;
+		const contentObjectNumber = Number(pageObjectNumbers.at(index)) + 1;
 		const content = pageContent(page);
 		bodies.push(
 			`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${String(A4_WIDTH_PT)} ${String(A4_HEIGHT_PT)}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${String(contentObjectNumber)} 0 R >>`,

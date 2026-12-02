@@ -7,10 +7,11 @@
 // again>, so two instances receiving the same delivery at once never both process it — the second waits
 // for the first's claim to commit, then finds it PROCESSING and is answered "in flight".
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
+import type { SystemOperationRunner } from "../../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
 import type {
 	DeliveryClaim,
@@ -31,7 +32,7 @@ const PROCESSING_OUTCOME = "PROCESSING";
 
 @Injectable()
 export class PrismaReceivedWebhookStore implements ReceivedWebhookStorePort {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: SystemOperationRunner) {}
 
 	public async recordRefused(record: RefusedWebhookRecord): Promise<void> {
 		await this.tenantTx.withSystemOperation({ operation: WEBHOOKS_INBOUND_RECORD_OPERATION, reason: "Log a refused webhook request", actorUserId: null }, async (tx) =>

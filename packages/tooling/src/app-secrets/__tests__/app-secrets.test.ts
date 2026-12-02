@@ -191,3 +191,26 @@ describe("messages", () => {
 		expect(text).not.toContain(OLD_MFA_KEY_V1);
 	});
 });
+
+describe("edge cases of the generated values and the file update", () => {
+	it("refuses to write a block missing one of its keys", () => {
+		const values = generateSecretValues(sequentialRandomSource());
+
+		expect(() => formatFreshEnvBlock({ ...values, signingSecrets: {} })).toThrow(`no key was generated for ${APP_SECRET_KEYS.at(0) ?? ""}`);
+	});
+
+	it("fills the first empty master-key line and leaves a second one as it is", () => {
+		const values = generateSecretValues(sequentialRandomSource());
+
+		const { content } = mergeSecretsIntoEnv(`${TENANT_MASTER_KEY}=\nPORT=8080\n${TENANT_MASTER_KEY}=\n`, values);
+
+		expect(content.split("\n").slice(0, 3)).toEqual([`${TENANT_MASTER_KEY}=${values.tenantMasterKey}`, "PORT=8080", `${TENANT_MASTER_KEY}=`]);
+	});
+
+	it("describes only the key rings an update reports", () => {
+		const values = generateSecretValues(sequentialRandomSource());
+		const result = { ...mergeSecretsIntoEnv("", values), keyRings: {} };
+
+		expect(describeUpdate(".env", result).join("\n")).not.toContain(MFA_KEYS_VARIABLE);
+	});
+});

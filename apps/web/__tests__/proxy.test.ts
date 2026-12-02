@@ -232,6 +232,13 @@ describe("web proxy route protection", () => {
 		expect(redirectLocation(response)).toBe("http://localhost:3000/dashboard/account");
 	});
 
+	it("sends a verified session still enrolling MFA to its enrollment page", async () => {
+		const mfaToken = makeJwt({ sub: "u_1", exp: Math.floor(Date.now() / 1000) + 3600, sessionScope: "restricted", isEmailVerified: true });
+		const response = await runProxy({ pathname: "/dashboard/wallet", accessToken: mfaToken, refreshToken: "rt" });
+
+		expect(response.status).toBe(307);
+	});
+
 	it("lets a restricted (enrollment) session open the account page", async () => {
 		const response = await runProxy({ pathname: "/dashboard/account", accessToken: restrictedToken(), refreshToken: "rt" });
 
@@ -260,6 +267,16 @@ describe("web proxy route protection", () => {
 
 		expect(response.status).toBe(200);
 		expect(redirectLocation(response)).toBeUndefined();
+	});
+
+	it("serves the sign-in page as guest and clears the dead refresh cookie, even with no access cookie beside it", async () => {
+		stubRefreshResponse(401, []);
+
+		const response = await runProxy({ pathname: "/auth/login", refreshToken: "rt-dead-sign-in", ...DOC_NAV });
+
+		expect(response.status).toBe(200);
+		expect(redirectLocation(response)).toBeUndefined();
+		expect(clearedCookieNames(response)).toEqual(["accessToken", "refreshToken"]);
 	});
 
 	it("clears stale cookies on guest routes when access token exists without refresh", async () => {

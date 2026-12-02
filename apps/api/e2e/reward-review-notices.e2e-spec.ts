@@ -11,13 +11,18 @@ import { rewardCoverImageSeedId } from "../prisma/seed/reward-images";
 import { getApiConfig } from "../src/config/api-config";
 import { ApproveRewardCommand } from "../src/contexts/rewards/application/commands/approve-reward/approve-reward.command";
 import { RejectRewardCommand } from "../src/contexts/rewards/application/commands/reject-reward/reject-reward.command";
-import { ActorContextSchema, type ActorContext } from "../src/platform/application/actor-context";
+import { FanOutNotificationCommand } from "../src/contexts/notifications/application/commands/fan-out-notification/fan-out-notification.command";
+import { NOTIFICATIONS_FAN_OUT_OPERATION } from "../src/contexts/notifications/application/services/notification-dispatcher";
+import { ActorContextSchema, systemActor, type ActorContext } from "../src/platform/application/actor-context";
 import { deleteNotificationsByPayload, notificationsByPayload, type NotificationRow } from "./support/notification-rows";
 import { createE2eApp, withTenantMember } from "./e2e-helpers";
 
 const DAY_MS = 86_400_000;
 
 const IdRowSchema = z.object({ id: z.string() });
+
+/** The fan-out job's own actor (as the notification queue's processor runs it). */
+const FAN_OUT_ACTOR: ActorContext = systemActor(NOTIFICATIONS_FAN_OUT_OPERATION, "job", null, "Fan out one notification (e2e)", null);
 
 /**
  * A moderation decision tells the tenant's owners in the decision's own transaction: claims'
@@ -106,6 +111,45 @@ describe("Reward review notices (e2e)", () => {
 		const notices = await noticesFor(rewardId);
 		expect(notices.map((notice) => notice.recipientUserId)).toEqual(ownerIds);
 		expect(notices.every((notice) => notice.typeKey === "rewards.reward-approved")).toBe(true);
+	});
+
+	it("emails an owner who has no merchant app instead of pushing to nobody (the push's fallback)", async () => {
+		const rewardId = await pendingReward();
+		await app.get(CommandBus).execute(new ApproveRewardCommand(reviewer, { rewardId }));
+		const notificationIds = z
+			.array(IdRowSchema)
+			.parse((await pool.query(`SELECT id FROM public."Notification" WHERE payload->>'rewardId' = $1`, [rewardId])).rows)
+			.map((row) => row.id);
+
+		for (const notificationId of notificationIds) {
+			await app.get(CommandBus).execute(new FanOutNotificationCommand(FAN_OUT_ACTOR, { notificationId }));
+		}
+
+		const withMerchantApp = new Set(
+			z
+				.array(z.object({ userId: z.string() }))
+				.parse(
+					(await pool.query(`SELECT DISTINCT "userId" FROM public."PushDevice" WHERE "userId" = ANY($1) AND surface = 'MERCHANT' AND "revokedAt" IS NULL`, [ownerIds])).rows,
+				)
+				.map((row) => row.userId),
+		);
+		const deliveries = z
+			.array(z.object({ recipientUserId: z.string(), channel: z.string(), status: z.string(), reason: z.string().nullable() }))
+			.parse(
+				(
+					await pool.query(
+						`SELECT "recipientUserId", channel, status, reason FROM public."NotificationDelivery" WHERE "notificationId" = ANY($1) ORDER BY "recipientUserId", channel`,
+						[notificationIds],
+					)
+				).rows,
+			);
+		const withoutApp = ownerIds.filter((id) => !withMerchantApp.has(id));
+		expect(withoutApp.length).toBeGreaterThan(0);
+		for (const owner of withoutApp) {
+			const channels = deliveries.filter((row) => row.recipientUserId === owner).map((row) => `${row.channel}:${row.reason ?? "-"}`);
+			expect(channels).toContain("PUSH:no-device");
+			expect(channels.some((entry) => entry.startsWith("EMAIL:"))).toBe(true);
+		}
 	});
 
 	it("tells the owners why when it is rejected", async () => {

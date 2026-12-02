@@ -37,30 +37,40 @@ const environments: readonly Environment[] = [
 	},
 ];
 
+interface EnvironmentButtonProps {
+	readonly env: Environment;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One environment with its tooltip; pressing it makes it the active one. */
+function EnvironmentButton({ env, active, onSelect }: EnvironmentButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(env.id);
+	}, [env.id, onSelect]);
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				render={
+					<Button variant="outline" className={cn(active ? "bg-muted" : "")} aria-pressed={active} onClick={handleClick}>
+						{env.icon}
+						{env.label}
+					</Button>
+				}
+			/>
+			<TooltipContent>{env.tooltip}</TooltipContent>
+		</Tooltip>
+	);
+}
+
 export function ButtonGroup45Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("development");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup>
 			{environments.map((env) => (
-				<Tooltip key={env.id}>
-					<TooltipTrigger
-						render={
-							<Button variant="outline" className={cn(active === env.id ? "bg-muted" : "")} data-id={env.id} aria-pressed={active === env.id} onClick={handleSelect}>
-								{env.icon}
-								{env.label}
-							</Button>
-						}
-					/>
-					<TooltipContent>{env.tooltip}</TooltipContent>
-				</Tooltip>
+				<EnvironmentButton key={env.id} env={env} active={active === env.id} onSelect={setActive} />
 			))}
 			{active === "production" ? (
 				<ButtonGroupText className="bg-transparent">

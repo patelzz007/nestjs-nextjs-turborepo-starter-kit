@@ -16,7 +16,6 @@ import {
 	wrapHue,
 	type ColorPickerColorSpace,
 	type ColorPickerFormat,
-	ColorPickerFormatSchema,
 } from "@workspace/ui/lib/color/color-space";
 import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -248,16 +247,17 @@ const ColorPickerFields = React.forwardRef<HTMLDivElement, ColorPickerFieldsProp
 	const hasMenu = formats.length > 1;
 	const handleFormatChange = React.useCallback(
 		(next: string): void => {
-			const parsed = ColorPickerFormatSchema.safeParse(next);
-			if (!parsed.success) {
-				return;
+			// Applies the offered format the radio value names.
+			for (const item of formats) {
+				if (item === next) {
+					if (formatProp === undefined) {
+						setFormatState(item);
+					}
+					onFormatChange?.(item);
+				}
 			}
-			if (formatProp === undefined) {
-				setFormatState(parsed.data);
-			}
-			onFormatChange?.(parsed.data);
 		},
-		[formatProp, onFormatChange],
+		[formatProp, formats, onFormatChange],
 	);
 
 	return (

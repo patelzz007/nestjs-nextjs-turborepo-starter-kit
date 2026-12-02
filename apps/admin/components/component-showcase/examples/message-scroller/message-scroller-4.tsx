@@ -83,10 +83,8 @@ const TURNS: Turn[] = [
 export function MessageScroller4Example(): React.JSX.Element {
 	const [position, setPosition] = useState<Position>("last-anchor");
 	const handlePositionChange = useCallback<TabsValueChange>((value): void => {
-		const parsed = PositionSchema.safeParse(value);
-		if (parsed.success) {
-			setPosition(parsed.data);
-		}
+		// The tabs only ever report one of the three positions.
+		setPosition(PositionSchema.parse(value));
 	}, []);
 
 	return (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertThemeParity, findMissingThemeVariables, ThemeParityError } from "../parity";
+import { assertThemeParity, compareCodeUnits, findMissingThemeVariables, ThemeParityError } from "../parity";
 
 describe("findMissingThemeVariables", () => {
 	it("reports nothing when every theme defines the same variables", () => {
@@ -21,6 +21,14 @@ describe("findMissingThemeVariables", () => {
 		]);
 
 		expect(findMissingThemeVariables(themes)).toStrictEqual(["dark is missing --border", "dark is missing --ring", "light is missing --scrim"]);
+	});
+});
+
+describe("compareCodeUnits", () => {
+	it("orders by UTF-16 code units, the same on every machine and locale", () => {
+		expect(compareCodeUnits("Zebra", "apple")).toBe(-1);
+		expect(compareCodeUnits("apple", "Zebra")).toBe(1);
+		expect(compareCodeUnits("card", "card")).toBe(0);
 	});
 });
 

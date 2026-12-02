@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import { fetchListPage, fetchSegmentedPage, keysetPagePosition, mapListResult, toPaginatedServiceResult, type ListPageSpec } from "../list-page";
+import { fetchListPage, fetchOffsetListPage, fetchSegmentedPage, keysetPagePosition, mapListResult, toPaginatedServiceResult, type ListPageSpec } from "../list-page";
 import { timestampIdKeyset } from "../list-query/keyset-cursor";
 import { CursorPaginationUnsupportedError, InvalidListCursorError } from "../persistence.errors";
 
@@ -110,6 +110,22 @@ describe("fetchListPage", () => {
 			),
 		).rejects.toBeInstanceOf(InvalidListCursorError);
 		await expect(fetchListPage({ page: 1, limit: PAGE_SIZE, cursor: "abc" }, buildSpec({ keyset: undefined }))).rejects.toBeInstanceOf(CursorPaginationUnsupportedError);
+	});
+});
+
+describe("fetchOffsetListPage", () => {
+	it("reads an offset page of a list without a keyset, handing out no cursor", async () => {
+		const { where, order, count, findMany } = buildSpec();
+		const spec = { where, order, count, findMany };
+
+		const result = await fetchOffsetListPage({ page: 1, limit: PAGE_SIZE }, spec);
+
+		expect(result).toMatchObject({ total: TOTAL_ROWS, page: 1, hasNext: true, nextCursor: null });
+		expect(spec.findMany).toHaveBeenCalledWith({ where: { sku: "t-1" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: 0, take: PAGE_SIZE });
+	});
+
+	it("refuses a cursor", async () => {
+		await expect(fetchOffsetListPage({ page: 1, limit: PAGE_SIZE, cursor: "abc" }, buildSpec())).rejects.toBeInstanceOf(CursorPaginationUnsupportedError);
 	});
 });
 

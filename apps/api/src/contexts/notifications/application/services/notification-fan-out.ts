@@ -25,13 +25,13 @@ import {
 
 import type { Clock } from "../../../../platform/application/clock.port";
 import type { RateLimiter } from "../../../../platform/application/ports/rate-limiter.port";
-import { DEFAULT_NOTIFICATION_TIME_ZONE, findNotificationType } from "../../domain/catalog/notification-catalog";
+import { DEFAULT_NOTIFICATION_TIME_ZONE } from "../../domain/catalog/notification-catalog";
 import type { InAppRendering, NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
 import { isInterruptive, resolveChannelEnabled } from "../../domain/policies/notification-rules";
 import { destinationHash } from "../../domain/policies/mask-destination";
 import { nextDigestAt, quietHoursRelease } from "../../domain/policies/quiet-hours";
 import { renderRichTextHtml, renderRichTextPlain } from "../../domain/rich-text/render-rich-text";
-import type { EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
+import type { BaseEmailProps, BaseEmailTemplate, EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
 import { BroadcastEmailTemplate } from "../../domain/templates/broadcast-email.template";
 import { NotificationEmailTemplate } from "../../domain/templates/notification-email.template";
 import type { EmailRequestTransactionalPort } from "../ports/email-request.port";
@@ -73,7 +73,8 @@ export interface UnsubscribeLinkFactory {
 /** Where the fan-out sends what it decided. */
 export interface FanOutResult {
 	readonly notificationId: string;
-	readonly queued: readonly { readonly deliveryId: string; readonly channel: NotificationChannel }[];
+	/** The push and SMS deliveries to hand to their queues (email goes through its own outbox). */
+	readonly queued: readonly { readonly deliveryId: string; readonly channel: Extract<NotificationChannel, "PUSH" | "SMS"> }[];
 	readonly signals: readonly { readonly userId: string; readonly surface: NotificationSurface }[];
 	/** The fan-out ran (false: another worker already did it, or the row is gone). */
 	readonly ran: boolean;
@@ -87,6 +88,8 @@ export interface FanOutDependencies {
 	readonly settings: FanOutSettings;
 	readonly renderContext: Omit<NotificationRenderContext, "groupCount">;
 	readonly unsubscribe: UnsubscribeLinkFactory;
+	/** The notification type of a stored key (the catalog's `findNotificationType`); `null` once a type is gone. */
+	readonly findType: (typeKey: string) => NotificationType | null;
 }
 
 /** The email's attachment fields: a picture shows its smaller copy, and every file links to itself. */
@@ -115,7 +118,7 @@ function suppressed(reason: NotificationDeliveryReason, cannotDeliver: boolean, 
 export class NotificationFanOut {
 	private readonly deliveries: NewDelivery[] = [];
 	private readonly inApps: NewInAppNotification[] = [];
-	private readonly queued: { deliveryId: string; channel: NotificationChannel }[] = [];
+	private readonly queued: { deliveryId: string; channel: Extract<NotificationChannel, "PUSH" | "SMS"> }[] = [];
 	private readonly signals: { userId: string; surface: NotificationSurface }[] = [];
 	/** Grouped rows to update, applied by {@link applyGroupUpdates} inside the same transaction. */
 	private readonly pendingGroupUpdates: { readonly id: string; readonly groupCount: number; readonly rendering: InAppRendering; readonly now: number }[] = [];
@@ -126,12 +129,13 @@ export class NotificationFanOut {
 
 	public async fanOut(notificationId: string): Promise<FanOutResult> {
 		const now = this.deps.clock.now();
-		if (!(await this.deps.store.claimForFanOut(notificationId, now))) {
+		// Read, then claim: the claim is the conditional write that decides which worker fans it out.
+		const notification = await this.deps.store.findNotification(notificationId);
+		if (notification === null || !(await this.deps.store.claimForFanOut(notificationId, now))) {
 			return this.result(notificationId, false);
 		}
-		const notification = await this.deps.store.findNotification(notificationId);
-		const type = notification === null ? null : findNotificationType(notification.typeKey);
-		if (notification === null || type === null || !type.isValidPayload(notification.payload)) {
+		const type = this.deps.findType(notification.typeKey);
+		if (type === null || !type.isValidPayload(notification.payload)) {
 			return this.result(notificationId, true);
 		}
 		if (notification.broadcastId !== null) {
@@ -426,7 +430,7 @@ export class NotificationFanOut {
 		if (template === null) {
 			return;
 		}
-		const result = template instanceof BroadcastEmailTemplate ? await this.deps.emails.request(template) : await this.deps.emails.request(template);
+		const result = await this.deps.emails.request(template);
 		if (!result.ok) {
 			this.record(notification, "EMAIL", "SUPPRESSED", result.reason === "rate-limited" ? "cap" : "suppressed-destination", { maskedDestination });
 			return;
@@ -440,7 +444,7 @@ export class NotificationFanOut {
 		to: string,
 		context: NotificationRenderContext,
 		unsubscribe: EmailUnsubscribeLinks | null,
-	): NotificationEmailTemplate | BroadcastEmailTemplate | null {
+	): BaseEmailTemplate<BaseEmailProps> | null {
 		const broadcast = this.pendingBroadcast;
 		if (broadcast !== null && unsubscribe !== null) {
 			// The stored body as the server answers it (its pictures carry `src`): the open response shape.

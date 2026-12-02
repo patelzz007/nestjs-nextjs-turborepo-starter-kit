@@ -127,7 +127,11 @@ export const RATE_LIMIT_POLICY = {
 const ACCESS = extractEndpointAccess([{ path: "apps/api/src/demo.controller.ts", source: CONTROLLER }], POLICY_SOURCE);
 
 function endpoint(operationId: string): Endpoint {
-	const found = listEndpoints(DOCUMENT).find((candidate) => candidate.operation.operationId === operationId);
+	return endpointOf(DOCUMENT, operationId);
+}
+
+function endpointOf(document: typeof DOCUMENT, operationId: string): Endpoint {
+	const found = listEndpoints(document).find((candidate) => candidate.operation.operationId === operationId);
 	if (found === undefined) throw new Error(`fixture has no ${operationId}`);
 	return found;
 }
@@ -176,6 +180,45 @@ export class AuthController {
 		});
 	});
 
+	it("shows a policy's unknown constants and expression windows as written, and skips an alias of nothing", () => {
+		const source = `
+export const ALIAS_OF_NOTHING = MISSING_CONSTANT;
+export const RATE_LIMIT_POLICY = {
+	get odd(): RateLimitPolicy {
+		return policy("ODD", "default", "ip", ALIAS_OF_NOTHING, windowMs());
+	},
+};
+`;
+		expect(Object.fromEntries(extractRateLimitPolicies(source))).toEqual({ odd: "`ALIAS_OF_NOTHING` requests per `windowMs()` ms per client IP (default limiter)" });
+	});
+
+	it("shows throttle values that are expressions as written, an unknown named policy as nothing, and a record policy without a description", () => {
+		const access = extractEndpointAccess(
+			[
+				{
+					path: "apps/api/src/demo.controller.ts",
+					source: `
+@Controller()
+export class OddController {
+	@Throttle({ strict: { ttl: WINDOW_MS, limit: LIMIT } })
+	@RateLimit(RATE_LIMIT_POLICY.unknown)
+	@RateLimit(somePolicy())
+	@RequirePermission("UPDATE", "USER", { resourceId: self() })
+	@Patch("/me")
+	public update(): void {}
+}
+`,
+				},
+			],
+			POLICY_SOURCE,
+		);
+		expect(access.get("OddController_update")).toMatchObject({
+			throttles: ["`LIMIT` requests per `WINDOW_MS` ms per client IP (strict limiter)"],
+			policies: ["UPDATE:USER (own record only)"],
+			permissions: [],
+		});
+	});
+
 	it("does not treat parameter decorators or the constructor as routes", () => {
 		expect(ACCESS.has("RedemptionsController_constructor")).toBe(false);
 	});
@@ -217,6 +260,39 @@ describe("schema tables", () => {
 
 	it("resolves $ref against the component registry", () => {
 		expect(resolveSchema({ $ref: "#/components/schemas/ApiErrorResponseDto" }, registry).properties).toHaveProperty("success");
+	});
+
+	it("keeps a $ref the registry does not have as it is", () => {
+		expect(resolveSchema({ $ref: "#/components/schemas/Missing" }, registry)).toEqual({ $ref: "#/components/schemas/Missing" });
+	});
+
+	it("labels an array without items, an untyped object and an untyped value", () => {
+		expect(typeLabel({ type: "array" }, registry)).toBe("any[]");
+		expect(typeLabel({ properties: { a: { type: "string" } } }, registry)).toBe("object");
+		expect(typeLabel({}, registry)).toBe("any JSON");
+	});
+
+	it("states an upper bound alone, and a lower one above zero beside the safe-integer bound", () => {
+		expect(constraintNotes({ type: "integer", maximum: 9 }, registry)).toBe("range −∞–9");
+		expect(constraintNotes({ type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, registry)).toBe("min 1");
+		expect(constraintNotes({ type: "array", maxItems: 3 }, registry)).toBe("0–3 items");
+	});
+
+	it("merges the parts of an allOf, whether or not a part lists required fields", () => {
+		const rows = schemaRows(
+			{
+				allOf: [
+					{ type: "object", properties: { a: { type: "string" } } },
+					{ type: "object", required: ["b"], properties: { b: { type: "integer" } } },
+				],
+			},
+			registry,
+		);
+
+		expect(rows.map((row) => [row.name, row.required])).toEqual([
+			["a", false],
+			["b", true],
+		]);
 	});
 });
 
@@ -292,6 +368,139 @@ describe("renderApiReference", () => {
 		});
 		const pos = renderApiReference({ document, access: ACCESS, samples: SAMPLES }).get("pos.md") ?? "";
 		expect(pos).toContain("- Content type: no request body; returns `text/csv` (errors are always `application/json`)");
+	});
+
+	it("renders an envelope without meta, and an object without properties as one row", () => {
+		const document = OpenApiDocumentSchema.parse({
+			paths: {
+				"/api/v1/redemptions/plain": {
+					get: {
+						operationId: "RedemptionsController_plain",
+						tags: ["Redemptions"],
+						responses: {
+							"200": {
+								description: "Plain",
+								content: { "application/json": { schema: { type: "object", properties: { success: { type: "boolean" }, data: { type: "object" } } } } },
+							},
+						},
+					},
+				},
+			},
+		});
+		const pos = renderApiReference({ document, access: ACCESS, samples: SAMPLES }).get("pos.md") ?? "";
+		expect(pos).toContain("| `data` | object | yes |");
+		expect(pos).not.toContain("`meta.");
+	});
+
+	it("renders an endpoint the controllers do not know, with every optional part of its page", () => {
+		const document = OpenApiDocumentSchema.parse({
+			paths: {
+				"/api/v1/ghost/{id}": {
+					get: {
+						operationId: "Ghost_get",
+						summary: "Fails with (404 NOT_FOUND) when missing.",
+						tags: ["Redemptions"],
+						parameters: [
+							{ name: "id", in: "path", required: true },
+							{ name: "q", in: "query", schema: { type: "string", description: "Search words" } },
+							{ name: "page", in: "query", schema: { type: "integer" } },
+						],
+						responses: {
+							"299": {
+								description: "Odd success",
+								content: {
+									"application/json": {
+										schema: {
+											type: "object",
+											properties: {
+												success: { type: "boolean" },
+												data: { type: "array", items: { type: "string" } },
+												meta: { type: "object", properties: { cursor: { type: "string" } } },
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+				"/api/v1/ghost": {
+					delete: { operationId: "Ghost_clear", tags: ["Redemptions"], responses: { "404": { description: "Nothing to clear" } } },
+				},
+			},
+		});
+		const samples = ApiSamplesFileSchema.parse({
+			capturedFrom: "a test",
+			capturedAt: 1791072000000,
+			samples: {
+				Ghost_get: {
+					as: "anyone",
+					note: "Answered in plain text.",
+					request: { method: "GET", path: "/api/v1/ghost/1", headers: {} },
+					response: { status: 299, contentType: "", body: "plain words" },
+				},
+			},
+		});
+
+		const pos = renderApiReference({ document, access: new Map(), samples }).get("pos.md") ?? "";
+
+		expect(pos).toContain("- Not found in the controller sources");
+		expect(pos).toContain("- Operation id `Ghost_get`\n");
+		expect(pos).toContain("| `id` | path | string | yes |  |");
+		expect(pos).toContain("| `q` | query | string | no | Search words |");
+		expect(pos).toContain("| 404 | `NOT_FOUND` | Stated in the endpoint description. |");
+		expect(pos).toContain("**Response 299** (`application/json`)");
+		expect(pos).toContain("| `data` | string[] | yes |");
+		expect(pos).toContain("| `meta.cursor` |");
+		expect(pos).toContain("**Example** — called as anyone. Answered in plain text.");
+		expect(pos).toContain("Response `299 `:");
+		expect(pos).toContain("```text\nplain words\n```");
+		expect(pos).toContain("No captured sample. Add this endpoint");
+		expect(contentTypeLine(endpointOf(document, "Ghost_clear"))).toBe("Content type: no request body; returns `application/json` (errors are always `application/json`)");
+	});
+
+	it("lists every rule of a tenant route that a refresh cookie, an idempotency key and the system role guard", () => {
+		const access = extractEndpointAccess(
+			[
+				{
+					path: "apps/api/src/tenant.controller.ts",
+					source: `
+@Controller()
+export class TenantController {
+	@UseGuards(RefreshTokenGuard)
+	@AdminAccessOnly()
+	@AllowApiKeyAuth()
+	@EmailVerified()
+	@RequiresFullSession()
+	@RlsBypass()
+	@Idempotent()
+	@Post("/x")
+	public act(): void {}
+}
+`,
+				},
+			],
+			POLICY_SOURCE,
+		);
+		const document = OpenApiDocumentSchema.parse({
+			paths: { "/api/v1/tenants/{tenantSlug}/x": { post: { operationId: "TenantController_act", tags: ["Redemptions"], responses: {} } } },
+		});
+
+		const pos = renderApiReference({ document, access, samples: SAMPLES }).get("pos.md") ?? "";
+
+		for (const expected of [
+			"Refresh-token cookie",
+			"Admin-panel access",
+			"Tenant member",
+			"INTEGRATION-scope",
+			"verified email",
+			"full session",
+			"system operation",
+			"Idempotent:",
+			"X-Mutation-Intent",
+		]) {
+			expect(pos).toContain(expected);
+		}
 	});
 
 	it("refuses an operation whose tag has no page", () => {

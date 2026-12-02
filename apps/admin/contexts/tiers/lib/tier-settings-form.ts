@@ -82,12 +82,12 @@ export function checkTierSettings(draft: TierSettingsDraft): TierSettingsCheck {
 	if (result.success) {
 		return { ok: true, input: result.data };
 	}
+	// Each box shows the first problem the rules found with it.
 	const errors: Partial<Record<TierSettingsDraftField, string>> = {};
-	for (const issue of result.error.issues) {
-		const [head] = issue.path;
-		const field = TierSettingsDraftFieldSchema.safeParse(head);
-		if (field.success && errors[field.data] === undefined) {
-			errors[field.data] = issue.message;
+	for (const field of TierSettingsDraftFieldSchema.options) {
+		const issue = result.error.issues.find(({ path: [head] }) => head === field);
+		if (issue !== undefined) {
+			errors[field] = issue.message;
 		}
 	}
 	return { ok: false, errors };

@@ -6,7 +6,9 @@ export function percentileOf(sorted: readonly number[], fraction: number): numbe
 		return null;
 	}
 	const rank: number = Math.min(sorted.length - 1, Math.max(0, Math.ceil(fraction * sorted.length) - 1));
-	return sorted.at(rank) ?? null;
+	// `rank` is clamped into the non-empty list, so the default never applies.
+	const [value = null] = sorted.slice(rank, rank + 1);
+	return value;
 }
 
 /** p50, p95 and p99 of `values` (any order). */

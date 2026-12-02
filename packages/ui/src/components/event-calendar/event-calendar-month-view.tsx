@@ -16,6 +16,7 @@
 //   a dashed span with the range readout on its first day.
 // - Cells, rows and bars are memoized components with memoized styles, so a
 //   drag repaints only the ghost layer of each row.
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { assignRef } from "@workspace/ui/lib/core/merge-refs";
@@ -49,12 +50,17 @@ import {
 	rangeColumnSpan,
 	resolveOffDay,
 	toZoned,
+	weekBarCovers,
+	weekBarLaneCount,
 	zonedStartOfDay,
 } from "./event-calendar-lib";
-import type { EventCalendarOccurrence, EventCalendarSegment } from "./event-calendar-types";
+import type { EventCalendarOccurrence, EventCalendarSegment, EventCalendarWeekBar } from "./event-calendar-types";
 
 const MONTH_VIEW_CONTEXT: EventCalendarViewContextValue = { view: "month" };
 const EMPTY_KEYS: ReadonlySet<string> = new Set<string>();
+const NO_DAYS: readonly Date[] = [];
+/** Stands in for a week's first day where a week is never empty. */
+const EPOCH = new Date(0);
 const DEFAULT_OFF_DAY_CLASS = "bg-muted/40";
 /** 1-based CSS grid lines. */
 const GRID_LINE_OFFSET = 1;
@@ -100,7 +106,8 @@ function useMonthLayout(): MonthLayout {
 	return React.useMemo((): MonthLayout => {
 		const rows = chunkWeeks(getVisibleDays(visibleRange, timeZone));
 		const weeks = effective.weekends ? rows : rows.map((row: Date[]): Date[] => row.filter((day: Date): boolean => !isWeekendDay(day, timeZone, weekendDays)));
-		const columnCount = weeks.at(0)?.length ?? DAYS_PER_WEEK;
+		// Every row holds the same weekdays, so the widest row is any row.
+		const columnCount = weeks.reduce((widest: number, row: readonly Date[]): number => Math.max(widest, row.length), 0);
 		return { weeks, days: weeks.flat(), columnCount };
 	}, [visibleRange, timeZone, weekendDays, effective.weekends]);
 }
@@ -109,7 +116,8 @@ function useMonthLayout(): MonthLayout {
 function nextFocusDay(key: string, day: Date, layout: MonthLayout, timeZone: string): Date | null {
 	const index = layout.days.findIndex((candidate: Date): boolean => candidate.getTime() === day.getTime());
 	const column = index % layout.columnCount;
-	const step = (delta: number): Date => layout.days.at(index + delta) ?? addZonedDays(day, delta, timeZone);
+	// In range by construction: the arrows leave the grid through `addZonedDays` before stepping, and Home/End stay in the row.
+	const step = (delta: number): Date => itemAt(layout.days, index + delta, day);
 	switch (key) {
 		case "ArrowLeft":
 			return index - 1 < 0 ? addZonedDays(day, -1, timeZone) : step(-1);
@@ -143,7 +151,8 @@ export const EventCalendarMonthView = React.forwardRef<HTMLDivElement, EventCale
 	const anchorKey = getDayKey(state.date, timeZone);
 	const [focusedKey, setFocusedKey] = React.useState<string | null>(null);
 	const visibleKeys = React.useMemo((): readonly string[] => layout.days.map((day: Date): string => getDayKey(day, timeZone)), [layout.days, timeZone]);
-	const rovingKey = [focusedKey, anchorKey].find((key: string | null): key is string => key !== null && visibleKeys.includes(key)) ?? visibleKeys.at(0) ?? anchorKey;
+	const rovingKey =
+		[focusedKey, anchorKey].find((key: string | null): key is string => key !== null && visibleKeys.includes(key)) ?? itemAt(visibleKeys, LIST_SLOT_INDEX.first, anchorKey);
 
 	const gridRef = React.useRef<HTMLDivElement | null>(null);
 	const pendingFocusRef = React.useRef<string | null>(null);
@@ -225,7 +234,7 @@ export const EventCalendarMonthView = React.forwardRef<HTMLDivElement, EventCale
 		visibleRange: state.visibleRange,
 		locale,
 	});
-	const headerDays = layout.weeks.at(0) ?? [];
+	const headerDays = itemAt(layout.weeks, LIST_SLOT_INDEX.first, NO_DAYS);
 
 	return (
 		<EventCalendarViewContext.Provider value={MONTH_VIEW_CONTEXT}>
@@ -253,7 +262,7 @@ export const EventCalendarMonthView = React.forwardRef<HTMLDivElement, EventCale
 				<div data-slot="event-calendar-month-body" className="grid min-h-0 flex-1" style={rowsStyle}>
 					{layout.weeks.map((week: readonly Date[]): React.JSX.Element => (
 						<EventCalendarMonthWeek
-							key={week.at(0)?.getTime() ?? 0}
+							key={itemAt(week, LIST_SLOT_INDEX.first, EPOCH).getTime()}
 							week={week}
 							columnsStyle={columnsStyle}
 							showWeekNumber={effective.weekNumbers}
@@ -297,11 +306,6 @@ interface MonthWeekProps {
 	readonly onCellFocus: (key: string) => void;
 }
 
-function coversOffset(bar: EventCalendarSegment, offset: number): boolean {
-	const colStart = bar.colStart ?? 0;
-	return colStart <= offset && offset < colStart + (bar.colSpan ?? 1);
-}
-
 /**
  * One month week row. Multi-day / all-day events render as CONTINUOUS bars in
  * an overlay grid spanning day columns and stacked by lane; single-day timed
@@ -317,30 +321,25 @@ const EventCalendarMonthWeek = React.memo(function EventCalendarMonthWeek({
 }: MonthWeekProps): React.JSX.Element {
 	const { settings } = useEventCalendar();
 	const viewConfig = useEventCalendarViewConfig();
-	const firstDay = week.at(0) ?? new Date(0);
+	const firstDay = itemAt(week, LIST_SLOT_INDEX.first, EPOCH);
 	const { bars, rowStart } = useEventCalendarWeek(firstDay);
 	const { timeZone, locale, weekStartsOn, i18n } = settings;
 	const rowStartDay = rowStart ?? firstDay;
 
 	const offsets = React.useMemo((): readonly number[] => dayOffsets(week, rowStartDay, timeZone), [week, timeZone, rowStartDay]);
-	const visibleBars = React.useMemo((): readonly EventCalendarSegment[] => bars.filter((bar: EventCalendarSegment): boolean => (bar.lane ?? 0) < cap), [bars, cap]);
+	const visibleBars = React.useMemo((): readonly EventCalendarWeekBar[] => bars.filter((bar: EventCalendarWeekBar): boolean => bar.lane < cap), [bars, cap]);
 	const hiddenKeysByColumn = React.useMemo(
 		(): readonly ReadonlySet<string>[] =>
 			offsets.map(
 				(offset: number): ReadonlySet<string> =>
 					new Set(
-						bars
-							.filter((bar: EventCalendarSegment): boolean => (bar.lane ?? 0) >= cap && coversOffset(bar, offset))
-							.map((bar: EventCalendarSegment): string => bar.occurrence.key),
+						bars.filter((bar: EventCalendarWeekBar): boolean => bar.lane >= cap && weekBarCovers(bar, offset)).map((bar: EventCalendarWeekBar): string => bar.occurrence.key),
 					),
 			),
 		[offsets, bars, cap],
 	);
 	const reservedLanes = React.useMemo(
-		(): readonly number[] =>
-			offsets.map((offset: number): number =>
-				visibleBars.reduce((max: number, bar: EventCalendarSegment): number => (coversOffset(bar, offset) ? Math.max(max, (bar.lane ?? 0) + 1) : max), 0),
-			),
+		(): readonly number[] => offsets.map((offset: number): number => weekBarLaneCount(visibleBars.filter((bar: EventCalendarWeekBar): boolean => weekBarCovers(bar, offset)))),
 		[offsets, visibleBars],
 	);
 	const columnOffset = showWeekNumber ? 1 : 0;
@@ -365,16 +364,16 @@ const EventCalendarMonthWeek = React.memo(function EventCalendarMonthWeek({
 					key={day.getTime()}
 					day={day}
 					cap={cap}
-					reservedLanes={reservedLanes.at(column) ?? 0}
-					hiddenBarKeys={hiddenKeysByColumn.at(column) ?? EMPTY_KEYS}
+					reservedLanes={itemAt(reservedLanes, column, 0)}
+					hiddenBarKeys={itemAt(hiddenKeysByColumn, column, EMPTY_KEYS)}
 					isLast={column === week.length - 1}
 					tabbable={getDayKey(day, timeZone) === rovingKey}
 					onCellFocus={onCellFocus}
 				/>
 			))}
 			<div data-slot="event-calendar-month-bar-overlay" className="pointer-events-none absolute inset-x-0 top-0 z-sticky grid pt-1.5" style={columnsStyle}>
-				{visibleBars.map((bar: EventCalendarSegment): React.JSX.Element | null => {
-					const position = gridPosition(offsets, bar.colStart ?? 0, bar.colSpan ?? 1);
+				{visibleBars.map((bar: EventCalendarWeekBar): React.JSX.Element | null => {
+					const position = gridPosition(offsets, bar.colStart, bar.colSpan);
 					return position === null ? null : <EventCalendarMonthBar key={bar.occurrence.key} bar={bar} column={columnOffset + position.column} span={position.span} />;
 				})}
 				<EventCalendarMonthWeekGhost
@@ -382,19 +381,15 @@ const EventCalendarMonthWeek = React.memo(function EventCalendarMonthWeek({
 					offsets={offsets}
 					rowStart={rowStartDay}
 					columnOffset={columnOffset}
-					laneCount={Math.min(cap, visibleBars.length > 0 ? maxLane(visibleBars) : 0)}
+					laneCount={Math.min(cap, weekBarLaneCount(visibleBars))}
 				/>
 			</div>
 		</div>
 	);
 });
 
-function maxLane(bars: readonly EventCalendarSegment[]): number {
-	return bars.reduce((max: number, bar: EventCalendarSegment): number => Math.max(max, (bar.lane ?? 0) + 1), 0);
-}
-
 interface MonthBarProps {
-	readonly bar: EventCalendarSegment;
+	readonly bar: EventCalendarWeekBar;
 	readonly column: number;
 	readonly span: number;
 }
@@ -404,7 +399,7 @@ const EventCalendarMonthBar = React.memo(function EventCalendarMonthBar({ bar, c
 	const style = React.useMemo(
 		(): React.CSSProperties => ({
 			gridColumn: `${String(column + GRID_LINE_OFFSET)} / span ${String(span)}`,
-			gridRow: (bar.lane ?? 0) + GRID_LINE_OFFSET,
+			gridRow: bar.lane + GRID_LINE_OFFSET,
 			height: "var(--ec-month-bar-h, 1.5rem)",
 		}),
 		[column, span, bar.lane],

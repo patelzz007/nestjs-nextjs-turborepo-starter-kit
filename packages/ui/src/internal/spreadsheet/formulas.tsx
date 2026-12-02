@@ -46,7 +46,7 @@ export interface SpreadsheetGrid {
 export function createSpreadsheetGrid<TData extends RowData>(table: TableEngineCoreTable<TData>): SpreadsheetGrid {
 	const rows = table.getRowModel().rows;
 	const columns = table.getVisibleLeafColumns().filter((column) => column.id !== SPREADSHEET_ROW_NUMBER_COLUMN_ID);
-	const rowIndex = new Map(rows.map((row, index) => [row.id, index]));
+	const rowEntries = new Map(rows.map((row, index) => [row.id, { row, index }]));
 	const columnIndex = new Map(columns.map((column, index) => [column.id, index]));
 
 	const evaluator = createSpreadsheetEvaluator((ref) => {
@@ -57,16 +57,16 @@ export function createSpreadsheetGrid<TData extends RowData>(table: TableEngineC
 
 	return {
 		formulaValueOf: (rowId, columnId): SpreadsheetValue | null => {
-			const row = rowIndex.get(rowId);
+			const entry = rowEntries.get(rowId);
 			const column = columnIndex.get(columnId);
-			if (row === undefined || column === undefined) {
+			if (entry === undefined || column === undefined) {
 				return null;
 			}
-			const input = toSpreadsheetCellInput(rows.at(row)?.getValue(columnId) ?? null);
-			return isStringPrimitive(input) && isSpreadsheetFormula(input) ? evaluator.valueOf({ column, row }) : null;
+			const input = toSpreadsheetCellInput(entry.row.getValue(columnId));
+			return isStringPrimitive(input) && isSpreadsheetFormula(input) ? evaluator.valueOf({ column, row: entry.index }) : null;
 		},
 		addressOf: (rowId, columnId): string | null => {
-			const row = rowIndex.get(rowId);
+			const row = rowEntries.get(rowId)?.index;
 			const column = columnIndex.get(columnId);
 			return row === undefined || column === undefined ? null : formatSpreadsheetCellRef({ column, row });
 		},

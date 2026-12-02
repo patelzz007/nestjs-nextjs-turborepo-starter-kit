@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { findDeepestNavMatch, GROUPING_NODE_URL, longestSharedPrefix, replaceLastTrailItem, segmentsOfPath, updateLastTrailItem, type NavTreeShape } from "../breadcrumb-tree";
+import {
+	findDeepestNavMatch,
+	GROUPING_NODE_URL,
+	isPathAncestor,
+	longestSharedPrefix,
+	replaceLastTrailItem,
+	segmentsOfPath,
+	updateLastTrailItem,
+	type NavTreeShape,
+} from "../breadcrumb-tree";
 import type { MenuTrailCrumb } from "../menu-trail";
 
 interface TestNode {
@@ -57,6 +66,16 @@ describe("breadcrumb-tree", () => {
 		];
 		expect(replaceLastTrailItem(trail, { label: "Tail", icon: "page" }).map((crumb) => crumb.label)).toEqual(["Users", "Tail"]);
 		expect(updateLastTrailItem(trail, (last) => ({ ...last, label: "Named" })).map((crumb) => crumb.label)).toEqual(["Users", "Named"]);
+		// An empty trail: the replacement becomes the only item, and an update has nothing to change.
+		expect(replaceLastTrailItem([], "Only")).toEqual(["Only"]);
+		const empty: readonly string[] = [];
+		expect(updateLastTrailItem(empty, (last) => `${last}!`)).toBe(empty);
+	});
+
+	it("isPathAncestor counts the menu URL itself and deeper pages, not a sibling sharing its prefix", () => {
+		expect(isPathAncestor("/users", "/users")).toBe(true);
+		expect(isPathAncestor("/users", "/users/1")).toBe(true);
+		expect(isPathAncestor("/users", "/users-archive")).toBe(false);
 	});
 
 	it("segmentsOfPath strips empty segments", () => {

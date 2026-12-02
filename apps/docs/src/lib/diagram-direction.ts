@@ -1,4 +1,5 @@
 import { render, type RenderOptions } from "pele";
+import { z } from "zod";
 
 import { DIAGRAM_CANVAS_WIDTH_PX, DIAGRAM_LAYOUT_OPTIONS } from "./diagram-layout";
 
@@ -14,6 +15,8 @@ const DIRECTION_PATTERN = /^(?<keyword>flowchart|graph)[ \t]+(?<direction>TB|TD|
 const MERMAID_FENCE_PATTERN = /^```mermaid[ \t]*\n(?<source>[\s\S]*?)^```/gmu;
 const DIRECTIONS_TO_SUGGEST: readonly string[] = ["TD", "LR"];
 const ANOTHER_LAYOUT = "another layout";
+/** The fence pattern's one group, which always takes part in a match. */
+const MermaidFenceGroupsSchema = z.object({ source: z.string() });
 
 /** A flowchart the site shows the other way round from how it is written. */
 export interface DirectionMismatch {
@@ -52,8 +55,5 @@ export function directionMismatch(source: string): DirectionMismatch | null {
 
 /** The mermaid sources of a Markdown page, in order. */
 export function mermaidSources(markdown: string): readonly string[] {
-	return [...markdown.matchAll(MERMAID_FENCE_PATTERN)].flatMap((match) => {
-		const source = match.groups?.source;
-		return source === undefined ? [] : [source];
-	});
+	return [...markdown.matchAll(MERMAID_FENCE_PATTERN)].map((match) => MermaidFenceGroupsSchema.parse(match.groups).source);
 }

@@ -1,3 +1,4 @@
+import { mapValue } from "@workspace/ui-native/lib/map";
 import type { Href } from "expo-router";
 
 import { SHOWCASE_FEATURE_INDEX } from "./generated/feature-index";
@@ -50,7 +51,7 @@ export function buildShowcaseSearchEntries(routes: ShowcaseSearchRoutes, catalog
 			href: routes.component(entry.slug),
 			haystack: foldForSearch(`${entry.name} ${entry.slug} ${entry.description} ${family.title}`),
 		};
-		const features = (SHOWCASE_FEATURE_INDEX.get(entry.slug) ?? []).map((feature: ShowcaseFeatureSummary): ShowcaseSearchEntry => ({
+		const features = mapValue(SHOWCASE_FEATURE_INDEX, entry.slug, []).map((feature: ShowcaseFeatureSummary): ShowcaseSearchEntry => ({
 			kind: "feature",
 			key: `feature:${entry.slug}:${feature.anchor}`,
 			title: feature.label,

@@ -52,6 +52,10 @@ describe("parsePatch", () => {
 		]);
 	});
 
+	it("keys a note before any line from the start, and drops only the marker of a note written without its space", () => {
+		expect(parsePatch("\\No newline at end of file")).toEqual([{ key: "note:start", kind: "note", oldNumber: null, newNumber: null, text: "No newline at end of file" }]);
+	});
+
 	it("keeps empty lines of the file, but not the patch's trailing line break", () => {
 		const lines = parsePatch("@@ -1,2 +1,2 @@\n \n-a\n");
 

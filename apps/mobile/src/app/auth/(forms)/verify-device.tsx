@@ -5,7 +5,7 @@
 // sends a new code, so "Didn't get it?" leads back to sign-in.
 
 import { useForm } from "@tanstack/react-form";
-import { TOTP_CODE_LENGTH, VerifyLoginSchema } from "@workspace/shared";
+import { CaughtValueSchema, TOTP_CODE_LENGTH, VerifyLoginSchema } from "@workspace/shared";
 import { useRouter } from "expo-router";
 import * as React from "react";
 import { withRootGate } from "../../../runtime/root-navigator";
@@ -19,7 +19,7 @@ import { TextLink } from "@workspace/ui-native/components/text-link";
 import { EXPIRED_STEP_MESSAGE, useSignInStepHandler, VerifyDeviceRouteParamsSchema } from "../../../contexts/identity";
 import { useApi } from "../../../lib/api-context";
 import { sanitizeCodeInput } from "../../../lib/code-input";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { useRouteParams } from "../../../lib/route-params";
 import { ROUTES } from "../../../runtime/routes";
@@ -64,7 +64,7 @@ function DeviceVerification({ verificationId, onStartOver }: DeviceVerificationP
 				const response = await verifyLogin.mutateAsync({ verificationId, code: VerificationCodeFormSchema.parse(value).code });
 				setRequestError(await handleStep(response.data));
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});

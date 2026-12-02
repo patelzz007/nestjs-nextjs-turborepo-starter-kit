@@ -25,6 +25,8 @@ export const LINE_SHIFTS: readonly LineShift[] = [
 	{ line: "Line 2", product: "Labelling", target: 1200, produced: 820, producedLastShift: 990, yield: 0.951 },
 	{ line: "Line 3", product: "Capping", target: 900, produced: 905, producedLastShift: 902, yield: 0.987 },
 	{ line: "Line 4", product: "Packing", target: 600, produced: 310, producedLastShift: 420, yield: 0.918 },
+	// Commissioned this shift: no last shift to compare against.
+	{ line: "Line 5", product: "Shrink-wrap", target: 400, produced: 180, producedLastShift: 0, yield: 0.902 },
 ];
 
 /** A share of target below this needs attention; at or above it the line is on track. */

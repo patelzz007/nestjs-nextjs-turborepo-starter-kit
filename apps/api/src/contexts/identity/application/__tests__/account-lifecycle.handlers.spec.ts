@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { OwnProfileSchema, epochMs } from "@workspace/shared";
+import { OwnProfileSchema, epochMs, type OwnProfile } from "@workspace/shared";
 
 import { UserProfile } from "../../domain/aggregates/user-profile.aggregate";
 import {
@@ -8,6 +8,7 @@ import {
 	AccountNotBannedError,
 	AccountNotFoundError,
 	CannotBanSelfError,
+	ProfileNotFoundError,
 	ProfileUpdateDuringImpersonationError,
 } from "../../domain/errors/identity.errors";
 import { EmailAddress } from "../../domain/value-objects/email-address.value-object";
@@ -22,6 +23,8 @@ import { UnbanUserCommand } from "../commands/unban-user/unban-user.command";
 import { UnbanUserHandler } from "../commands/unban-user/unban-user.handler";
 import { UnlockAccountCommand } from "../commands/unlock-account/unlock-account.command";
 import { UnlockAccountHandler } from "../commands/unlock-account/unlock-account.handler";
+import { SetOwnLanguageCommand } from "../commands/set-own-language/set-own-language.command";
+import { SetOwnLanguageHandler } from "../commands/set-own-language/set-own-language.handler";
 import { UpdateOwnProfileCommand } from "../commands/update-own-profile/update-own-profile.command";
 import { UpdateOwnProfileHandler } from "../commands/update-own-profile/update-own-profile.handler";
 import { VerifyEmailCommand } from "../commands/verify-email/verify-email.command";
@@ -112,6 +115,16 @@ describe("SignUpHandler", () => {
 	it("refuses a bad referral code before the taken-email disguise", async () => {
 		await expect(signUp("jane@example.com", "BOGUS")).rejects.toThrow("referral code BOGUS is invalid");
 	});
+
+	it("answers generically when a concurrent signup with the same address committed first, and rethrows any other failure", async () => {
+		store.accounts.existsByEmail = (): Promise<boolean> => Promise.resolve(false);
+		await expect(signUp("jane@example.com")).resolves.toEqual(GENERIC_SIGNUP_RESPONSE);
+		expect(flow.identified).toEqual([]);
+
+		store.roles.assignDefaultRole = (): Promise<void> => Promise.reject(new Error("role store down"));
+		await expect(signUp(NEW_EMAIL)).rejects.toThrow("role store down");
+		expect(store.accounts.rows.size).toBe(1);
+	});
 });
 
 describe("Email verification", () => {
@@ -128,6 +141,18 @@ describe("Email verification", () => {
 		expect(first).not.toEqual(second);
 		expect(store.accounts.rows.get("user-2")?.emailVerifiedAt).toBe(NOW);
 		expect(flow.identified).toEqual(["user-2", "user-2"]);
+	});
+
+	it("answers already-verified to the loser of two concurrent verifications, and rethrows any other failure", async () => {
+		const handler = new VerifyEmailHandler(store.uow, tokens, flow, clock);
+		const command = new VerifyEmailCommand(anonymousActor(), { token: `verify:${NEW_EMAIL}` });
+
+		const [first, second] = await Promise.all([handler.execute(command), handler.execute(command)]);
+		expect(first).not.toEqual(second);
+
+		store.accounts.seed(accountState({ id: "user-2", email: EmailAddress.of(NEW_EMAIL), emailVerifiedAt: null }));
+		store.accounts.save = (): Promise<void> => Promise.reject(new Error("database down"));
+		await expect(handler.execute(command)).rejects.toThrow("database down");
 	});
 
 	it("refuses a token for an address that has no account", async () => {
@@ -202,6 +227,13 @@ describe("BanUserHandler / UnbanUserHandler", () => {
 		expect(store.accounts.rows.get("user-1")).toMatchObject({ isActive: true, ban: null });
 		await expect(new UnbanUserHandler(store.uow, clock).execute(new UnbanUserCommand(admin, { userId: "user-1" }))).rejects.toBeInstanceOf(AccountNotBannedError);
 	});
+
+	it("names no banning administrator whose account is gone, and refuses to unban an unknown account", async () => {
+		store.accounts.rows.delete(ADMIN_ID);
+
+		await expect(ban("user-1")).resolves.toMatchObject({ ban: { bannedBy: null } });
+		await expect(new UnbanUserHandler(store.uow, clock).execute(new UnbanUserCommand(admin, { userId: "ghost" }))).rejects.toBeInstanceOf(AccountNotFoundError);
+	});
 });
 
 describe("UpdateOwnProfileHandler", () => {
@@ -238,5 +270,58 @@ describe("UpdateOwnProfileHandler", () => {
 			),
 		).rejects.toBeInstanceOf(ProfileUpdateDuringImpersonationError);
 		expect(store.uow.committed).toEqual([]);
+	});
+
+	it("saves an edit that changes nothing, and answers not found for a missing profile or one it cannot read back", async () => {
+		const update = (): Promise<OwnProfile> =>
+			new UpdateOwnProfileHandler(store.uow, clock).execute(
+				new UpdateOwnProfileCommand(userActor(PROFILE_USER_ID), { userId: PROFILE_USER_ID, isImpersonating: false, body: { version: 3 } }),
+			);
+		await expect(update()).rejects.toBeInstanceOf(ProfileNotFoundError);
+
+		store.profiles.profiles.set(PROFILE_USER_ID, UserProfile.rehydrate({ userId: PROFILE_USER_ID, fullName: "Jane Doe", version: 3 }));
+		await expect(update()).rejects.toBeInstanceOf(ProfileNotFoundError);
+		expect(store.profiles.saved.at(0)?.changes).toEqual({});
+
+		store.profiles.reads.set(PROFILE_USER_ID, UPDATED);
+		await expect(update()).resolves.toEqual(UPDATED);
+	});
+});
+
+describe("SetOwnLanguageHandler", () => {
+	const PROFILE_USER_ID = "11111111-1111-4111-8111-111111111111";
+	const SAVED = OwnProfileSchema.parse({
+		id: PROFILE_USER_ID,
+		email: "jane@example.com",
+		fullName: "Jane Doe",
+		avatar: null,
+		language: "ms",
+		version: 3,
+		createdAt: NOW,
+		updatedAt: NOW,
+	});
+
+	function setLanguage(isImpersonating = false): Promise<OwnProfile> {
+		return new SetOwnLanguageHandler(store.uow, clock).execute(
+			new SetOwnLanguageCommand(userActor(PROFILE_USER_ID), { userId: PROFILE_USER_ID, isImpersonating, language: "ms" }),
+		);
+	}
+
+	it("saves the person's language, audits it and tells the profile cache", async () => {
+		store.profiles.profiles.set(PROFILE_USER_ID, UserProfile.rehydrate({ userId: PROFILE_USER_ID, fullName: "Jane Doe", version: 3 }));
+		store.profiles.reads.set(PROFILE_USER_ID, SAVED);
+
+		await expect(setLanguage()).resolves.toEqual(SAVED);
+
+		expect(store.profiles.saved.at(0)?.chosenLanguage).toBe("ms");
+		expect(store.requestAudit.bodies).toEqual([SAVED]);
+	});
+
+	it("refuses an impersonation session, and answers not found for a missing profile or one it cannot read back", async () => {
+		await expect(setLanguage(true)).rejects.toBeInstanceOf(ProfileUpdateDuringImpersonationError);
+		await expect(setLanguage()).rejects.toBeInstanceOf(ProfileNotFoundError);
+
+		store.profiles.profiles.set(PROFILE_USER_ID, UserProfile.rehydrate({ userId: PROFILE_USER_ID, fullName: "Jane Doe", version: 3 }));
+		await expect(setLanguage()).rejects.toBeInstanceOf(ProfileNotFoundError);
 	});
 });

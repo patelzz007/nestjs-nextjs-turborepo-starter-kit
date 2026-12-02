@@ -21,14 +21,20 @@ export class KanbanAttachmentRejectedError extends Error {
 	}
 }
 
-/** Refuses a file of a type or size the API would refuse (UX; the API checks again, on the stored bytes). */
-export function assertAttachmentAllowed(file: File, policy: FileCategoryPolicy = KANBAN_ATTACHMENT_FILE_POLICY): void {
+/** Why the API would refuse this file (its type or its size), or `null` when it may be attached. */
+export function attachmentRejection(file: File, policy: FileCategoryPolicy = KANBAN_ATTACHMENT_FILE_POLICY): string | null {
 	const mimeType = DocumentMimeTypeSchema.safeParse(file.type);
 	if (!mimeType.success || !policy.allowedMimeTypes.includes(mimeType.data)) {
-		throw new KanbanAttachmentRejectedError("Attach a PDF or a JPEG, PNG or WebP image.");
+		return "Attach a PDF or a JPEG, PNG or WebP image.";
 	}
-	if (file.size > policy.maxBytes) {
-		throw new KanbanAttachmentRejectedError(`Attach a file of at most ${String(policy.maxBytes / BYTES_PER_MEGABYTE)} MB.`);
+	return file.size > policy.maxBytes ? `Attach a file of at most ${String(policy.maxBytes / BYTES_PER_MEGABYTE)} MB.` : null;
+}
+
+/** Refuses a file of a type or size the API would refuse (UX; the API checks again, on the stored bytes). */
+export function assertAttachmentAllowed(file: File, policy: FileCategoryPolicy = KANBAN_ATTACHMENT_FILE_POLICY): void {
+	const rejection = attachmentRejection(file, policy);
+	if (rejection !== null) {
+		throw new KanbanAttachmentRejectedError(rejection);
 	}
 }
 

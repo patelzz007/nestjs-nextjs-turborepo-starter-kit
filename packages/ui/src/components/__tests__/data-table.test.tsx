@@ -248,6 +248,13 @@ describe("DataTable: paging", () => {
 		expect(screen.getByText("Showing 1 to 3 of 3 results")).toBeTruthy();
 	});
 
+	it("returns a search on a later page to the first page", () => {
+		renderTable({ paging: { pageSize: 2 }, search: { keys: ["customer"] } });
+		fireEvent.click(screen.getByRole("button", { name: "Go to next page" }));
+		fireEvent.change(screen.getByRole("textbox", { name: "Search rows" }), { target: { value: "a" } });
+		expect(screen.getByText(/^Showing 1 to /u)).toBeTruthy();
+	});
+
 	it("stays on a page that exists when the caller hands over fewer rows", () => {
 		const paging = { pageSize: 2, pageSizeOptions: [2, 5] };
 		const { rerender } = render(<DataTable data={INVOICES} columns={COLUMNS} getRowId={getRowId} paging={paging} />, { wrapper: UiKitTestProviders });
@@ -307,6 +314,25 @@ describe("DataTable: search", () => {
 		await waitFor((): void => {
 			expect(shownCustomers()).toEqual(["Aspen"]);
 		});
+	});
+
+	it("restarts the debounce on each keystroke, and a clear drops the pending search", async (): Promise<void> => {
+		const debounceMs = 40;
+		renderTable({ search: { keys: ["customer"], debounceMs } });
+		const box = screen.getByRole("textbox", { name: "Search rows" });
+
+		fireEvent.change(box, { target: { value: "as" } });
+		fireEvent.change(box, { target: { value: "asp" } });
+		await waitFor((): void => {
+			expect(shownCustomers()).toEqual(["Aspen"]);
+		});
+
+		fireEvent.change(box, { target: { value: "bir" } });
+		fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+		await new Promise<void>((resolve): void => {
+			setTimeout(resolve, debounceMs * 2);
+		});
+		expect(shownCustomers()).toHaveLength(INVOICES.length);
 	});
 
 	it("clears the search from its clear button", () => {
@@ -412,6 +438,25 @@ describe("DataTable: row actions and row click", () => {
 		expect(screen.getByTestId("icon-open").parentElement?.className).toContain("bg-tone-blue-soft");
 		expect(screen.getByTestId("icon-copy").parentElement?.className).toContain("bg-tone-violet-soft");
 		expect(screen.getByTestId("icon-send").parentElement?.className).toContain("bg-tone-green-soft");
+	});
+
+	it("runs only the entry that was chosen", async (): Promise<void> => {
+		const onOpen = vi.fn<() => void>();
+		const onSend = vi.fn<() => void>();
+		renderTable({
+			rowActions: [
+				{ key: "open", label: "Open", description: "See the whole record", onSelect: onOpen },
+				{ key: "send", label: "Send", description: "Email it to the customer", onSelect: onSend },
+			],
+		});
+		fireEvent.click(screen.getAllByRole("button", { name: "Open row menu" }).at(LIST_SLOT_INDEX.first) ?? document.body);
+
+		fireEvent.click(await screen.findByRole("menuitem", { name: /Send/u }));
+
+		await waitFor((): void => {
+			expect(onSend).toHaveBeenCalledTimes(1);
+		});
+		expect(onOpen).not.toHaveBeenCalled();
 	});
 
 	it("fires the row click on a click, and on Enter or Space with the row focused", () => {
@@ -571,6 +616,63 @@ describe("DataTable: export and column controls", () => {
 		expect(written).not.toContain('"amount"');
 	});
 
+	it("exports the ticked rows, or every row, as the scope says", async (): Promise<void> => {
+		const blobs = catchDownloads();
+		renderTable({ exporting: { mode: "dialog", formats: ["json"] }, selection: {} });
+		fireEvent.click(screen.getAllByRole("checkbox", { name: "Select row" }).at(LIST_SLOT_INDEX.first) ?? document.body);
+
+		let dialog = await openExportDialog();
+		fireEvent.click(within(dialog).getByRole("button", { name: "Export 1 rows" }));
+		await waitFor((): void => {
+			expect(blobs).toHaveLength(1);
+		});
+		expect(await blobs.at(LIST_SLOT_INDEX.first)?.text()).not.toContain("Aspen");
+
+		dialog = await openExportDialog();
+		fireEvent.click(within(dialog).getByRole("radio", { name: "Every row (3)" }));
+		fireEvent.click(within(dialog).getByRole("button", { name: "Export 3 rows" }));
+		await waitFor((): void => {
+			expect(blobs).toHaveLength(2);
+		});
+		expect(await blobs.at(-1)?.text()).toContain("Birch");
+	});
+
+	it("fetches every matching row from the server when it can", async (): Promise<void> => {
+		const blobs = catchDownloads();
+		const onFetchAllMatching = vi.fn((): Promise<Invoice[]> => Promise.resolve([...INVOICES]));
+		renderTable({
+			data: INVOICES.slice(0, SERVER_PAGE_SIZE),
+			exporting: { mode: "dialog", formats: ["json"] },
+			source: { mode: "server", totalCount: SERVER_TOTAL, query: createDataTableQuery(SERVER_PAGE_SIZE), onQueryChange: noop, onFetchAllMatching },
+		});
+		const dialog = await openExportDialog();
+		fireEvent.click(within(dialog).getByRole("button", { name: /^Export \d+ rows$/u }));
+		await waitFor((): void => {
+			expect(blobs).toHaveLength(1);
+		});
+		expect(onFetchAllMatching).toHaveBeenCalledTimes(1);
+		expect(await blobs.at(LIST_SLOT_INDEX.first)?.text()).toContain("Birch");
+	});
+
+	it("fetches every matching row from the server from the menu too, with no row ticked and every format offered", async (): Promise<void> => {
+		const blobs = catchDownloads();
+		const onFetchAllMatching = vi.fn((): Promise<Invoice[]> => Promise.resolve([...INVOICES]));
+		renderTable({
+			data: INVOICES.slice(0, SERVER_PAGE_SIZE),
+			exporting: {},
+			source: { mode: "server", totalCount: SERVER_TOTAL, query: createDataTableQuery(SERVER_PAGE_SIZE), onQueryChange: noop, onFetchAllMatching },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Export" }));
+		expect(await screen.findByRole("menuitem", { name: /PDF/u })).toBeTruthy();
+		fireEvent.click(screen.getByRole("menuitem", { name: /JSON/u }));
+
+		await waitFor((): void => {
+			expect(blobs).toHaveLength(1);
+		});
+		expect(onFetchAllMatching).toHaveBeenCalledTimes(1);
+		expect(await blobs.at(LIST_SLOT_INDEX.first)?.text()).toContain("Birch");
+	});
+
 	it("exports the keys named, in their order, a field no column shows included", async (): Promise<void> => {
 		const blobs = catchDownloads();
 		renderTable({ exporting: { formats: ["csv"], keys: ["amount", "id", "customer"] } });
@@ -675,9 +777,12 @@ describe("DataTable: status", () => {
 	});
 
 	it("keeps rows already on screen and shows the error above them", () => {
-		renderTable({ status: { error: "Could not refresh" } });
+		const onRetry = vi.fn<() => void>();
+		renderTable({ status: { error: "Could not refresh", onRetry } });
 		expect(screen.getByRole("alert").textContent).toContain("Could not refresh");
 		expect(shownCustomers()).toHaveLength(INVOICES.length);
+		fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }));
+		expect(onRetry).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -758,6 +863,27 @@ describe("DataTable: server source", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
 		expect(onQueryChange).toHaveBeenLastCalledWith(createDataTableQuery(SERVER_PAGE_SIZE), { kind: "clear-filters" });
+	});
+
+	it("follows a search the parent changes itself, and asks for a new page size", () => {
+		const onQueryChange = vi.fn<QueryListener>();
+		const query = { ...createDataTableQuery(SERVER_PAGE_SIZE), search: "bir" };
+		const props: DataTableProps<Invoice> = {
+			data: INVOICES.slice(0, SERVER_PAGE_SIZE),
+			columns: COLUMNS,
+			getRowId,
+			search: { keys: ["customer"] },
+			paging: { pageSizeOptions: [SERVER_PAGE_SIZE, 5] },
+			source: { mode: "server", totalCount: SERVER_TOTAL, query, onQueryChange },
+		};
+		const { rerender } = render(<DataTable {...props} />, { wrapper: UiKitTestProviders });
+		expect(screen.getByRole("textbox", { name: "Search rows" })).toHaveProperty("value", "bir");
+
+		rerender(<DataTable {...props} source={{ mode: "server", totalCount: SERVER_TOTAL, query: createDataTableQuery(SERVER_PAGE_SIZE), onQueryChange }} />);
+		expect(screen.getByRole("textbox", { name: "Search rows" })).toHaveProperty("value", "");
+
+		chooseOption(screen.getByRole("combobox", { name: /Show.*per page/u }), /^5$/u);
+		expect(onQueryChange).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 5 }), { kind: "page-size" });
 	});
 
 	it("offers every matching row only when the parent can fetch them", () => {
@@ -1746,6 +1872,16 @@ describe("DataTable: editing", () => {
 
 		expect(onCellEdit).toHaveBeenLastCalledWith(expect.objectContaining({ value: "Alder", previousValue: "Aspen", source: "redo" }));
 		expect(screen.getByRole("button", { name: "Redo" }).hasAttribute("disabled")).toBe(true);
+
+		fireEvent.keyDown(shell ?? document.body, { key: "z", ctrlKey: true });
+		expect(onCellEdit).toHaveBeenLastCalledWith(expect.objectContaining({ value: "Aspen", source: "undo" }));
+		fireEvent.keyDown(shell ?? document.body, { key: "y", metaKey: true });
+		expect(onCellEdit).toHaveBeenLastCalledWith(expect.objectContaining({ value: "Alder", source: "redo" }));
+		// Without Ctrl/Cmd, or another key, nothing happens.
+		const calls = onCellEdit.mock.calls.length;
+		fireEvent.keyDown(shell ?? document.body, { key: "z" });
+		fireEvent.keyDown(shell ?? document.body, { key: "x", ctrlKey: true });
+		expect(onCellEdit).toHaveBeenCalledTimes(calls);
 	});
 
 	it("cancels an edit with Escape", async (): Promise<void> => {

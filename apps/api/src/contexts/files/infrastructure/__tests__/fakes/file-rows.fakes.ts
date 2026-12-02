@@ -28,6 +28,8 @@ export interface FakeTransaction extends OutboxTransaction {
 export class InMemoryStoredFileRows {
 	public readonly rows = new Map<string, StoredFile>();
 	public readonly variants: FileVariant[] = [];
+	/** The next save loses the compare-and-set, as if another writer moved the row between its read and its write. */
+	public loseNextSave = false;
 
 	public constructor(...rows: StoredFile[]) {
 		for (const row of rows) {
@@ -58,7 +60,8 @@ export class InMemoryStoredFileRows {
 	public save(file: StoredFileAggregate): Promise<StoredFileSaveOutcome> {
 		const row = this.rows.get(file.id);
 		const change = file.pendingChange;
-		if (row === undefined || row.isDeleted || row.status !== file.concurrencyToken) {
+		if (this.loseNextSave || row === undefined || row.isDeleted || row.status !== file.concurrencyToken) {
+			this.loseNextSave = false;
 			return Promise.resolve("lost-race");
 		}
 		if (change.kind === "verdict") {

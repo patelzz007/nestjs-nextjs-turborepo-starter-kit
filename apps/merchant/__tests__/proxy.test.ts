@@ -120,6 +120,38 @@ describe("merchant proxy route protection", () => {
 		expect(location(offSite)).toBe(`${ORIGIN}/`);
 	});
 
+	it("clears a stray access cookie on the login page when there is no session behind it", async () => {
+		const response = await runProxy({ pathname: "/auth/login", accessToken: token() });
+
+		expect(response.status).toBe(200);
+		expect(response.cookies.get(ACCESS_COOKIE)?.value).toBe("");
+	});
+
+	it.each([
+		["a link page", "/team-invite"],
+		["any other unprotected page", "/rewards"],
+	])("clears a stray access cookie on %s, and serves it", async (_label, pathname) => {
+		const response = await runProxy({ pathname, accessToken: token(), query: { token: "invite-token" } });
+
+		expect(response.status).toBe(200);
+		expect(response.cookies.get(ACCESS_COOKIE)?.value).toBe("");
+	});
+
+	it("serves a public page as a guest once the session is dead, clearing what is left of it", async () => {
+		stubRefresh(401, []);
+
+		const withAccess = await runProxy({ pathname: "/auth/login", accessToken: expiredToken(), refreshToken: "rt-dead", isDocumentNavigation: true });
+		expect(withAccess.status).toBe(200);
+		expect(withAccess.cookies.get(ACCESS_COOKIE)?.value).toBe("");
+
+		resetMerchantProxyRefreshCooldownForTests();
+		const withoutAccess = await runProxy({ pathname: "/auth/login", refreshToken: "rt-dead", isDocumentNavigation: true });
+		expect(withoutAccess.status).toBe(200);
+		expect(location(withoutAccess)).toBeUndefined();
+		// The dead refresh cookie goes too, or every visit to sign-in would retry it against the API.
+		expect(withoutAccess.cookies.get(REFRESH_COOKIE)?.value).toBe("");
+	});
+
 	it("lets a signed-in merchant open a one-shot token link (team invite)", async () => {
 		const response = await runProxy({ pathname: "/team-invite", accessToken: token(), refreshToken: "rt", query: { token: "invite-token" } });
 
@@ -133,6 +165,18 @@ describe("merchant proxy enrollment redirect", () => {
 
 	it("sends a restricted session to the preferred tenant's account page", async () => {
 		const response = await runProxy({ pathname: "/t/acme-coffee/rewards", accessToken: restricted(), refreshToken: "rt", tenantSlug: "acme-coffee" });
+
+		expect(response.status).toBe(307);
+		expect(location(response)).toBe(`${ORIGIN}/t/acme-coffee/account`);
+	});
+
+	it("sends a verified member who still has to enrol in MFA to the same account page", async () => {
+		const response = await runProxy({
+			pathname: "/t/acme-coffee/rewards",
+			accessToken: token({ sessionScope: "restricted", isEmailVerified: true }),
+			refreshToken: "rt",
+			tenantSlug: "acme-coffee",
+		});
 
 		expect(response.status).toBe(307);
 		expect(location(response)).toBe(`${ORIGIN}/t/acme-coffee/account`);

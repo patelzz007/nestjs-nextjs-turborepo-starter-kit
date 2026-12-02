@@ -1,7 +1,7 @@
 import { ROUTES } from "../../../runtime/routes";
 import { DEVICES_COPY } from "../../../contexts/identity";
 import type { AppRoute } from "../../../runtime/routes";
-import { screenHeadingOf as headingIn, type ScreenHeading, type ScreenParams } from "../app-screens";
+import { screenHeadingOf as headingIn, SHOWCASE_DOCS_LABEL, type ScreenHeading, type ScreenParams } from "../app-screens";
 import { NAVIGATION_LABELS } from "../navigation-labels";
 
 /** The heading in English. */
@@ -74,6 +74,11 @@ describe("screenHeadingOf — titles", () => {
 
 	it("has no title for a path the app does not have", () => {
 		expect(screenTitleOf("/nowhere", {})).toBe("");
+	});
+
+	it("names a showcase component's page, and its docs page, under the showcase's title", () => {
+		expect(screenHeadingOf("/showcase/button-group", {})).toEqual({ title: NAVIGATION_LABELS.en.headings.showcase.title, subtitle: "Button group" });
+		expect(screenHeadingOf("/showcase/button-group/docs", {}).subtitle).toBe(`Button group · ${SHOWCASE_DOCS_LABEL}`);
 	});
 });
 

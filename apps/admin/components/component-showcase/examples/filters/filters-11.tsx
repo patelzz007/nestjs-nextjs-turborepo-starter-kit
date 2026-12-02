@@ -131,7 +131,7 @@ interface StackedDotsProps {
 }
 
 /** Swatches then a count, so several picks stay one glance rather than a list. */
-function StackedDots({ options, swatches, empty }: StackedDotsProps): React.JSX.Element {
+export function StackedDots({ options, swatches, empty }: StackedDotsProps): React.JSX.Element {
 	const [first] = options;
 	if (first === undefined) return <>{empty}</>;
 	if (options.length === 1) {
@@ -435,7 +435,7 @@ function formatValue(value: FilterValueItem | undefined): string {
  * group is, because that is the whole point of one - the reader has to see
  * where the OR stops.
  */
-function describeNode(node: FilterNode, depth = 0): string {
+export function describeNode(node: FilterNode, depth = 0): string {
 	if (isFilterRule(node)) {
 		const key = node.path.join(".");
 		// A field the schema no longer has still renders, under its own path.

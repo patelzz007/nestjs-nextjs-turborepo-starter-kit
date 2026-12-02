@@ -35,29 +35,33 @@ const items: readonly ViewItem[] = [
 
 const MORE_TRIGGER = <Button variant="outline" size="icon" aria-label="More options" />;
 
+interface ViewButtonProps {
+	readonly item: ViewItem;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One view; pressing it makes it the active one. */
+function ViewButton({ item, active, onSelect }: ViewButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(item.id);
+	}, [item.id, onSelect]);
+
+	return (
+		<Button variant="outline" className={cn(active ? "bg-muted" : "")} aria-pressed={active} onClick={handleClick}>
+			{item.icon}
+			{item.label}
+		</Button>
+	);
+}
+
 export function ButtonGroup34Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("Paths");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup>
 			{items.map((item) => (
-				<Button
-					key={item.id}
-					variant="outline"
-					className={cn(active === item.id ? "bg-muted" : "")}
-					data-id={item.id}
-					aria-pressed={active === item.id}
-					onClick={handleSelect}>
-					{item.icon}
-					{item.label}
-				</Button>
+				<ViewButton key={item.id} item={item} active={active === item.id} onSelect={setActive} />
 			))}
 			<DropdownMenu>
 				<DropdownMenuTrigger render={MORE_TRIGGER}>

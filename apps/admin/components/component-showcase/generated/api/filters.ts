@@ -1165,6 +1165,16 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		signature: "<T>(items: readonly T[], from: number, to: number) => readonly T[]",
 	},
 	{
+		name: "requireFilterChildLocation",
+		kind: "function",
+		module: "@workspace/ui/components/filters/filters-query",
+		description:
+			"Where a node the caller KNOWS is a child now sits: the landing spot of a move that just produced `query`. A move only returns a new query after placing the node in a group, so a missing node is a broken invariant, and it throws rather than reporting nothing.",
+		props: [],
+		inherits: [],
+		signature: "(query: FilterGroupNode, id: string) => FilterChildLocation",
+	},
+	{
 		name: "setFilterCombinator",
 		kind: "function",
 		module: "@workspace/ui/components/filters/filters-query",

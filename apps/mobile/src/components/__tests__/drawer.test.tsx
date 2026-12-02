@@ -187,4 +187,12 @@ describe("Drawer", () => {
 		expect(screen.getByTestId("drawer-blur-view", { includeHiddenElements: true })).toHaveProp("intensity", FULL_BLUR_INTENSITY);
 		expect(screen.getByTestId("drawer-blur-view", { includeHiddenElements: true })).toHaveProp("tint", "dark");
 	});
+
+	it("draws a full blur on Android and fades it in, instead of animating the blur itself", async () => {
+		jest.replaceProperty(Platform, "OS", "android");
+		await render(drawer(true, handlers()));
+
+		expect(screen.getByTestId("drawer-blur-view", { includeHiddenElements: true })).toHaveProp("intensity", FULL_BLUR_INTENSITY);
+		expect(screen.getByTestId("drawer-blur-view", { includeHiddenElements: true })).not.toHaveProp("animatedProps");
+	});
 });

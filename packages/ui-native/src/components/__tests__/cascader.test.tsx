@@ -168,6 +168,29 @@ describe("Cascader", () => {
 		});
 		expect(screen.getByLabelText("Search")).toBeOnTheScreen();
 	});
+
+	it("names a value picked from a level loaded on demand, and keeps that level when it opens again", async () => {
+		const ASIA: CascaderNode = { value: "asia", label: "Asia", hasChildren: true };
+		const getChildren = jest.fn((): Promise<readonly CascaderNode[]> => Promise.resolve([{ value: "tyo", label: "Tokyo" }]));
+		function City(): React.JSX.Element {
+			const [value, setValue] = React.useState<string | null>(null);
+			return <Cascader label="City" items={[ASIA]} value={value} onChange={setValue} getChildren={getChildren} placeholder="Pick a city" />;
+		}
+		await render(<City />);
+
+		await fireEvent.press(screen.getByRole("combobox", { name: "City, Pick a city" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Asia" }));
+		await fireEvent.press(await screen.findByRole("radio", { name: "Tokyo" }));
+		await act((): void => {
+			jest.advanceTimersByTime(SHEET_MOTION.exit.duration);
+		});
+
+		expect(screen.getByRole("combobox", { name: "City, Asia / Tokyo" })).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("combobox", { name: "City, Asia / Tokyo" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Asia" }));
+		expect(screen.getByRole("radio", { name: "Tokyo" })).toBeOnTheScreen();
+		expect(getChildren).toHaveBeenCalledTimes(1);
+	});
 });
 
 describe("CascaderPanel options", () => {

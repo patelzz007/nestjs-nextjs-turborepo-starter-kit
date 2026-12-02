@@ -19,6 +19,7 @@
 //   `scrollToHour` on mount.
 // - The building blocks the resource view reuses (`EventCalendarDayColumn`,
 //   `EventCalendarAllDayCell`, `useTimeGridKeyboard`) are exported here.
+import { itemAt, LIST_SLOT_INDEX } from "@workspace/shared";
 import { ScrollArea } from "@workspace/ui/components/scroll-area";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { addMinutes, format } from "date-fns";
@@ -52,10 +53,12 @@ import {
 	resolveOffDay,
 	snapMinutes,
 	toZoned,
+	visibleWeekBarPosition,
+	weekBarLaneCount,
 	zonedMinutesOfDay,
 	zonedStartOfDay,
 } from "./event-calendar-lib";
-import type { CalendarView, EventCalendarDateRange, EventCalendarSegment } from "./event-calendar-types";
+import type { CalendarView, EventCalendarDateRange, EventCalendarSegment, EventCalendarTimedSegment, EventCalendarWeekBar } from "./event-calendar-types";
 
 /** Inline size of the timed-block track; the strip beside a full-width block stays clickable for "new event here". */
 export const EVENT_TRACK_WIDTH = "(100% - var(--ec-event-gutter, 0.75rem))";
@@ -71,6 +74,8 @@ const EVENT_STACK_BASE = 1;
 const SCROLL_LABEL_HEADROOM_PX = 12;
 const DEFAULT_OFF_DAY_CLASS = "bg-muted/40";
 const GRID_LINE_OFFSET = 1;
+/** Stands in for the first shown day where a grid never has none. */
+const EPOCH = new Date(0);
 
 type TrackStyle = React.CSSProperties & Readonly<Record<"--ec-hour-height", string>>;
 
@@ -120,7 +125,9 @@ export function useTimeGridKeyboard(columns: readonly TimeGridColumn[], bounds: 
 	const [cursor, setCursor] = React.useState<number | null>(null);
 	const defaultCursor = Math.min(Math.max(viewConfig.scrollToHour * MINUTES_PER_HOUR, bounds.startMin), bounds.endMin - slotDuration);
 	const cursorMin = cursor ?? defaultCursor;
-	const focusedKey = columns.find((column: TimeGridColumn): boolean => column.key === focused)?.key ?? columns.at(0)?.key ?? "";
+	const columnKeys = columns.map((column: TimeGridColumn): string => column.key);
+	// A grid always has a column; the empty key only types the impossible case.
+	const focusedKey = focused !== null && columnKeys.includes(focused) ? focused : itemAt(columnKeys, LIST_SLOT_INDEX.first, "");
 
 	const onColumnFocus = React.useCallback(
 		(key: string): void => {
@@ -135,21 +142,21 @@ export function useTimeGridKeyboard(columns: readonly TimeGridColumn[], bounds: 
 			if (!(target instanceof HTMLElement) || target.dataset.slot !== "event-calendar-day-column") {
 				return;
 			}
-			const index = columns.findIndex((column: TimeGridColumn): boolean => column.key === target.dataset.ecColKey);
-			const column = columns.at(index);
+			// `find`, not `at(findIndex)`: an unknown key gives index -1, which `at` reads as the last column.
+			const column = columns.find((candidate: TimeGridColumn): boolean => candidate.key === target.dataset.ecColKey);
 			if (column === undefined) {
 				return;
 			}
+			const index = columns.indexOf(column);
 			const moveCursor = (delta: number): void => {
 				const next = Math.min(Math.max(snapMinutes(cursorMin + delta, slotDuration), bounds.startMin), bounds.endMin - slotDuration);
 				setCursor(next);
 				const start = minutesToInstant(column.day, next, timeZone);
 				internals.announce(i18n.functions.formatEventTime(toZoned(start, timeZone), toZoned(addMinutes(start, slotDuration), timeZone), false, { locale }));
 			};
-			const focusColumn = (target: TimeGridColumn | undefined): void => {
-				if (target === undefined) {
-					return;
-				}
+			// The neighbour index is clamped into the columns, so the fallback (staying put) never applies.
+			const focusColumn = (position: number): void => {
+				const target = itemAt(columns, position, column);
 				setFocused(target.key);
 				const root = event.currentTarget;
 				root.querySelector<HTMLElement>(`[data-ec-col-key="${target.key}"]`)?.focus();
@@ -157,11 +164,11 @@ export function useTimeGridKeyboard(columns: readonly TimeGridColumn[], bounds: 
 			switch (event.key) {
 				case "ArrowLeft":
 					event.preventDefault();
-					focusColumn(columns.at(Math.max(0, index - 1)));
+					focusColumn(Math.max(0, index - 1));
 					return;
 				case "ArrowRight":
 					event.preventDefault();
-					focusColumn(columns.at(Math.min(columns.length - 1, index + 1)));
+					focusColumn(Math.min(columns.length - 1, index + 1));
 					return;
 				case "ArrowUp":
 					event.preventDefault();
@@ -206,12 +213,9 @@ function useInitialScroll(scrollRef: React.RefObject<HTMLDivElement | null>, sta
 	React.useEffect((): void => {
 		const root = scrollRef.current;
 		const viewport = root?.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]");
-		const slot = root?.querySelector<HTMLElement>("[data-slot=event-calendar-time-gutter] > div");
-		if (viewport === null || viewport === undefined || slot === null || slot === undefined) {
-			return;
-		}
-		const slotPx = slot.getBoundingClientRect().height;
-		if (slotPx <= 0) {
+		// NaN without a gutter slot, which the `> 0` test below refuses like an unlaid-out (0px) one.
+		const slotPx = Number(root?.querySelector<HTMLElement>("[data-slot=event-calendar-time-gutter] > div")?.getBoundingClientRect().height);
+		if (viewport === null || viewport === undefined || !(slotPx > 0)) {
 			return;
 		}
 		const pxPerMinute = slotPx / interval;
@@ -256,7 +260,7 @@ export const EventCalendarTimeGutter = React.forwardRef<HTMLDivElement, EventCal
 ): React.JSX.Element {
 	const viewConfig = useEventCalendarViewConfig();
 	const now = useNow();
-	const referenceDay = days.at(0) ?? now;
+	const referenceDay = itemAt(days, LIST_SLOT_INDEX.first, now);
 	return (
 		<div
 			ref={forwardedRef}
@@ -327,18 +331,16 @@ export const EventCalendarNowIndicator = React.forwardRef<HTMLDivElement, EventC
 });
 
 interface TimedBlockProps {
-	readonly segment: EventCalendarSegment;
+	readonly segment: EventCalendarTimedSegment;
 	readonly boundsStartMin: number;
 	readonly boundsEndMin: number;
 }
 
 const TimedBlock = React.memo(function TimedBlock({ segment, boundsStartMin, boundsEndMin }: TimedBlockProps): React.JSX.Element {
 	const viewConfig = useEventCalendarViewConfig();
-	const startMin = Math.max(segment.startMin ?? 0, boundsStartMin);
-	const endMin = Math.min(segment.endMin ?? startMin, boundsEndMin);
-	const columnCount = segment.columnCount ?? 1;
-	const column = segment.column ?? 0;
-	const span = segment.columnSpan ?? 1;
+	const startMin = Math.max(segment.startMin, boundsStartMin);
+	const endMin = Math.min(segment.endMin, boundsEndMin);
+	const { columnCount, column, columnSpan: span } = segment;
 	const zIndex = segment.occurrence.event.zIndex ?? EVENT_STACK_BASE + column;
 	const style = React.useMemo(
 		(): React.CSSProperties => ({
@@ -461,7 +463,7 @@ export interface EventCalendarDayColumnProps extends Omit<React.ComponentPropsWi
 	readonly endHour: number;
 	readonly interval: number;
 	/** Packed timed segments to draw (defaults to the day's own bucket). */
-	readonly segments?: readonly EventCalendarSegment[];
+	readonly segments?: readonly EventCalendarTimedSegment[];
 	readonly resourceId?: string;
 	readonly columnKey: string;
 	readonly tabbable: boolean;
@@ -490,11 +492,8 @@ export const EventCalendarDayColumn = React.memo(
 		const source = segmentsProp ?? segments.timed;
 
 		// Segments clipped away by the hour bounds would still hold a packing column: repack the visible subset.
-		const packed = React.useMemo((): readonly EventCalendarSegment[] => {
-			const visible = source.filter((segment: EventCalendarSegment): boolean => {
-				const startMin = segment.startMin ?? 0;
-				return (segment.endMin ?? startMin) > boundsStartMin && startMin < boundsEndMin;
-			});
+		const packed = React.useMemo((): readonly EventCalendarTimedSegment[] => {
+			const visible = source.filter((segment: EventCalendarTimedSegment): boolean => segment.endMin > boundsStartMin && segment.startMin < boundsEndMin);
 			return visible.length === source.length ? source : packTimedSegments(visible);
 		}, [source, boundsStartMin, boundsEndMin]);
 
@@ -577,7 +576,7 @@ export const EventCalendarDayColumn = React.memo(
 				{viewConfig.renderDayColumnBackground === undefined ? null : (
 					<div className="pointer-events-none absolute inset-0">{viewConfig.renderDayColumnBackground({ day, boundsStartMin, boundsEndMin, totalMinutes })}</div>
 				)}
-				{packed.map((segment: EventCalendarSegment): React.JSX.Element => (
+				{packed.map((segment: EventCalendarTimedSegment): React.JSX.Element => (
 					<TimedBlock key={segment.occurrence.key} segment={segment} boundsStartMin={boundsStartMin} boundsEndMin={boundsEndMin} />
 				))}
 				<div
@@ -614,11 +613,11 @@ export const EventCalendarAllDayCell = React.forwardRef<HTMLDivElement, EventCal
 	const { timeZone, locale, i18n } = settings;
 	const dayStart = zonedStartOfDay(day, timeZone);
 	const style = React.useMemo((): React.CSSProperties => ({ minHeight: `calc(${String(Math.max(1, laneCount))} * var(--ec-month-bar-h, 1.5rem) + 0.75rem)` }), [laneCount]);
+	// Every press that reaches the cell is on the cell: its only children are chips, which stop their own presses
+	// (`EventCalendarEvent` and, for a handle, `beginResize`).
 	const handlePointerDown = React.useCallback(
 		(event: React.PointerEvent<HTMLDivElement>): void => {
-			if (event.target === event.currentTarget) {
-				gestures.beginCreate(event, dayStart, true, resourceId);
-			}
+			gestures.beginCreate(event, dayStart, true, resourceId);
 		},
 		[gestures, dayStart, resourceId],
 	);
@@ -664,24 +663,23 @@ function AllDayBars({ days, columnsStyle }: AllDayBarsProps): React.JSX.Element 
 	const { drag } = useEventCalendarDrag();
 	const viewConfig = useEventCalendarViewConfig();
 	const { timeZone } = settings;
-	const firstDay = React.useMemo((): Date => days.at(0) ?? new Date(0), [days]);
-	const lastDay = days.at(-1) ?? firstDay;
-	const span = Math.max(1, dayOffsets([lastDay], firstDay, timeZone).at(0) ?? 0) + 1;
+	// A grid always shows a day; the epoch only types the impossible empty case.
+	const firstDay = React.useMemo((): Date => itemAt(days, LIST_SLOT_INDEX.first, EPOCH), [days]);
 	const offsets = React.useMemo((): readonly number[] => dayOffsets(days, firstDay, timeZone), [days, firstDay, timeZone]);
-	const bars = React.useMemo((): readonly EventCalendarSegment[] => {
-		const seen = new Set<EventCalendarSegment>();
-		const segments: EventCalendarSegment[] = [];
-		for (const day of days) {
-			for (const segment of index.byDay.get(getDayKey(day, timeZone))?.allDay ?? []) {
-				if (!seen.has(segment)) {
-					seen.add(segment);
-					segments.push(segment);
-				}
-			}
-		}
-		return packWeekRowLanes(segments, 0, firstDay, timeZone, span);
-	}, [days, index, timeZone, firstDay, span]);
-	const laneCount = bars.reduce((max: number, bar: EventCalendarSegment): number => Math.max(max, (bar.lane ?? 0) + 1), 0);
+	const span = Math.max(1, itemAt(offsets, -1, 0)) + 1;
+	const bars = React.useMemo(
+		(): readonly EventCalendarWeekBar[] =>
+			// Each day's segments are that day's own objects, so the days' lists never share one.
+			packWeekRowLanes(
+				days.flatMap((day: Date): readonly EventCalendarSegment[] => index.byDay.get(getDayKey(day, timeZone))?.allDay ?? []),
+				0,
+				firstDay,
+				timeZone,
+				span,
+			),
+		[days, index, timeZone, firstDay, span],
+	);
+	const laneCount = weekBarLaneCount(bars);
 	const ghostSpan = drag?.proposedDayGranular === true ? rangeColumnSpan({ start: drag.proposedStart, end: drag.proposedEnd }, firstDay, span, timeZone) : null;
 	const ghostPosition = ghostSpan === null ? null : gridPosition(offsets, ghostSpan.colStart, ghostSpan.colSpan);
 	const ghostStyle = React.useMemo(
@@ -702,9 +700,10 @@ function AllDayBars({ days, columnsStyle }: AllDayBarsProps): React.JSX.Element 
 				<EventCalendarAllDayCell key={day.getTime()} day={day} laneCount={laneCount} />
 			))}
 			<div className="pointer-events-none absolute inset-0 grid content-start pt-1" style={columnsStyle}>
-				{bars.map((bar: EventCalendarSegment): React.JSX.Element | null => {
-					const position = gridPosition(offsets, bar.colStart ?? 0, bar.colSpan ?? 1);
-					return position === null ? null : <AllDayBar key={bar.occurrence.key} bar={bar} column={position.column} span={position.span} />;
+				{bars.map((bar: EventCalendarWeekBar): React.JSX.Element => {
+					// Packed from the shown days only, so a bar always starts on a shown column.
+					const position = visibleWeekBarPosition(offsets, bar);
+					return <AllDayBar key={bar.occurrence.key} bar={bar} column={position.column} span={position.span} />;
 				})}
 				{ghostStyle === undefined || drag === null ? null : (
 					<div
@@ -722,7 +721,7 @@ function AllDayBars({ days, columnsStyle }: AllDayBarsProps): React.JSX.Element 
 }
 
 interface AllDayBarProps {
-	readonly bar: EventCalendarSegment;
+	readonly bar: EventCalendarWeekBar;
 	readonly column: number;
 	readonly span: number;
 }
@@ -731,7 +730,7 @@ const AllDayBar = React.memo(function AllDayBar({ bar, column, span }: AllDayBar
 	const style = React.useMemo(
 		(): React.CSSProperties => ({
 			gridColumn: `${String(column + GRID_LINE_OFFSET)} / span ${String(span)}`,
-			gridRow: (bar.lane ?? 0) + GRID_LINE_OFFSET,
+			gridRow: bar.lane + GRID_LINE_OFFSET,
 			height: "var(--ec-month-bar-h, 1.5rem)",
 		}),
 		[column, span, bar.lane],
@@ -835,12 +834,10 @@ export const EventCalendarTimeGrid = React.forwardRef<HTMLDivElement, EventCalen
 		},
 		[onKeyDown, keyboard],
 	);
-	const firstDay = days.at(0);
-	const lastDay = days.at(-1);
-	const ariaLabel =
-		firstDay === undefined || lastDay === undefined
-			? undefined
-			: i18n.functions.formatDayRange({ start: toZoned(firstDay, timeZone), end: toZoned(new Date(lastDay.getTime() + 1), timeZone) }, { locale });
+	// A grid always shows a day; the epoch only types the impossible empty case.
+	const firstDay = itemAt(days, LIST_SLOT_INDEX.first, EPOCH);
+	const lastDay = itemAt(days, -1, firstDay);
+	const ariaLabel = i18n.functions.formatDayRange({ start: toZoned(firstDay, timeZone), end: toZoned(new Date(lastDay.getTime() + 1), timeZone) }, { locale });
 
 	return (
 		<EventCalendarViewContext.Provider value={viewContext}>

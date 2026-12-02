@@ -32,13 +32,22 @@ export function sortJsonKeys(value: JsonValue): JsonValue {
 		return value;
 	}
 	const sorted: Record<string, JsonValue> = {};
-	for (const key of Object.keys(value).sort()) {
-		const entry: JsonValue | undefined = value[key];
-		if (entry !== undefined) {
-			sorted[key] = sortJsonKeys(entry);
-		}
+	for (const [key, entry] of Object.entries(value).sort(byKey)) {
+		sorted[key] = sortJsonKeys(entry);
 	}
 	return sorted;
+}
+
+/** Comparator results for `Array.prototype.sort`. */
+const SORTS_BEFORE = -1;
+const SORTS_AFTER = 1;
+
+/**
+ * Orders object entries by key in UTF-16 code-unit order (the same order a plain `sort()` of the keys gives).
+ * An object's keys are unique, so two entries never compare equal.
+ */
+function byKey([left]: readonly [string, JsonValue], [right]: readonly [string, JsonValue]): number {
+	return left < right ? SORTS_BEFORE : SORTS_AFTER;
 }
 
 /**

@@ -63,6 +63,14 @@ describe("ReferrerPicker", () => {
 		expect(detailQuery).toHaveBeenLastCalledWith({ userId: "" }, { enabled: false });
 	});
 
+	it("offers nothing while the first search loads", () => {
+		listQuery.mockReturnValue({ data: undefined, isFetching: true, isError: false });
+		render(<ReferrerPicker id="referrer" value="" onChange={noop} />);
+
+		expect(lastPickerProps()?.options).toEqual([]);
+		expect(lastPickerProps()?.isLoading).toBe(true);
+	});
+
 	it("sends the typed text as the search", () => {
 		render(<ReferrerPicker id="referrer" value="" onChange={noop} />);
 

@@ -57,12 +57,13 @@ export const AvatarGroup = React.memo(
 		{ children, label, extra = 0, countDisplay, size = "md", spread = false, className, testID },
 		ref,
 	): React.JSX.Element {
-		const avatars = React.Children.toArray(children);
+		// Each avatar is an element (React Native draws bare text only inside a Text), keyed by Children.toArray.
+		const avatars = React.Children.toArray(children).filter((child): child is React.ReactElement => React.isValidElement(child));
 		const display: AvatarGroupCountDisplay = countDisplay ?? (extra > 0 ? "number" : "none");
 		return (
 			<View ref={ref} accessible accessibilityRole="image" accessibilityLabel={label} testID={testID} className={cn("flex-row items-center", className)}>
-				{avatars.map((avatar: React.ReactNode, position: number): React.JSX.Element => (
-					<View key={React.isValidElement(avatar) && avatar.key !== null ? avatar.key : position} className={avatarGroupItemVariants({ size, first: position === 0, spread })}>
+				{avatars.map((avatar: React.ReactElement, position: number): React.JSX.Element => (
+					<View key={avatar.key} className={avatarGroupItemVariants({ size, first: position === 0, spread })}>
 						{avatar}
 					</View>
 				))}

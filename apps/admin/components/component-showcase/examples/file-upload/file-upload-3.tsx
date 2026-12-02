@@ -27,6 +27,26 @@ function fileTitle(fileItem: FileWithPreview): string {
 	return `${fileItem.file.name} (${formatBytes(fileItem.file.size)})`;
 }
 
+/** An image's own thumbnail, or a plain file mark for anything without an image preview. */
+export function FileThumbnail({ fileItem }: { readonly fileItem: FileWithPreview }): React.JSX.Element {
+	if (isImageFile(fileItem.file) && fileItem.preview !== undefined) {
+		return (
+			<FilePreviewImage
+				src={fileItem.preview}
+				alt={fileItem.file.name}
+				width={THUMBNAIL_SIZE_PX}
+				height={THUMBNAIL_SIZE_PX}
+				className="size-12 rounded-lg border object-cover"
+			/>
+		);
+	}
+	return (
+		<div className="flex size-12 items-center justify-center rounded-lg border bg-muted">
+			<FileIcon className="size-5 text-muted-foreground" aria-hidden />
+		</div>
+	);
+}
+
 export function FileUpload3Example(): React.JSX.Element {
 	const [{ files, isDragging, errors }, actions] = useFileUpload(UPLOAD_OPTIONS);
 	const { removeFile, openFileDialog, getInputProps } = actions;
@@ -52,19 +72,7 @@ export function FileUpload3Example(): React.JSX.Element {
 					) : (
 						files.map((fileItem: FileWithPreview): React.JSX.Element => (
 							<div key={fileItem.id} className="group/item relative shrink-0" title={fileTitle(fileItem)}>
-								{isImageFile(fileItem.file) && fileItem.preview !== undefined ? (
-									<FilePreviewImage
-										src={fileItem.preview}
-										alt={fileItem.file.name}
-										width={THUMBNAIL_SIZE_PX}
-										height={THUMBNAIL_SIZE_PX}
-										className="size-12 rounded-lg border object-cover"
-									/>
-								) : (
-									<div className="flex size-12 items-center justify-center rounded-lg border bg-muted">
-										<FileIcon className="size-5 text-muted-foreground" aria-hidden />
-									</div>
-								)}
+								<FileThumbnail fileItem={fileItem} />
 
 								<FileActionButton
 									fileId={fileItem.id}

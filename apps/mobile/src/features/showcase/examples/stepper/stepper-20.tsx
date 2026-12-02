@@ -5,13 +5,13 @@ import { Stepper, type StepperStep } from "@workspace/ui-native/components/stepp
 import * as React from "react";
 import { View } from "react-native";
 
-import { ignorePress } from "../example-support";
+import { ignorePress, itemAt, type NonEmpty } from "../example-support";
 
 const ACTIONS: readonly DropdownMenuItemData<string>[] = [
 	{ value: "approve", label: "Approve" },
 	{ value: "hold", label: "Put on hold" },
 ];
-const STEPS: readonly StepperStep[] = [
+const STEPS: NonEmpty<StepperStep> = [
 	{ key: "po-1041", title: "PO-1041 · Office chairs", badge: <Badge label="Ready" tone="success" size="sm" /> },
 	{ key: "po-1042", title: "PO-1042 · Laptops", badge: <Badge label="Review" tone="warning" size="sm" /> },
 	{ key: "po-1043", title: "PO-1043 · Monitors", badge: <Badge label="Review" tone="warning" size="sm" /> },
@@ -22,7 +22,7 @@ export function Stepper20Example(): React.JSX.Element {
 	return (
 		<View className="flex-row gap-2">
 			<Stepper steps={STEPS} value={step} onChange={setStep} orientation="vertical" completedTone="success" className="flex-1" />
-			<DropdownMenu label={`${STEPS.at(step - 1)?.title ?? "Order"} actions`} icon={EllipsisVerticalIcon} size="icon" variant="ghost" items={ACTIONS} onSelect={ignorePress} />
+			<DropdownMenu label={`${itemAt(STEPS, step - 1).title} actions`} icon={EllipsisVerticalIcon} size="icon" variant="ghost" items={ACTIONS} onSelect={ignorePress} />
 		</View>
 	);
 }

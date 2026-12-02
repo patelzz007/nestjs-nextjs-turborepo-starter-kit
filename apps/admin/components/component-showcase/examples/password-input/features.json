@@ -5,5 +5,12 @@
 		"description": "A password field with a show and hide toggle whose visibility you control. Best for sign in and account forms.",
 		"file": "password-input-1",
 		"export": "PasswordInput1Example"
+	},
+	{
+		"id": "c-password-input-2",
+		"label": "Floating Label",
+		"description": "A password field with a floating label. Best for a sign in form whose label rests in the box and rises onto the border as you type.",
+		"file": "password-input-2",
+		"export": "PasswordInput2Example"
 	}
 ]

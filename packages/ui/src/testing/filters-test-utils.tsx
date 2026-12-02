@@ -3,6 +3,7 @@
 // Test-only helpers for the filters family: jsdom stubs base-ui and the command list need,
 // a field schema fixture, and a CONTROLLED harness (the bar holds no query).
 
+import { ResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
 import { vi } from "vitest";
@@ -10,18 +11,6 @@ import { vi } from "vitest";
 import { Filters, type FiltersProps } from "@workspace/ui/components/filters/filters";
 import { createFilterQuery } from "@workspace/ui/components/filters/filters-query";
 import type { FilterChangeDetails, FilterField, FilterQuery } from "@workspace/ui/components/filters/filters-types";
-
-class ResizeObserverStub {
-	public observe(): void {
-		return;
-	}
-	public unobserve(): void {
-		return;
-	}
-	public disconnect(): void {
-		return;
-	}
-}
 
 function scrollIntoViewStub(): void {
 	return;

@@ -19,18 +19,30 @@ export interface DataTableMobileCardProps<T extends RowData> {
 	readonly actions?: readonly DataTableRowAction<T>[] | undefined;
 }
 
-export function DataTableMobileCard<T extends RowData>({ item, title, subtitle, badge, fields = [], actions }: DataTableMobileCardProps<T>): React.JSX.Element {
-	const handleActionClick = React.useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const actionKey = event.currentTarget.dataset.actionKey;
-			const action = actions?.find((entry) => entry.key === actionKey);
-			if (action !== undefined) {
-				void action.onSelect(item);
-			}
-		},
-		[actions, item],
-	);
+interface MobileCardActionButtonProps<T extends RowData> {
+	readonly item: T;
+	readonly action: DataTableRowAction<T>;
+}
 
+/** One row action as a full-width button: runs the action on the card's row. */
+function MobileCardActionButton<T extends RowData>({ item, action }: MobileCardActionButtonProps<T>): React.JSX.Element {
+	const { onSelect } = action;
+	const handleClick = React.useCallback((): void => {
+		void onSelect(item);
+	}, [item, onSelect]);
+	return (
+		<Button
+			variant={action.tone === "destructive" ? "destructive" : "outline"}
+			size="md"
+			onClick={handleClick}
+			className={`w-full ${action.key === "view" || action.key === "edit" || action.key === "manage" ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90" : ""}`}>
+			{action.icon}
+			<span className="ml-2">{action.label}</span>
+		</Button>
+	);
+}
+
+export function DataTableMobileCard<T extends RowData>({ item, title, subtitle, badge, fields = [], actions }: DataTableMobileCardProps<T>): React.JSX.Element {
 	return (
 		<div className="w-full space-y-3 rounded-lg border bg-card p-4">
 			<div className="flex items-start justify-between gap-3">
@@ -53,16 +65,7 @@ export function DataTableMobileCard<T extends RowData>({ item, title, subtitle, 
 			{actions !== undefined && actions.length > 0 ? (
 				<div className="flex flex-col gap-2 border-t pt-3">
 					{actions.map((action) => (
-						<Button
-							key={action.key}
-							variant={action.tone === "destructive" ? "destructive" : "outline"}
-							size="md"
-							data-action-key={action.key}
-							onClick={handleActionClick}
-							className={`w-full ${action.key === "view" || action.key === "edit" || action.key === "manage" ? "bg-black text-white hover:bg-black/90 dark:bg-white dark:text-black dark:hover:bg-white/90" : ""}`}>
-							{action.icon}
-							<span className="ml-2">{action.label}</span>
-						</Button>
+						<MobileCardActionButton key={action.key} item={item} action={action} />
 					))}
 				</div>
 			) : null}

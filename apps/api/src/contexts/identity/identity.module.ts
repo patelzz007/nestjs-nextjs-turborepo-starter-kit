@@ -116,7 +116,7 @@ import { AppCacheUserSessionCache } from "./infrastructure/cache/app-cache-user-
 import { IdentityIntegrationEventsMapper } from "./infrastructure/outbox/identity-integration-events.mapper";
 import { IdentityFileRegistrations } from "./infrastructure/persistence/identity-file-registrations";
 import { IdentityScopeFactory } from "./infrastructure/persistence/identity-scope.factory";
-import { createIdentityTransactionalPorts } from "./infrastructure/persistence/identity-transactional-ports";
+import { createIdentitySessionsPort } from "./infrastructure/persistence/identity-transactional-ports";
 import { PrismaIdentityReadRepository } from "./infrastructure/persistence/prisma-identity.read-repository";
 import { AccessTokenStateService } from "./infrastructure/security/access-token-state.service";
 import { CryptoService } from "./infrastructure/security/crypto.service";
@@ -333,9 +333,8 @@ const HANDLERS = [
 		// ── Ports other contexts bind to their own transaction ──────────
 		{
 			provide: IDENTITY_SESSIONS,
-			inject: [ID_GENERATOR],
-			useFactory: (ids: UuidIdGenerator): IdentitySessionsPortFactory<Prisma.TransactionClient> => ({
-				forTransaction: (db: Prisma.TransactionClient): IdentitySessionsPort => createIdentityTransactionalPorts(db, { newId: (): string => ids.next() }, null).sessions,
+			useFactory: (): IdentitySessionsPortFactory<Prisma.TransactionClient> => ({
+				forTransaction: (db: Prisma.TransactionClient): IdentitySessionsPort => createIdentitySessionsPort(db, null),
 			}),
 		},
 		// ── Files and jobs ──────────────────────────────────────────────

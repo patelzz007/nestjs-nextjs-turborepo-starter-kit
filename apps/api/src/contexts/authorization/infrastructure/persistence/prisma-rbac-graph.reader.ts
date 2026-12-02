@@ -64,12 +64,17 @@ export class PrismaRbacGraphReader implements RbacGraphReader {
 
 	public async protectedRoleHolders(roleNames: readonly string[]): Promise<ProtectedRoleHolders[]> {
 		const roles = await this.db.role.findMany({ where: { name: { in: [...roleNames] }, isSystem: true, isDeleted: false }, select: { id: true, name: true } });
-		const holders: ProtectedRoleHolders[] = [];
-		for (const role of roles) {
-			const activeHolders: number = await this.db.userRole.count({ where: { roleId: role.id, isDeleted: false, user: { isDeleted: false, isActive: true } } });
-			holders.push({ roleId: role.id, roleName: role.name, activeHolders });
+		if (roles.length === 0) {
+			return [];
 		}
-		return holders;
+		// One grouped count for every role (no query per role).
+		const counts = await this.db.userRole.groupBy({
+			by: ["roleId"],
+			where: { roleId: { in: roles.map((role): string => role.id) }, isDeleted: false, user: { isDeleted: false, isActive: true } },
+			_count: { _all: true },
+		});
+		const activeHoldersOf = new Map<string, number>(counts.map((row): [string, number] => [row.roleId, row._count._all]));
+		return roles.map((role): ProtectedRoleHolders => ({ roleId: role.id, roleName: role.name, activeHolders: activeHoldersOf.get(role.id) ?? 0 }));
 	}
 
 	/** Users holding any of `roleIds`: directly (`UserRole`) or as the location role of a live location scope. */

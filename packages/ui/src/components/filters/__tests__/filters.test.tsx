@@ -156,6 +156,14 @@ describe("Filters (basic chip row)", () => {
 		expect(rulesOf(lastChange(onChange))).toHaveLength(3);
 	});
 
+	it("offers the advanced editor from a chip's menu when the parent can switch to it", (): void => {
+		const onConvertToAdvanced = vi.fn<() => void>();
+		render(<FiltersHarness initialQuery={TWO_RULES} onConvertToAdvanced={onConvertToAdvanced} />);
+		fireEvent.click(screen.getByRole("button", { name: "Status filter options" }));
+		fireEvent.click(screen.getByRole("menuitem", { name: "Advanced editor" }));
+		expect(onConvertToAdvanced).toHaveBeenCalledTimes(1);
+	});
+
 	it("clears every filter with the Clear button", (): void => {
 		const onChange = vi.fn<ChangeSpy>();
 		render(<FiltersHarness initialQuery={TWO_RULES} onChange={onChange} showClear />);

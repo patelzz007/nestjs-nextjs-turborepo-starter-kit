@@ -31,4 +31,8 @@ describe("GcmPushTokenCipher", () => {
 		expect(none.available).toBe(false);
 		expect(() => none.encrypt(TOKEN, "device-1")).toThrow(PushTokenCipherUnavailableError);
 	});
+
+	it("can't open a value that is not a versioned envelope", () => {
+		expect(() => new GcmPushTokenCipher(null).decrypt("not-an-envelope", "device-1")).toThrow(PushTokenCipherUnavailableError);
+	});
 });

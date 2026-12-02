@@ -7,10 +7,15 @@ import {
 	buildRegionListWhere,
 	buildStateListWhere,
 	buildSubregionListWhere,
+	CITY_SORT_COLUMNS,
 	COUNTRY_INCLUDES,
+	COUNTRY_SORT_COLUMNS,
 	LIVE_ONLY,
 	parseInclude,
 	REGION_INCLUDES,
+	REGION_SORT_COLUMNS,
+	STATE_SORT_COLUMNS,
+	SUBREGION_SORT_COLUMNS,
 } from "../persistence/geo-list-query";
 
 describe("geo list where builders", () => {
@@ -36,6 +41,39 @@ describe("geo list where builders", () => {
 	it("maps a subregion's regionId and a state's countryId filters onto their columns", () => {
 		expect(buildSubregionListWhere(SubregionListQuerySchema.parse({ filter: { regionId: { eq: "3" } } }), undefined).AND).toContainEqual({ regionId: { equals: 3 } });
 		expect(buildStateListWhere(StateListQuerySchema.parse({ filter: { countryId: { eq: "132" } } }), undefined).AND).toContainEqual({ countryId: { equals: 132 } });
+	});
+});
+
+describe("every geo list's filters and sort columns", () => {
+	const SEARCH_IDS = [7];
+
+	it("maps each whitelisted filter onto its column, plus the search ids", () => {
+		const flag = { eq: "true" };
+		expect(buildRegionListWhere(RegionListQuerySchema.parse({ filter: { id: { eq: "1" }, flag } }), SEARCH_IDS).AND).toHaveLength(4);
+		expect(buildSubregionListWhere(SubregionListQuerySchema.parse({ filter: { id: { eq: "1" }, regionId: { eq: "3" }, flag } }), SEARCH_IDS).AND).toHaveLength(5);
+		expect(
+			buildCountryListWhere(
+				CountryListQuerySchema.parse({ filter: { id: { eq: "1" }, iso2: { eq: "MY" }, regionId: { eq: "3" }, subregionId: { eq: "9" }, flag } }),
+				SEARCH_IDS,
+			).AND,
+		).toHaveLength(7);
+		expect(
+			buildStateListWhere(StateListQuerySchema.parse({ filter: { id: { eq: "1" }, countryId: { eq: "1" }, countryCode: { eq: "MY" }, flag } }), SEARCH_IDS).AND,
+		).toHaveLength(6);
+		expect(
+			buildCityListWhere(
+				CityListQuerySchema.parse({ filter: { id: { eq: "1" }, stateId: { eq: "1" }, countryId: { eq: "1" }, countryCode: { eq: "MY" }, stateCode: { eq: "10" }, flag } }),
+				SEARCH_IDS,
+			).AND,
+		).toHaveLength(8);
+	});
+
+	it("maps every sortable field to its column", () => {
+		expect(Object.values(REGION_SORT_COLUMNS).map((column) => column("desc"))).toStrictEqual([{ id: "desc" }, { name: "desc" }]);
+		expect(Object.values(SUBREGION_SORT_COLUMNS).map((column) => column("desc"))).toStrictEqual([{ id: "desc" }, { name: "desc" }]);
+		expect(Object.values(COUNTRY_SORT_COLUMNS).map((column) => column("desc"))).toStrictEqual([{ id: "desc" }, { name: "desc" }, { iso2: "desc" }]);
+		expect(Object.values(STATE_SORT_COLUMNS).map((column) => column("desc"))).toStrictEqual([{ id: "desc" }, { name: "desc" }, { countryCode: "desc" }, { iso2: "desc" }]);
+		expect(Object.values(CITY_SORT_COLUMNS).map((column) => column("desc"))).toStrictEqual([{ id: "desc" }, { name: "desc" }, { countryCode: "desc" }, { stateCode: "desc" }]);
 	});
 });
 

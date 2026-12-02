@@ -113,6 +113,8 @@ describe("defineUrlState", () => {
 		const state: typeof DEMO_URL_STATE.defaults = { weeks: 12, status: "active", archived: false, key: undefined };
 		expect(DEMO_URL_STATE.serialize(state)).toBe("weeks=12&filter[status]=active&archived=false");
 		expect(DEMO_URL_STATE.href("/x", state)).toBe("/x?weeks=12&filter[status]=active&archived=false");
+		// An empty text is left out of the URL rather than written as `key=`.
+		expect(DEMO_URL_STATE.serialize({ ...state, key: "" })).toBe("weeks=12&filter[status]=active&archived=false");
 	});
 
 	it("keeps params it does not own and replaces the ones it does", () => {

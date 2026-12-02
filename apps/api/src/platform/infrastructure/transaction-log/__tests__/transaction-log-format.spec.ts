@@ -235,6 +235,46 @@ describe("formatTransactionLogEntry — a system command", () => {
 	});
 });
 
+describe("formatTransactionLogEntry — the less common shapes", () => {
+	it("names a person known only by email, an API key without a terminal, and the support grant a user acted through", () => {
+		expect(
+			formatTransactionLogEntry(auditEntry({ actorUserId: "u-1", actorIdentity: { email: "jane@brew.example", fullName: null }, supportAccessGrantId: "grant-1" }), TIME_ZONE),
+		).toContain("  Who          <jane@brew.example>\n               user u-1, no device session\n               acting through support access grant grant-1");
+		expect(formatTransactionLogEntry(auditEntry({ apiKeyId: "key-1" }), TIME_ZONE)).toContain("  Who          API key key-1\n");
+		expect(formatTransactionLogEntry(auditEntry({ actorUserId: "u-1", impersonatorUserId: "admin-1" }), TIME_ZONE)).toContain("               impersonated by user admin-1\n");
+	});
+
+	it("leaves the software out when the User-Agent named none it knows, and an address without a scope bare", () => {
+		expect(formatTransactionLogEntry(auditEntry({ userAgent: "curl-ish/0", ipAddress: "203.0.113.7" }), TIME_ZONE)).toContain(
+			"  Client       app not named (no X-Client-Type)\n               IP 203.0.113.7\n",
+		);
+	});
+
+	it("says which user a system command ran for, and leaves out an operation and a reason it does not have", () => {
+		const row = systemCommandAuditEntry(
+			SystemCommandAuditEntrySchema.parse({
+				originKind: "cli",
+				originName: "tenant-keys.rewrap",
+				commandName: "RewrapTenantKeysCommand",
+				input: {},
+				operation: "encryption.tenant_key.rewrap",
+				tenantId: "t-1",
+				actorUserId: "u-9",
+				correlationId: "cli-1",
+				outcome: "success",
+				errorCode: null,
+				error: null,
+				durationMs: 5,
+				occurredAt: OCCURRED_AT,
+			}),
+		);
+
+		const text = formatTransactionLogEntry({ ...row, systemOperations: [] }, TIME_ZONE);
+
+		expect(text).toContain("  Who          the system, on behalf of user u-9\n  Tenant       t-1\n");
+	});
+});
+
 describe("readableTime", () => {
 	it("reads the wall clock in the log's zone, with that zone's UTC offset, to the millisecond", () => {
 		// 16:30 UTC is already the next day in Kuala Lumpur: the time a person there saw on their clock.

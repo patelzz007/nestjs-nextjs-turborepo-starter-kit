@@ -133,8 +133,8 @@ function TurnNavigator(): React.JSX.Element {
 	 */
 	const goTo = useCallback(
 		(nextIndex: number): void => {
-			const target = QUESTIONS.at(nextIndex);
-			if (target !== undefined) {
+			// The buttons disable at either end, so the slice always holds the one question to jump to.
+			for (const target of QUESTIONS.slice(nextIndex, nextIndex + 1)) {
 				scrollToMessage(target.id, { align: "start", behavior: "smooth" });
 			}
 		},

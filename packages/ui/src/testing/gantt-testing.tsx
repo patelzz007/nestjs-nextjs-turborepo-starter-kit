@@ -6,6 +6,7 @@
  * (ResizeObserver, pointer capture). Never imported by kit components.
  */
 import { UiKitLanguageProvider } from "@workspace/ui/components/ui-kit-labels-provider";
+import { ResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";
 import type * as React from "react";
 import { vi } from "vitest";
 
@@ -43,24 +44,20 @@ export const TEST_EVENTS: readonly GanttEvent[] = [
 	{ id: "e3", title: "Ship", start: utc(2026, 2, 12), end: utc(2026, 2, 12), resourceId: "build" },
 ];
 
-class ResizeObserverStub {
-	public observe(): void {
-		return;
-	}
-	public unobserve(): void {
-		return;
-	}
-	public disconnect(): void {
-		return;
-	}
-}
-
 /** Stubs only the browser APIs jsdom lacks. Undo with `vi.unstubAllGlobals()`. */
 export function stubGanttBrowserApis(): void {
 	vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 	HTMLElement.prototype.setPointerCapture = vi.fn();
 	HTMLElement.prototype.releasePointerCapture = vi.fn();
 	HTMLElement.prototype.hasPointerCapture = vi.fn((): boolean => false);
+	// The panes are base-ui ScrollAreas: after a scroll they wait on the viewport's animations, which jsdom lacks.
+	if (!("getAnimations" in Element.prototype)) {
+		Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: noAnimations });
+	}
+}
+
+function noAnimations(): Animation[] {
+	return [];
 }
 
 export interface GanttTestProvidersProps {

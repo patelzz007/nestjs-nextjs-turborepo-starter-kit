@@ -19,19 +19,16 @@ import {
 	hasEnabled,
 	lastEnabledTime,
 	nearestEnabled,
+	pickColumnTime,
 	spanInWindow,
 	stepEnabled,
-	unitFilter,
 	walkEnabled,
-	withUnit,
-	type TimeFilter,
 	type TimeGrid,
 	type TimePickerTimeDisabled,
 	type TimeStepDirection,
 } from "@workspace/ui/lib/time-picker/time-grid";
 import {
 	formatTimeValue,
-	HOURS_PER_PERIOD,
 	normalizeTyped,
 	padSegment,
 	parseTimeInput,
@@ -1224,20 +1221,6 @@ function arrowStart(options: readonly TimePickerOption[], selectedIndex: number,
 	return highlightIndex + (down ? -HALF_ROW : HALF_ROW);
 }
 
-/** The time a pick of `value` in a `type` column aims at, and the filter that keeps the picked field. */
-function pickTarget(base: TimePickerTime, type: TimePickerColumnType, value: TimePickerOptionValue): { readonly target: TimePickerTime; readonly filter: TimeFilter } | null {
-	if (type === "period") {
-		if (isNumberPrimitive(value)) {
-			return null;
-		}
-		return { target: { ...base, hour: (base.hour % HOURS_PER_PERIOD) + (value === "pm" ? HOURS_PER_PERIOD : 0) }, filter: { period: value } };
-	}
-	if (!isNumberPrimitive(value)) {
-		return null;
-	}
-	return { target: withUnit(base, type, value), filter: unitFilter(type, value) };
-}
-
 function fallbackListPeriod(display: TimePickerTime | null, firstEnabled: TimePickerTime | null): TimePickerPeriod {
 	if (display !== null) {
 		return periodOf(display.hour);
@@ -1325,34 +1308,24 @@ const TimePickerColumn = React.forwardRef<HTMLDivElement, TimePickerColumnProps>
 	}, [highlightedId]);
 
 	const pick = (option: TimePickerOption | undefined): void => {
-		if (option === undefined || option.disabled || !editable) {
-			return;
-		}
 		/* Aim from the last goal while the value is still what it produced, so
 		   09:15 through a clamped 08:30 comes back to 09:15, not 09:30. */
 		const kept = context.getGoal();
 		const base = kept !== null && sameTime(kept.result, display) ? kept.goal : (display ?? MIDNIGHT);
-		const aim = pickTarget(base, type, option.value);
-		if (aim === null) {
+		// Nothing to pick: no row, a disabled row, a picker that cannot change, or a value no enabled time keeps.
+		const picked = option === undefined || option.disabled || !editable ? null : pickColumnTime(grid, base, type, option.value);
+		if (picked === null) {
 			return;
 		}
-		const time = nearestEnabled(grid, aim.target, aim.filter);
-		if (time === null) {
-			return;
-		}
-		context.setGoal({ goal: aim.target, result: time });
-		context.select(time);
+		context.setGoal(picked);
+		context.select(picked.result);
 	};
 
 	const typeaheadIndex = (key: string, timeStamp: number): number => {
 		if (type === "period") {
-			const found = enabled.filter((index: number): boolean => {
-				const option = options[index];
-				if (option === undefined) {
-					return false;
-				}
-				return (key === "a" && option.value === "am") || (key === "p" && option.value === "pm") || normalizeTyped(option.label).startsWith(key);
-			});
+			const found = options.flatMap((option: TimePickerOption, index: number): number[] =>
+				!option.disabled && ((key === "a" && option.value === "am") || (key === "p" && option.value === "pm") || normalizeTyped(option.label).startsWith(key)) ? [index] : [],
+			);
 			/* The same letter again moves to the next match. */
 			return found[(found.indexOf(highlightIndex) + 1) % found.length] ?? -1;
 		}
@@ -1477,12 +1450,9 @@ const TimePickerColumn = React.forwardRef<HTMLDivElement, TimePickerColumnProps>
 
 	/* One listener for every row: a click picks the row it landed in. */
 	const handleClick = React.useCallback((event: React.MouseEvent<HTMLDivElement>): void => {
-		const { target } = event;
-		if (!(target instanceof Element)) {
-			return;
-		}
-		const row = target.closest<HTMLElement>(OPTION_ROW_SELECTOR);
-		if (row === null) {
+		// The row the click landed in, read from the event's path (the target up to the window).
+		const row = event.nativeEvent.composedPath().find((node: EventTarget): node is HTMLElement => node instanceof HTMLElement && node.matches(OPTION_ROW_SELECTOR));
+		if (row === undefined) {
 			return;
 		}
 		pickRef.current(optionsRef.current[Number(row.dataset.optionIndex)]);

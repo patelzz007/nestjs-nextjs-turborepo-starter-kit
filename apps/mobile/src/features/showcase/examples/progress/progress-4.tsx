@@ -27,7 +27,7 @@ const MIN_STEP_PERCENT = 1;
 const STEP_SPREAD_PERCENT = 3;
 const TICK_MS = 150;
 
-function statusMessageFor(progress: number): string {
+export function statusMessageFor(progress: number): string {
 	return DOWNLOAD_STAGES.find((stage: DownloadStage): boolean => progress < stage.below)?.message ?? COMPLETE_MESSAGE;
 }
 

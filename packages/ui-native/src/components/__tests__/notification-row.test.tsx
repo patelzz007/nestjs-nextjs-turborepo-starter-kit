@@ -9,6 +9,7 @@ import { NotificationRow, notificationRowBadgeVariants, type NotificationRowProp
 const NOW = Date.UTC(2026, 9, 16, 6, 0, 0);
 const MINUTE_MS = 60_000;
 const TWENTY_FIVE = 25;
+const MEDIA = "Map of Kuala Lumpur";
 
 const BASE: NotificationRowProps = {
 	title: "New sign-in to your account",
@@ -79,5 +80,25 @@ describe("NotificationRow", () => {
 		expect(ref.current).not.toBeNull();
 		expect(screen.getByRole("button", { name: /^Belum dibaca\./u })).toBeOnTheScreen();
 		expect(String(row().props.className)).not.toContain("rounded-xl");
+	});
+
+	it("shows media under the message, and needs no test id or tone", async () => {
+		await render(
+			<NotificationRow
+				title={BASE.title}
+				body={BASE.body}
+				sender={null}
+				icon={ShieldIcon}
+				createdAt={BASE.createdAt}
+				now={NOW}
+				locale="en-MY"
+				unread
+				onPress={jest.fn()}
+				media={<Text>{MEDIA}</Text>}
+			/>,
+		);
+
+		expect(screen.getByText(MEDIA)).toBeOnTheScreen();
+		expect(screen.getByRole("button", { name: /^Unread\./u })).toBeOnTheScreen();
 	});
 });

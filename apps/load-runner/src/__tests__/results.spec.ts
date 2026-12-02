@@ -17,6 +17,15 @@ describe("K6ResultsAggregator", () => {
 		expect(aggregator.totals(null).requests).toBe(0);
 	});
 
+	it("ignores a point with an unreadable time, and files an untagged point under the plain request step", () => {
+		const aggregator = new K6ResultsAggregator();
+		aggregator.addLine(k6Line("http_req_duration", "not a time", 100));
+		aggregator.addLine(JSON.stringify({ type: "Point", metric: "http_req_duration", data: { time: T0, value: 50, tags: null } }));
+
+		expect(aggregator.totals(null).requests).toBe(1);
+		expect(aggregator.stepStats().map((stat) => stat.step)).toEqual(["request"]);
+	});
+
 	it("buckets requests and failures by second, and emits each second once", () => {
 		const aggregator = new K6ResultsAggregator();
 		aggregator.addLine(k6Line("vus", T0, 3));

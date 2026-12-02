@@ -15,8 +15,10 @@ import {
 	EMOJI_PICKER_VISIBLE_ROWS,
 	indexAt,
 	type GridPosition,
+	type LayoutRow,
 	type LayoutSection,
 } from "@workspace/ui/lib/emoji-picker/layout";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { getEmojiValue } from "@workspace/ui/lib/emoji-picker/search";
 import * as React from "react";
 
@@ -61,29 +63,27 @@ interface RowRange {
 
 const INITIAL_RANGE: RowRange = { start: 0, end: EMOJI_PICKER_VISIBLE_ROWS + EMOJI_PICKER_OVERSCAN_ROWS };
 
-/** The rows to render, by section: the window plus the highlighted row (so `aria-activedescendant` resolves). */
-function renderedRowsBySection(context: EmojiPickerContextValue, range: RowRange): Map<number, number[]> {
+/** A layout row to render, with its index in the layout. */
+interface RenderedRow {
+	readonly index: number;
+	readonly row: LayoutRow;
+}
+
+/** The rows to render, by section, in order: the window plus the highlighted row (so `aria-activedescendant` resolves). */
+function renderedRowsBySection(context: EmojiPickerContextValue, range: RowRange): Map<number, RenderedRow[]> {
 	const { layout, activePosition } = context;
-	const rendered = new Set<number>();
-	for (let row = range.start; row <= range.end && row < layout.rows.length; row += 1) {
-		rendered.add(row);
-	}
-	if (activePosition !== undefined) {
-		rendered.add(activePosition.row);
-	}
-	const rowsBySection = new Map<number, number[]>();
-	for (const row of [...rendered].sort((left: number, right: number): number => left - right)) {
-		const section = layout.rows[row]?.section;
-		if (section === undefined) {
-			continue;
+	const rowsBySection = new Map<number, RenderedRow[]>();
+	layout.rows.forEach((row: LayoutRow, index: number): void => {
+		if ((index < range.start || index > range.end) && index !== activePosition?.row) {
+			return;
 		}
-		const list = rowsBySection.get(section);
+		const list = rowsBySection.get(row.section);
 		if (list === undefined) {
-			rowsBySection.set(section, [row]);
+			rowsBySection.set(row.section, [{ index, row }]);
 		} else {
-			list.push(row);
+			list.push({ index, row });
 		}
-	}
+	});
 	return rowsBySection;
 }
 
@@ -168,7 +168,7 @@ function EmojiPickerCell({ emoji, sectionId, position, posInSet, setSize, isKeyb
 interface EmojiPickerGridSectionProps {
 	readonly section: LayoutSection;
 	readonly sectionIndex: number;
-	readonly rows: readonly number[];
+	readonly rows: readonly RenderedRow[];
 	readonly isKeyboard: boolean;
 	readonly onPointerFocus: () => void;
 }
@@ -182,11 +182,7 @@ function EmojiPickerGridSection({ section, sectionIndex, rows, isKeyboard, onPoi
 			<div id={headerId} data-slot="emoji-picker-section-header" className={SECTION_HEADER_CLASS}>
 				{section.section.label}
 			</div>
-			{rows.map((rowIndex: number): React.JSX.Element | null => {
-				const row = context.layout.rows[rowIndex];
-				if (row === undefined) {
-					return null;
-				}
+			{rows.map(({ index: rowIndex, row }: RenderedRow): React.JSX.Element => {
 				const first = (rowIndex - section.firstRow) * context.columnCount;
 				return (
 					<EmojiPickerGridRow key={rowIndex} top={row.top - section.top}>
@@ -256,19 +252,17 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 	ref,
 ): React.JSX.Element {
 	const context = useEmojiPickerContext("EmojiPickerList");
-	const { layout, size, requestData, setActiveSection, setMeasuredColumns, setJump, listRef, jump, active, activePosition, columns, labels, setPageRows } = context;
+	const { layout, size, requestData, setActiveSection, setMeasuredColumns, setJump, listRef, jump, active, activePosition, activeCell, columns, labels, setPageRows } =
+		context;
 	const [range, setRange] = React.useState<RowRange>(INITIAL_RANGE);
-	const updateRef = React.useRef((): void => undefined);
 	/* A click on the grid's own background focuses it without a highlight. */
 	const pointerDown = React.useRef(false);
 	/* Where the grid last scrolled itself; any other scroll is the user's. */
 	const scrolledTo = React.useRef<number | null>(null);
 
+	/* Runs from this component's effects and the list's own events, so the list is always there. */
 	const update = React.useCallback((): void => {
-		const list = listRef.current;
-		if (list === null) {
-			return;
-		}
+		const list = mountedElement(listRef, "The emoji picker list");
 		const height = list.clientHeight === 0 ? EMOJI_PICKER_FALLBACK_HEIGHT_PX : list.clientHeight;
 		const top = list.scrollTop;
 		const last = Math.max(0, layout.rows.length - 1);
@@ -281,6 +275,7 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 		setActiveSection(layout.sections[indexAt(layout.sections, top + 1)]?.section.id ?? null);
 	}, [layout, listRef, setActiveSection, setPageRows, size.cell, size.header]);
 
+	const updateRef = React.useRef(update);
 	React.useLayoutEffect((): void => {
 		updateRef.current = update;
 	});
@@ -291,9 +286,7 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 
 	/* A new query starts at the top. */
 	React.useLayoutEffect((): void => {
-		if (listRef.current !== null) {
-			scrollGrid(listRef.current, 0, scrolledTo);
-		}
+		scrollGrid(mountedElement(listRef, "The emoji picker list"), 0, scrolledTo);
 		updateRef.current();
 	}, [context.query, listRef]);
 
@@ -302,15 +295,14 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 	}, [layout]);
 
 	React.useLayoutEffect((): void => {
-		const list = listRef.current;
-		if (jump === null || list === null) {
+		if (jump === null) {
 			return;
 		}
 		const section = layout.sections.find((item: LayoutSection): boolean => item.section.id === jump);
 		if (section === undefined) {
 			return;
 		}
-		scrollGrid(list, section.top, scrolledTo);
+		scrollGrid(mountedElement(listRef, "The emoji picker list"), section.top, scrolledTo);
 		updateRef.current();
 		setJump(null);
 	}, [jump, layout, listRef, setJump]);
@@ -318,14 +310,11 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 	/* Keeps a keyboard-highlighted cell clear of the sticky header and the
 	   bottom edge. A hovered one is already in view. */
 	React.useLayoutEffect((): void => {
-		const list = listRef.current;
-		if (list === null || active?.source !== "keyboard" || activePosition === undefined) {
+		if (active?.source !== "keyboard" || activeCell === null) {
 			return;
 		}
-		const row = layout.rows[activePosition.row];
-		if (row === undefined) {
-			return;
-		}
+		const list = mountedElement(listRef, "The emoji picker list");
+		const { row } = activeCell;
 		const height = list.clientHeight === 0 ? EMOJI_PICKER_FALLBACK_HEIGHT_PX : list.clientHeight;
 		if (row.top - size.header < list.scrollTop) {
 			scrollGrid(list, row.top - size.header, scrolledTo);
@@ -333,15 +322,12 @@ export const EmojiPickerList = React.forwardRef<HTMLDivElement, EmojiPickerListP
 			scrollGrid(list, row.top + size.cell + size.gutter - height, scrolledTo);
 		}
 		updateRef.current();
-	}, [active, activePosition, layout, listRef, size]);
+	}, [active, activeCell, listRef, size]);
 
 	/* Re-reads the window and the fades on resize and, under
 	   `columns="auto"`, how many cells fit. */
 	React.useLayoutEffect((): (() => void) | undefined => {
-		const list = listRef.current;
-		if (list === null) {
-			return undefined;
-		}
+		const list = mountedElement(listRef, "The emoji picker list");
 		const measure = (): void => {
 			if (columns === "auto" && list.clientWidth > 0) {
 				setMeasuredColumns(Math.max(1, Math.floor((list.clientWidth - size.gutter * 2) / size.cell)));

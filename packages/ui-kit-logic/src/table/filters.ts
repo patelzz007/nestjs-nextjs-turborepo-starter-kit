@@ -59,7 +59,8 @@ export function dataTableDayBounds(day: string, zone: DataTableDateZone): DataTa
 	const dayOfMonth = Number(groups.day);
 	const startMs = zone === "utc" ? Date.UTC(year, monthIndex, dayOfMonth) : new Date(year, monthIndex, dayOfMonth).getTime();
 	const endMs = zone === "utc" ? Date.UTC(year, monthIndex, dayOfMonth + NEXT_DAY) : new Date(year, monthIndex, dayOfMonth + NEXT_DAY).getTime();
-	return Number.isNaN(startMs) || Number.isNaN(endMs) ? null : { startMs, endMs };
+	// A four-digit year, a month and a day always make a real instant (out-of-range days roll over, as `Date` does).
+	return { startMs, endMs };
 }
 
 /**

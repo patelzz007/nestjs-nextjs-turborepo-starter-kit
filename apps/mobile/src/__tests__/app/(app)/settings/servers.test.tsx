@@ -1,9 +1,10 @@
 import { epochMs, type OpsServerDetail, type OpsServerLive, type OpsServerPoint, type OpsServerSummary } from "@workspace/shared";
-import { fireEvent, screen } from "expo-router/testing-library";
+import { fireEvent, screen, waitFor } from "expo-router/testing-library";
 
 import { fail, ok, stubApi } from "../../../../../test/api-stub";
 import { createTestRuntime, renderInApp } from "../../../../../test/app-harness";
 import { testAccessToken } from "../../../../../test/jwt";
+import { pullToRefresh } from "../../../../../test/pull-to-refresh";
 import ServerRoute from "../../../../app/(app)/settings/server";
 import ServersRoute from "../../../../app/(app)/settings/servers";
 
@@ -114,6 +115,27 @@ describe("Servers (mobile)", () => {
 		expect(screen.getByText("120 GB of 240 GB")).toBeTruthy();
 	});
 
+	it("reads the servers again when pulled to refresh", async () => {
+		const api = stubApi({ "GET /admin/operations/overview": overview([SUMMARY]) });
+		await render("/settings/servers");
+		await screen.findByText("web-01");
+
+		await pullToRefresh("servers");
+
+		await waitFor(() => {
+			expect(api.callsTo("GET /admin/operations/overview").length).toBeGreaterThan(1);
+		});
+	});
+
+	it("lists a server whose agent has not named its host yet, and leaves out storage it has no disks for", async () => {
+		stubApi({ "GET /admin/operations/overview": overview([{ ...SUMMARY, hostname: null, live: { ...LIVE, disks: [] } }]) });
+		await render("/settings/servers");
+
+		expect(await screen.findByText("DigitalOcean · agent not reporting yet")).toBeTruthy();
+		expect(screen.getByText("6.0 GB of 8.0 GB")).toBeTruthy();
+		expect(screen.queryByText(/ of 240 GB$/u)).toBeNull();
+	});
+
 	it("says when a server's agent has gone quiet", async () => {
 		stubApi({ "GET /admin/operations/overview": overview([{ ...SUMMARY, live: null, health: "DOWN" }]) });
 		await render("/settings/servers");
@@ -156,6 +178,11 @@ describe("Servers (mobile)", () => {
 		expect(screen.getByText("/data")).toBeTruthy();
 		expect(await screen.findByTestId("server-history")).toBeTruthy();
 		expect(api.callsTo(`GET /admin/operations/servers/${SERVER_ID}/history`).at(0)?.path).toContain("range=24h");
+
+		await fireEvent.press(screen.getByRole("radio", { name: "7D" }));
+		await waitFor(() => {
+			expect(api.callsTo(`GET /admin/operations/servers/${SERVER_ID}/history`).at(-1)?.path).toContain("range=7d");
+		});
 	});
 
 	it("opens a server from the list", async () => {
@@ -169,6 +196,56 @@ describe("Servers (mobile)", () => {
 
 		expect(await screen.findByText("Machine")).toBeTruthy();
 		expect(await screen.findByText("No history in this range yet.")).toBeTruthy();
+	});
+
+	it("shows a server whose agent has never reported, with dashes for what it does not know", async () => {
+		const quiet: OpsServerDetail = { ...DETAIL, health: "DOWN", hostname: null, os: null, cpuModel: null, cpuCores: null, memoryTotalBytes: null, live: null };
+		stubApi({
+			[`GET /admin/operations/servers/${SERVER_ID}`]: ok(quiet),
+			[`GET /admin/operations/servers/${SERVER_ID}/history`]: ok({ range: "24h", resolution: "MINUTE", from: NOW - 86_400_000, to: NOW, points: [] }),
+		});
+		await render(`/settings/server?serverId=${SERVER_ID}`);
+
+		expect(await screen.findByText("DigitalOcean · agent not reporting yet")).toBeTruthy();
+		expect(screen.getByText(/No live sample/)).toBeTruthy();
+		expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+		expect(screen.queryByText("Disks")).toBeNull();
+	});
+
+	it("leaves out swap and the disk list for a server with no swap and one disk, and storage for one with no disks", async () => {
+		const oneDisk: OpsServerDetail = {
+			...DETAIL,
+			live: { ...LIVE, swapTotalBytes: 0, swapUsedBytes: 0, disks: [{ mount: "/", usedBytes: GIB, totalBytes: 4 * GIB, inodesPercent: null }] },
+		};
+		stubApi({
+			[`GET /admin/operations/servers/${SERVER_ID}`]: ok(oneDisk),
+			[`GET /admin/operations/servers/${SERVER_ID}/history`]: ok({ range: "24h", resolution: "MINUTE", from: NOW - 86_400_000, to: NOW, points: [] }),
+		});
+		await render(`/settings/server?serverId=${SERVER_ID}`);
+
+		expect(await screen.findByText("Machine")).toBeTruthy();
+		expect(screen.queryByText("Swap")).toBeNull();
+		expect(screen.queryByText("Disks")).toBeNull();
+	});
+
+	it("shows no storage figures for a server reporting no disks", async () => {
+		stubApi({
+			[`GET /admin/operations/servers/${SERVER_ID}`]: ok({ ...DETAIL, live: { ...LIVE, disks: [] } }),
+			[`GET /admin/operations/servers/${SERVER_ID}/history`]: ok({ range: "24h", resolution: "MINUTE", from: NOW - 86_400_000, to: NOW, points: [] }),
+		});
+		await render(`/settings/server?serverId=${SERVER_ID}`);
+
+		expect(await screen.findByText("Machine")).toBeTruthy();
+		expect(screen.queryByText("Storage in use")).toBeNull();
+	});
+
+	it("offers a retry when a server cannot be loaded", async () => {
+		const api = stubApi({ [`GET /admin/operations/servers/${SERVER_ID}`]: fail(403, "FORBIDDEN", "Not allowed") });
+		await render(`/settings/server?serverId=${SERVER_ID}`);
+
+		expect(await screen.findByText("This server could not be loaded.")).toBeTruthy();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+		expect(api.callsTo(`GET /admin/operations/servers/${SERVER_ID}`).length).toBeGreaterThan(1);
 	});
 
 	it("refuses a server link without a valid id", async () => {

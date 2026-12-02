@@ -30,15 +30,21 @@ export interface AccessibilityViolation {
 
 /** The serious and critical ones of axe's violations, as {@link AccessibilityViolation}s (shared with the browser check). */
 export function seriousViolations(violations: readonly axe.Result[]): readonly AccessibilityViolation[] {
-	return violations
-		.filter((violation) => violation.impact !== undefined && violation.impact !== null && FAILING_IMPACTS.has(violation.impact))
-		.map((violation): AccessibilityViolation => ({
-			rule: violation.id,
-			impact: violation.impact ?? "",
-			help: violation.help,
-			targets: violation.nodes.flatMap((node) => node.target.map(String)),
-			html: violation.nodes.map((node) => node.html),
-		}));
+	return violations.flatMap((violation): AccessibilityViolation[] => {
+		const { impact } = violation;
+		if (impact === undefined || impact === null || !FAILING_IMPACTS.has(impact)) {
+			return [];
+		}
+		return [
+			{
+				rule: violation.id,
+				impact,
+				help: violation.help,
+				targets: violation.nodes.flatMap((node) => node.target.map(String)),
+				html: violation.nodes.map((node) => node.html),
+			},
+		];
+	});
 }
 
 /** The serious and critical accessibility problems in `container` (an empty list means none). */

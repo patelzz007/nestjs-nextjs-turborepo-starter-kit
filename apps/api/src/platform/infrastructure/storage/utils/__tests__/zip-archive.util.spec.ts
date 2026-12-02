@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest";
 import { StreamChunkSchema, streamChunkToBuffer } from "../object-stream.util";
 import { zipArchiveEntryName, zipArchiveStream, type ZipArchiveEntry } from "../zip-archive.util";
 
+/** The longest entry name a ZIP header can carry: its length field is 16 bits. */
+const ZIP_MAX_NAME_BYTES = 65_535;
+
 /** 2026-10-13T10:00:00Z — any instant after 1980 that ZIP can store. */
 const MODIFIED_AT = 1_791_885_600_000;
 
@@ -66,5 +69,9 @@ describe("zipArchiveStream", () => {
 
 	it("is a valid, empty archive without entries", async () => {
 		expect(unzipSync(await collect(zipArchiveStream([])))).toEqual({});
+	});
+
+	it("fails the stream when the archive refuses an entry (a name longer than ZIP can hold)", async () => {
+		await expect(collect(zipArchiveStream([entryOf(`${"n".repeat(ZIP_MAX_NAME_BYTES + 1)}.txt`, "a")]))).rejects.toThrow();
 	});
 });

@@ -67,6 +67,11 @@ export interface TieredAppCacheOptions {
 	readonly sleep?: (milliseconds: number) => Promise<void>;
 }
 
+/** What waiting on another instance's lease came to (see `takeLeaseOrWait`). */
+type LeaseOutcome = { readonly kind: "held"; release(): Promise<void> } | { readonly kind: "value-arrived" } | { readonly kind: "none" };
+
+const NO_LEASE: LeaseOutcome = { kind: "none" };
+
 function defaultSleep(milliseconds: number): Promise<void> {
 	return new Promise<void>((resolve): void => {
 		setTimeout(resolve, milliseconds);
@@ -160,8 +165,8 @@ export class TieredAppCache implements AppCache {
 		const key = this.valueKey(cache, scope, id);
 		this.bumpEpoch(cache.name);
 		cache.dropLocal([key]);
-		if (this.usesShared(cache) && this.client !== null) {
-			const client = this.client;
+		const client = this.sharedClient(cache);
+		if (client !== null) {
 			await this.guarded(async (): Promise<void> => client.drop(cacheIndexKey(this.namespace, this.parts(cache)), [key]), undefined);
 		}
 		await this.broadcast({ origin: this.instanceId, name: cache.name, keys: [key] });
@@ -180,8 +185,8 @@ export class TieredAppCache implements AppCache {
 		this.bumpEpoch(name);
 		cache.clearLocal();
 		this.localTags.delete(name);
-		if (this.usesShared(cache) && this.client !== null) {
-			const client = this.client;
+		const client = this.sharedClient(cache);
+		if (client !== null) {
 			await this.guarded(async (): Promise<readonly string[]> => client.dropAll(cacheIndexKey(this.namespace, this.parts(cache))), []);
 		}
 		await this.broadcast({ origin: this.instanceId, name, all: true });
@@ -199,8 +204,8 @@ export class TieredAppCache implements AppCache {
 		const stats: CacheNamespaceStats[] = [];
 		for (const cache of [...this.registry.values()].sort((left, right): number => left.name.localeCompare(right.name))) {
 			let sharedKeys: number | null = null;
-			if (this.usesShared(cache) && this.client !== null) {
-				const client = this.client;
+			const client = this.sharedClient(cache);
+			if (client !== null) {
 				sharedKeys = await this.guarded(async (): Promise<number | null> => client.count(cacheIndexKey(this.namespace, this.parts(cache))), null);
 			}
 			stats.push({
@@ -249,8 +254,8 @@ export class TieredAppCache implements AppCache {
 	private async dropTag(cache: CacheNamespaceControl, tag: string): Promise<void> {
 		this.bumpEpoch(cache.name);
 		cache.dropLocal(this.takeLocalTag(cache.name, tag));
-		if (this.usesShared(cache) && this.client !== null) {
-			const client = this.client;
+		const client = this.sharedClient(cache);
+		if (client !== null) {
 			const parts = this.parts(cache);
 			await this.guarded(async (): Promise<readonly string[]> => client.dropTag(cacheTagKey(this.namespace, parts, tag), cacheIndexKey(this.namespace, parts)), []);
 		}
@@ -284,8 +289,8 @@ export class TieredAppCache implements AppCache {
 	): Promise<T> {
 		const epoch = this.epochOf(cache.name);
 		const leaseKey = cacheLeaseKey(key);
-		const holdsLease = await this.takeLeaseOrWait(cache, key, leaseKey);
-		if (holdsLease === "value-arrived") {
+		const lease = await this.takeLeaseOrWait(cache, key, leaseKey);
+		if (lease.kind === "value-arrived") {
 			const arrived = await this.read(cache, key);
 			if (arrived !== null) {
 				return arrived.value;
@@ -303,9 +308,8 @@ export class TieredAppCache implements AppCache {
 			}
 			throw error;
 		} finally {
-			if (holdsLease === "held" && this.client !== null) {
-				const client = this.client;
-				await this.guarded(async (): Promise<void> => client.releaseLease(leaseKey), undefined);
+			if (lease.kind === "held") {
+				await lease.release();
 			}
 		}
 		if (this.epochOf(cache.name) === epoch) {
@@ -314,26 +318,26 @@ export class TieredAppCache implements AppCache {
 		return value;
 	}
 
-	/** `held`: this caller loads; `value-arrived`: another instance stored it meanwhile; `none`: no lease used. */
-	private async takeLeaseOrWait<T, S extends CacheScope>(cache: CacheDefinition<T, S>, key: string, leaseKey: string): Promise<"held" | "value-arrived" | "none"> {
-		if (cache.leaseMs === null || !this.usesShared(cache) || this.client === null) {
-			return "none";
-		}
-		const client = this.client;
+	/** `held`: this caller loads (and releases the lease after); `value-arrived`: another instance stored it meanwhile; `none`: no lease used. */
+	private async takeLeaseOrWait<T, S extends CacheScope>(cache: CacheDefinition<T, S>, key: string, leaseKey: string): Promise<LeaseOutcome> {
+		const client = this.sharedClient(cache);
 		const leaseMs = cache.leaseMs;
+		if (leaseMs === null || client === null) {
+			return NO_LEASE;
+		}
 		const taken = await this.guarded(async (): Promise<boolean> => client.takeLease(leaseKey, leaseMs), true);
 		if (taken) {
-			return "held";
+			return { kind: "held", release: async (): Promise<void> => this.guarded(async (): Promise<void> => client.releaseLease(leaseKey), undefined) };
 		}
 		const deadline = this.now() + leaseMs;
 		while (this.now() < deadline) {
 			await this.sleep(CACHE_LEASE_POLL_MS);
 			const raw = await this.guarded(async (): Promise<string | null> => client.get(key), null);
 			if (raw !== null) {
-				return "value-arrived";
+				return { kind: "value-arrived" };
 			}
 		}
-		return "none";
+		return NO_LEASE;
 	}
 
 	private async keep<T, S extends CacheScope>(cache: CacheDefinition<T, S>, scope: CacheScopeKey<S>, key: string, value: T): Promise<void> {
@@ -345,10 +349,10 @@ export class TieredAppCache implements AppCache {
 			cache.local.set(key, envelope, lifetimeMs, now);
 			this.rememberLocalTags(cache, key, tags);
 		}
-		if (!this.usesShared(cache) || this.client === null) {
+		const client = this.sharedClient(cache);
+		if (client === null) {
 			return;
 		}
-		const client = this.client;
 		const parts = this.parts(cache);
 		const json = JSON.stringify(envelope);
 		const payload = cache.containsPersonalData && this.cipher !== null ? this.cipher.encrypt(json, key) : json;
@@ -371,19 +375,19 @@ export class TieredAppCache implements AppCache {
 
 	private async read<T, S extends CacheScope>(cache: CacheDefinition<T, S>, key: string): Promise<CacheEnvelope<T> | null> {
 		const now = this.now();
+		const client = this.sharedClient(cache);
 		if (cache.tier !== "shared") {
 			const local = cache.local.get(key, now);
 			if (local !== null && now < local.freshUntil) {
 				return local;
 			}
-			if (!this.usesShared(cache)) {
+			if (client === null) {
 				return local;
 			}
 		}
-		if (!this.usesShared(cache) || this.client === null) {
+		if (client === null) {
 			return null;
 		}
-		const client = this.client;
 		const raw = await this.guarded(async (): Promise<string | null> => client.get(key), null);
 		if (raw === null) {
 			return cache.tier === "two-tier" ? cache.local.get(key, now) : null;
@@ -443,8 +447,9 @@ export class TieredAppCache implements AppCache {
 		await this.guarded(async (): Promise<void> => client.publish(cacheInvalidationChannel(this.namespace), JSON.stringify(message)), undefined);
 	}
 
-	private usesShared(cache: CacheNamespaceControl): boolean {
-		return cache.tier !== "local" && this.client !== null && !(cache.containsPersonalData && this.cipher === null);
+	/** The Redis client when `cache` keeps its values there: never for a local cache, nor personal data without a key ring. */
+	private sharedClient(cache: CacheNamespaceControl): CacheStoreClient | null {
+		return cache.tier === "local" || (cache.containsPersonalData && this.cipher === null) ? null : this.client;
 	}
 
 	private parts(cache: CacheNamespaceControl): CacheKeyParts {
@@ -483,9 +488,11 @@ export class TieredAppCache implements AppCache {
 		if (indexed <= Math.max(1, cache.localSize()) * TAG_INDEX_PRUNE_FACTOR) {
 			return;
 		}
+		// Held means held by THIS cache's clock, the one every other local read uses.
+		const now = this.now();
 		for (const [tag, keys] of byTag) {
 			for (const key of keys) {
-				if (!cache.local.has(key)) {
+				if (!cache.local.has(key, now)) {
 					keys.delete(key);
 				}
 			}

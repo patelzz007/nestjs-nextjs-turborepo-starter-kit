@@ -20,6 +20,7 @@ import { Linking, ScrollView, Text, View } from "react-native";
 import { openableHref, parseMarkdown, plainTextOf, type MarkdownBlock, type MarkdownInline, type MarkdownListItem } from "../lib/markdown";
 import type { ImageSource } from "../lib/api-image-authorization";
 import { Icon } from "@workspace/ui-native/components/icon";
+import { itemAt } from "@workspace/ui-native/lib/array";
 import { MarkdownPicture } from "./markdown-picture";
 
 /** How a body's pictures load: where each address loads from (`null`: not known yet — its tile shows), and what to do when one fails. */
@@ -45,13 +46,6 @@ const HEADING_CLASSES: readonly string[] = [
 ];
 
 const BODY_TEXT = "font-sans text-body-lg text-foreground";
-
-function openLink(href: string): void {
-	const safe = openableHref(href);
-	if (safe !== null) {
-		Linking.openURL(safe).catch((): void => undefined);
-	}
-}
 
 interface InlineProps {
 	readonly children: readonly MarkdownInline[];
@@ -110,12 +104,14 @@ interface LinkTextProps {
 /** A link that opens in the browser — or, when it is not a web address, plain text. */
 function LinkText({ href, children }: LinkTextProps): React.JSX.Element {
 	const safe = openableHref(href);
+	return safe === null ? <Inline>{children}</Inline> : <WebLink href={safe}>{children}</WebLink>;
+}
+
+/** A link to a checked web address: a tap opens it in the browser (quietly, when the phone has none). */
+function WebLink({ href, children }: LinkTextProps): React.JSX.Element {
 	const open = React.useCallback((): void => {
-		openLink(href);
+		Linking.openURL(href).catch((): void => undefined);
 	}, [href]);
-	if (safe === null) {
-		return <Inline>{children}</Inline>;
-	}
 	return (
 		<Text accessibilityRole="link" accessibilityHint="Opens in your browser" onPress={open} className="text-info-foreground underline">
 			<Inline>{children}</Inline>
@@ -148,7 +144,7 @@ function Block({ block }: { readonly block: MarkdownBlock }): React.JSX.Element 
 			);
 		case "heading":
 			return (
-				<Text selectable accessibilityRole="header" className={`text-foreground ${HEADING_CLASSES.at(block.level - 1) ?? BODY_TEXT}`}>
+				<Text selectable accessibilityRole="header" className={`text-foreground ${itemAt(HEADING_CLASSES, block.level - 1, BODY_TEXT)}`}>
 					<Inline>{block.children}</Inline>
 				</Text>
 			);

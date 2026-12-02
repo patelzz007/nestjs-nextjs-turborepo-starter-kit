@@ -117,7 +117,7 @@ export type {
 	TextOperator,
 } from "./api/list-query";
 export type { BooleanQueryParam } from "./api/query-params";
-export { CaughtValueSchema, ResendLikeErrorSchema } from "./runtime/caught-error";
+export { CaughtValueSchema, caughtValueError, caughtValueMessage, ResendLikeErrorSchema } from "./runtime/caught-error";
 export type { CaughtValue, ResendLikeError } from "./runtime/caught-error";
 export {
 	FastifyQuerySchema,
@@ -139,6 +139,7 @@ export type {
 	RequestLike,
 	RouteParams,
 } from "./runtime/http-headers";
+export { firstIssueMessage, firstIssueMessageWithField } from "./runtime/validation-issue";
 export { JsonObjectSchema, JsonPrimitiveSchema, JsonRecordSchema, JsonValueSchema } from "./runtime/json";
 export type { JsonObject, JsonObjectNode, JsonPrimitive, JsonValue, JsonValueInput, JsonValueNode } from "./runtime/json";
 export { NonEmptyStringSchema, StringRecordNullableSchema, StringRecordSchema, StringValueSchema, ThrownErrorSchema } from "./runtime/primitives";

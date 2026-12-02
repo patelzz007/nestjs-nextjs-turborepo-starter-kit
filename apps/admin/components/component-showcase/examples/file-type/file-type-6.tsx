@@ -2,24 +2,34 @@
 
 import * as React from "react";
 
-import { PLATFORM_DISPLAY_REGION, utcEpochMs } from "@workspace/shared";
+import { itemAt, PLATFORM_DISPLAY_REGION, utcEpochMs } from "@workspace/shared";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { DataTable, type DataTableColumns, type DataTableFeatures, type DataTableSortingOptions } from "@workspace/ui/components/data-table";
 import { FileType, getFileType, getFileTypeCategory, type FileTypeCategory } from "@workspace/ui/components/file-type";
 import type { CellContext, Row } from "@tanstack/react-table";
 
-interface FileItem {
+interface FileItemBase {
 	readonly id: string;
 	readonly name: string;
-	readonly kind: "file" | "folder";
-	/** Bytes. Files only: a folder has an item count instead. */
-	readonly size?: number;
-	readonly items?: number;
-	/** ISO date. */
 	/** Last modified, in epoch milliseconds. */
 	readonly modifiedAtEpochMs: number;
 	readonly owner: string;
 }
+
+/** A folder counts its items and has no byte size (so the size column sorts it last). */
+interface FolderItem extends FileItemBase {
+	readonly kind: "folder";
+	readonly items: number;
+	readonly size?: undefined;
+}
+
+/** A file has its size in bytes. */
+interface DocumentItem extends FileItemBase {
+	readonly kind: "file";
+	readonly size: number;
+}
+
+type FileItem = FolderItem | DocumentItem;
 
 const files: FileItem[] = [
 	{
@@ -177,14 +187,14 @@ const UNITS: readonly string[] = ["B", "KB", "MB", "GB"];
 const BYTES_PER_UNIT = 1024;
 const sizeNumber = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number): string {
 	let value = bytes;
 	let unit = 0;
 	while (value >= BYTES_PER_UNIT && unit < UNITS.length - 1) {
 		value /= BYTES_PER_UNIT;
 		unit += 1;
 	}
-	return `${sizeNumber.format(value)} ${UNITS.at(unit) ?? ""}`;
+	return `${sizeNumber.format(value)} ${itemAt(UNITS, unit, "")}`;
 }
 
 // A fixed locale keeps the order identical on the server and the client, and
@@ -197,7 +207,7 @@ const AFTER = 1;
 
 // Folders group ahead of files, as in a file manager. A descending sort
 // reverses the whole order, so they then move to the end.
-function compareByName(a: FileItem, b: FileItem): number {
+export function compareByName(a: FileItem, b: FileItem): number {
 	if (a.kind !== b.kind) {
 		return a.kind === "folder" ? BEFORE : AFTER;
 	}
@@ -226,8 +236,8 @@ function NameCell({ row }: FileCell): React.JSX.Element {
 }
 
 function SizeCell({ row }: FileCell): React.JSX.Element {
-	const { size, items } = row.original;
-	return size === undefined ? <span className="text-muted-foreground">{String(items ?? 0)} items</span> : <>{formatBytes(size)}</>;
+	const file = row.original;
+	return file.kind === "folder" ? <span className="text-muted-foreground">{String(file.items)} items</span> : <>{formatBytes(file.size)}</>;
 }
 
 function ModifiedCell({ row }: FileCell): React.JSX.Element {

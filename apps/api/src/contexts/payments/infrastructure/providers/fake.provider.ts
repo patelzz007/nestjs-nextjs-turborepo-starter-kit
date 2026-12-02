@@ -50,13 +50,18 @@ export class FakePaymentProvider implements PaymentProviderPort {
 	}
 
 	public fetchStatus(providerPaymentId: string): Promise<ProviderPaymentUpdate> {
-		const payment = this.require(providerPaymentId);
-		return Promise.resolve({ providerPaymentId, paymentId: payment.paymentId, status: payment.status, providerStatus: payment.status, amountMinor: payment.amountMinor });
+		// Inside the promise, so an unknown id rejects like a real gateway call instead of throwing at the call site.
+		return Promise.resolve().then((): ProviderPaymentUpdate => {
+			const payment = this.require(providerPaymentId);
+			return { providerPaymentId, paymentId: payment.paymentId, status: payment.status, providerStatus: payment.status, amountMinor: payment.amountMinor };
+		});
 	}
 
 	public refund(providerPaymentId: string): Promise<RefundOutcome> {
-		this.require(providerPaymentId).status = "REFUNDED";
-		return Promise.resolve({ kind: "refunded" });
+		return Promise.resolve().then((): RefundOutcome => {
+			this.require(providerPaymentId).status = "REFUNDED";
+			return { kind: "refunded" };
+		});
 	}
 
 	public readCallback(callback: ProviderCallback): Promise<ProviderPaymentUpdate | null> {

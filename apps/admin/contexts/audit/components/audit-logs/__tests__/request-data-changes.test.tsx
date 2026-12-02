@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ApiPaginatedMetaSchema, DataChangeLogSummarySchema } from "@workspace/shared";
+import { ApiPaginatedMetaSchema, DataChangeLogSummarySchema, type DataChangeLogSummary } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequestDataChanges } from "../request-data-changes";
@@ -29,8 +29,8 @@ const CHANGE = DataChangeLogSummarySchema.parse({
 	databaseRole: "app_runtime",
 });
 
-/** A first page of 1 change out of `total`. */
-function pageOf(total: number): object {
+/** A first page of 1 change (`change`) out of `total`. */
+function pageOf(total: number, change: DataChangeLogSummary = CHANGE): object {
 	const meta = ApiPaginatedMetaSchema.parse({
 		correlationId: "t",
 		timestamp: 1,
@@ -42,7 +42,7 @@ function pageOf(total: number): object {
 		hasNext: true,
 		hasPrevious: false,
 	});
-	return { data: { data: [CHANGE], meta }, isLoading: false, isError: false };
+	return { data: { data: [change], meta }, isLoading: false, isError: false };
 }
 
 afterEach((): void => {
@@ -68,6 +68,18 @@ describe("RequestDataChanges", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
 		expect(changesQuery).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, filter: { correlationId: { eq: "corr-7" } } }), expect.anything());
+
+		fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+
+		expect(changesQuery).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }), expect.anything());
+	});
+
+	it("names a change to the whole table, with no row, and one that changed no columns", () => {
+		changesQuery.mockReturnValue(pageOf(1, DataChangeLogSummarySchema.parse({ ...CHANGE, operation: "TRUNCATE", rowId: null, changedColumns: [] })));
+		render(<RequestDataChanges correlationId="corr-7" />);
+
+		expect(screen.getByRole("link", { name: "Truncate User whole table" })).toBeTruthy();
+		expect(screen.getByText("whole table")).toBeTruthy();
 	});
 
 	it("shows no pager when every change fits on one page", () => {

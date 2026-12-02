@@ -43,7 +43,7 @@ const PUBLIC_OBJECT_ACTIONS: readonly string[] = ["s3:PutObject", "s3:DeleteObje
  */
 class OriginBucket extends s3.Bucket {
 	public override get isWebsite(): boolean {
-		return super.isWebsite ?? false;
+		return super.isWebsite === true;
 	}
 
 	public override get encryption(): s3.BucketEncryption {

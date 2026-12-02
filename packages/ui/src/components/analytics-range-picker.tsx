@@ -100,9 +100,11 @@ function OptionMenu<TValue extends string>({ id, label, options, value, onChange
 	);
 	const handleValueChange = React.useCallback(
 		(raw: string): void => {
-			const next = findOption(options, raw);
-			if (next !== undefined) {
-				onChange(next.value);
+			// The menu reports the value of one of the options it was given: find which.
+			for (const option of options) {
+				if (option.value === raw) {
+					onChange(option.value);
+				}
 			}
 		},
 		[onChange, options],

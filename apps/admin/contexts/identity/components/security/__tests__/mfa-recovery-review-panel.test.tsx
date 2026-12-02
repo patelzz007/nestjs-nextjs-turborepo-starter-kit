@@ -14,7 +14,7 @@ interface AuthStub {
 	readonly api: {
 		readonly auth: {
 			readonly adminMfaRecoveryReview: {
-				readonly useMutation: () => { readonly isPending: boolean; readonly mutateAsync?: () => Promise<{ readonly data: { readonly message: string } }> };
+				readonly useMutation: () => { readonly isPending: boolean; readonly mutateAsync?: (input: object) => Promise<{ readonly data: { readonly message: string } }> };
 			};
 		};
 	};
@@ -65,6 +65,76 @@ describe("MfaRecoveryReviewPanel (@SuperAdminOnly review)", () => {
 		renderPanel(false);
 		expect(screen.queryByRole("button", { name: "Approve recovery" })).toBeNull();
 		expect(screen.getByText("Only super administrators can approve or deny MFA recovery requests.")).toBeDefined();
+	});
+});
+
+describe("MfaRecoveryReviewPanel details and failures", () => {
+	it("shows a reviewed request's dates and the user's reason, with no actions left", () => {
+		authMock.mockReturnValue({ user: { isSuperAdmin: true }, isLoading: false, api: { auth: { adminMfaRecoveryReview: { useMutation: () => ({ isPending: false }) } } } });
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<MfaRecoveryReviewPanel
+					request={AdminMfaRecoveryRequestSchema.parse({
+						...PENDING_REQUEST,
+						status: "APPROVED",
+						reviewedAt: 1_786_300_100_000,
+						scheduledUnlockAt: 1_786_300_200_000,
+						completedAt: 1_786_300_300_000,
+						notes: "Lost my phone",
+					})}
+				/>
+			</QueryClientProvider>,
+		);
+
+		expect(screen.getByText("Reviewed")).toBeDefined();
+		expect(screen.getByText("MFA clears after")).toBeDefined();
+		expect(screen.getByText("Completed")).toBeDefined();
+		expect(screen.getByText("Lost my phone")).toBeDefined();
+		expect(screen.queryByRole("button", { name: "Deny request" })).toBeNull();
+	});
+
+	it("sends the trimmed note with a denial, and says why the review failed", async () => {
+		const onReviewed = vi.fn<() => void>();
+		const mutateAsync = vi.fn<(input: object) => Promise<{ readonly data: { readonly message: string } }>>().mockRejectedValue(new Error("Request already reviewed"));
+		authMock.mockReturnValue({
+			user: { isSuperAdmin: true },
+			isLoading: false,
+			api: { auth: { adminMfaRecoveryReview: { useMutation: () => ({ isPending: false, mutateAsync }) } } },
+		});
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<MfaRecoveryReviewPanel request={PENDING_REQUEST} onReviewed={onReviewed} />
+			</QueryClientProvider>,
+		);
+
+		fireEvent.change(screen.getByLabelText("Review notes (optional)"), { target: { value: "  Could not verify  " } });
+		fireEvent.click(screen.getByRole("button", { name: "Deny request" }));
+
+		await waitFor((): void => {
+			expect(mutateAsync).toHaveBeenCalledWith({ requestId: PENDING_REQUEST.id, action: "deny", notes: "Could not verify" });
+		});
+		expect(await screen.findByText(/./u, { selector: ".text-destructive" })).toBeDefined();
+		expect(onReviewed).not.toHaveBeenCalled();
+	});
+});
+
+describe("MfaRecoveryReviewPanel with a failure that is not an Error", () => {
+	it("still says the review failed, in the generic words", async () => {
+		const mutateAsync = vi.fn<(input: object) => Promise<{ readonly data: { readonly message: string } }>>().mockRejectedValue("socket closed");
+		authMock.mockReturnValue({
+			user: { isSuperAdmin: true },
+			isLoading: false,
+			api: { auth: { adminMfaRecoveryReview: { useMutation: () => ({ isPending: false, mutateAsync }) } } },
+		});
+		render(
+			<QueryClientProvider client={new QueryClient()}>
+				<MfaRecoveryReviewPanel request={PENDING_REQUEST} />
+			</QueryClientProvider>,
+		);
+
+		fireEvent.click(screen.getByRole("button", { name: "Deny request" }));
+
+		expect(await screen.findByText(/./u, { selector: ".text-destructive" })).toBeDefined();
 	});
 });
 

@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/al
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Progress } from "@workspace/ui/components/progress";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { StatusBadge } from "@workspace/ui/components/status-badge";
@@ -213,12 +212,10 @@ function FlushTenantCard(): React.JSX.Element {
 			<CardContent>
 				<form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end" aria-label="Flush one tenant">
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="flush-tenant">Tenant ID</Label>
-						<Input id="flush-tenant" value={tenantId} onChange={handleTenant} />
+						<Input id="flush-tenant" label="Tenant ID" value={tenantId} onChange={handleTenant} />
 					</div>
 					<div className="flex flex-col gap-1.5">
-						<Label htmlFor="flush-reason">Why (at least 10 characters)</Label>
-						<Input id="flush-reason" value={reason} onChange={handleReason} placeholder="e.g. Fixed the store's address by hand" />
+						<Input id="flush-reason" label="Why (at least 10 characters)" value={reason} onChange={handleReason} placeholder="e.g. Fixed the store's address by hand" />
 					</div>
 					<Button type="submit" disabled={!parsed.success || isPending}>
 						Flush tenant

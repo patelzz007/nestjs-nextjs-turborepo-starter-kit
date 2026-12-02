@@ -288,7 +288,7 @@ function WorkflowValue(): React.JSX.Element {
 }
 
 /** Branch rows keep a plain label; a leaf gets its dot and its optional hint. */
-function renderMarkerLabel(node: CascaderNode<Marker>, state: CascaderItemState<CascaderNode<Marker>>): React.ReactNode {
+export function renderMarkerLabel(node: CascaderNode<Marker>, state: CascaderItemState<CascaderNode<Marker>>): React.ReactNode {
 	if (state.branch) {
 		return <span className="w-full truncate text-start font-medium">{node.label}</span>;
 	}

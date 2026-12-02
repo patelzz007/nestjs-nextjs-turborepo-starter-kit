@@ -54,6 +54,7 @@ import {
 	type ViewStyle,
 } from "react-native";
 
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import { FieldSurfaceProvider } from "../lib/field-surface";
 import {
@@ -310,12 +311,14 @@ interface PdfDocumentProps {
 }
 
 /** Where a search got to: closed, the row open with nothing asked yet, running, answered, or failed. */
-type PdfSearchState =
-	| { readonly status: "closed" }
-	| { readonly status: "open" }
-	| { readonly status: "searching" }
-	| { readonly status: "found"; readonly matches: readonly PdfTextMatch[]; readonly current: number }
-	| { readonly status: "failed" };
+/** A search that found text: every match, and the one shown. */
+interface PdfSearchFound {
+	readonly status: "found";
+	readonly matches: readonly PdfTextMatch[];
+	readonly current: number;
+}
+
+type PdfSearchState = { readonly status: "closed" } | { readonly status: "open" } | { readonly status: "searching" } | PdfSearchFound | { readonly status: "failed" };
 
 const SEARCH_CLOSED: PdfSearchState = { status: "closed" };
 const SEARCH_OPEN: PdfSearchState = { status: "open" };
@@ -458,16 +461,17 @@ function PdfDocument({ pages, renderPage, onOpenExternally, onDownload, onSearch
 		);
 	}, [goToPage, onSearch, pageIndex, query]);
 	const stepMatch = React.useCallback(
+		// The match arrows show only while a search has found text, and step within its matches.
 		(step: PdfMatchStep): void => {
-			if (search.status !== "found") {
-				return;
-			}
-			const current = stepPdfMatch(search.current, search.matches.length, step);
-			setSearch({ ...search, current });
-			const match = search.matches.at(current);
-			if (match !== undefined) {
-				goToPage(match.pageIndex);
-			}
+			[search]
+				.filter((state): state is PdfSearchFound => state.status === "found")
+				.forEach((found): void => {
+					const current = stepPdfMatch(found.current, found.matches.length, step);
+					setSearch({ ...found, current });
+					found.matches.slice(current, current + 1).forEach((match): void => {
+						goToPage(match.pageIndex);
+					});
+				});
 		},
 		[goToPage, search],
 	);
@@ -503,7 +507,7 @@ function PdfDocument({ pages, renderPage, onOpenExternally, onDownload, onSearch
 	);
 
 	const getItemLayout = React.useCallback(
-		(_data: ArrayLike<PdfPageSize> | null | undefined, index: number): PdfPageLayout => layouts.at(index) ?? { length: 0, offset: 0, index },
+		(_data: ArrayLike<PdfPageSize> | null | undefined, index: number): PdfPageLayout => itemAt(layouts, index, { length: 0, offset: 0, index }),
 		[layouts],
 	);
 	const keyOfPage = React.useCallback((_page: PdfPageSize, index: number): string => String(index), []);

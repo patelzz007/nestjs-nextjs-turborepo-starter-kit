@@ -20,6 +20,7 @@ import { useForm } from "@tanstack/react-form";
 import {
 	BackupCodeSchema,
 	BACKUP_CODE_LENGTH,
+	CaughtValueSchema,
 	EnableTwoFactorSchema,
 	normalizeBackupCodeInput,
 	RotateTwoFactorSchema,
@@ -41,7 +42,7 @@ import { MutedText } from "@workspace/ui-native/components/text";
 import { TextField } from "@workspace/ui-native/components/text-field";
 import { useApi } from "../../../lib/api-context";
 import { sanitizeCodeInput } from "../../../lib/code-input";
-import { errorMessageOf, GENERIC_ERROR_MESSAGE } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf, GENERIC_ERROR_MESSAGE } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { groupSetupKey } from "./setup-key";
 import { useBackupCodeActions } from "./use-backup-code-actions";
@@ -90,7 +91,7 @@ export function TwoFactorEnrollment({ mode, afterTokenVersionBump, onComplete, c
 				setState({ step: "verify", setup: response.data });
 			})
 			.catch((error: unknown): void => {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			});
 	}, [setupMutation]);
 
@@ -154,7 +155,7 @@ function RotateStart({ onRotated }: RotateStartProps): React.JSX.Element {
 				const response = await rotateMutation.mutateAsync(input);
 				await onRotated(response.data);
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});
@@ -241,7 +242,7 @@ function VerifyStep({ setup, onEnabled }: VerifyStepProps): React.JSX.Element {
 				await enableMutation.mutateAsync(EnableTwoFactorSchema.parse(value));
 				await onEnabled(setup.backupCodes);
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});

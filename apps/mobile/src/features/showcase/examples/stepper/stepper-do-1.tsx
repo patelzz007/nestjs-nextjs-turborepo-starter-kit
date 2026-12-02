@@ -3,7 +3,9 @@ import { Stepper, type StepperStep } from "@workspace/ui-native/components/stepp
 import * as React from "react";
 import { Text, View } from "react-native";
 
-const STEPS: readonly StepperStep[] = [
+import { itemAt, type NonEmpty } from "../example-support";
+
+const STEPS: NonEmpty<StepperStep> = [
 	{ key: "account", title: "Account" },
 	{ key: "profile", title: "Profile" },
 	{ key: "plan", title: "Plan" },
@@ -21,7 +23,7 @@ export function StepperDo1Example(): React.JSX.Element {
 	return (
 		<View className="gap-4">
 			<Stepper steps={STEPS} value={step} onChange={setStep} />
-			<Text className="text-body font-sans text-muted-foreground">{`Step ${String(step)} of ${String(STEPS.length)}: ${STEPS.at(step - 1)?.title ?? ""}`}</Text>
+			<Text className="text-body font-sans text-muted-foreground">{`Step ${String(step)} of ${String(STEPS.length)}: ${itemAt(STEPS, step - 1).title}`}</Text>
 			<View className="flex-row justify-between">
 				<Button label="Previous" variant="outline" size="sm" onPress={back} disabled={step === 1} />
 				<Button label="Next" size="sm" onPress={next} disabled={step === STEPS.length} />

@@ -1,4 +1,4 @@
-import { ExecutionEnvironment } from "expo-constants";
+import Constants, { ExecutionEnvironment } from "expo-constants";
 
 import { InvalidAppVersionError, readAppVersion, readBuildNumber, resolveAppVersion } from "../app-version";
 
@@ -33,5 +33,11 @@ describe("readAppVersion / readBuildNumber", () => {
 	it("reads the running app's version and hides Expo Go's build number", () => {
 		expect(readAppVersion()).toBe("1.0.0");
 		expect(readBuildNumber()).toBeNull();
+	});
+
+	it("reads the native build number in a real build", () => {
+		jest.replaceProperty(Constants, "executionEnvironment", ExecutionEnvironment.Standalone);
+
+		expect(readBuildNumber()).toBe("417");
 	});
 });

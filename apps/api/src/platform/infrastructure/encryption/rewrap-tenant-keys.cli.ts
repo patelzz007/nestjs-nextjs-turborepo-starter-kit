@@ -9,12 +9,16 @@
  */
 import { Logger } from "@nestjs/common";
 
-import { runTenantKeyRewrap } from "./tenant-key-rewrap.command";
+import { composeTenantKeyRewrapFromEnvironment, runTenantKeyRewrap } from "./tenant-key-rewrap.command";
 
 const logger: Logger = new Logger("TenantKeyRewrap");
 
-void runTenantKeyRewrap(process.argv.slice(2), (line: string): void => {
-	logger.log(line);
-}).then((exitCode: number): void => {
+void runTenantKeyRewrap(
+	process.argv.slice(2),
+	(line: string): void => {
+		logger.log(line);
+	},
+	composeTenantKeyRewrapFromEnvironment,
+).then((exitCode: number): void => {
 	process.exitCode = exitCode;
 });

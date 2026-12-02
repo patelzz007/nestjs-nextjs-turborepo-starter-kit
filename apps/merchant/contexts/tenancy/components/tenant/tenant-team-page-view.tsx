@@ -149,12 +149,10 @@ function TenantTeamPageContent({ tenantSlug }: TenantTeamPageViewProps): React.J
 
 	const handleTabChange = React.useCallback(
 		(value: string | number | null): void => {
-			const parsed = TeamTabSchema.safeParse(value);
-			if (parsed.success) {
-				updateTabState({ tab: parsed.data });
-			}
+			// The tabs offer only the schema's values; anything else keeps the open tab.
+			updateTabState({ tab: TeamTabSchema.catch(tabState.tab).parse(value) });
 		},
-		[updateTabState],
+		[tabState.tab, updateTabState],
 	);
 	const openInvite = React.useCallback((): void => {
 		setInviting(true);
@@ -334,24 +332,23 @@ function MembersTable({ tenantSlug, members, roles, locations, timeZone, current
 	});
 
 	const requestChange = React.useCallback(
-		(member: TenantMemberRosterResponse, roleId: string): void => {
-			const role = roles.find((candidate) => candidate.id === roleId);
-			if (role !== undefined && role.id !== member.roleId) {
-				changeMutation.reset();
-				setChange({ member, role });
-			}
+		(member: TenantMemberRosterResponse, role: TenantRoleResponse): void => {
+			changeMutation.reset();
+			setChange({ member, role });
 		},
-		[changeMutation, roles],
+		[changeMutation],
 	);
-	const handleDialogChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setChange(null);
-		}
+	// The dialog has no trigger of its own (a role pick opens it), so it only ever reports closing.
+	const handleDialogClose = React.useCallback((): void => {
+		setChange(null);
 	}, []);
-	const confirm = React.useCallback((): void => {
-		if (change !== null) {
-			changeMutation.mutate({ tenantSlug, membershipId: change.member.id, roleId: change.role.id });
+	const confirm = React.useMemo((): (() => void) | undefined => {
+		if (change === null) {
+			return undefined;
 		}
+		return (): void => {
+			changeMutation.mutate({ tenantSlug, membershipId: change.member.id, roleId: change.role.id });
+		};
 	}, [change, changeMutation, tenantSlug]);
 
 	return (
@@ -391,8 +388,13 @@ function MembersTable({ tenantSlug, members, roles, locations, timeZone, current
 					))}
 				</tbody>
 			</table>
-			<AlertDialog open={change !== null} onOpenChange={handleDialogChange}>
-				<AlertDialogContent align="start" actionOrder="cancel-first" labels={ROLE_CHANGE_LABELS} confirmLoading={changeMutation.isPending} onConfirm={confirm}>
+			<AlertDialog open={change !== null} onOpenChange={handleDialogClose}>
+				<AlertDialogContent
+					align="start"
+					actionOrder="cancel-first"
+					labels={ROLE_CHANGE_LABELS}
+					confirmLoading={changeMutation.isPending}
+					{...(confirm === undefined ? {} : { onConfirm: confirm })}>
 					<AlertDialogTitle>
 						Make {change?.member.fullName ?? ""} a {change?.role.name ?? ""}?
 					</AlertDialogTitle>
@@ -415,7 +417,7 @@ interface MemberRowProps {
 	readonly storesLabel: string;
 	readonly timeZone: string;
 	readonly isYou: boolean;
-	readonly onChangeRole: (member: TenantMemberRosterResponse, roleId: string) => void;
+	readonly onChangeRole: (member: TenantMemberRosterResponse, role: TenantRoleResponse) => void;
 }
 
 function MemberRow({ tenantSlug, member, roles, storesLabel, timeZone, isYou, onChangeRole }: MemberRowProps): React.JSX.Element {
@@ -426,11 +428,14 @@ function MemberRow({ tenantSlug, member, roles, storesLabel, timeZone, isYou, on
 	const accessHref = tenantRoutes(tenantSlug).settings.teamMember(member.id);
 	const handleChange = React.useCallback(
 		(roleId: string | null): void => {
-			if (roleId !== null) {
-				onChangeRole(member, roleId);
-			}
+			// Only a listed role other than the member's own is a change; a cleared select is none.
+			roles
+				.filter((role) => role.id === roleId && role.id !== member.roleId)
+				.forEach((role) => {
+					onChangeRole(member, role);
+				});
 		},
-		[member, onChangeRole],
+		[member, onChangeRole, roles],
 	);
 
 	return (

@@ -10,7 +10,9 @@
 //   belong there; `selectClassName` reaches the `<select>`.
 "use client";
 
+import { FloatingLabelFrame } from "@workspace/ui/components/floating-label-frame";
 import { resolveFieldState } from "@workspace/ui/lib/form/field-state";
+import { floatingLabelTriggerClasses } from "@workspace/ui/lib/form/field-variants";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 import { ChevronDownIcon } from "lucide-react";
@@ -47,14 +49,46 @@ interface NativeSelectProps extends Omit<React.ComponentProps<"select">, "size">
 	readonly loading?: boolean | undefined;
 	/** Classes for the `<select>` element; `className` styles the wrapper. */
 	readonly selectClassName?: string | undefined;
+	/**
+	 * A floating label on the outline. A native select always shows one of its options, so the label never
+	 * rests inside the box: it sits on the border, as a text field's does once it holds a value.
+	 */
+	readonly label?: React.ReactNode;
 }
 
 /** A native `select` styled like the kit's fields, with a chevron. The open list is the operating system's own. */
 const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(function NativeSelect(
-	{ className, selectClassName, size = "default", loading = false, disabled, "aria-invalid": ariaInvalid, ...props },
+	{ className, selectClassName, size = "default", loading = false, disabled, "aria-invalid": ariaInvalid, label, id, ...props },
 	ref,
 ): React.JSX.Element {
+	const generatedId = React.useId();
 	const state = resolveFieldState({ disabled, loading, ariaInvalid });
+
+	if (label !== undefined) {
+		const selectId = id ?? generatedId;
+		return (
+			<FloatingLabelFrame label={label} htmlFor={selectId} state={state} size={size} filled className={className}>
+				<select
+					ref={ref}
+					id={selectId}
+					data-slot="native-select"
+					data-size={size}
+					data-loading={loading ? "" : undefined}
+					disabled={disabled}
+					aria-invalid={ariaInvalid}
+					aria-busy={loading ? true : undefined}
+					// `pl-3.25` lines the option up under the label (the variants pad with the physical `pl-*`).
+					className={cn(nativeSelectVariants({ size }), floatingLabelTriggerClasses, "pl-3.25", selectClassName)}
+					{...props}
+				/>
+				<ChevronDownIcon
+					aria-hidden="true"
+					data-slot="native-select-icon"
+					className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground select-none"
+				/>
+			</FloatingLabelFrame>
+		);
+	}
 
 	return (
 		<div
@@ -68,6 +102,7 @@ const NativeSelect = React.forwardRef<HTMLSelectElement, NativeSelectProps>(func
 				data-size={size}
 				data-loading={loading ? "" : undefined}
 				disabled={disabled}
+				id={id}
 				aria-invalid={ariaInvalid}
 				aria-busy={loading ? true : undefined}
 				className={cn(nativeSelectVariants({ size, state }), selectClassName)}

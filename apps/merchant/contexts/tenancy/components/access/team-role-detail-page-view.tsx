@@ -23,6 +23,7 @@ import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels
 import Link from "next/link";
 import { useProgressRouter } from "@workspace/client/lib/navigation/use-progress-router";
 import * as React from "react";
+import { z } from "zod";
 import { appRoute } from "@workspace/client/lib/navigation/app-route";
 
 const RESET_LABELS: UiKitLabelsOverride<"alertDialog"> = { confirm: "Reset role", loading: "Resetting…" };
@@ -114,10 +115,9 @@ function TeamRoleDetailContent({ tenantSlug, role, otherRoles }: TeamRoleDetailC
 		},
 	});
 
-	const handleDialogChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setDialog(null);
-		}
+	// None of the dialogs has a trigger of its own (the header buttons open them), so they only ever report closing.
+	const handleDialogClose = React.useCallback((): void => {
+		setDialog(null);
 	}, []);
 	const openReset = React.useCallback((): void => {
 		resetMutation.reset();
@@ -174,7 +174,7 @@ function TeamRoleDetailContent({ tenantSlug, role, otherRoles }: TeamRoleDetailC
 				All roles
 			</Link>
 
-			<AlertDialog open={dialog === "reset"} onOpenChange={handleDialogChange}>
+			<AlertDialog open={dialog === "reset"} onOpenChange={handleDialogClose}>
 				<AlertDialogContent align="start" actionOrder="cancel-first" labels={RESET_LABELS} confirmLoading={resetMutation.isPending} onConfirm={confirmReset}>
 					<AlertDialogTitle>Reset “{role.name}” to its standard permissions?</AlertDialogTitle>
 					<AlertDialogDescription>Your changes to this role are replaced. Everyone holding it gets the standard permissions at once.</AlertDialogDescription>
@@ -182,7 +182,7 @@ function TeamRoleDetailContent({ tenantSlug, role, otherRoles }: TeamRoleDetailC
 				</AlertDialogContent>
 			</AlertDialog>
 
-			<AlertDialog open={dialog === "delete"} onOpenChange={handleDialogChange}>
+			<AlertDialog open={dialog === "delete"} onOpenChange={handleDialogClose}>
 				<AlertDialogContent
 					severity="critical"
 					align="start"
@@ -204,7 +204,7 @@ function TeamRoleDetailContent({ tenantSlug, role, otherRoles }: TeamRoleDetailC
 					role={role}
 					otherRoles={otherRoles}
 					deleting={deleteMutation.isPending}
-					onClose={handleDialogChange}
+					onClose={handleDialogClose}
 					onReassigned={afterReassign}
 				/>
 			) : null}
@@ -225,7 +225,7 @@ interface ReassignHoldersDialogProps {
 	readonly role: TenantRoleResponse;
 	readonly otherRoles: readonly TenantRoleResponse[];
 	readonly deleting: boolean;
-	readonly onClose: (open: boolean) => void;
+	readonly onClose: () => void;
 	readonly onReassigned: () => void;
 }
 
@@ -241,7 +241,9 @@ function ReassignHoldersDialog({ tenantSlug, role, otherRoles, deleting, onClose
 	const options: readonly SelectOption<string>[] = otherRoles
 		.filter((candidate) => candidate.templateKey !== "OWNER")
 		.map((candidate) => ({ value: candidate.id, label: candidate.name }));
-	const fallbackRoleId = options.at(-1)?.value ?? "";
+	// Every holder starts on the last listed role; with no other role but the Owner there is none to move to ("").
+	const [lastOption] = [...options].reverse();
+	const fallbackRoleId = lastOption?.value ?? "";
 	const [choices, setChoices] = React.useState<Readonly<Record<string, string>>>({});
 
 	const reassignMutation = api.tenantAccess.reassignHolders.useMutation({
@@ -255,22 +257,23 @@ function ReassignHoldersDialog({ tenantSlug, role, otherRoles, deleting, onClose
 		},
 	});
 
-	const choose = React.useCallback((membershipId: string, roleId: string | null): void => {
-		if (roleId !== null) {
-			setChoices((current) => ({ ...current, [membershipId]: roleId }));
-		}
+	const choose = React.useCallback((membershipId: string, roleId: string): void => {
+		setChoices((current) => ({ ...current, [membershipId]: roleId }));
 	}, []);
-	const confirm = React.useCallback((): void => {
+	// Confirmable only once the holder list (and its version, which guards the move) has loaded.
+	const confirm = React.useMemo((): (() => void) | undefined => {
 		const version = holdersQuery.data?.data.holdersVersion;
 		if (version === undefined) {
-			return;
+			return undefined;
 		}
-		reassignMutation.mutate({
-			tenantSlug,
-			roleId: role.id,
-			holdersVersion: version,
-			assignments: holders.map((holder) => ({ membershipId: holder.membershipId, roleId: choices[holder.membershipId] ?? fallbackRoleId })),
-		});
+		return (): void => {
+			reassignMutation.mutate({
+				tenantSlug,
+				roleId: role.id,
+				holdersVersion: version,
+				assignments: holders.map((holder) => ({ membershipId: holder.membershipId, roleId: choices[holder.membershipId] ?? fallbackRoleId })),
+			});
+		};
 	}, [choices, fallbackRoleId, holders, holdersQuery.data, reassignMutation, role.id, tenantSlug]);
 
 	return (
@@ -280,7 +283,7 @@ function ReassignHoldersDialog({ tenantSlug, role, otherRoles, deleting, onClose
 				actionOrder="cancel-first"
 				labels={REASSIGN_LABELS}
 				confirmLoading={reassignMutation.isPending || deleting || holdersQuery.isLoading}
-				onConfirm={confirm}>
+				{...(confirm === undefined ? {} : { onConfirm: confirm })}>
 				<AlertDialogTitle>Choose a new role for {holders.length === 1 ? "this member" : "these members"}</AlertDialogTitle>
 				<AlertDialogDescription>“{role.name}” can be deleted once no one holds it. Each member below moves to the role you choose.</AlertDialogDescription>
 				<ul className="max-h-72 space-y-3 overflow-y-auto">
@@ -306,15 +309,16 @@ interface HolderRoleSelectProps {
 	readonly membershipId: string;
 	readonly value: string;
 	readonly options: readonly SelectOption<string>[];
-	readonly onChoose: (membershipId: string, roleId: string | null) => void;
+	readonly onChoose: (membershipId: string, roleId: string) => void;
 }
 
 function HolderRoleSelect({ membershipId, value, options, onChoose }: HolderRoleSelectProps): React.JSX.Element {
 	const handleChange = React.useCallback(
 		(next: string | null): void => {
-			onChoose(membershipId, next);
+			// A cleared select (null) keeps the role already chosen.
+			onChoose(membershipId, z.string().catch(value).parse(next));
 		},
-		[membershipId, onChoose],
+		[membershipId, onChoose, value],
 	);
 	return (
 		<Select items={options} value={value} onValueChange={handleChange}>

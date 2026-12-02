@@ -3,6 +3,8 @@
 import * as React from "react";
 import { z } from "zod";
 
+import { itemAt } from "@workspace/shared";
+
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { DataTable, type DataTableColumns, type DataTableHeading, type DataTableRowStatus } from "@workspace/ui/components/data-table";
@@ -129,10 +131,8 @@ interface MappingSelectProps {
 function MappingSelect({ column, heading, target, onChange }: MappingSelectProps): React.JSX.Element {
 	const handleChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLSelectElement>): void => {
-			const next = targetSchema.safeParse(event.currentTarget.value);
-			if (next.success) {
-				onChange(column, next.data);
-			}
+			// The select lists the targets, so its value is always one of them.
+			onChange(column, targetSchema.parse(event.currentTarget.value));
 		},
 		[column, onChange],
 	);
@@ -193,7 +193,7 @@ export function DataTableRecipeCsvImport(): React.JSX.Element {
 				id: `column-${String(column)}`,
 				size: 170,
 				enableSorting: false,
-				header: (): React.JSX.Element => <MappingSelect column={column} heading={heading} target={mapping.at(column) ?? "ignore"} onChange={handleMappingChange} />,
+				header: (): React.JSX.Element => <MappingSelect column={column} heading={heading} target={itemAt(mapping, column, "ignore")} onChange={handleMappingChange} />,
 				accessorFn: (row: ImportRow): string => row.cells.at(column) ?? "",
 			})),
 			{

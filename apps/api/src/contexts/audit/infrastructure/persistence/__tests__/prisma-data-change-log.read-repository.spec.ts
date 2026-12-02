@@ -50,6 +50,10 @@ describe("buildDataChangeLogListWhere", () => {
 		]);
 	});
 
+	it("maps the API key filter", () => {
+		expect(buildDataChangeLogListWhere(query({ filter: { apiKeyId: { eq: ACTOR_ID } } })).AND).toEqual([{ apiKeyId: { equals: ACTOR_ID } }]);
+	});
+
 	it("searches a table-name prefix, or exactly a row id or a correlation id (all index-served)", () => {
 		expect(buildDataChangeLogListWhere(query({ search: "reward" })).AND).toEqual([
 			{ OR: [{ tableName: { startsWith: "reward" } }, { rowId: { equals: "reward" } }, { correlationId: { equals: "reward" } }] },

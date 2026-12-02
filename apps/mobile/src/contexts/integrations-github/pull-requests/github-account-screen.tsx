@@ -9,7 +9,7 @@
 
 import { useForm } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
-import { GITHUB_NEW_TOKEN_URL, LinkGithubAccountSchema, type GithubAccountStatus } from "@workspace/shared";
+import { CaughtValueSchema, GITHUB_NEW_TOKEN_URL, LinkGithubAccountSchema, type GithubAccountStatus } from "@workspace/shared";
 import * as React from "react";
 import { Linking, Text, View } from "react-native";
 
@@ -24,7 +24,7 @@ import { ErrorState } from "@workspace/ui-native/components/empty";
 import { MutedText } from "@workspace/ui-native/components/text";
 import { TextField } from "@workspace/ui-native/components/text-field";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import { visibleFieldError } from "../../../lib/form";
 import { useNow } from "../../../lib/use-now";
 import { useToast } from "../../../features/toast/facade";
@@ -93,7 +93,7 @@ function LinkedAccount({ status, nowMs }: { readonly status: Extract<GithubAccou
 				await refreshAllPullRequests(queryClient);
 			})
 			.catch((error: unknown): void => {
-				setUnlinkError(errorMessageOf(error instanceof Error ? error : null));
+				setUnlinkError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			});
 	}, [queryClient, toast, unlink]);
 	return (
@@ -139,7 +139,7 @@ function LinkTokenForm({ replacing }: { readonly replacing: boolean }): React.JS
 				toast.success(TOKEN_LINKED_MESSAGE);
 				await refreshAllPullRequests(queryClient);
 			} catch (error) {
-				setRequestError(errorMessageOf(error instanceof Error ? error : null));
+				setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 			}
 		},
 	});

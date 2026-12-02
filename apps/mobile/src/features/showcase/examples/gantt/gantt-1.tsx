@@ -130,13 +130,16 @@ export function Gantt1Example(): React.JSX.Element {
 		});
 	}, []);
 	const next = QUEUE.at(events.length);
+	// The button is off once the queue is done, so there is always a next task to add.
 	const schedule = React.useCallback((): void => {
-		if (next !== undefined) {
-			setEvents((current): readonly GanttEvent[] => [
-				...current,
-				sampleBar(next.id, next.title, FIRST_OFFSET_DAYS + current.length * TASK_STAGGER_DAYS, TASK_DAYS, next.color),
-			]);
-		}
+		[next]
+			.filter((task) => task !== undefined)
+			.forEach((task): void => {
+				setEvents((current): readonly GanttEvent[] => [
+					...current,
+					sampleBar(task.id, task.title, FIRST_OFFSET_DAYS + current.length * TASK_STAGGER_DAYS, TASK_DAYS, task.color),
+				]);
+			});
 	}, [next]);
 	const toolbar = (
 		<>

@@ -179,10 +179,11 @@ export function Stepper44Example(): React.JSX.Element {
 
 	// Crossing into a neighboring phase opens it on its first or last task.
 	const goTo = useCallback((next: number): void => {
-		const stop = sequence[next];
-		if (stop === undefined) return;
-		setCurrent(stop.phase);
-		setTask(stop.task);
+		// Previous and Next disable at either end, so the slice always holds the one stop to go to.
+		for (const stop of sequence.slice(next, next + STEP_INCREMENT)) {
+			setCurrent(stop.phase);
+			setTask(stop.task);
+		}
 		// The pressed button disables itself at either end, so focus moves to
 		// its partner.
 		if (next === FIRST_POSITION) nextRef.current?.focus();

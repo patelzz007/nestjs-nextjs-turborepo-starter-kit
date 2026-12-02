@@ -157,6 +157,35 @@ describe("expandRecurrence", (): void => {
 		]);
 	});
 
+	it("steps yearly, and reaches a late window of an old monthly or yearly series", (): void => {
+		const yearly: GanttEvent = { ...DAILY, recurrence: "FREQ=YEARLY;COUNT=2" };
+		expect(starts(expandRecurrence(yearly, { start: at(2026, 0, 1), end: at(2028, 0, 1) }, { timeZone: UTC }))).toEqual([
+			"2026-01-01T09:00:00.000Z",
+			"2027-01-01T09:00:00.000Z",
+		]);
+
+		const monthly: GanttEvent = { ...DAILY, start: at(2020, 0, 15, 9), end: at(2020, 0, 15, 10), recurrence: "FREQ=MONTHLY" };
+		expect(starts(expandRecurrence(monthly, { start: at(2026, 2, 1), end: at(2026, 3, 1) }, { timeZone: UTC }))).toEqual(["2026-03-15T09:00:00.000Z"]);
+
+		const anniversary: GanttEvent = { ...DAILY, start: at(2010, 5, 1, 9), end: at(2010, 5, 1, 10), recurrence: "FREQ=YEARLY" };
+		expect(starts(expandRecurrence(anniversary, { start: at(2026, 0, 1), end: at(2027, 0, 1) }, { timeZone: UTC }))).toEqual(["2026-06-01T09:00:00.000Z"]);
+	});
+
+	it("reaches a late window of an old weekly BYDAY series on the right weekdays", (): void => {
+		// Thursday 1 January 2026, then every Monday and Friday.
+		const weekly: GanttEvent = { ...DAILY, recurrence: "FREQ=WEEKLY;BYDAY=MO,FR" };
+
+		expect(starts(expandRecurrence(weekly, { start: at(2026, 2, 2), end: at(2026, 2, 9) }, { timeZone: UTC }))).toEqual([
+			"2026-03-02T09:00:00.000Z",
+			"2026-03-06T09:00:00.000Z",
+		]);
+	});
+
+	it("skips empty parts, and reads a Z-less UNTIL in the machine's zone without a display zone", (): void => {
+		expect(parseRRuleString("FREQ=DAILY;;COUNT=2").count).toBe(2);
+		expect(parseRRuleString("FREQ=DAILY;UNTIL=20260110T120000").until?.getTime()).toBe(new Date(2026, 0, 10, 12, 0, 0).getTime());
+	});
+
 	it("refuses unimplemented filters loudly", (): void => {
 		const event: GanttEvent = { ...DAILY, recurrence: { freq: "monthly", byMonthDay: [1] } };
 		expect((): void => {

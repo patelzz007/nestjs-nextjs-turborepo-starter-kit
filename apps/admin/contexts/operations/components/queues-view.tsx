@@ -9,7 +9,6 @@ import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/al
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { StatusBadge, type StatusTone } from "@workspace/ui/components/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table";
@@ -232,8 +231,7 @@ export function FailedJobsCard({ queue }: { readonly queue: QueueName }): React.
 			<CardContent className="flex flex-col gap-4">
 				{canRetry || canDiscard ? (
 					<div className="flex max-w-xl flex-col gap-1.5">
-						<Label htmlFor={reasonId}>Why (kept in the audit log)</Label>
-						<Input id={reasonId} value={reason} onChange={handleReason} placeholder="e.g. The mail provider is back; send again" />
+						<Input id={reasonId} label="Why (kept in the audit log)" value={reason} onChange={handleReason} placeholder="e.g. The mail provider is back; send again" />
 					</div>
 				) : null}
 				{list === undefined ? (

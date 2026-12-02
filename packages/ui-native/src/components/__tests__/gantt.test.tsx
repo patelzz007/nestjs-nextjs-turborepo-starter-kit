@@ -3,6 +3,7 @@ import type { GanttClock, GanttEvent, GanttProposedUpdate, GanttResource, GanttR
 import * as React from "react";
 import { AccessibilityInfo, Text, type ViewInstance } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import { SHEET_MOTION } from "../../lib/motion";
 import { Gantt, type GanttProps } from "../gantt";
 
@@ -286,6 +287,29 @@ describe("Gantt", () => {
 		expect(latestEvents(onEventsChange).find((event) => event.id === "e-screens")).toEqual(
 			expect.objectContaining({ start: utc("2026-06-11T00:00:00"), end: utc("2026-06-14T00:00:00"), allDay: true }),
 		);
+	});
+
+	it("proposes a timed event as not all-day, and keeps the proposed start when an adjustment changes only the end", async () => {
+		const onEventsChange = jest.fn<undefined, [readonly GanttEvent[]]>();
+		const timed: readonly GanttEvent[] = [{ id: "timed", title: "Timed", start: utc("2026-06-08T00:00:00"), end: utc("2026-06-10T00:00:00"), resourceId: "api" }];
+		const onEventUpdate = jest.fn((): { readonly end: Date } => ({ end: utc("2026-06-12T00:00:00") }));
+		await render(gantt({ defaultEvents: timed, onEventsChange, onEventUpdate }));
+
+		await fireEvent(screen.getByRole("button", { name: /^Timed, /u }), "accessibilityAction", { nativeEvent: { actionName: "later" } });
+
+		expect(onEventUpdate).toHaveBeenCalledWith(expect.objectContaining({ allDay: false }));
+		expect(latestEvents(onEventsChange).find((event) => event.id === "timed")).toEqual(
+			expect.objectContaining({ start: utc("2026-06-09T00:00:00"), end: utc("2026-06-12T00:00:00"), allDay: false }),
+		);
+	});
+
+	it("holds on to a selected bar's touch, and gives up a read-only bar's", async () => {
+		await render(gantt());
+		const bar = screen.getByRole("button", { name: /^Screens, /u });
+		await fireEvent(bar, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+
+		expect(answerToTerminationRequest(bar)).toBe(false);
+		expect(answerToTerminationRequest(screen.getByRole("button", { name: /^Go live/u }))).toBe(true);
 	});
 
 	it("shows a read-only bar's readout without buttons, and a fixed-length bar without resizing", async () => {

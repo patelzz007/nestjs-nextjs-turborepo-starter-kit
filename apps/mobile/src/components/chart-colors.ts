@@ -7,6 +7,8 @@
 // tokens, a swatch beside it carries the identity. `chart-5` is each theme's
 // neutral slot: "Other", a previous period, anything stepped back from.
 
+import { itemAt } from "@workspace/ui-native/lib/array";
+
 /** One categorical slot, in the order series are given them. */
 export type ChartColor = "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5";
 
@@ -37,5 +39,6 @@ export const CHART_RAMP_STEPS = 4;
 
 /** The class of a ramp step (0 is "nothing": the muted surface). */
 export function rampClassOf(color: ChartColor, level: number): string {
-	return level <= 0 ? "bg-muted" : (CHART_COLOR_CLASSES[color].ramp.at(Math.min(level, CHART_RAMP_STEPS) - 1) ?? CHART_COLOR_CLASSES[color].fill);
+	// Every hue has CHART_RAMP_STEPS ramp classes, so a clamped level always has one.
+	return level <= 0 ? "bg-muted" : itemAt(CHART_COLOR_CLASSES[color].ramp, Math.min(level, CHART_RAMP_STEPS) - 1, CHART_COLOR_CLASSES[color].fill);
 }

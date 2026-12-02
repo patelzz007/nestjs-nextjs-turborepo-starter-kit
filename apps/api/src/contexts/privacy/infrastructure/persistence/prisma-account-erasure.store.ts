@@ -5,7 +5,7 @@ import { actingUserId, type ActorContext } from "../../../../platform/applicatio
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import { ACCOUNT_ERASE_OPERATION, ACCOUNT_ERASURE_REQUEST_OPERATION } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
 import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import type { AccountErasureRecord, AccountErasureStore, NewAccountErasure } from "../../application/ports/account-erasure.store";
 
 const REQUEST_OPERATION = ACCOUNT_ERASURE_REQUEST_OPERATION;
@@ -13,8 +13,14 @@ const ERASE_OPERATION = ACCOUNT_ERASE_OPERATION;
 const MaskRowSchema = z.object({ masked: z.bigint() });
 
 /** The transaction methods the store needs. */
-export interface ErasureTransactions extends PersonTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, handler: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
+export interface ErasureTransactions extends PersonTransactions, SystemOperationRunner {}
+
+/** The account's open request, else its most recent one, else none. */
+async function latestRequest(tx: Prisma.TransactionClient, userId: string): Promise<AccountErasureRecord | null> {
+	const row =
+		(await tx.accountErasure.findFirst({ where: { userId, status: "PENDING", isDeleted: false } })) ??
+		(await tx.accountErasure.findFirst({ where: { userId, isDeleted: false }, orderBy: { requestedAt: "desc" } }));
+	return row === null ? null : toRecord(row);
 }
 
 function toRecord(row: AccountErasure): AccountErasureRecord {
@@ -37,21 +43,11 @@ export class PrismaAccountErasureStore implements AccountErasureStore {
 	public constructor(private readonly transactions: ErasureTransactions) {}
 
 	public latestOwn(person: ActorContext, userId: string): Promise<AccountErasureRecord | null> {
-		return readAsPerson(this.transactions, person, async (tx) => {
-			const row =
-				(await tx.accountErasure.findFirst({ where: { userId, status: "PENDING", isDeleted: false } })) ??
-				(await tx.accountErasure.findFirst({ where: { userId, isDeleted: false }, orderBy: { requestedAt: "desc" } }));
-			return row === null ? null : toRecord(row);
-		});
+		return readAsPerson(this.transactions, person, (tx) => latestRequest(tx, userId));
 	}
 
 	public latestOf(actor: ActorContext, userId: string): Promise<AccountErasureRecord | null> {
-		return this.run(actor, REQUEST_OPERATION, "Erasure: support reads an account's request", async (tx) => {
-			const row =
-				(await tx.accountErasure.findFirst({ where: { userId, status: "PENDING", isDeleted: false } })) ??
-				(await tx.accountErasure.findFirst({ where: { userId, isDeleted: false }, orderBy: { requestedAt: "desc" } }));
-			return row === null ? null : toRecord(row);
-		});
+		return this.run(actor, REQUEST_OPERATION, "Erasure: support reads an account's request", (tx) => latestRequest(tx, userId));
 	}
 
 	public findOpen(actor: ActorContext, userId: string): Promise<AccountErasureRecord | null> {

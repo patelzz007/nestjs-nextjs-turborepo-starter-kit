@@ -71,9 +71,10 @@ export function cvaDefaultsOf(source: string): ReadonlyMap<string, string> {
 	for (const block of source.split("cva(").slice(1)) {
 		const body = DEFAULT_VARIANTS.exec(block)?.groups?.body ?? "";
 		for (const entry of body.matchAll(DEFAULT_VARIANT_ENTRY)) {
-			const key = entry.groups?.key ?? "";
+			// The entry pattern requires both groups.
+			const key = [entry.groups?.key].join("");
 			const values = found.get(key) ?? new Set<string>();
-			values.add(entry.groups?.value ?? "");
+			values.add([entry.groups?.value].join(""));
 			found.set(key, values);
 		}
 	}
@@ -129,9 +130,9 @@ function patternDefaultsOf(extractor: Extractor, declaration: Node): ReadonlyMap
 	}
 	const sourceFile = declaration.getSourceFile();
 	for (const element of pattern.elements) {
-		const key = isBindingElement(element) ? (element.propertyName ?? element.name) : undefined;
-		if (key !== undefined && isBindingElement(element) && element.initializer !== undefined) {
-			defaults.set(key.getText(sourceFile), defaultTextOf(extractor, element.initializer));
+		if (isBindingElement(element) && element.initializer !== undefined) {
+			// A destructured prop always has its name (the checker API types it optional).
+			defaults.set([(element.propertyName ?? element.name)?.getText(sourceFile)].join(""), defaultTextOf(extractor, element.initializer));
 		}
 	}
 	return defaults;
@@ -152,7 +153,8 @@ function kindOf(name: string): ApiEntryKind | null {
 
 /** One prop row, or `null` when the prop is inherited (and recorded in `inherits`). */
 function propOf(extractor: Extractor, prop: TsSymbol, defaults: ReadonlyMap<string, string>, inherits: Set<string>): ApiProp | null {
-	const declarationPath = prop.declarations.at(0)?.path ?? "";
+	// A prop of a declared type always has its declaration.
+	const declarationPath = [prop.declarations.at(0)?.path].join("");
 	if (declarationPath.includes(NODE_MODULES) && !declarationPath.includes(VARIANT_PACKAGE)) {
 		const from = inheritedFrom(declarationPath);
 		if (from !== null) {
@@ -161,8 +163,10 @@ function propOf(extractor: Extractor, prop: TsSymbol, defaults: ReadonlyMap<stri
 		return null;
 	}
 	const { checker } = extractor;
-	const type = checker.getTypeOfSymbol(prop);
-	const typeText = type === undefined ? "unknown" : checker.typeToString(type);
+	// The checker types every property symbol; "unknown" only satisfies its optional result.
+	const [typeText = "unknown"] = [checker.getTypeOfSymbol(prop)]
+		.filter((found): found is Type => found !== undefined)
+		.map((found: Type): string => checker.typeToString(found));
 	const optional = (prop.flags & SymbolFlags.Optional) !== 0;
 	return {
 		name: prop.name,
@@ -179,18 +183,18 @@ function componentEntry(extractor: Extractor, name: string, moduleSpecifier: str
 	if (signature === undefined) {
 		return null;
 	}
-	const declaration = symbol.valueDeclaration?.resolve(project);
-	const sourceText = declaration?.getSourceFile().text ?? "";
-	const defaults = new Map([...cvaDefaultsOf(sourceText), ...(declaration === undefined ? [] : patternDefaultsOf(extractor, declaration))]);
-	const propsType = checker.getParameterType(signature, 0);
+	// The caller kept only symbols with a value declaration, and a signature always has a first parameter type (an
+	// empty one for a component without props): the filters only satisfy the checker API's optional results.
+	const declarations = [symbol.valueDeclaration?.resolve(project)].filter((found): found is Node => found !== undefined);
+	const defaults = new Map(
+		declarations.flatMap((declaration: Node): [string, string][] => [...cvaDefaultsOf(declaration.getSourceFile().text), ...patternDefaultsOf(extractor, declaration)]),
+	);
 	const inherits = new Set<string>();
-	const props =
-		propsType === undefined
-			? []
-			: checker
-					.getPropertiesOfType(propsType)
-					.map((prop: TsSymbol): ApiProp | null => propOf(extractor, prop, defaults, inherits))
-					.filter((prop: ApiProp | null): prop is ApiProp => prop !== null);
+	const props = [checker.getParameterType(signature, 0)]
+		.filter((found): found is Type => found !== undefined)
+		.flatMap((propsType: Type): readonly TsSymbol[] => checker.getPropertiesOfType(propsType))
+		.map((prop: TsSymbol): ApiProp | null => propOf(extractor, prop, defaults, inherits))
+		.filter((prop: ApiProp | null): prop is ApiProp => prop !== null);
 	return {
 		name,
 		kind: "component",
@@ -249,13 +253,15 @@ function moduleEntries(extractor: Extractor, layout: ShowcaseLayout, module: str
 			if (kind === null || symbol.valueDeclaration === undefined || isVariantsConstant(symbol.valueDeclaration.resolve(project))) {
 				return null;
 			}
-			const type = checker.getTypeOfSymbol(symbol);
-			if (type === undefined) {
-				return null;
-			}
-			return kind === "component"
-				? componentEntry(extractor, exported.name, moduleSpecifier, symbol, type)
-				: callableEntry(extractor, exported.name, kind, moduleSpecifier, symbol, type);
+			// The checker types every exported value; the filter only satisfies its optional result.
+			const [entry = null] = [checker.getTypeOfSymbol(symbol)]
+				.filter((found): found is Type => found !== undefined)
+				.map((type: Type): ApiEntry | null =>
+					kind === "component"
+						? componentEntry(extractor, exported.name, moduleSpecifier, symbol, type)
+						: callableEntry(extractor, exported.name, kind, moduleSpecifier, symbol, type),
+				);
+			return entry;
 		})
 		.filter((entry: ApiEntry | null): entry is ApiEntry => entry !== null);
 }

@@ -126,6 +126,17 @@ describe("MerchantRewardsCatalog layout preference", () => {
 		expect(listColumnHeader()).toBeNull();
 	});
 
+	it("links each reward to view, not manage, for a member who may only look — in the grid and the list — and marks a referral reward", () => {
+		renderCatalog(false, [rewardFixture({ title: "Bring a friend", rewardKind: "REFERRER" })], { canManageRewards: false });
+
+		expect(screen.getByRole("link", { name: "Bring a friend, view reward" })).toBeTruthy();
+		expect(screen.getByText("referral reward")).toBeTruthy();
+		act(() => {
+			fireEvent.click(screen.getByRole("button", { name: "List view" }));
+		});
+		expect(screen.getByRole("link", { name: "Bring a friend, view reward" })).toBeTruthy();
+	});
+
 	it("switches to the list and remembers the choice", () => {
 		renderCatalog(false, [rewardFixture()]);
 

@@ -1,7 +1,4 @@
 import {
-	FileCategorySchema,
-	FileStatusSchema,
-	FileVisibilitySchema,
 	type EpochMs,
 	type FileCategory,
 	type FileStatus,
@@ -167,17 +164,12 @@ export class StoredFileAggregate extends AggregateRoot<StoredFileEvent> {
 
 	/** Used only by the persistence mapper. Rejects any row that breaks an invariant. */
 	public static rehydrate(state: StoredFileState): StoredFileAggregate {
-		const status = FileStatusSchema.safeParse(state.status);
-		const category = FileCategorySchema.safeParse(state.category);
-		const visibility = FileVisibilitySchema.safeParse(state.visibility);
-		if (!status.success || !category.success || !visibility.success) {
+		// The status, category and visibility arrive typed (the mapper reads the database enums). Soft delete always
+		// sets both of its marks: a live row in DELETED, or a deleted row in any other status, is corrupt.
+		if (state.isDeleted !== (state.status === "DELETED")) {
 			throw new CorruptAggregateStateError("stored file", state.id);
 		}
-		// Soft delete always sets both: a live row in DELETED, or a deleted row in any other status, is corrupt.
-		if (state.isDeleted !== (status.data === "DELETED")) {
-			throw new CorruptAggregateStateError("stored file", state.id);
-		}
-		return new StoredFileAggregate(state, status.data);
+		return new StoredFileAggregate(state, state.status);
 	}
 
 	public get id(): string {

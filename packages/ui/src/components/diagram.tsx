@@ -3,6 +3,7 @@
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { diagramThemeStyle } from "@workspace/ui/lib/diagram/diagram-theme";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
@@ -60,41 +61,40 @@ export const Diagram = React.forwardRef<HTMLElement, DiagramProps>(function Diag
 	const { zoomIn, zoomOut, resetZoom } = labels;
 
 	React.useEffect((): (() => void) => {
-		const canvas = canvasRef.current;
+		const canvas = mountedElement(canvasRef, "The diagram canvas");
 		let active = true;
 		let mounted: Mounted | undefined;
-		if (canvas !== null) {
-			const options: MountOptions = {
-				idPrefix,
-				zoom: { labels: { zoomIn, zoomOut, reset: resetZoom } },
-				onRender: (): void => {
-					setStatus("ready");
-				},
-				onError: (): void => {
-					setStatus("error");
-				},
-			};
-			mountAsync(canvas, source, options).then(
-				(result: Mounted): void => {
-					if (!active) {
-						result.destroy();
-						return;
-					}
-					mounted = result;
-					// Labels are measured with the CSS font; measure again once web fonts have loaded.
-					void document.fonts.ready.then((): void => {
-						if (active) {
-							result.refresh();
-						}
-					});
-				},
-				(): void => {
+		const options: MountOptions = {
+			idPrefix,
+			zoom: { labels: { zoomIn, zoomOut, reset: resetZoom } },
+			onRender: (): void => {
+				setStatus("ready");
+			},
+			onError: (): void => {
+				setStatus("error");
+			},
+		};
+		mountAsync(canvas, source, options).then(
+			(result: Mounted): void => {
+				// Gone (or drawing a newer source) before the renderer loaded: this drawing is not wanted.
+				if (!active) {
+					result.destroy();
+					return;
+				}
+				mounted = result;
+				// Labels are measured with the CSS font; measure again once web fonts have loaded.
+				void document.fonts.ready.then((): void => {
 					if (active) {
-						setStatus("error");
+						result.refresh();
 					}
-				},
-			);
-		}
+				});
+			},
+			(): void => {
+				if (active) {
+					setStatus("error");
+				}
+			},
+		);
 		return (): void => {
 			active = false;
 			mounted?.destroy();

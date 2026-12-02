@@ -17,7 +17,8 @@ import {
 } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import type { StorageObjectLocator } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, type StorageObjectLocator } from "@workspace/shared";
+import { z } from "zod";
 
 import type {
 	ObjectStorage,
@@ -39,6 +40,7 @@ import {
 	type PublicDelivery,
 } from "../../domain/public-delivery.port";
 import { sha256Base64ToHex, sha256HexToBase64 } from "../../utils/checksum.util";
+import { StreamChunkSchema, streamChunkToBuffer } from "../../utils/object-stream.util";
 
 const HTTP_NOT_FOUND = 404;
 /** Multipart part size: S3's minimum is 5 MiB for every part but the last. */
@@ -49,9 +51,10 @@ export const MULTIPART_PART_ATTEMPTS = 3;
 const SERVER_SIDE_ENCRYPTION = "AES256";
 
 /** S3 reports a missing key as a 404 service exception (NoSuchKey on GET, NotFound on HEAD). */
-function isMissingObjectError(error: Error): boolean {
-	return error instanceof S3ServiceException && error.$metadata.httpStatusCode === HTTP_NOT_FOUND;
-}
+const MissingObjectErrorSchema = z.instanceof(S3ServiceException).refine((error: S3ServiceException): boolean => error.$metadata.httpStatusCode === HTTP_NOT_FOUND);
+
+/** In Node.js the SDK returns an object's body as a Readable. */
+const NodeBodySchema = z.instanceof(Readable, { error: "S3 GetObject did not return a Node.js stream" });
 
 /** URL-encodes each key segment, keeping the `/` separators (copy sources and public URLs). */
 export function encodeObjectKey(path: string): string {
@@ -160,7 +163,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage, PublicDelivery {
 				}
 				lastError = new Error(`S3 returned no ETag for part ${String(partNumber)}`);
 			} catch (error) {
-				lastError = error instanceof Error ? error : new Error(String(error));
+				lastError = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			}
 		}
 		throw lastError;
@@ -180,11 +183,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage, PublicDelivery {
 		if (result?.Body === undefined) {
 			return null;
 		}
-		// In Node.js the SDK returns the HTTP response body as a Readable.
-		if (!(result.Body instanceof Readable)) {
-			throw new Error(`S3 GetObject for ${locator.path} did not return a Node.js stream`);
-		}
-		return result.Body;
+		return NodeBodySchema.parse(result.Body);
 	}
 
 	public async deleteObject(locator: StorageObjectLocator): Promise<void> {
@@ -263,7 +262,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage, PublicDelivery {
 				revision: revisionFromEtag(result.ETag),
 			};
 		} catch (error) {
-			if (error instanceof Error && isMissingObjectError(error)) {
+			if (MissingObjectErrorSchema.safeParse(error).success) {
 				return null;
 			}
 			throw error;
@@ -274,7 +273,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage, PublicDelivery {
 		try {
 			return await this.client.send(new GetObjectCommand({ Bucket: locator.container, Key: locator.path }));
 		} catch (error) {
-			if (error instanceof Error && isMissingObjectError(error)) {
+			if (MissingObjectErrorSchema.safeParse(error).success) {
 				return null;
 			}
 			throw error;
@@ -326,7 +325,7 @@ export async function* chunked(stream: Readable, size: number): AsyncGenerator<B
 	let pending: Buffer[] = [];
 	let pendingBytes = 0;
 	for await (const chunk of stream) {
-		const bytes: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+		const bytes: Buffer = streamChunkToBuffer(StreamChunkSchema.parse(chunk));
 		pending.push(bytes);
 		pendingBytes += bytes.length;
 		while (pendingBytes >= size) {

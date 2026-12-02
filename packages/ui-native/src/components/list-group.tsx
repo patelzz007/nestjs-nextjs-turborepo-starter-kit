@@ -34,15 +34,11 @@ export interface ListGroupProps {
 	readonly testID?: string;
 }
 
-/** A row's key: the one `Children.toArray` gave it (every element has one), or its place for plain text. */
-function rowKeyOf(row: React.ReactNode, position: number): React.Key {
-	return React.isValidElement(row) && row.key !== null ? row.key : `text-${String(position)}`;
-}
-
 export const ListGroup = React.memo(
 	React.forwardRef<ViewInstance, ListGroupProps>(function ListGroup({ title, footer, children, className, testID }, ref): React.JSX.Element {
-		// `toArray` drops `null`, `false` and `undefined` and keys each row, so the lines go only between real rows.
-		const rows = React.Children.toArray(children);
+		// `toArray` drops `null`, `false` and `undefined` and keys each row, so the lines go only between real rows. A row
+		// is an element: React Native draws bare text only inside a Text.
+		const rows = React.Children.toArray(children).filter((child): child is React.ReactElement => React.isValidElement(child));
 		return (
 			<View ref={ref} className={cn(listGroupVariants(), className)} testID={testID}>
 				{title === undefined ? null : (
@@ -52,7 +48,7 @@ export const ListGroup = React.memo(
 				)}
 				<View className={listGroupSurfaceVariants()} testID={testID === undefined ? undefined : `${testID}-surface`}>
 					{rows.map((row, position) => (
-						<View key={rowKeyOf(row, position)} className={listGroupRowVariants()}>
+						<View key={row.key} className={listGroupRowVariants()}>
 							{position === 0 ? null : <Separator {...(testID === undefined ? {} : { testID: `${testID}-line` })} />}
 							{/* A field in a row takes the group's card fill. */}
 							<FieldSurfaceProvider surface="card">{row}</FieldSurfaceProvider>

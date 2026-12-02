@@ -113,6 +113,25 @@ describe("fetchDownload", () => {
 		expect(file.fileName).toBe(FILE_NAME);
 	});
 
+	it("reports a flat error body without a code as DOWNLOAD_FAILED, keeping its message", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(jsonResponse(400, { message: "Flat failure" })));
+
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "DOWNLOAD_FAILED",
+			statusCode: 400,
+			message: "Flat failure",
+		});
+	});
+
+	it("reports a rejection that isn't an Error as a network failure with its text", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockRejectedValue("socket hang up"));
+
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "NETWORK_ERROR",
+			message: "socket hang up",
+		});
+	});
+
 	it("reports a network failure as NETWORK_ERROR", async () => {
 		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockRejectedValue(new TypeError("Failed to fetch")));
 
@@ -120,6 +139,89 @@ describe("fetchDownload", () => {
 			code: "NETWORK_ERROR",
 			statusCode: 0,
 		});
+	});
+
+	it("reports a cancelled download as ABORTED, passing the caller's signal to the request", async () => {
+		const fetchMock = vi.fn<FetchImpl>().mockRejectedValue(new DOMException("The operation was aborted.", "AbortError"));
+		vi.stubGlobal("fetch", fetchMock);
+		const controller = new AbortController();
+
+		await expect(
+			fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" }, { signal: controller.signal }),
+		).rejects.toMatchObject({ code: "ABORTED", statusCode: 0 });
+		expect(firstFetchCall(fetchMock).init.signal).toBe(controller.signal);
+	});
+
+	it("names a file the server did not name after the caller's fallback, else `download`", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi
+				.fn<FetchImpl>()
+				.mockImplementation((): Promise<Response> => Promise.resolve(new Response("a,b", { status: 200, headers: { "content-type": "text/csv; charset=utf-8" } }))),
+		);
+		const input = { from: FROM, to: TO, format: "csv" } satisfies Parameters<typeof fetchDownload>[2];
+
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, input, { fallbackFileName: "report.csv" })).resolves.toMatchObject({
+			fileName: "report.csv",
+		});
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, input)).resolves.toMatchObject({ fileName: "download" });
+	});
+
+	it("refuses an answer without a media type", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(new Response(null, { status: 200 })));
+
+		const failure = fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" });
+
+		await expect(failure).rejects.toMatchObject({ code: "UNEXPECTED_CONTENT_TYPE" });
+		await expect(failure).rejects.toThrow('received ""');
+	});
+
+	it("takes a coded error's wait from the Retry-After header when its details carry none", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(errorResponse(503, "SERVICE_UNAVAILABLE", {}, { "retry-after": "30" })));
+
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "SERVICE_UNAVAILABLE",
+			statusCode: 503,
+			retryAfterSeconds: 30,
+		});
+	});
+
+	it("reports an uncoded failure as DOWNLOAD_FAILED, with the proxy's text or the bare status", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(new Response("Bad gateway", { status: 502, headers: { "retry-after": "5" } })));
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "DOWNLOAD_FAILED",
+			statusCode: 502,
+			message: "Bad gateway",
+			retryAfterSeconds: 5,
+		});
+
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(new Response(null, { status: 500 })));
+		await expect(fetchDownload(context, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "DOWNLOAD_FAILED",
+			message: "Request failed (500)",
+			retryAfterSeconds: undefined,
+		});
+	});
+
+	it("fails only this download when the session could not be refreshed for now", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(errorResponse(401, "TOKEN_EXPIRED")));
+		const transient = createApiRequestContext(BASE_URL, "merchant", undefined, vi.fn<OnRefresh>().mockResolvedValue("transient"));
+
+		await expect(fetchDownload(transient, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "SESSION_REFRESH_UNAVAILABLE",
+		});
+	});
+
+	it("reports a dead session as UNAUTHORIZED after signing the user out", async () => {
+		vi.stubGlobal("fetch", vi.fn<FetchImpl>().mockResolvedValue(errorResponse(401, "TOKEN_EXPIRED")));
+		const onUnauthorized = vi.fn<() => void>();
+		const expired = createApiRequestContext(BASE_URL, "merchant", onUnauthorized, vi.fn<OnRefresh>().mockResolvedValue("expired"));
+
+		await expect(fetchDownload(expired, apiDownloads.rewardsAdmin.analyticsExport, { from: FROM, to: TO, format: "csv" })).rejects.toMatchObject({
+			code: "UNAUTHORIZED",
+			statusCode: 401,
+		});
+		expect(onUnauthorized).toHaveBeenCalledTimes(1);
 	});
 });
 

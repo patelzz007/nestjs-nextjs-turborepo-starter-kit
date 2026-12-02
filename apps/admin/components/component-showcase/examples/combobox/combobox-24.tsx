@@ -2,7 +2,18 @@
 
 import { Avatar, AvatarFallback, AvatarGroup } from "@workspace/ui/components/avatar";
 import { Button } from "@workspace/ui/components/button";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxSeparator, ComboboxTrigger } from "@workspace/ui/components/combobox";
+import {
+	Combobox,
+	ComboboxCollection,
+	ComboboxContent,
+	ComboboxEmpty,
+	ComboboxGroup,
+	ComboboxInput,
+	ComboboxItem,
+	ComboboxList,
+	ComboboxSeparator,
+	ComboboxTrigger,
+} from "@workspace/ui/components/combobox";
 import { Field } from "@workspace/ui/components/field";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@workspace/ui/components/item";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -50,7 +61,21 @@ const TEAM_MEMBERS: readonly TeamMember[] = [
 	{ id: "member-12", value: "jack-turner", label: "Jack Turner", initials: "JT" },
 ];
 
-const MEMBER_SELECTION_OPTIONS: readonly MemberSelectionItem[] = [NO_MEMBERS_OPTION, ...TEAM_MEMBERS];
+/** One run of rows: the clearing action, then the people. A separator opens every run after the first. */
+interface MemberGroup {
+	readonly value: string;
+	readonly separated: boolean;
+	readonly items: readonly MemberSelectionItem[];
+}
+
+/**
+ * Grouped, so the combobox filters every row by its search text: the people by name, and "No members" by its own
+ * words ("clear", "remove", "empty"). Rows drawn by hand outside the collection would never be filtered.
+ */
+const MEMBER_GROUPS: readonly MemberGroup[] = [
+	{ value: "actions", separated: false, items: [NO_MEMBERS_OPTION] },
+	{ value: "people", separated: true, items: TEAM_MEMBERS },
+];
 
 /** How many members are selected when the example first renders. */
 const INITIAL_MEMBER_COUNT = 5;
@@ -73,6 +98,11 @@ function isMemberSelectionItemEqual(item: MemberSelectionItem, value: MemberSele
 
 function memberSearchText(item: MemberSelectionItem): string {
 	return isNoMembersOption(item) ? item.searchText : item.label;
+}
+
+/** The search matches a row's own search text (the combobox would otherwise match its label alone). */
+function matchesMemberSearch(item: MemberSelectionItem, query: string): boolean {
+	return memberSearchText(item).toLocaleLowerCase().includes(query.toLocaleLowerCase());
 }
 
 function memberCountLabel(count: number): string {
@@ -149,6 +179,23 @@ function MemberSelectionRow({ option }: { readonly option: MemberSelectionItem }
 	);
 }
 
+function renderMemberItem(option: MemberSelectionItem): React.JSX.Element {
+	return (
+		<ComboboxItem key={option.id} value={option}>
+			<MemberSelectionRow option={option} />
+		</ComboboxItem>
+	);
+}
+
+function renderMemberGroup(group: MemberGroup): React.JSX.Element {
+	return (
+		<ComboboxGroup key={group.value} items={group.items}>
+			{group.separated ? <ComboboxSeparator /> : null}
+			<ComboboxCollection>{renderMemberItem}</ComboboxCollection>
+		</ComboboxGroup>
+	);
+}
+
 export function Combobox24Example(): React.JSX.Element {
 	const [members, setMembers] = useState<TeamMember[]>(() => TEAM_MEMBERS.slice(0, INITIAL_MEMBER_COUNT));
 
@@ -161,10 +208,11 @@ export function Combobox24Example(): React.JSX.Element {
 		<Field className="max-w-xs">
 			<Combobox
 				multiple
-				items={MEMBER_SELECTION_OPTIONS}
+				items={MEMBER_GROUPS}
 				value={members}
 				onValueChange={handleMembersChange}
 				itemToStringValue={memberSearchText}
+				filter={matchesMemberSearch}
 				isItemEqualToValue={isMemberSelectionItemEqual}
 				autoHighlight>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
@@ -175,16 +223,7 @@ export function Combobox24Example(): React.JSX.Element {
 					<ComboboxInput showTrigger={false} placeholder="Select members" className="mb-1" />
 					<ComboboxEmpty text="No members found." />
 					<ComboboxList>
-						<ComboboxItem value={NO_MEMBERS_OPTION}>
-							<MemberSelectionRow option={NO_MEMBERS_OPTION} />
-						</ComboboxItem>
-						<ComboboxSeparator />
-
-						{TEAM_MEMBERS.map((member: TeamMember): React.JSX.Element => (
-							<ComboboxItem key={member.id} value={member}>
-								<MemberSelectionRow option={member} />
-							</ComboboxItem>
-						))}
+						<ComboboxCollection>{renderMemberGroup}</ComboboxCollection>
 					</ComboboxList>
 				</ComboboxContent>
 			</Combobox>

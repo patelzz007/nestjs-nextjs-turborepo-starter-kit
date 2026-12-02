@@ -39,7 +39,7 @@ import {
 } from "@workspace/ui/lib/emoji-picker/data";
 import { EMOJI_PICKER_PADDING_PX, EMOJI_PICKER_VISIBLE_ROWS, type EmojiPickerSection } from "@workspace/ui/lib/emoji-picker/layout";
 import { getEmojiValue } from "@workspace/ui/lib/emoji-picker/search";
-import { parseStoredTone } from "@workspace/ui/lib/emoji-picker/storage";
+import { restoreStrandedFocus } from "@workspace/ui/lib/core/restore-stranded-focus";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { cva } from "class-variance-authority";
 import * as React from "react";
@@ -571,19 +571,17 @@ const EmojiPickerSkinTone = React.forwardRef<HTMLButtonElement, EmojiPickerSkinT
 			return;
 		}
 		requestAnimationFrame((): void => {
-			const node = triggerNode.current;
-			const doc = node?.ownerDocument;
-			if (doc !== undefined && (doc.activeElement === null || doc.activeElement === doc.body)) {
-				node?.focus();
-			}
+			restoreStrandedFocus(triggerNode.current);
 		});
 	}, []);
 
 	const handleValueChange = React.useCallback(
 		(next: string): void => {
-			const parsed = parseStoredTone(next);
-			if (parsed !== null) {
-				setSkinTone(parsed);
+			// Applies the offered tone the radio value names.
+			for (const option of EMOJI_PICKER_SKIN_TONES) {
+				if (String(option) === next) {
+					setSkinTone(option);
+				}
 			}
 		},
 		[setSkinTone],

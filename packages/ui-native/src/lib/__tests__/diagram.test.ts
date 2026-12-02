@@ -35,4 +35,8 @@ describe("the native Diagram's theme", () => {
 		expect(diagramSummary("<svg><g/></svg>")).toEqual({ title: "", description: "" });
 		expect(diagramSummary("<svg><title>A &lt;b&gt; &quot;c&quot; &#39;d&#39; &apos;e&apos; &copy;</title></svg>").title).toBe("A <b> \"c\" 'd' 'e' &copy;");
 	});
+
+	it("decodes an escaped entity once: the text &lt; stays as written", () => {
+		expect(diagramSummary("<svg><title>Use &amp;lt; for &lt;</title></svg>").title).toBe("Use &lt; for <");
+	});
 });

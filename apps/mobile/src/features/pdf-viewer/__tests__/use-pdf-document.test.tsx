@@ -157,6 +157,29 @@ describe("usePdfDocument", () => {
 		});
 	});
 
+	it("drops a load that settles after its source was closed", async () => {
+		const settle: { open: (result: PdfOpenResult) => void } = { open: (): void => undefined };
+		const { engine, open } = fakeEngine();
+		open.mockImplementationOnce(
+			(): Promise<PdfOpenResult> =>
+				new Promise<PdfOpenResult>((resolve): void => {
+					settle.open = resolve;
+				}),
+		);
+		const document = await renderDocument({ source: PICKED, engine });
+		await waitFor((): void => {
+			expect(open).toHaveBeenCalledTimes(1);
+		});
+
+		await document.rerender({ source: null, engine });
+		await act(async (): Promise<void> => {
+			settle.open({ ok: true, pages: [LETTER] });
+			await Promise.resolve();
+		});
+
+		expect(document.current().state).toEqual({ status: "loading" });
+	});
+
 	it("waits with nothing open while there is no source", async () => {
 		const { engine, open } = fakeEngine();
 		const document = await renderDocument({ source: null, engine });

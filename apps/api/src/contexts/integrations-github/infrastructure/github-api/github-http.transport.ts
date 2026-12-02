@@ -9,7 +9,7 @@
 // rules for talking to GitHub.
 
 import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
-import { JsonValueSchema, toGithubFullName, type JsonValue } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, JsonValueSchema, toGithubFullName, type JsonValue } from "@workspace/shared";
 import { z } from "zod";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
@@ -70,13 +70,15 @@ const STATUS_TOO_MANY_REQUESTS: number = HttpStatus.TOO_MANY_REQUESTS;
 
 /** The name `AbortSignal.timeout()` gives the error it aborts with. */
 const TIMEOUT_ERROR_NAME = "TimeoutError";
+/** Why `fetch` failed: its Error (a timeout, a refused connection), or no cause for anything else it threw. */
+const SendFailureSchema = z.instanceof(Error).optional().catch(undefined);
 
 @Injectable()
 export class GithubHttpTransport {
 	private readonly logger: Logger = new Logger(GithubHttpTransport.name);
 
 	public constructor(
-		private readonly config: TypedConfigService,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "github" | "runtime">,
 		@Inject(GITHUB_FETCH) private readonly fetchGithub: GithubFetch,
 	) {}
 
@@ -165,8 +167,8 @@ export class GithubHttpTransport {
 		const { requestTimeoutMs } = this.config.github;
 		try {
 			return await this.fetchGithub(url, { ...init, signal: AbortSignal.timeout(requestTimeoutMs) });
-		} catch (error: unknown) {
-			const cause = error instanceof Error ? error : undefined;
+		} catch (error) {
+			const cause: Error | undefined = SendFailureSchema.parse(error);
 			const timedOut = cause?.name === TIMEOUT_ERROR_NAME;
 			this.logger.warn(`GitHub request for ${describeTarget(target)} ${timedOut ? `timed out after ${String(requestTimeoutMs)} ms` : "could not be sent"}`);
 			throw new GithubUnavailableError(timedOut ? "timeout" : "unreachable", cause);
@@ -218,8 +220,8 @@ export class GithubHttpTransport {
 		let json: JsonValue;
 		try {
 			json = JsonValueSchema.parse(JSON.parse(text));
-		} catch (error: unknown) {
-			throw new GithubResponseError("unexpected-body", target, `not JSON (${error instanceof Error ? error.message : "parse failed"})`);
+		} catch (error) {
+			throw new GithubResponseError("unexpected-body", target, `not JSON (${caughtValueMessage(CaughtValueSchema.safeParse(error).data)})`);
 		}
 		const parsed = schema.safeParse(json);
 		if (!parsed.success) {

@@ -46,8 +46,8 @@ function trackOf(occurrence: EventCalendarOccurrence): (typeof TRACKS)[Track] | 
 	return track;
 }
 
-/** A custom chip: the track's icon before the title. */
-function renderChip(occurrence: EventCalendarOccurrence): React.ReactNode {
+/** A custom chip: the track's icon before the title; the calendar's own chip for an event of no known track. */
+export function renderTrackChip(occurrence: EventCalendarOccurrence): React.ReactNode {
 	const track = trackOf(occurrence);
 	if (track === undefined) {
 		return undefined;
@@ -66,7 +66,7 @@ function renderChip(occurrence: EventCalendarOccurrence): React.ReactNode {
 export function EventCalendar4Example(): React.JSX.Element {
 	return (
 		<View className="w-full gap-3">
-			<EventCalendar events={EVENTS} defaultView="month" weekStartsOn={MONDAY} clock={SAMPLE_CLOCK} renderEvent={renderChip} />
+			<EventCalendar events={EVENTS} defaultView="month" weekStartsOn={MONDAY} clock={SAMPLE_CLOCK} renderEvent={renderTrackChip} />
 			<ToneLegend entries={LEGEND} />
 		</View>
 	);

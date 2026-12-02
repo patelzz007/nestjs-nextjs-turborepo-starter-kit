@@ -40,7 +40,7 @@ interface RewardStub {
 	readonly title: string;
 	readonly description: string;
 	readonly termsConditions: string | null;
-	readonly tenantName: string;
+	readonly tenantName: string | null;
 	readonly tenantLogoUrl: string | null;
 	readonly tenantLogoSources: readonly { readonly width: number; readonly url: string }[];
 	readonly rewardType: "FREE_ITEM" | "DISCOUNT";
@@ -109,12 +109,19 @@ vi.mock("next/navigation", () => ({
 	useRouter: (): { readonly push: (href: string) => void } => ({ push: routerPush }),
 }));
 
-/** A mutation that succeeds (runs `onSuccess`) as soon as it is called, recording its input. */
+/** The decisions the API refuses in the current test, by the mock recording them. */
+const refused = vi.hoisted((): { decisions: Set<(input: object) => void> } => ({ decisions: new Set() }));
+
+/** A mutation that answers as soon as it is called (refused when the test says so), recording its input. */
 function succeedingMutation(record: (input: object) => void): { readonly useMutation: (options: MutationOptions) => MutationStub } {
 	return {
 		useMutation: (options: MutationOptions): MutationStub => ({
 			mutate: (input: object): void => {
 				record(input);
+				if (refused.decisions.has(record)) {
+					options.onError?.(new Error("refused"));
+					return;
+				}
 				void options.onSuccess?.();
 			},
 			isPending: false,
@@ -204,6 +211,7 @@ beforeAll((): void => {
 
 beforeEach(() => {
 	showReward(REWARD);
+	refused.decisions = new Set();
 });
 
 afterEach(() => {
@@ -265,6 +273,30 @@ describe("RewardReviewDetailView", () => {
 		await waitFor((): void => {
 			expect(routerPush).toHaveBeenCalledWith("/rewards/review");
 		});
+	});
+
+	it("says why an approval or a rejection was refused, and stays on the reward", () => {
+		refused.decisions = new Set([approve, reject]);
+		renderPage();
+
+		fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+		fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+		const dialog = screen.getByRole("dialog", { name: "Reject this reward?" });
+		fireEvent.change(within(dialog).getByLabelText("Reason"), { target: { value: "Blurry photo" } });
+		fireEvent.click(within(dialog).getByRole("button", { name: "Reject reward" }));
+
+		expect(toastMutationError).toHaveBeenCalledWith("Approval failed", expect.any(Error));
+		expect(toastMutationError).toHaveBeenCalledWith("Rejection failed", expect.any(Error));
+		expect(routerPush).not.toHaveBeenCalled();
+	});
+
+	it("shows a reward with a set start, no free item and no merchant name", () => {
+		showReward({ ...REWARD, rewardType: "DISCOUNT", rewardValue: 10, freeItem: null, startDate: 1_786_000_000_000, tenantName: null });
+		renderPage();
+
+		expect(screen.queryByText("Free item", { selector: "dt" })).toBeNull();
+		expect(factOf("Starts")).not.toBe("When approved");
+		expect(screen.getAllByText("Merchant").length).toBeGreaterThan(0);
 	});
 
 	it("cannot reject without a reason (empty or whitespace only)", () => {
@@ -348,6 +380,24 @@ describe("RewardReviewDetailView photos", () => {
 		expect(viewer).not.toBeNull();
 		expect([...(viewer?.querySelectorAll("img") ?? [])].map((photo) => photo.getAttribute("loading"))).toEqual(["eager", "lazy"]);
 		expect(within(dialog).getByRole("button", { name: "Download photo 1 of 2 of Free coffee" }).textContent).toBe("Download photo 1");
+	});
+
+	it("closes the full-size viewer back to the page's carousel", () => {
+		renderPage();
+		fireEvent.click(screen.getByRole("button", { name: "View the photos of Free coffee full size" }));
+		expect(screen.getByRole("dialog", { name: "Free coffee" }).textContent).toContain("1 photo, uploaded at 3840 × 2160 pixels.");
+
+		fireEvent.keyDown(screen.getByRole("dialog", { name: "Free coffee" }), { key: "Escape" });
+
+		expect(screen.getByRole("button", { name: "View the photos of Free coffee full size" })).toBeDefined();
+		expect(screen.getByText("1 photo, 3840 × 2160 pixels")).toBeDefined();
+	});
+
+	it("shows no photo controls for a reward without photos", () => {
+		showReward({ ...REWARD, images: [] });
+		renderPage();
+
+		expect(screen.queryByRole("button", { name: /full size$/u })).toBeNull();
 	});
 
 	it("downloads the shown photo's original upload through a fresh signed URL", async () => {

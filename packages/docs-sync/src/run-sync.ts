@@ -25,7 +25,7 @@ import {
 	type NavigationMeta,
 } from "@workspace/docs-content/navigation";
 import { buildRedirects, redirectProblems, serialiseRedirects } from "@workspace/docs-content/redirects";
-import { DOCS_ROOT, filePathFor } from "@workspace/docs-content/slug";
+import { DOCS_ROOT, filePathFor, guideCoverUrlFor } from "@workspace/docs-content/slug";
 import { documentIssues, workspaceProblems } from "@workspace/docs-content/validation";
 import {
 	DOCS_SYNC_HELD_BACK_MAX_ITEMS,
@@ -82,6 +82,9 @@ function sha256(content: string | Uint8Array): string {
 function pageIssue(reason: string, fix: string): DocsSyncIssue {
 	return { blockId: null, blockType: null, reason: clip(reason), fix: clip(fix) };
 }
+
+/** A page that passed validation, so it has an address. */
+type PublishableDocumentMeta = SourceDocumentMeta & { readonly slug: string };
 
 function heldBackPage(meta: Pick<SourceDocumentMeta, "sourceId" | "sourceUrl" | "title" | "slug">, issues: readonly DocsSyncIssue[]): DocsSyncHeldBackPage {
 	return {
@@ -197,14 +200,12 @@ class SyncRun {
 		return text === null ? EMPTY_MANIFEST : parseManifest(text);
 	}
 
-	private passesValidation(meta: SourceDocumentMeta): boolean {
+	/** A page with no issues has a slug: documentIssues reports a missing one (or the source already did). */
+	private passesValidation(meta: SourceDocumentMeta): meta is PublishableDocumentMeta {
 		const issues = documentIssues(meta);
-		if (issues.length > 0) {
+		if (issues.length > 0 || meta.slug === null) {
 			this._heldBack.push(heldBackPage(meta, issues));
 			return false;
-		}
-		if (meta.collection === "docs" && meta.cover === null) {
-			this._warnings.push(`${meta.title}: no cover, so sharing falls back to the site's default image.`);
 		}
 		return true;
 	}
@@ -214,7 +215,7 @@ class SyncRun {
 	 * link targets moved or were retitled. A slug can change without the page itself being edited: moving or renaming
 	 * the folder it sits in (a Notion tree, an Obsidian folder) changes its address but not its edit time.
 	 */
-	private documentsToRead(documents: readonly SourceDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): readonly SourceDocumentMeta[] {
+	private documentsToRead(documents: readonly PublishableDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): readonly PublishableDocumentMeta[] {
 		const moved = new Set(
 			documents.flatMap((meta): string[] => {
 				const entry = previous.get(meta.sourceId);
@@ -235,26 +236,21 @@ class SyncRun {
 	}
 
 	/** Each document's file after this run: where its slug puts it, or for a held-back page, its last good file. */
-	private finalFiles(documents: readonly SourceDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): ReadonlyMap<string, string> {
+	private finalFiles(documents: readonly PublishableDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): ReadonlyMap<string, string> {
 		const files = new Map([...previous.values()].map((entry) => [entry.sourceId, entry.filePath]));
 		for (const meta of documents) {
-			if (meta.slug !== null) {
-				files.set(meta.sourceId, filePathFor(meta.slug, meta.collection));
-			}
+			files.set(meta.sourceId, filePathFor(meta.slug, meta.collection));
 		}
 		return files;
 	}
 
 	private async convert(
-		meta: SourceDocumentMeta,
+		meta: PublishableDocumentMeta,
 		entry: ManifestEntry | undefined,
 		files: ReadonlyMap<string, string>,
 		titles: ReadonlyMap<string, string>,
 	): Promise<ConvertedPage | null> {
 		const { slug } = meta;
-		if (slug === null) {
-			return null;
-		}
 		let body: SourceBody;
 		try {
 			body = await this._source.read(meta);
@@ -279,12 +275,15 @@ class SyncRun {
 		}
 		const siteAssets = new Map([...assets].map(([key, asset]) => [key, asset.sitePath]));
 		const directory = path.posix.dirname(filePath);
+		const assetPath = (key: string): string => siteAssets.get(key) ?? key;
 		const markdown = resolvePlaceholders(body.markdown, {
-			assetPath: (key) => siteAssets.get(key) ?? key,
+			assetPath,
 			pagePath: (id) => path.posix.relative(directory, files.get(id) ?? id),
 			pageTitle: (id) => titles.get(id) ?? id,
 		});
-		const cover = meta.cover === null ? null : meta.cover.kind === "external" ? meta.cover.url : (siteAssets.get(meta.cover.assetKey) ?? null);
+		// A guide's cover is the card drawn for it; a post's is the source's own (one without a cover was held back).
+		const postCover = meta.collection === "blog" ? meta.cover : null;
+		const cover = postCover === null ? guideCoverUrlFor(slug) : postCover.kind === "external" ? postCover.url : assetPath(postCover.assetKey);
 		const content = generatedFile(meta, { source: this._source.kind, coverImage: cover, defaultAuthor: this._options.defaultAuthor }, markdown);
 		return {
 			content,
@@ -322,7 +321,8 @@ class SyncRun {
 		meta: SourceDocumentMeta,
 		body: SourceBody,
 	): Promise<ReadonlyMap<string, { readonly file: string; readonly sitePath: string; readonly bytes: Uint8Array }> | null> {
-		const wanted = meta.cover?.kind === "asset" ? [...body.assets, { assetKey: meta.cover.assetKey, url: meta.cover.url }] : body.assets;
+		// Only a post keeps the source's cover image; a guide's cover is its drawn card (`guideCoverUrlFor`).
+		const wanted = meta.collection === "blog" && meta.cover?.kind === "asset" ? [...body.assets, { assetKey: meta.cover.assetKey, url: meta.cover.url }] : body.assets;
 		const downloaded = new Map<string, { readonly file: string; readonly sitePath: string; readonly bytes: Uint8Array }>();
 		const failures: DocsSyncIssue[] = [];
 		for (const asset of wanted) {

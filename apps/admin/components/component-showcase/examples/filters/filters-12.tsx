@@ -143,7 +143,7 @@ const NEGATED_JA: ReadonlyMap<string, string> = new Map([
 // put on screen or into an accessible name. A dictionary padded past that is
 // the fossil the shipped English copy was pruned of: work a translator is paid
 // for and nobody ever sees.
-const CHROME: Readonly<Record<Locale, Partial<FilterLabels>>> = {
+export const CHROME: Readonly<Record<Locale, Partial<FilterLabels>>> = {
 	en: {},
 	de: {
 		addFilter: "Filter hinzufügen",
@@ -214,7 +214,7 @@ const FIELD_LABELS: Readonly<Record<Locale, FieldLabels>> = {
 };
 
 /** A field label by the id a change readout stored, falling back to the id itself. */
-function fieldLabelOf(locale: Locale, id: string): string {
+export function fieldLabelOf(locale: Locale, id: string): string {
 	return new Map<string, string>(Object.entries(FIELD_LABELS[locale])).get(id) ?? id;
 }
 
@@ -277,7 +277,7 @@ const ANY_LABELS: Readonly<Record<Locale, AnyLabels>> = {
 // wired it. Pluralisation is why each entry is a function rather than a string:
 // German inflects the noun, and Japanese counts with a suffix and does not
 // inflect at all, so the count cannot be concatenated onto a fixed word.
-const CHANGE_LABELS: Readonly<Record<Locale, (count: number) => string>> = {
+export const CHANGE_LABELS: Readonly<Record<Locale, (count: number) => string>> = {
 	en: (count: number): string => (count === 1 ? "1 change" : `${String(count)} changes`),
 	de: (count: number): string => (count === 1 ? "1 Änderung" : `${String(count)} Änderungen`),
 	ja: (count: number): string => `変更${String(count)}件`,
@@ -380,7 +380,7 @@ interface StackedProps {
  * would put "any status" on the Priority chip, and a hardcoded ENGLISH noun
  * would put it there in every locale.
  */
-function StackedDots({ options, empty }: StackedProps): React.JSX.Element {
+export function StackedDots({ options, empty }: StackedProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>{empty}</>;
 	if (options.length === 1) {

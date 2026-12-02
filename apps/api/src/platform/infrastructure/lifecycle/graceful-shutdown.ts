@@ -50,18 +50,31 @@ export async function runGracefulShutdown(signal: NodeJS.Signals, deps: Graceful
 		deps.exit(EXIT_OK);
 	} catch (error) {
 		clearTimeout(forceExitTimer);
-		const parsed = CaughtValueSchema.safeParse(error);
-		const message = parsed.success ? readCaughtErrorMessage(parsed.data) : "unknown error";
-		deps.log.error(`Graceful shutdown failed: ${message}`);
+		deps.log.error(`Graceful shutdown failed: ${readCaughtErrorMessage(CaughtValueSchema.safeParse(error).data)}`);
 		deps.exit(EXIT_FAILURE);
 	}
 }
 
+/** The process a shutdown belongs to: the signals that start it, and how it ends (`process` itself in the app). */
+export interface ShutdownProcess {
+	once(signal: NodeJS.Signals, listener: () => void): object;
+	exit(code: number): void;
+}
+
+/** The signals that start a graceful shutdown. */
+const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+
 /**
- * Registers SIGINT / SIGTERM / SIGHUP handlers that run {@link runGracefulShutdown}
+ * Registers SIGINT / SIGTERM / SIGHUP handlers on `host` that run {@link runGracefulShutdown}
  * once. `shutdownTimeoutMs` comes from the validated config (`SHUTDOWN_TIMEOUT_MS`).
  */
-export function registerGracefulShutdown(app: NestFastifyApplication, healthService: ShutdownReadinessProbe, logService: LogService, shutdownTimeoutMs: number): void {
+export function registerGracefulShutdown(
+	app: Pick<NestFastifyApplication, "close">,
+	healthService: ShutdownReadinessProbe,
+	logService: Pick<LogService, "info" | "error">,
+	shutdownTimeoutMs: number,
+	host: ShutdownProcess,
+): void {
 	let shutdownStarted = false;
 	const deps: GracefulShutdownDependencies = {
 		app,
@@ -69,25 +82,17 @@ export function registerGracefulShutdown(app: NestFastifyApplication, healthServ
 		log: logService,
 		shutdownTimeoutMs,
 		exit: (code: number): void => {
-			process.exit(code);
+			host.exit(code);
 		},
 	};
 
-	const shutdown = (signal: NodeJS.Signals): void => {
-		if (shutdownStarted) {
-			return;
-		}
-		shutdownStarted = true;
-		void runGracefulShutdown(signal, deps);
-	};
-
-	process.once("SIGINT", (): void => {
-		shutdown("SIGINT");
-	});
-	process.once("SIGTERM", (): void => {
-		shutdown("SIGTERM");
-	});
-	process.once("SIGHUP", (): void => {
-		shutdown("SIGHUP");
-	});
+	for (const signal of SHUTDOWN_SIGNALS) {
+		host.once(signal, (): void => {
+			if (shutdownStarted) {
+				return;
+			}
+			shutdownStarted = true;
+			void runGracefulShutdown(signal, deps);
+		});
+	}
 }

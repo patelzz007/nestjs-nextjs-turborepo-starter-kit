@@ -27,7 +27,7 @@ const EVENTS: readonly SampleEvent[] = [
 const HEADING_DATE_FORMAT = "MMMM d, yyyy";
 
 /** "Jan 24, 10:00 AM – 11:30 AM", or both full ends when the event spans days. */
-function formatEventTime(start: Date, end: Date): string {
+export function formatEventTime(start: Date, end: Date): string {
 	const startText = format(start, "MMM d, h:mm a");
 	return isSameDay(start, end) ? `${startText} – ${format(end, "h:mm a")}` : `${startText} – ${format(end, "MMM d, h:mm a")}`;
 }

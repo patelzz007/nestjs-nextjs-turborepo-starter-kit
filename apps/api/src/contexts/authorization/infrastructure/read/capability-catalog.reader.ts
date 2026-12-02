@@ -1,6 +1,7 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { CapabilityDefinitionSchema, type CapabilityDefinition, type CapabilityScope } from "@workspace/shared";
 
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { CAPABILITY_CATALOG_READ_OPERATION } from "../../application/ports/authorization.tokens";
 import type { CapabilityCatalogReadPort } from "../../application/ports/rbac-read.port";
@@ -12,7 +13,7 @@ type CatalogCache = ReadonlyMap<CapabilityScope, readonly CapabilityDefinition[]
 export class CapabilityCatalogReader implements CapabilityCatalogReadPort {
 	private catalogCache: CatalogCache | null = null;
 
-	public constructor(private readonly transactions: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner) {}
 
 	public invalidate(): void {
 		this.catalogCache = null;

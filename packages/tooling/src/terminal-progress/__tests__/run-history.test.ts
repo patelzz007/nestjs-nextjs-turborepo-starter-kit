@@ -87,6 +87,8 @@ describe("runRecords", () => {
 		const previous = { ...HISTORY, totalMs: 40_000, bestMs: 30_000 };
 
 		expect(runRecords(previous, nextRunHistory(previous, run), run)).toStrictEqual(["20.0s slower than last time"]);
+		const quicker = { ...previous, totalMs: 80_000, bestMs: 50_000 };
+		expect(runRecords(quicker, nextRunHistory(quicker, run), run)).toStrictEqual(["20.0s faster than last time"]);
 		expect(runRecords({ ...previous, totalMs: 62_000 }, undefined, run)).toStrictEqual([]);
 	});
 

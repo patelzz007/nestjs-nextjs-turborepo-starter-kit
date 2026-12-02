@@ -38,6 +38,10 @@ describe("rasterizeTile", () => {
 		expect(pixelAt(markOnly, PIXELS / 2, Math.round(PIXELS * 0.38))).toStrictEqual([255, 255, 255, 255]);
 	});
 
+	it("refuses a facet path with an unpaired coordinate", () => {
+		expect(() => rasterizeTile(SPEC, [{ name: "top", path: "M 1 2 L 3 Z", opacity: 1 }], PIXELS)).toThrow("has an odd number of coordinates");
+	});
+
 	it("refuses a colour that is not #rrggbb", () => {
 		expect(() => rasterizeTile({ ...SPEC, tileColor: "oklch(0.5 0.05 257)" }, BRAND_MARK_FACETS, PIXELS)).toThrow(UnsupportedIconInputError);
 	});

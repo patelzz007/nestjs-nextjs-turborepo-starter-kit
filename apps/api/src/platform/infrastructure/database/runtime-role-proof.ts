@@ -94,7 +94,7 @@ export interface RuntimeRoleFactsReader {
 /** Reads the proof's facts from `pg_roles` and `pg_class` (catalogs have no RLS of their own). */
 @Injectable()
 export class RuntimeRoleCatalog implements RuntimeRoleFactsReader {
-	public constructor(private readonly prisma: PrismaService) {}
+	public constructor(@Inject(PrismaService) private readonly prisma: Pick<PrismaService, "$queryRaw">) {}
 
 	public async read(role: DatabaseRole, tables: readonly string[]): Promise<RuntimeRoleProofFacts> {
 		const roleRows = z.array(RoleRowSchema).parse(await this.prisma.$queryRaw`SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = ${role}`);

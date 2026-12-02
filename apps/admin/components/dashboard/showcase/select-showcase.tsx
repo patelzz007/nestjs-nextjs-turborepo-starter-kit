@@ -1,7 +1,7 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { LIST_SLOT_INDEX, mapValue } from "@workspace/shared";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { Button } from "@workspace/ui/components/button";
 import { Field, FieldContent, FieldError, FieldLabel } from "@workspace/ui/components/field";
@@ -38,7 +38,12 @@ interface DemoOption {
 	readonly group?: string;
 }
 
-const LANGUAGES: readonly DemoOption[] = [
+/** A language, with the line shown under it in the list. */
+interface DescribedOption extends DemoOption {
+	readonly description: string;
+}
+
+const LANGUAGES: readonly DescribedOption[] = [
 	{ value: "ts", label: "TypeScript", description: "Strict, typed superset of JS" },
 	{ value: "js", label: "JavaScript", description: "The web's lingua franca" },
 	{ value: "py", label: "Python", description: "Batteries included" },
@@ -53,6 +58,9 @@ const TEAMS: readonly DemoOption[] = [
 	{ value: "design", label: "Design", group: "Product" },
 	{ value: "support", label: "Support", group: "Operations" },
 ];
+
+/** Each team's label by its value, for the chips. */
+const TEAM_LABELS: ReadonlyMap<string, string> = new Map(TEAMS.map((option): [string, string] => [option.value, option.label]));
 
 /** Generic two-option list for the size / disabled / width demos. */
 const DEMO_OPTIONS: readonly SelectOption<string>[] = [
@@ -101,7 +109,7 @@ const teamFormDefaultValues: TeamFormValues = { language: "", teams: [] };
 
 /** Named render-prop (rule 16: no inline arrows in props). */
 function formatTeamLabel(value: string): string {
-	return TEAMS.find((option) => option.value === value)?.label ?? value;
+	return mapValue(TEAM_LABELS, value, value);
 }
 
 export function SelectShowcase(): React.JSX.Element {
@@ -159,7 +167,7 @@ export function SelectShowcase(): React.JSX.Element {
 							</SelectTrigger>
 							<SelectContent>
 								{LANGUAGES.map((option) => (
-									<SelectItem key={option.value} value={option.value} {...(option.description !== undefined ? { description: option.description } : {})}>
+									<SelectItem key={option.value} value={option.value} description={option.description}>
 										{option.label}
 									</SelectItem>
 								))}
@@ -384,16 +392,17 @@ function TeamAssignmentForm(): React.JSX.Element {
 	const submit = useCallback((): Promise<void> => form.handleSubmit(), [form]);
 	const handleFormSubmit = useFormSubmitHandler(submit);
 
-	const clearLanguageField = useCallback((): void => {
-		form.setFieldValue("language", "");
-	}, [form]);
-	// The single select reports `null` once cleared; the form keeps the schema's empty-string default instead.
+	// A cleared select is `null` (from the select or its clear button alike); the form keeps the schema's empty-string
+	// default instead.
 	const handleLanguageChange = useCallback(
 		(value: string | null): void => {
 			form.setFieldValue("language", value ?? "");
 		},
 		[form],
 	);
+	const clearLanguageField = useCallback((): void => {
+		handleLanguageChange(null);
+	}, [handleLanguageChange]);
 	const removeFormTeam = useCallback(
 		(value: string): void => {
 			form.setFieldValue("teams", (current: string[]): string[] => current.filter((item) => item !== value));

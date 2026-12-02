@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import {
+	CaughtValueSchema,
+	caughtValueMessage,
 	JsonObjectSchema,
 	NOTIFICATION_EMAIL_OUTBOX_TOPIC,
 	NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE,
@@ -82,8 +84,8 @@ export class PlatformOutboxService {
 	private readonly logger: Logger = new Logger(PlatformOutboxService.name);
 
 	public constructor(
-		private readonly transactions: TenantTransactionService,
-		private readonly requestContext: RequestContextService,
+		@Inject(TenantTransactionService) private readonly transactions: Pick<TenantTransactionService, "withSystemOperation">,
+		@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "correlationId">,
 	) {}
 
 	/** Append `input` to the outbox inside the caller's open transaction. Returns the stable event id. */
@@ -148,7 +150,7 @@ export class PlatformOutboxService {
 			);
 			return { recorded: true, eventId };
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
+			const message = caughtValueMessage(CaughtValueSchema.safeParse(error).data);
 			this.logger.error({ event: "outbox.telemetry_record_failed", eventType: input.type, correlationId, error: message });
 			return { recorded: false, error: message };
 		}

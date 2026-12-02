@@ -1,6 +1,6 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import { assertNever, type KanbanTaskDetail, type UpdateKanbanTaskInput } from "@workspace/shared";
+import type { KanbanTaskDetail, UpdateKanbanTaskInput } from "@workspace/shared";
 
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
@@ -17,6 +17,7 @@ import { KANBAN_ASSIGNEES, KANBAN_ID_GENERATOR, KANBAN_READS, KANBAN_UNIT_OF_WOR
 import { assertAssignable } from "../../services/kanban-assignees";
 import { KanbanHistory } from "../../services/kanban-history";
 import { readTaskDetail } from "../../services/kanban-task-detail";
+import { assertRevised } from "../../services/kanban-task-revision";
 import { ReviseKanbanTaskCommand } from "./revise-kanban-task.command";
 
 /** One checklist an edit replaces: what is stored, and what writing the edit's rows takes. */
@@ -76,17 +77,7 @@ export class ReviseKanbanTaskHandler implements ICommandHandler<ReviseKanbanTask
 			});
 			await assertAssignable(this.assignees, actor, [after.assigneeId === before.assigneeId ? null : after.assigneeId, ...newlyAssigned(steps)]);
 
-			const outcome = await scope.tasks.revise(taskId, after, input.version);
-			switch (outcome) {
-				case "revised":
-					break;
-				case "stale":
-					throw new KanbanTaskStaleError(taskId);
-				case "missing":
-					throw new KanbanTaskNotFoundError(taskId);
-				default:
-					return assertNever(outcome, "kanban task revision");
-			}
+			assertRevised(taskId, await scope.tasks.revise(taskId, after, input.version));
 			for (const replacement of [steps, criteria]) {
 				if (replacement?.plan.changed === true) {
 					await scope.checklist.apply(taskId, replacement.list, replacement.plan, editorId, this.clock.now());

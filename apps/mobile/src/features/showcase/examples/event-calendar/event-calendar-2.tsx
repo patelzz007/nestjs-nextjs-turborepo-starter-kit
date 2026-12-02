@@ -52,15 +52,16 @@ const BOOKINGS: readonly CalendarEvent[] = [
 // Rooms as columns from 8:00 to 20:00; drag down a free stretch of a room to book it.
 export function EventCalendar2Example(): React.JSX.Element {
 	const [events, setEvents] = React.useState<readonly CalendarEvent[]>(BOOKINGS);
+	// The resource view drafts every slot in a room's column, so a draft always names its room.
 	const book = React.useCallback((slot: EventCalendarSlotDraft): void => {
-		const { resourceId } = slot;
-		if (resourceId === undefined) {
-			return;
-		}
-		setEvents((current): readonly CalendarEvent[] => [
-			...current,
-			{ id: `booking-${String(current.length + 1)}`, title: "New booking", start: slot.start, end: slot.end, resourceId, color: STATUS.checkin.tone },
-		]);
+		[slot.resourceId]
+			.filter((room) => room !== undefined)
+			.forEach((resourceId: string): void => {
+				setEvents((current): readonly CalendarEvent[] => [
+					...current,
+					{ id: `booking-${String(current.length + 1)}`, title: "New booking", start: slot.start, end: slot.end, resourceId, color: STATUS.checkin.tone },
+				]);
+			});
 	}, []);
 	return (
 		<View className="w-full gap-3">

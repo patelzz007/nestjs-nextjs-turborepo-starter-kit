@@ -26,9 +26,9 @@ export function isDarkTheme(theme: string | undefined): boolean {
 
 /** The theme after `current` in {@link THEME_NAMES}, wrapping around; `dark` when `current` is not a theme (not resolved yet). */
 export function nextThemeName(current: string | undefined): ThemeName {
-	const index = THEME_NAMES.findIndex((name) => name === current);
-	if (index === -1) {
-		return "dark";
-	}
-	return THEME_NAMES.at((index + 1) % THEME_NAMES.length) ?? "dark";
+	const theme = THEME_NAMES.find((name) => name === current);
+	return theme === undefined ? "dark" : NEXT_THEME_NAME[theme];
 }
+
+/** Each theme's successor in {@link THEME_NAMES}, wrapping around (`theme-names.test.ts` keeps the two in step). */
+export const NEXT_THEME_NAME: Readonly<Record<ThemeName, ThemeName>> = { light: "dark", dark: "nord", nord: "light" };

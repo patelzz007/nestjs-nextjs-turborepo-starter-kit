@@ -1,6 +1,6 @@
 import * as crypto from "crypto";
 
-import { Injectable, InternalServerErrorException } from "@nestjs/common";
+import { Inject, Injectable, InternalServerErrorException } from "@nestjs/common";
 import { TotpSecretEncryptionContextSchema, type TotpSecretEncryptionContext } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
@@ -16,7 +16,7 @@ const AES_256_KEY_BYTES = 32;
 export class SecretEncryptionService implements TotpSecretCipherPort {
 	private readonly currentKeyVersion: number;
 
-	public constructor(private readonly config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "mfa">) {
 		this.currentKeyVersion = this.resolveCurrentKeyVersion(this.config.mfa.encryptionKeys);
 	}
 

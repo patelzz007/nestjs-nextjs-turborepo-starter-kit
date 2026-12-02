@@ -109,4 +109,25 @@ describe("platformBroadcastValuesOf", () => {
 		);
 		expect(opened).toMatchObject({ category: "PRODUCT", signedUpAfter: "", tenantStates: "any" });
 	});
+
+	it("opens a notice narrowed to active merchants as such", () => {
+		const opened = platformBroadcastValuesOf(
+			{ ...SAVED, audience: { kind: "platform-users", surfaces: ["MERCHANT"], signedUpAfter: null, tenantStates: ["ACTIVE"] } },
+			KL,
+			"2026-11-01",
+		);
+
+		expect(opened.tenantStates).toBe("active");
+	});
+
+	it("opens a notice that is not for platform users with the composer's default audience", () => {
+		const base = emptyPlatformBroadcastValues("2026-11-01");
+		const opened = platformBroadcastValuesOf(
+			{ ...SAVED, audience: { kind: "tenant-customers", claimedWithinDays: 30, redeemed: "any", locationId: null, customerIds: null } },
+			KL,
+			"2026-11-01",
+		);
+
+		expect(opened).toMatchObject({ surfaces: base.surfaces, signedUpAfter: "", tenantStates: "any" });
+	});
 });

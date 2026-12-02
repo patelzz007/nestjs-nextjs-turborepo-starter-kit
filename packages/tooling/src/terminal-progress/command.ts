@@ -31,14 +31,12 @@ export function startCommand({ command, args, cwd, env }: CommandSpec, onLine: (
 
 	const timers: NodeJS.Timeout[] = [];
 	const signalGroup = (signal: NodeJS.Signals): void => {
-		// No pid means it never started; and `kill(0)` would signal this very process's group.
-		if (child.pid === undefined) {
-			return;
-		}
+		// No pid means it never started: `-Number(undefined)` is NaN, which `kill` refuses (never `kill(0)`, which
+		// would signal this very process's group), and the refusal is caught like a group that is already gone.
 		try {
-			process.kill(-child.pid, signal);
+			process.kill(-Number(child.pid), signal);
 		} catch {
-			// Already gone.
+			// Already gone, or never started.
 		}
 	};
 	const exit = new Promise<number>((resolve) => {

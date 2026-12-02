@@ -31,7 +31,7 @@ const TRIGGER_OF: Readonly<Record<AccessTokenInvalidationReason, UserInvalidatio
 /** Cross-instance invalidation over authorization's `authz:invalidate` transport. */
 @Injectable()
 export class AccessTokenInvalidationAdapter implements AccessTokenInvalidationPort {
-	public constructor(@Inject(AUTHORIZATION_CACHE_INVALIDATION) private readonly invalidation: AuthorizationCacheInvalidationPort) {}
+	public constructor(@Inject(AUTHORIZATION_CACHE_INVALIDATION) private readonly invalidation: Pick<AuthorizationCacheInvalidationPort, "invalidateUsers">) {}
 
 	public invalidateUsers(userIds: readonly string[], reason: AccessTokenInvalidationReason): Promise<void> {
 		return this.invalidation.invalidateUsers(userIds, { accessTokenState: true, trigger: TRIGGER_OF[reason] });

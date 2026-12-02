@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildHttpAuditLogListOrder, buildHttpAuditLogListWhere } from "../prisma-http-audit-log.read-repository";
 
 const ACTOR_ID = "11111111-1111-4111-8111-111111111111";
+const TENANT_ID = "33333333-3333-4333-8333-333333333333";
 
 /** The query string as Fastify parses it (`filter[outcome][eq]=FAILED` → nested objects). */
 type RawQuery = Readonly<Record<string, string | Readonly<Record<string, Readonly<Record<string, string>>>>>>;
@@ -55,6 +56,30 @@ describe("buildHttpAuditLogListWhere", () => {
 		]);
 	});
 
+	it("maps the route, error, tenant, key, address and correlation filters", () => {
+		const where = buildHttpAuditLogListWhere(
+			query({
+				filter: {
+					endpoint: { eq: "/api/v1/rewards" },
+					errorCode: { eq: "NOT_FOUND" },
+					tenantId: { eq: TENANT_ID },
+					apiKeyId: { eq: ACTOR_ID },
+					ipAddress: { eq: "203.0.113.24" },
+					correlationId: { eq: "corr-1" },
+				},
+			}),
+		);
+
+		expect(where.AND).toEqual([
+			{ endpoint: { equals: "/api/v1/rewards", mode: "insensitive" } },
+			{ errorCode: { equals: "NOT_FOUND", mode: "insensitive" } },
+			{ tenantId: { equals: TENANT_ID } },
+			{ apiKeyId: { equals: ACTOR_ID } },
+			{ ipAddress: { equals: "203.0.113.24", mode: "insensitive" } },
+			{ correlationId: { equals: "corr-1", mode: "insensitive" } },
+		]);
+	});
+
 	it("filters anonymous requests by auth method IS NULL", () => {
 		expect(buildHttpAuditLogListWhere(query({ filter: { authMethod: { isNull: "true" } } })).AND).toEqual([{ authMethod: { equals: null } }]);
 	});
@@ -94,5 +119,7 @@ describe("buildHttpAuditLogListOrder", () => {
 
 		expect(order.isDefault).toBe(false);
 		expect(order.orderBy).toEqual([{ responseStatus: "asc" }, { id: "asc" }]);
+		expect(buildHttpAuditLogListOrder(query({ sort: "method" })).orderBy).toEqual([{ method: "asc" }, { id: "asc" }]);
+		expect(buildHttpAuditLogListOrder(query({ sort: "-endpoint" })).orderBy).toEqual([{ endpoint: "desc" }, { id: "desc" }]);
 	});
 });

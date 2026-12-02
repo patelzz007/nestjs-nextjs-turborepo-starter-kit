@@ -7,8 +7,11 @@ const MINUTES_PER_DAY = 1440;
 const TWO_DIGITS = 2;
 
 function minutesOf(value: string): number {
-	const [hours = 0, minutes = 0] = value.split(":").map(Number);
-	return hours * MINUTES_PER_HOUR + minutes;
+	// "09:30" read left to right: each part carries the one before it up an hour.
+	return value
+		.split(":")
+		.map(Number)
+		.reduce((sum: number, part: number): number => sum * MINUTES_PER_HOUR + part, 0);
 }
 
 function shift(value: string, by: number): string {
@@ -31,8 +34,8 @@ export function TimePicker8Example(): React.JSX.Element {
 	);
 	return (
 		<View className="flex-row gap-3">
-			<TimePicker label="Start" value={start} onChange={moveStart} className="flex-1" />
-			<TimePicker label="End" value={end} onChange={setEnd} min={start ?? undefined} className="flex-1" />
+			<TimePicker label="Start" value={start} onChange={moveStart} showActions className="flex-1" />
+			<TimePicker label="End" value={end} onChange={setEnd} min={start ?? undefined} showActions className="flex-1" />
 		</View>
 	);
 }

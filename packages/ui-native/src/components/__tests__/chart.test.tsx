@@ -193,6 +193,9 @@ describe("PieChart", () => {
 		await layOut();
 		await fireEvent.press(screen.getByRole("button", { name: "Direct 40" }));
 		expect(onActiveKeyChange).toHaveBeenCalledWith(null);
+		// A slice itself takes a tap too.
+		await fireEvent.press(screen.getByTestId("chart-slice-direct"));
+		expect(onActiveKeyChange).toHaveBeenCalledTimes(2);
 
 		await rerender(<PieChart slices={SLICES} accessibilityLabel="Bugs" hole="none" padded={false} legend={false} testID="chart" />);
 		expect(screen.queryByRole("button")).toBeNull();

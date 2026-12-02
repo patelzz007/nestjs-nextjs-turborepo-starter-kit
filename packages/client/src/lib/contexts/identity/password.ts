@@ -7,7 +7,6 @@
 // the server's validation never disagree.
 
 import { z } from "zod";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 
 /** 0–4 score tiers — the type is derived from the schema (rule 5). */
 export const PasswordScoreSchema = z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
@@ -44,24 +43,17 @@ const CRITERIA: readonly { readonly key: string; readonly test: (value: string) 
 	{ key: "special", test: (value) => /[^a-zA-Z0-9]/.test(value), label: "A special character" },
 ];
 
-const LABELS: readonly { readonly minScore: PasswordScore; readonly label: string }[] = [
-	{ minScore: 0, label: "Very weak" },
-	{ minScore: 1, label: "Weak" },
-	{ minScore: 2, label: "Fair" },
-	{ minScore: 3, label: "Good" },
-	{ minScore: 4, label: "Strong" },
-];
+/** What each score reads as — a `Record` over the score tiers, so every tier has a label. */
+const LABEL_BY_SCORE: Readonly<Record<PasswordScore, string>> = {
+	0: "Very weak",
+	1: "Weak",
+	2: "Fair",
+	3: "Good",
+	4: "Strong",
+};
 
-function labelForScore(score: PasswordScore): string {
-	// Iterate highest-first so the exact score tier wins (score >= minScore).
-	for (let index = LABELS.length - 1; index >= 0; index--) {
-		const entry = LABELS[index];
-		if (entry !== undefined && score >= entry.minScore) {
-			return entry.label;
-		}
-	}
-	return LABELS[LIST_SLOT_INDEX.first]?.label ?? "Very weak";
-}
+/** The highest score: meeting four or all five criteria. */
+const MAX_SCORE = 4;
 
 /**
  * Score a password 0–4 based on how many of the five criteria it meets.
@@ -70,11 +62,9 @@ function labelForScore(score: PasswordScore): string {
 export function passwordStrength(password: string): PasswordStrengthResult {
 	const met: number = CRITERIA.filter((c) => c.test(password)).length;
 
-	// Score = number of met criteria (0–4), except an empty password is always 0.
-	// Indexed through SCORES so the result is a literal PasswordScore without a
-	// type assertion (the repo bans `as` casts).
-	const SCORES: readonly PasswordScore[] = [0, 1, 2, 3, 4];
-	const score: PasswordScore = password.length === 0 ? 0 : (SCORES[Math.min(met, 4)] ?? 0);
+	// Score = number of met criteria (0–4), except an empty password is always 0. Parsed with the score schema so
+	// the result is a literal PasswordScore without a type assertion (the repo bans `as` casts).
+	const score: PasswordScore = password.length === 0 ? 0 : PasswordScoreSchema.parse(Math.min(met, MAX_SCORE));
 	// `missing` is deliberately mutable here: the schema-derived
 	// `PasswordStrengthResult.missing` is `string[]` (rule 5), and the value is
 	// never mutated after construction anyway.
@@ -82,7 +72,7 @@ export function passwordStrength(password: string): PasswordStrengthResult {
 
 	return {
 		score,
-		label: labelForScore(score),
+		label: LABEL_BY_SCORE[score],
 		percent: score * 25,
 		missing,
 		criteria: CRITERIA.map((c) => ({ label: c.label, met: c.test(password) })),

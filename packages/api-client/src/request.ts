@@ -15,6 +15,8 @@
 import {
 	API_VERSION,
 	API_VERSION_OVERRIDE_HEADER,
+	CaughtValueSchema,
+	caughtValueError,
 	isStringPrimitive,
 	RefreshTokenBodySchema,
 	type ApiVersion,
@@ -30,7 +32,7 @@ import { readErrorPayload, SessionRefreshUnavailableError, isDeadSessionError, t
 import { AbortErrorSchema, buildUrl, HTTP_UNAUTHORIZED_STATUS, mergeProcedureHeaders, NO_HTTP_RESPONSE_STATUS, REQUEST_ABORTED_ERROR, type HttpMethod } from "./http";
 import type { RefreshResult } from "./refresh";
 import { ApiResponseContractError, parseResponseText, type ResponseContractSource } from "./response-contract";
-import { assertCompleteRouterTree, mapRouterTree, resolveRequest, type MutationDef, type QueryDef, type RouterTree, type RouterTreeValue } from "./router";
+import { assertCompleteRouterTree, mapRouterTree, resolveRequest, type MutationDef, type QueryDef, type RouterTreeValue } from "./router";
 import {
 	ANONYMOUS_TOKEN_REQUEST_TRANSPORT,
 	COOKIE_ATTEMPT_AUTHORIZATION,
@@ -196,18 +198,13 @@ export type CallerTreeBranch<V> =
 /** Recursively maps a router tree to tRPC-style caller leaves. */
 export type CallerTree<R extends object> = { [K in keyof R]: CallerTreeBranch<R[K]> };
 
-function extractErrorMessage(error: Error | string, status: number): string {
-	if (isStringPrimitive(error) && error.length > 0) {
-		return error;
-	}
-	if (error instanceof Error && error.message.length > 0) {
-		return error.message;
-	}
-	return `Request failed (${String(status)})`;
-}
-
 /** A thrown value the transport can carry as-is in its `error` slot. */
 const TransportErrorSchema = z.union([z.instanceof(Error), z.string()]);
+
+/** A failure's text: the payload itself, or the status when it is empty (an Error payload is rethrown as itself). */
+function extractErrorMessage(error: string, status: number): string {
+	return error.length > 0 ? error : `Request failed (${String(status)})`;
+}
 
 function buildHeaders(baseHeaders: Record<string, string> | undefined): Record<string, string> {
 	return {
@@ -245,13 +242,10 @@ function executeHttp<T>(request: HttpRequest<T>): Promise<ApiResponse<T>> {
 		...(signal === undefined ? {} : { signal }),
 	};
 
+	// A body is always JSON data (`DataValue`): a file goes up through its own direct upload, never this transport.
 	if (method !== "GET" && "body" in request) {
-		if (request.body instanceof FormData) {
-			init.body = request.body;
-		} else {
-			headers["Content-Type"] = "application/json";
-			init.body = isStringPrimitive(request.body) ? request.body : JSON.stringify(request.body);
-		}
+		headers["Content-Type"] = "application/json";
+		init.body = isStringPrimitive(request.body) ? request.body : JSON.stringify(request.body);
 	}
 
 	const attempt: HttpAttempt<T> = async (authorization: AttemptAuthorization): Promise<ApiResponse<T>> => {
@@ -281,7 +275,8 @@ function executeHttp<T>(request: HttpRequest<T>): Promise<ApiResponse<T>> {
 			if (transportError.success) {
 				return { kind: "network", ok: false, status: NO_HTTP_RESPONSE_STATUS, data: null, error: transportError.data };
 			}
-			return { kind: "network", ok: false, status: NO_HTTP_RESPONSE_STATUS, data: null, error: new Error(String(error)) };
+			// Anything else a transport rejects with (a plain object) becomes an Error carrying its text.
+			return { kind: "network", ok: false, status: NO_HTTP_RESPONSE_STATUS, data: null, error: caughtValueError(CaughtValueSchema.safeParse(error).data) };
 		}
 	};
 
@@ -430,7 +425,8 @@ export function fetchMutation<Input extends SerializableInput, Resp extends Data
 ): Promise<ApiResponse<Resp>> {
 	const parsed: Input = def.inputSchema.parse(input);
 	const { url, body } = resolveRequest(def.path, parsed, { method: def.method, toQuery: def.toQuery });
-	const finalBody: DataValue = def.toBody !== undefined ? def.toBody(parsed) : (body ?? {});
+	// A mutation is never a GET, so resolveRequest always returns its body (`{}` when no field is left over).
+	const finalBody: DataValue = def.toBody !== undefined ? def.toBody(parsed) : body;
 	return executeHttp({
 		baseUrl: context.baseUrl,
 		method: def.method,
@@ -527,7 +523,9 @@ export function createMutationCaller<Input extends SerializableInput, Resp exten
  * Walks a router tree and binds every leaf to a tRPC-style caller.
  * `caller.auth.me.fetchOrThrow(undefined)` — no manual path/method wiring.
  */
-export function createCaller<R extends RouterTree>(router: R, context: ApiRequestContext): CallerTree<R> {
+// `R extends object`, as `buildClientRouter`: the application's `apiRouter` (typed leaves) is not a `RouterTree`
+// (erased leaves), and the narrower constraint refused it, so the caller could not be built for the real router.
+export function createCaller<R extends object>(router: R, context: ApiRequestContext): CallerTree<R> {
 	const { nodes, settledKeys } = mapRouterTree<R, CallerTreeBranch<RouterTreeValue>>(router, {
 		leaf: (def): CallerTreeBranch<RouterTreeValue> => (def.kind === "query" ? createQueryCaller(context, def) : createMutationCaller(context, def)),
 		router: (subtree): CallerTreeBranch<RouterTreeValue> => createCaller(subtree, context),

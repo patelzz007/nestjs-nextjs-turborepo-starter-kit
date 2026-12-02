@@ -14,9 +14,9 @@ jest.mock("expo-local-authentication", () => ({ authenticateAsync: jest.fn() }))
 const authenticate = jest.mocked(LocalAuthentication.authenticateAsync);
 
 describe("Update required (§10.13)", () => {
-	async function renderUpdate(storeUrl: string | undefined, isDevelopment = false): Promise<void> {
+	async function renderUpdate(storeUrl: string | undefined, isDevelopment = false, minimumVersion: string | null = "2.0.0"): Promise<void> {
 		const runtime = createTestRuntime({ rawEnv: { ...TEST_RAW_ENV, isDevelopment, apiUrl: "https://api.example.com", iosStoreUrl: storeUrl, androidStoreUrl: storeUrl } });
-		runtime.sessionStore.dispatch(sessionActions.upgradeRequired("2.0.0"));
+		runtime.sessionStore.dispatch(sessionActions.upgradeRequired(minimumVersion));
 		await renderInApp(runtime, { "update-required": UpdateRequiredScreen }, "/update-required");
 	}
 
@@ -47,6 +47,11 @@ describe("Update required (§10.13)", () => {
 	it("points to the store without a configured URL outside development", async () => {
 		await renderUpdate(undefined, false);
 		expect(screen.getByText("Update the app from your device's app store.")).toBeOnTheScreen();
+	});
+
+	it("names only the installed version when the API did not say which is the oldest supported", async () => {
+		await renderUpdate("https://apps.apple.com/app/id1", false, null);
+		expect(screen.getByText("Installed version: 1.0.0.")).toBeOnTheScreen();
 	});
 });
 
@@ -118,6 +123,16 @@ describe("Lock screen (§10.12, §11)", () => {
 		});
 		expect(memorySecureStore.peek("auth.refreshToken")).toBeNull();
 		expect(memorySecureStore.getItemAsync.mock.calls.map(([key]): string => key)).not.toContain("auth.refreshToken");
+	});
+
+	it("signs out when no session is stored any more after unlocking", async () => {
+		authenticate.mockResolvedValue({ success: true });
+		const runtime = createTestRuntime({}, { status: "locked" });
+		await renderInApp(runtime, { lock: LockScreen }, "/lock");
+
+		await waitFor(() => {
+			expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "sessionExpired" });
+		});
 	});
 
 	it("signs out when the stored session is unreadable after unlocking", async () => {

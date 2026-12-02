@@ -1,4 +1,4 @@
-import { FlagDeviceId, loadFlagDeviceId, type FlagDeviceIdStorage } from "../flag-device-id";
+import { FlagDeviceId, loadFlagDeviceId, secureStoreFlagDeviceIdStorage, type FlagDeviceIdStorage } from "../flag-device-id";
 
 const STORED = "019b76da-a800-7000-8000-000000000030";
 const FRESH = "019b76da-a800-7000-8000-000000000031";
@@ -15,6 +15,16 @@ function storage(stored: string | null, failing = false): FlagDeviceIdStorage & 
 		newId: (): string => FRESH,
 	};
 }
+
+describe("secureStoreFlagDeviceIdStorage", () => {
+	it("keeps the id in Secure Store, and makes new ones as it is told", async () => {
+		const kept = secureStoreFlagDeviceIdStorage((): string => FRESH);
+		await expect(kept.read()).resolves.toBeNull();
+		await kept.write(STORED);
+		await expect(kept.read()).resolves.toBe(STORED);
+		expect(kept.newId()).toBe(FRESH);
+	});
+});
 
 describe("loadFlagDeviceId", () => {
 	it("keeps the id this installation already has", async () => {

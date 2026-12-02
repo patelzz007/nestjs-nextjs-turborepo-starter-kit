@@ -3,7 +3,6 @@
 import type { MerchantOnboardingInvitePreview } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import type { ChangeEvent, JSX, SyntheticEvent } from "react";
@@ -38,13 +37,12 @@ export function MerchantOnboardingAccountStep({
 	return (
 		<form className="space-y-5" onSubmit={onSubmit}>
 			<div className="space-y-2">
-				<Label htmlFor="merchant-onboarding-full-name">Your full name</Label>
-				<Input id="merchant-onboarding-full-name" value={fullName} onChange={onFullNameChange} required autoComplete="name" className="h-11" />
+				<Input id="merchant-onboarding-full-name" label="Your full name" value={fullName} onChange={onFullNameChange} required autoComplete="name" className="h-11" />
 			</div>
 			<div className="space-y-2">
-				<Label htmlFor="merchant-onboarding-password">{invite.hasExistingAccount ? "Account password" : "Create a password"}</Label>
 				<PasswordInput
 					id="merchant-onboarding-password"
+					label={invite.hasExistingAccount ? "Account password" : "Create a password"}
 					value={password}
 					onChange={onPasswordChange}
 					required

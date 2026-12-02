@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { epochMs, type SavedListView } from "@workspace/shared";
+import { toastMessage } from "@workspace/ui/components/toast";
 import { accessibilityViolations } from "@workspace/ui/testing/axe";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import * as React from "react";
@@ -22,13 +23,36 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: (): URLSearchParams => new URLSearchParams(search.value),
 }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({ ...(await importOriginal<object>()), useQueryClient: (): object => ({ invalidateQueries: vi.fn() }) }));
+interface ViewMutationOptions {
+	readonly onSuccess: () => Promise<void>;
+	readonly onError: (error: Error) => void;
+}
+
+/** The create and remove handlers, as the menu last registered them. */
+interface ViewMutationProbes {
+	create: ViewMutationOptions | undefined;
+	remove: ViewMutationOptions | undefined;
+}
+
+const viewMutations = vi.hoisted((): ViewMutationProbes => ({ create: undefined, remove: undefined }));
+
 vi.mock("@workspace/client/lib/contexts/identity", () => ({
 	useAuth: (): object => ({
 		api: {
 			savedViews: {
 				list: { useQuery: listQuery },
-				create: { useMutation: (): object => ({ mutate: createMutate, isPending: false }) },
-				remove: { useMutation: (): object => ({ mutate: removeMutate, isPending: false }) },
+				create: {
+					useMutation: (options: ViewMutationOptions): object => {
+						viewMutations.create = options;
+						return { mutate: createMutate, isPending: false };
+					},
+				},
+				remove: {
+					useMutation: (options: ViewMutationOptions): object => {
+						viewMutations.remove = options;
+						return { mutate: removeMutate, isPending: false };
+					},
+				},
 			},
 		},
 	}),
@@ -107,6 +131,22 @@ describe("SavedViewsMenu", () => {
 		expect(createMutate).toHaveBeenCalledWith({ listKey: "admin.users", name: "Locked this week", query: "?filter%5Bstatus%5D=locked", shared: true });
 	});
 
+	it("saves nothing when the form is sent without a name (Enter in the empty box)", () => {
+		render(<SavedViewsMenu listKey="admin.users" />, { wrapper: UiKitTestProviders });
+		openMenu();
+
+		const box = screen.getByLabelText("Save the current view as");
+		const form = box.closest("form");
+		if (form === null) {
+			throw new Error("the name box sits in the save form");
+		}
+		act((): void => {
+			fireEvent.submit(form);
+		});
+
+		expect(createMutate).not.toHaveBeenCalled();
+	});
+
 	it("lets you remove only your own views", () => {
 		render(<SavedViewsMenu listKey="admin.users" />, { wrapper: UiKitTestProviders });
 		openMenu();
@@ -128,5 +168,44 @@ describe("SavedViewsMenu", () => {
 		render(<SavedViewsMenu listKey="admin.users" />, { wrapper: UiKitTestProviders });
 		openMenu();
 		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);
+	});
+
+	it("marks your shared views and names a shared view's owner even when it has none, and waits for the views to load", () => {
+		listQuery.mockReturnValue({
+			data: {
+				data: {
+					views: [
+						{ ...MINE, shared: true },
+						{ ...THEIRS, ownerName: null },
+					],
+				},
+			},
+		});
+		const { rerender } = render(<SavedViewsMenu listKey="admin.users" />, { wrapper: UiKitTestProviders });
+		openMenu();
+		expect(screen.getByText("Shared with the staff")).toBeTruthy();
+		expect(screen.getByText("Shared by a staff member")).toBeTruthy();
+
+		listQuery.mockReturnValue({ data: undefined });
+		rerender(<SavedViewsMenu listKey="admin.users" />);
+		expect(screen.getByText(/No saved views yet/u)).toBeTruthy();
+	});
+
+	it("says a save or a removal worked, or why it did not", async () => {
+		const success = vi.spyOn(toastMessage, "success");
+		const failure = vi.spyOn(toastMessage, "error");
+		render(<SavedViewsMenu listKey="admin.users" />, { wrapper: UiKitTestProviders });
+
+		await act(async (): Promise<void> => {
+			await viewMutations.create?.onSuccess();
+			await viewMutations.remove?.onSuccess();
+		});
+		act((): void => {
+			viewMutations.create?.onError(new Error("down"));
+			viewMutations.remove?.onError(new Error("down"));
+		});
+
+		expect(success.mock.calls.map(([toast]) => toast.title)).toEqual(["View saved", "View removed"]);
+		expect(failure.mock.calls.map(([toast]) => toast.title)).toEqual(["Could not save the view", "Could not remove the view"]);
 	});
 });

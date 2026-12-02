@@ -295,9 +295,10 @@ function getCoveredSiblings<TData extends RowData>(
 	}
 	// The next span - 1 siblings in definition order, so a span never leaves
 	// its parent group; a hidden one is skipped, not a gap.
+	// The owner is always one of its own siblings: its parent's columns, or the top level it came from.
 	const siblings = owner.parent?.columns ?? allColumns;
 	const at = siblings.findIndex((sibling) => sibling.id === owner.id);
-	const intended = at < 0 ? [] : siblings.slice(at + 1, at + span).filter((sibling) => sibling.getIsVisible());
+	const intended = siblings.slice(at + 1, at + span).filter((sibling) => sibling.getIsVisible());
 	const covered: TableEngineColumn<TData>[] = [];
 	for (const sibling of intended) {
 		const next = family.at(ownerIndex + 1 + covered.length);
@@ -325,18 +326,18 @@ export function getTableEngineHeaderSpans<TData extends RowData>(table: TableEng
 	const allColumns = table.getAllColumns();
 
 	for (const family of families) {
-		let index = 0;
-		while (index < family.length) {
-			const owner = family.at(index);
-			if (owner === undefined) {
-				break;
+		// The first leaf past the last span: the leaves a span covers own no span of their own.
+		let nextOwner = 0;
+		family.forEach((owner, index): void => {
+			if (index < nextOwner) {
+				return;
 			}
 			const covered = getCoveredSiblings(owner, family, index, allColumns);
 			if (covered.length > 0) {
 				spans.set(owner.id, covered);
 			}
-			index += 1 + covered.length;
-		}
+			nextOwner = index + 1 + covered.length;
+		});
 	}
 
 	return spans;
@@ -736,7 +737,12 @@ interface TableEngineAutoSizeReflow {
 	readonly state: TableEngineAutoSizeReflowState;
 	readonly applied: TableEngineAutoSizeApplied;
 	readonly target: number;
-	readonly maxSize: number;
+	readonly maxSize: number | undefined;
+}
+
+/** A column width held inside its definition's `minSize` / `maxSize`; an unset bound does not limit it. */
+export function clampTableEngineColumnSize(size: number, bounds: { readonly minSize?: number | undefined; readonly maxSize?: number | undefined }): number {
+	return Math.min(Math.max(size, bounds.minSize ?? 0), bounds.maxSize ?? Number.POSITIVE_INFINITY);
 }
 
 /**
@@ -771,7 +777,7 @@ function resolveTableEngineAutoSizeReflow<TData extends RowData>(table: TableEng
 		state,
 		applied,
 		target: Math.max(floor, applied.base + freeAtBase),
-		maxSize: autoSizeColumn.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER,
+		maxSize: autoSizeColumn.columnDef.maxSize,
 	};
 }
 
@@ -802,10 +808,11 @@ export function createTableEngineAutoSizeController<TData extends RowData>(table
 				return null;
 			}
 			// In rendered pixels: getSize() clamps to maxSize.
+			const bounds = { maxSize: resolved.maxSize };
 			return {
 				columnId: resolved.applied.columnId,
-				current: Math.min(resolved.applied.grown, resolved.maxSize),
-				size: Math.min(resolved.target, resolved.maxSize),
+				current: clampTableEngineColumnSize(resolved.applied.grown, bounds),
+				size: clampTableEngineColumnSize(resolved.target, bounds),
 			};
 		},
 		adopt: (columnId: string, size: number): void => {

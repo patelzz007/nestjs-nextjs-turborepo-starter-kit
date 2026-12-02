@@ -175,7 +175,7 @@ export class PrismaRewardReadRepository implements RewardReadPort {
 		if (row === null) {
 			return null;
 		}
-		const [response] = await this.toResponses([row]);
-		return response ?? null;
+		const tenants = await this.tenants.displayData([row.tenantId]);
+		return mapRewardToResponse(row, tenants.get(row.tenantId), this.resolve);
 	}
 }

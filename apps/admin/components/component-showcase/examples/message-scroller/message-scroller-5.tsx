@@ -175,19 +175,17 @@ export function MessageScroller5Example(): React.JSX.Element {
 	const allLoaded = visibleCount >= HISTORY.length;
 
 	/* The delay is a real beat rather than decoration, so the restored scroll
-     position is measured against rows that arrived after a paint. */
+     position is measured against rows that arrived after a paint. The button
+     is disabled while a page loads and once everything has, so it never
+     starts a second load. */
 	const loadEarlier = useCallback((): void => {
-		if (loading || allLoaded) {
-			return;
-		}
-
 		setLoading(true);
 		loadTimer.current = window.setTimeout((): void => {
 			loadTimer.current = null;
 			setVisibleCount((count: number): number => Math.min(count + PAGE_SIZE, HISTORY.length));
 			setLoading(false);
 		}, LOAD_DELAY_MS);
-	}, [allLoaded, loading]);
+	}, []);
 
 	return (
 		/*

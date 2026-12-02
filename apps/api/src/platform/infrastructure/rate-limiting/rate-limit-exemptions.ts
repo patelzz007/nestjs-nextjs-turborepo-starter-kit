@@ -7,7 +7,7 @@
 
 import { BlockList, isIPv6 } from "node:net";
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { z } from "zod";
 
 import type { RateLimitExemptionEntry, RateLimitExemptionListPort } from "../../application/ports/rate-limit-insights.port";
@@ -28,8 +28,8 @@ export class RateLimitExemptions implements RateLimitExemptionListPort {
 	private readonly exemptCidrs: readonly string[];
 
 	public constructor(
-		config: TypedConfigService,
-		private readonly loadTestKeys: LoadTestTrafficKeys,
+		@Inject(TypedConfigService) config: Pick<TypedConfigService, "rateLimits">,
+		@Inject(LoadTestTrafficKeys) private readonly loadTestKeys: Pick<LoadTestTrafficKeys, "isLive">,
 	) {
 		this.exemptCidrs = config.rateLimits.exemptCidrs;
 		for (const cidr of config.rateLimits.exemptCidrs) {

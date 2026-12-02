@@ -1,4 +1,4 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 
 import { describeSlidingWindow, RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
 import { POS_RATE_LIMIT_PER_KEY, POS_RATE_LIMIT_POLICY, POS_RATE_LIMIT_TTL_MS, PosRateLimitGuard } from "./presentation/http/guards/pos-rate-limit.guard";
@@ -139,7 +139,7 @@ import { FeatureFlagTillRedemptionGate } from "./infrastructure/feature-flags/fe
 	],
 })
 export class PosModule implements OnModuleInit {
-	public constructor(private readonly rateLimitPolicies: RateLimitPolicyRegistry) {}
+	public constructor(@Inject(RateLimitPolicyRegistry) private readonly rateLimitPolicies: Pick<RateLimitPolicyRegistry, "register">) {}
 
 	/** The per-key till limit this module's guard counts (ADR 071). */
 	public onModuleInit(): void {

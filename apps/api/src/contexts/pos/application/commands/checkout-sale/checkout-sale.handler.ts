@@ -1,6 +1,6 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
-import { ENTRY_CUSTOMER_TIER, type CustomerTier, type EpochMs, type RedemptionCheckoutInput, type RedemptionCheckoutResponse } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueError, type CustomerTier, type EpochMs, type RedemptionCheckoutInput, type RedemptionCheckoutResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
@@ -78,7 +78,7 @@ export class CheckoutSaleHandler implements ICommandHandler<CheckoutSaleCommand,
 			if (error instanceof SaleIdempotencyKeyTakenError || error instanceof ClaimNoLongerRedeemableError) {
 				return this.replayWinner(actor, point, input.idempotencyKey, requestHash, error);
 			}
-			throw error instanceof Error ? toPosWireError(error) : error;
+			throw toPosWireError(caughtValueError(CaughtValueSchema.safeParse(error).data));
 		}
 	}
 
@@ -131,12 +131,12 @@ export class CheckoutSaleHandler implements ICommandHandler<CheckoutSaleCommand,
 	}
 
 	/**
-	 * The customer's tier right now (ADR 085), recorded on every redemption of the sale. A bill with no code or with several
-	 * customers' codes is refused by the sale itself; their first code's customer is read so the refusal stays the sale's.
+	 * The customer's tier right now (ADR 085), recorded on every redemption of the sale. A bill with several customers'
+	 * codes is refused by the sale itself; the first code's customer is read so the refusal stays the sale's.
 	 */
-	private async customerTierOf(scope: PosScope, presented: readonly PresentedClaim[]): Promise<CustomerTier> {
+	private async customerTierOf(scope: PosScope, presented: readonly [PresentedClaim, ...PresentedClaim[]]): Promise<CustomerTier> {
 		const [first] = presented;
-		return first === undefined ? ENTRY_CUSTOMER_TIER : scope.tierSnapshot.tierOf(first.claim.customerUserId);
+		return scope.tierSnapshot.tierOf(first.claim.customerUserId);
 	}
 
 	/** The referrer of every redeemed claim that was referred, then the customer's signup referral on their first redemption (ADR 035). */
@@ -173,7 +173,7 @@ export class CheckoutSaleHandler implements ICommandHandler<CheckoutSaleCommand,
 				return winner;
 			}
 		} catch (error) {
-			throw error instanceof Error ? toPosWireError(error) : error;
+			throw toPosWireError(caughtValueError(CaughtValueSchema.safeParse(error).data));
 		}
 		throw lost instanceof ClaimNoLongerRedeemableError ? redemptionRefused("ALREADY_REDEEMED", lost.claimId) : idempotencyKeyTakenElsewhere();
 	}

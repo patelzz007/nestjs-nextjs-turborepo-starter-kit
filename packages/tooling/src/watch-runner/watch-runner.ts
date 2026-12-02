@@ -74,7 +74,7 @@ export function runWatchers({
 	stdout,
 	stderr,
 	setTimer = setTimeout,
-	clearTimer = (handle) => {
+	clearTimer = (handle): void => {
 		clearTimeout(handle);
 	},
 }: {
@@ -96,7 +96,8 @@ export function runWatchers({
 		const running = new Set<ChildLike>();
 		let exitCode = 0;
 		let stopping = false;
-		let killTimer: TimerHandle | undefined = undefined;
+		/** The grace-period timer, once a stop has begun (every watcher's end comes after one). */
+		const killTimers: TimerHandle[] = [];
 
 		const stopAll = (signal: NodeJS.Signals): void => {
 			if (stopping) {
@@ -106,11 +107,13 @@ export function runWatchers({
 			for (const child of running) {
 				child.kill(signal);
 			}
-			killTimer = setTimer(() => {
-				for (const child of running) {
-					child.kill("SIGKILL");
-				}
-			}, SHUTDOWN_GRACE_MS);
+			killTimers.push(
+				setTimer(() => {
+					for (const child of running) {
+						child.kill("SIGKILL");
+					}
+				}, SHUTDOWN_GRACE_MS),
+			);
 		};
 
 		const listeners = new Map<NodeJS.Signals, () => void>(
@@ -129,8 +132,8 @@ export function runWatchers({
 			if (running.size > 0) {
 				return;
 			}
-			if (killTimer !== undefined) {
-				clearTimer(killTimer);
+			for (const timer of killTimers) {
+				clearTimer(timer);
 			}
 			for (const [signal, listener] of listeners) {
 				signals.off(signal, listener);

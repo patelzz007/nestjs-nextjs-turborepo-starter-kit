@@ -10,7 +10,21 @@ import {
 } from "@workspace/shared";
 
 import { ActivityRangePresetSchema, activityRangeOf, type ActivityRangePreset } from "../activity-range";
-import { bucketsOf, compare, sampleActivityDashboard } from "../sample-dashboard";
+import { averageBillOf, bucketsOf, compare, conversionRateOf, sampleActivityDashboard, type PeriodSums } from "../sample-dashboard";
+
+describe("a period's averages", () => {
+	const QUIET: PeriodSums = { spentMinor: 0, visits: 0, claims: 0, redemptions: 0, merchants: 0, referralsSent: 0, referralsCredited: 0 };
+
+	it("are nothing for a period with no visits or no claims", () => {
+		expect(averageBillOf(QUIET)).toBe(0);
+		expect(conversionRateOf(QUIET)).toBe(0);
+	});
+
+	it("divide the spend by the visits, and the redemptions by the claims", () => {
+		expect(averageBillOf({ ...QUIET, spentMinor: 3_000, visits: 4 })).toBe(750);
+		expect(conversionRateOf({ ...QUIET, claims: 3, redemptions: 1 })).toBe(33.3);
+	});
+});
 
 const TODAY = "2026-10-12";
 

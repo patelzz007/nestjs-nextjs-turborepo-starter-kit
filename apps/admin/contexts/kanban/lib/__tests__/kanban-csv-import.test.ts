@@ -34,6 +34,16 @@ describe("readKanbanCsv", () => {
 		expect(readKanbanCsv("title,type\nThing,subtask", COLUMNS, "EXECUTION")).toMatchObject({ tasks: [], problems: [{ line: 2 }] });
 	});
 
+	it("explains a type or a team it does not know, and reads a short row's missing cells as blank", () => {
+		const result = readKanbanCsv("title,type,team\nOdd,widget,\nElsewhere,,sales\nShort", COLUMNS, "EXECUTION");
+
+		const [badType, badTeam] = result.problems;
+		expect(result.problems.map((problem) => problem.line)).toEqual([2, 3]);
+		expect(badType?.message).toMatch(/^Type must be one of /u);
+		expect(badTeam?.message).toMatch(/^Team must be one of /u);
+		expect(result.tasks).toMatchObject([{ line: 4, task: { title: "Short", type: "STORY", team: "PRODUCT" } }]);
+	});
+
 	it("maps every row onto the create contract, matching columns by title and defaulting the rest", () => {
 		const result = readKanbanCsv("Title,Priority,Team,Column,Due,Progress\nShip,high,qa,building,2026-06-14,40\nPlan,,,,,", COLUMNS, "EXECUTION");
 

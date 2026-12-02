@@ -20,5 +20,6 @@ describe("access url state", () => {
 
 	it("keeps a requested sort", () => {
 		expect(toRolesQuery(ROLES_URL_STATE.parse({ rolesSort: "-createdAt" }))).toEqual({ page: 1, limit: ROLE_LIST_PAGE_SIZE, sort: "-createdAt" });
+		expect(toPermissionsQuery(PERMISSIONS_URL_STATE.parse({ permissionsSort: "-createdAt" }))).toEqual({ page: 1, limit: PERMISSION_LIST_PAGE_SIZE, sort: "-createdAt" });
 	});
 });

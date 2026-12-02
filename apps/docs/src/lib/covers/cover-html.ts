@@ -11,6 +11,7 @@
 import { highlightCode, type CodeBlockLine, type CodeBlockThemes } from "@workspace/ui/components/code-block-highlight";
 import { renderStaticDiagram } from "@workspace/ui/lib/diagram/static-diagram";
 import { createColorLookups, formatSrgbHex, resolveColorValue, TOKEN_SOURCE, type ColorTokenName } from "@workspace/tokens";
+import { z } from "zod";
 
 import type { CoverDetail, TerminalLine } from "./cover-detail";
 import { isPhoneScreenshot } from "./cover-screenshot";
@@ -35,6 +36,9 @@ const CODE_THEMES: CodeBlockThemes = { light: "one-dark-pro", dark: "one-dark-pr
 const HTTP_COLORS = { method: "#c678dd", path: "#61afef", version: "#90949d", header: "#e1717a", value: "#98c379", text: "#abb2bf" };
 const REQUEST_LINE_PATTERN = /^(?<method>[A-Z]+)(?<gap>\s+)(?<path>\S+)(?<version>.*)$/u;
 const HEADER_LINE_PATTERN = /^(?<name>[\w-]+):(?<value>.*)$/u;
+/** The named groups of a matched request line / header line (each pattern always captures all of them). */
+const RequestLineGroupsSchema = z.object({ method: z.string(), gap: z.string(), path: z.string(), version: z.string() });
+const HeaderLineGroupsSchema = z.object({ name: z.string(), value: z.string() });
 const JSON_LANGUAGE = "json";
 
 const STATUS_TONES: Readonly<Record<string, ColorTokenName>> = {
@@ -59,7 +63,8 @@ function span(color: string, text: string): string {
 	return text.length === 0 ? "" : `<span style="color:${color}">${escapeHtml(text)}</span>`;
 }
 
-function linesHtml(lines: readonly CodeBlockLine[]): string {
+/** Highlighted lines as cover HTML: one paragraph per line, each token in its colour (the text colour without one) and style. */
+export function linesHtml(lines: readonly CodeBlockLine[]): string {
 	return lines
 		.map(
 			(line) =>
@@ -75,13 +80,14 @@ export async function highlightedCode(code: string, language: string): Promise<s
 
 /** One line of an HTTP request's head: the request line, a header, or plain text. */
 function httpHeadLine(line: string, isFirst: boolean): string {
-	const request = isFirst ? REQUEST_LINE_PATTERN.exec(line)?.groups : undefined;
-	if (request !== undefined) {
-		return `<p>${span(HTTP_COLORS.method, request.method ?? "")}${request.gap ?? ""}${span(HTTP_COLORS.path, request.path ?? "")}${span(HTTP_COLORS.version, request.version ?? "")}</p>`;
+	const request = RequestLineGroupsSchema.safeParse(isFirst ? REQUEST_LINE_PATTERN.exec(line)?.groups : undefined);
+	if (request.success) {
+		const { method, gap, path, version } = request.data;
+		return `<p>${span(HTTP_COLORS.method, method)}${gap}${span(HTTP_COLORS.path, path)}${span(HTTP_COLORS.version, version)}</p>`;
 	}
-	const header = HEADER_LINE_PATTERN.exec(line)?.groups;
-	if (header !== undefined) {
-		return `<p>${span(HTTP_COLORS.header, header.name ?? "")}${span(HTTP_COLORS.text, ":")}${span(HTTP_COLORS.value, header.value ?? "")}</p>`;
+	const header = HeaderLineGroupsSchema.safeParse(HEADER_LINE_PATTERN.exec(line)?.groups);
+	if (header.success) {
+		return `<p>${span(HTTP_COLORS.header, header.data.name)}${span(HTTP_COLORS.text, ":")}${span(HTTP_COLORS.value, header.data.value)}</p>`;
 	}
 	return `<p>${span(HTTP_COLORS.text, line)}</p>`;
 }
@@ -148,12 +154,14 @@ const GRAIN = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="ht
 
 /** A guide's whole cover page. */
 export async function coverHtml(spec: CoverSpec, assets: CoverAssets): Promise<string> {
-	const [from, to] = spec.accents.map(darkTokenHex);
+	const [fromAccent, toAccent] = spec.accents;
+	const from = darkTokenHex(fromAccent);
+	const to = darkTokenHex(toAccent);
 	const px = (value: number): string => `${String(value)}px`;
 	return `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face { font-family: "Plex"; src: url("${assets.fontSans}") format("woff2"); font-weight: 100 700; }
 @font-face { font-family: "Plex Mono"; src: url("${assets.fontMono}") format("woff2"); font-weight: 400; }
-:root { --a: ${from ?? ""}; --b: ${to ?? ""}; --band: ${px(BAND_TOP)}; }
+:root { --a: ${from}; --b: ${to}; --band: ${px(BAND_TOP)}; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: ${px(COVER_WIDTH)}; height: ${px(COVER_HEIGHT)}; overflow: hidden; }
 body { position: relative; font-family: "Plex", sans-serif; color: #e6e9ef;

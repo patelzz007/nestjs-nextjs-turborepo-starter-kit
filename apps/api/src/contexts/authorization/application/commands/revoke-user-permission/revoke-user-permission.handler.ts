@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
 import type { UserAuthorizationAggregate } from "../../../domain/aggregates/user-authorization.aggregate";
@@ -12,8 +13,8 @@ import { RevokeUserPermissionCommand } from "./revoke-user-permission.command";
 @CommandHandler(RevokeUserPermissionCommand)
 export class RevokeUserPermissionHandler implements ICommandHandler<RevokeUserPermissionCommand, void> {
 	public constructor(
-		private readonly rbac: RbacMutationScope,
-		private readonly guard: RbacMutationGuard,
+		@Inject(RbacMutationScope) private readonly rbac: Pick<RbacMutationScope, "run">,
+		@Inject(RbacMutationGuard) private readonly guard: Pick<RbacMutationGuard, "requireManageableAccount" | "assertCanGrantPermissions">,
 	) {}
 
 	public async execute(command: RevokeUserPermissionCommand): Promise<void> {

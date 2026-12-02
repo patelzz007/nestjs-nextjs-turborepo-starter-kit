@@ -6,7 +6,16 @@ import { LIST_SLOT_INDEX, API_VERSION_PREFIX, ApiErrorResponseSchema, RewardClai
 import { TENANT_SEED_IDS, TENANT_SEED_SLUGS } from "../prisma/seed/tenants";
 import { REWARD_SEED_IDS } from "../prisma/seed/rewards";
 import { getApiConfig } from "../src/config/api-config";
-import { clearPendingTeamInviteForEmail, createE2eApp, login, markSeedUserEmailVerified, mutationHeaders, parseSuccessEnvelope, uniqueClientIp } from "./e2e-helpers";
+import {
+	clearPendingTeamInviteForEmail,
+	createE2eApp,
+	login,
+	markSeedUserEmailVerified,
+	mutationHeaders,
+	parseSuccessEnvelope,
+	resetSeedClaimToPending,
+	uniqueClientIp,
+} from "./e2e-helpers";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 
@@ -20,6 +29,7 @@ describe("Access hardening (e2e)", () => {
 		const pool = new Pool({ connectionString: DATABASE_URL });
 		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
 		await clearPendingTeamInviteForEmail(pool, TENANT_SEED_IDS.klTenant, "user@example.com");
+		await resetSeedClaimToPending(pool, REWARD_SEED_IDS.claimPendingKl);
 		const result = await pool.query<{ id: string }>(`SELECT id FROM public."TenantApiKey" WHERE "tenantId" = $1 LIMIT 1`, [TENANT_SEED_IDS.mlkTenant]);
 		await pool.end();
 		const keyId = result.rows[LIST_SLOT_INDEX.first]?.id;

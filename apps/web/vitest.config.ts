@@ -14,7 +14,11 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 87, statements: 87, functions: 84, branches: 79 },
+			// Every source file counts, loaded by a test or not; test support (testing/, e2e/) and config are not source.
+			include: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "contexts/**/*.{ts,tsx}", "data/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "instrumentation.ts", "proxy.ts"],
+			exclude: ["**/__tests__/**", "**/*.d.ts"],
+			// Re-measured 2026-11-22 with every source file counted: 96.0 / 96.1 / 95.7 / 95.3.
+			thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
 		},
 		environment: "node",
 		// Declares the React act environment for jsdom component tests.

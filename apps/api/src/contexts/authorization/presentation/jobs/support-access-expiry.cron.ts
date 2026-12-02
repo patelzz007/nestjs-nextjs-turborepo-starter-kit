@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { Cron, CronExpression } from "@nestjs/schedule";
 
 import { SystemCommandDispatcher } from "../../../../platform/application/system-command-dispatcher";
@@ -15,7 +15,7 @@ import { authorizationSystemActor } from "../../application/services/rbac-actor"
 export class SupportAccessExpiryCron {
 	private readonly logger: Logger = new Logger(SupportAccessExpiryCron.name);
 
-	public constructor(private readonly dispatcher: SystemCommandDispatcher) {}
+	public constructor(@Inject(SystemCommandDispatcher) private readonly dispatcher: Pick<SystemCommandDispatcher, "dispatch">) {}
 
 	@Cron(CronExpression.EVERY_5_MINUTES, { waitForCompletion: true })
 	public async expireGrants(): Promise<void> {

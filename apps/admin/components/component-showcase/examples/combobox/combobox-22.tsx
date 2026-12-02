@@ -111,6 +111,11 @@ function renderPriorityItem(priority: PriorityOption): React.JSX.Element {
 	);
 }
 
+/** The trigger's face: the picked priority, or the prompt while the value is empty. */
+export function PriorityTriggerLabel({ priority }: { readonly priority: PriorityOption | null }): React.JSX.Element {
+	return priority === null ? <span className="text-muted-foreground">Set priority</span> : <PriorityLabel priority={priority} />;
+}
+
 export function Combobox22Example(): React.JSX.Element {
 	const [priority, setPriority] = useState<PriorityOption | null>(NO_PRIORITY);
 
@@ -118,7 +123,7 @@ export function Combobox22Example(): React.JSX.Element {
 		<Field className="max-w-xs">
 			<Combobox items={PRIORITY_OPTIONS} value={priority} onValueChange={setPriority} itemToStringValue={priorityLabel} autoHighlight>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
-					{priority === null ? <span className="text-muted-foreground">Set priority</span> : <PriorityLabel priority={priority} />}
+					<PriorityTriggerLabel priority={priority} />
 				</ComboboxTrigger>
 
 				<ComboboxContent className="max-w-(--anchor-width) min-w-(--anchor-width)">

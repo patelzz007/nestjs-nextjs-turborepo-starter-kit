@@ -193,7 +193,7 @@ function bestCodeCandidate(body: string): Candidate | null {
 function headingsAt(body: string, pattern: RegExp): readonly string[] {
 	return markdownFences(body)
 		.filter((part) => part.type === "text")
-		.flatMap((part) => [...part.content.matchAll(pattern)].map((match) => plainText(match.groups?.heading ?? "")))
+		.flatMap((part) => [...part.content.matchAll(pattern)].map((match) => plainText([match.groups?.heading].join(""))))
 		.filter((heading) => heading.length > 0);
 }
 

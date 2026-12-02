@@ -131,8 +131,7 @@ export class InMemoryNotificationAccountStore implements NotificationAccountStor
 		return Promise.resolve(this.inbox.filter((row): boolean => row.userId === userId && row.surface === surface && row.readAt === null && row.archivedAt === null).length);
 	}
 
-	public preferences(userId: string): Promise<readonly StoredPreference[]> {
-		void userId;
+	public preferences(_userId: string): Promise<readonly StoredPreference[]> {
 		return Promise.resolve([...this.storedPreferences]);
 	}
 

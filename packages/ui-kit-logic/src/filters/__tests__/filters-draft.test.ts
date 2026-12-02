@@ -53,4 +53,19 @@ describe("filterDraftReducer", () => {
 		expect(filterDraftReducer(open(), { type: "close" })).toBeNull();
 		expect(filterDraftReducer(null, { type: "setValue", value: 1 })).toBeNull();
 	});
+
+	it("keeps the same draft when browsing to where it already is, or going to its own step", (): void => {
+		const draft = open();
+
+		expect(filterDraftReducer(draft, { type: "setCascaderPath", path: draft.cascaderPath })).toBe(draft);
+		expect(filterDraftReducer(draft, { type: "goto", step: "field" })).toBe(draft);
+	});
+
+	it("steps back from the operator to the field, and commits the value it already holds", (): void => {
+		const atOperator = filterDraftReducer(open(), { type: "goto", step: "operator" });
+		expect(filterDraftReducer(atOperator, { type: "back" })?.step).toBe("field");
+
+		const withValue = filterDraftReducer(open(), { type: "setValue", value: "Open" });
+		expect(filterDraftReducer(withValue, { type: "commit" })).toMatchObject({ value: "Open", status: "ready" });
+	});
 });

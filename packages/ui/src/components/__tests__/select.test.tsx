@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +18,7 @@ import {
 	type SelectLabels,
 	type SelectOption,
 } from "../select";
-import { describeSelection, resolveSelectOptionLabel } from "../select-context";
+import { describeSelection, resolveSelectOptionLabel, useSelectContext } from "../select-context";
 import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
 import { UiKitTestProviders } from "../../testing/ui-kit-test-providers";
 
@@ -93,6 +93,32 @@ describe("Select labels", () => {
 		expect(screen.getByText("Aucune option")).toBeTruthy();
 	});
 
+	it("runs the clear and chip-remove actions without opening the select", (): void => {
+		vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+		const onClear = vi.fn<() => void>();
+		const onRemove = vi.fn<(value: string) => void>();
+		render(
+			<Select items={NO_OPTIONS}>
+				<SelectTrigger>
+					<SelectChips>
+						<SelectChip value="a" label="A" onRemove={onRemove} />
+					</SelectChips>
+					<SelectClear onClear={onClear} />
+				</SelectTrigger>
+			</Select>,
+			{ wrapper: UiKitTestProviders },
+		);
+		const remove = screen.getByRole("button", { name: "Remove a" });
+		fireEvent.pointerDown(remove);
+		fireEvent.click(remove);
+		expect(onRemove).toHaveBeenCalledWith("a");
+		const clear = screen.getByRole("button", { name: "Clear selection" });
+		fireEvent.pointerDown(clear);
+		fireEvent.click(clear);
+		expect(onClear).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole("listbox")).toBeNull();
+	});
+
 	it("lets a part-level prop override the Root's labels", (): void => {
 		vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 		render(
@@ -110,6 +136,12 @@ describe("Select labels", () => {
 	it("reads the provider's select copy outside a Select (clear-all lives beside the trigger)", (): void => {
 		render(<SelectClearAll onClearAll={noop} />, { wrapper: UiKitTestProviders });
 		expect(screen.getByRole("button", { name: UI_KIT_LABELS_EN.select.clearAll })).toBeTruthy();
+	});
+
+	it("throws for a part that needs its Select when there is none", (): void => {
+		expect((): void => {
+			renderHook(useSelectContext);
+		}).toThrow("Select parts must be rendered inside <Select>.");
 	});
 
 	it("describes selections for the live region with the supplied labels", (): void => {

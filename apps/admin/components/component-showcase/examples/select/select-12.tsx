@@ -23,7 +23,7 @@ const items: readonly Fruit[] = [
 const NO_FRUITS: string[] = [];
 
 /** The trigger's summary of a multi-selection: a prompt, the one label, or a count. */
-function describeFruits(values: readonly string[]): string {
+export function describeFruits(values: readonly string[]): string {
 	const [first, ...rest] = values;
 	if (first === undefined) {
 		return "Select fruits";

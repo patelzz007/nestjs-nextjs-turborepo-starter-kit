@@ -16,7 +16,7 @@ import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { toastMessage } from "@workspace/ui/components/toast";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { BACKUP_CODE_LENGTH, normalizeBackupCodeInput, TOTP_CODE_LENGTH, type TwoFactorSetupResponse } from "@workspace/shared";
-import { useCallback, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { MfaRecoveryRequestPanel } from "./recovery-request-panel";
 import { PasskeysSection } from "../passkeys/passkeys-section";
@@ -62,13 +62,14 @@ function TwoFactorSetupPanel(): JSX.Element {
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState<string | null>(null);
 	const [backupCodes, setBackupCodes] = useState<readonly string[]>([]);
-	const [secret, setSecret] = useState<string | null>(null);
-	/** The `otpauth://` key URI of the pending setup — drawn here as the QR code (the kit's `QrCode`, from the shared encoder). */
-	const [otpAuthUrl, setOtpAuthUrl] = useState<string | null>(null);
+	/**
+	 * The setup waiting for its first code: the manual-entry secret and its `otpauth://` key URI (drawn as the QR
+	 * code by the kit's `QrCode`). Both arrive and clear together, so they are one value.
+	 */
+	const [pendingSetup, setPendingSetup] = useState<Pick<TwoFactorSetupResponse, "secret" | "otpAuthUrl"> | null>(null);
 
 	const applySetupResponse = useCallback((response: Pick<TwoFactorSetupResponse, "secret" | "otpAuthUrl" | "backupCodes">): void => {
-		setSecret(response.secret);
-		setOtpAuthUrl(response.otpAuthUrl);
+		setPendingSetup({ secret: response.secret, otpAuthUrl: response.otpAuthUrl });
 		setBackupCodes(response.backupCodes);
 		setSavedCodesConfirmed(false);
 		setToken("");
@@ -108,11 +109,8 @@ function TwoFactorSetupPanel(): JSX.Element {
 		setSavedCodesConfirmed(checked === true);
 	}, []);
 
+	// Copy and Download are disabled until the setup answered with codes.
 	const handleCopyBackupCodes = useCallback((): void => {
-		if (backupCodes.length === 0) {
-			return;
-		}
-
 		void navigator.clipboard.writeText(backupCodes.join("\n")).then((): void => {
 			toastMessage.success({
 				title: "Backup codes copied",
@@ -122,9 +120,6 @@ function TwoFactorSetupPanel(): JSX.Element {
 	}, [backupCodes]);
 
 	const handleDownloadBackupCodes = useCallback((): void => {
-		if (backupCodes.length === 0) {
-			return;
-		}
 		downloadBackupCodes(backupCodes);
 	}, [backupCodes]);
 
@@ -135,8 +130,7 @@ function TwoFactorSetupPanel(): JSX.Element {
 			void catchCaught(
 				enableMutation.mutateAsync({ token }).then((response): void => {
 					setMessage(response.data.message);
-					setSecret(null);
-					setOtpAuthUrl(null);
+					setPendingSetup(null);
 					setBackupCodes([]);
 					setToken("");
 					setSavedCodesConfirmed(false);
@@ -208,7 +202,7 @@ function TwoFactorSetupPanel(): JSX.Element {
 				</p>
 			) : null}
 
-			{otpAuthUrl === null ? (
+			{pendingSetup === null ? (
 				<Button type="button" onClick={handleStartSetup} loading={setupMutation.isPending}>
 					Set up authenticator app
 				</Button>
@@ -216,13 +210,11 @@ function TwoFactorSetupPanel(): JSX.Element {
 				<div className="space-y-4">
 					<p className="text-sm text-muted-foreground">Scan this QR code with Microsoft Authenticator or another TOTP app.</p>
 					<div className="flex justify-center">
-						<QrCode value={otpAuthUrl} label="2FA QR code" />
+						<QrCode value={pendingSetup.otpAuthUrl} label="2FA QR code" />
 					</div>
-					{secret !== null ? (
-						<p className="text-center text-xs text-muted-foreground">
-							Manual entry key: <code className="rounded bg-muted px-2 py-1 font-mono">{secret}</code>
-						</p>
-					) : null}
+					<p className="text-center text-xs text-muted-foreground">
+						Manual entry key: <code className="rounded bg-muted px-2 py-1 font-mono">{pendingSetup.secret}</code>
+					</p>
 					<div className="space-y-3">
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<p className="text-sm font-medium">Backup codes</p>
@@ -251,8 +243,7 @@ function TwoFactorSetupPanel(): JSX.Element {
 					</div>
 					<form className="space-y-3" onSubmit={handleEnable}>
 						<div className="space-y-2">
-							<Label htmlFor="two-factor-token">Verification code</Label>
-							<Input id="two-factor-token" inputMode="numeric" maxLength={TOTP_CODE_LENGTH} value={token} onChange={handleTokenChange} />
+							<Input id="two-factor-token" label="Verification code" inputMode="numeric" maxLength={TOTP_CODE_LENGTH} value={token} onChange={handleTokenChange} />
 						</div>
 						<Button type="submit" loading={enableMutation.isPending} disabled={!canSubmitEnable}>
 							Enable 2FA
@@ -267,14 +258,13 @@ function TwoFactorSetupPanel(): JSX.Element {
 					<p className="text-sm text-muted-foreground">Confirm your password and current authenticator or backup code to generate a new secret and backup codes.</p>
 				</div>
 				<div className="space-y-2">
-					<Label htmlFor="rotate-password">Password</Label>
-					<PasswordInput id="rotate-password" value={rotatePassword} onChange={handleRotatePasswordChange} />
+					<PasswordInput id="rotate-password" label="Password" value={rotatePassword} onChange={handleRotatePasswordChange} />
 				</div>
 				{rotateUseBackupCode ? (
 					<div className="space-y-2">
-						<Label htmlFor="rotate-backup-code">Current backup code</Label>
 						<Input
 							id="rotate-backup-code"
+							label="Current backup code"
 							autoComplete="one-time-code"
 							placeholder={`${String(BACKUP_CODE_LENGTH)}-character backup code`}
 							maxLength={BACKUP_CODE_LENGTH}
@@ -288,8 +278,14 @@ function TwoFactorSetupPanel(): JSX.Element {
 					</div>
 				) : (
 					<div className="space-y-2">
-						<Label htmlFor="rotate-token">Current authenticator code</Label>
-						<Input id="rotate-token" inputMode="numeric" maxLength={TOTP_CODE_LENGTH} value={rotateToken} onChange={handleRotateTokenChange} />
+						<Input
+							id="rotate-token"
+							label="Current authenticator code"
+							inputMode="numeric"
+							maxLength={TOTP_CODE_LENGTH}
+							value={rotateToken}
+							onChange={handleRotateTokenChange}
+						/>
 						<Button type="button" variant="link" className="h-auto justify-start p-0 text-sm" onClick={handleRotateUseBackupCode}>
 							Use a backup code instead
 						</Button>
@@ -305,20 +301,14 @@ function TwoFactorSetupPanel(): JSX.Element {
 	);
 }
 
+/** The message is consumed on first read, so a second run of the effect (Strict Mode) finds nothing to show. */
 function useEnrollmentMessageToast(): void {
-	const handledRef = useRef(false);
-
 	useEffect((): void => {
-		if (handledRef.current) {
-			return;
-		}
-
 		const enrollmentMessage = consumeEnrollmentMessage();
 		if (enrollmentMessage === null) {
 			return;
 		}
 
-		handledRef.current = true;
 		toastMessage.info({
 			title: "Action required",
 			description: enrollmentMessage,

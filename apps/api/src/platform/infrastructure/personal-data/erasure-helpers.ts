@@ -8,12 +8,10 @@ import {
 	type ErasureSubject,
 	type PersonalDataEraser,
 } from "../../application/personal-data/personal-data-erasure.registry";
-import type { SystemDatabaseContext } from "../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../prisma/system-operation-runner";
 
 /** The transaction method an eraser or blocker needs. */
-export interface ErasureSystemTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, handler: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
+export type ErasureSystemTransactions = SystemOperationRunner;
 
 /**
  * A context's eraser (ADR 077) from the work it does on its own tables, run in one transaction under the

@@ -54,7 +54,8 @@ export function parseNameStatus(output: string): readonly ChangedFile[] {
 		if (groups?.path === undefined) {
 			return [];
 		}
-		return [{ path: groups.path, status: STATUS_BY_LETTER[groups.letter ?? ""] ?? "modified" }];
+		// The pattern requires the letter whenever it gives a path.
+		return [{ path: groups.path, status: STATUS_BY_LETTER[[groups.letter].join("")] ?? "modified" }];
 	});
 }
 

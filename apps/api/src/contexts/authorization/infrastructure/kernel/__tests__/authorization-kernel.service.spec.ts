@@ -211,6 +211,24 @@ describe("AuthorizationKernelService", () => {
 			expect(await kernel.can(tenantRequest({ resourceId: "r-2", resourceAttributes: { locationId: STORE_2 } }))).toBe("DENY");
 			expect(await kernel.can(tenantRequest())).toBe("DENY");
 		});
+
+		it("decides a store-level request that names no record by its store alone", async () => {
+			mocks.verify.mockResolvedValue(memberOf(ORG_A));
+			mocks.readFacts.mockResolvedValue(facts({ rolePermissions: [READ_REWARD], stores: StoreScope.of([STORE_1]) }));
+			const kernel = createKernel();
+
+			expect(await kernel.can(tenantRequest({ resourceAttributes: { locationId: STORE_1 } }))).toBe("ALLOW");
+			expect(await kernel.can(tenantRequest({ resourceAttributes: { locationId: STORE_2 } }))).toBe("DENY");
+		});
+
+		it("names an approved support grant as the tenant standing it verified", async () => {
+			mocks.verify.mockResolvedValue({ ...memberOf(ORG_A), supportAccessGrantId: "grant-1" });
+			mocks.readFacts.mockResolvedValue(facts({ rolePermissions: [READ_REWARD] }));
+
+			const result = await createKernel().explain(tenantRequest());
+
+			expect(result.evaluation).toContainEqual({ source: "relationship", effect: "NO_MATCH", reason: "Verified an approved support grant", details: { tenantId: ORG_A } });
+		});
 	});
 
 	describe("authorize()", () => {

@@ -10,8 +10,8 @@ import type { PrismaOwnMembershipsReadRepository } from "../persistence/prisma-o
 /** Route-key resolution and the member-wide tenant reads, over the tenant context service. */
 export class TenantDirectoryAdapter implements TenantDirectoryPort, TenantContextReadPort {
 	public constructor(
-		private readonly context: TenantContextService,
-		private readonly ownMemberships: PrismaOwnMembershipsReadRepository,
+		private readonly context: Pick<TenantContextService, "resolveTenantIdBySlug" | "resolveBySlug" | "assertAccessibleLocation" | "getContext">,
+		private readonly ownMemberships: Pick<PrismaOwnMembershipsReadRepository, "list">,
 	) {}
 
 	public async resolveTenantId(routeKey: string): Promise<string> {

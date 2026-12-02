@@ -1,6 +1,6 @@
 "use client";
 
-import { KANBAN_ACCEPTANCE_CRITERIA_LIMIT, KANBAN_CHECKLIST_TITLE_MAX_LENGTH, KANBAN_STEP_LIMIT, KANBAN_STEP_MAX_DEPTH, type KanbanPerson } from "@workspace/shared";
+import { itemAt, KANBAN_ACCEPTANCE_CRITERIA_LIMIT, KANBAN_CHECKLIST_TITLE_MAX_LENGTH, KANBAN_STEP_LIMIT, KANBAN_STEP_MAX_DEPTH, type KanbanPerson } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Input } from "@workspace/ui/components/input";
@@ -12,11 +12,14 @@ import { KANBAN_STEP_DEPTH_LABEL } from "../lib/kanban-display";
 import { moveRow, newCriterionRow, newStepRow, normalizeStepDepths, type KanbanCriterionRowValues, type KanbanStepRowValues } from "../lib/kanban-task-form";
 import { KanbanAssigneeSelect } from "./kanban-pickers";
 
+/** The depth "above" the first step: nothing, so it can never be indented. */
+const NO_ROW_ABOVE = -1;
+
 /** How far each step level is indented. */
 const INDENT_CLASS: readonly string[] = ["", "pl-6"];
 
 function depthLabel(depth: number): string {
-	return KANBAN_STEP_DEPTH_LABEL.at(depth) ?? "Step";
+	return itemAt(KANBAN_STEP_DEPTH_LABEL, depth, "Step");
 }
 
 interface StepRowEditorProps {
@@ -29,7 +32,8 @@ interface StepRowEditorProps {
 	readonly onChange: (index: number, row: KanbanStepRowValues) => void;
 	readonly onMove: (index: number, step: -1 | 1) => void;
 	readonly onRemove: (index: number) => void;
-	readonly onAddBelow: (index: number) => void;
+	/** Adds a step one level under the row at `index`, whose depth is `depth`. */
+	readonly onAddBelow: (index: number, depth: number) => void;
 }
 
 function StepRowEditor({ row, index, count, previousDepth, people, onChange, onMove, onRemove, onAddBelow }: StepRowEditorProps): React.JSX.Element {
@@ -68,8 +72,8 @@ function StepRowEditor({ row, index, count, previousDepth, people, onChange, onM
 		onRemove(index);
 	}, [index, onRemove]);
 	const handleAddBelow = React.useCallback((): void => {
-		onAddBelow(index);
-	}, [index, onAddBelow]);
+		onAddBelow(index, row.depth);
+	}, [index, onAddBelow, row.depth]);
 	const name = row.title.length > 0 ? row.title : `${label} ${String(index + 1)}`;
 
 	return (
@@ -162,10 +166,9 @@ export function KanbanStepEditor({ rows, onChange, people }: KanbanStepEditorPro
 		[commit, rows],
 	);
 	const handleAddBelow = React.useCallback(
-		(index: number): void => {
-			const parent = rows.at(index);
+		(index: number, depth: number): void => {
 			const next = [...rows];
-			next.splice(index + 1, 0, newStepRow((parent?.depth ?? 0) + 1));
+			next.splice(index + 1, 0, newStepRow(depth + 1));
 			commit(next);
 		},
 		[commit, rows],
@@ -186,7 +189,8 @@ export function KanbanStepEditor({ rows, onChange, people }: KanbanStepEditorPro
 							row={row}
 							index={index}
 							count={rows.length}
-							previousDepth={rows.at(index - 1)?.depth ?? -1}
+							// The last of the rows before this one; the first row has none above it.
+							previousDepth={rows.slice(0, index).at(-1)?.depth ?? NO_ROW_ABOVE}
 							people={people}
 							onChange={handleRowChange}
 							onMove={handleMove}

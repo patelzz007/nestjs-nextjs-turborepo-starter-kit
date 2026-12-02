@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createProxyRefreshCooldown, type ProxyRefreshResult } from "../proxy-refresh";
+import { createProxyRefreshCooldown, logProxyRefresh, type ProxyRefreshResult } from "../proxy-refresh";
 
 const TRANSIENT: ProxyRefreshResult = { ok: false, status: 503, setCookies: [] };
 const DEAD: ProxyRefreshResult = { ok: false, status: 401, setCookies: [] };
@@ -17,7 +17,25 @@ function clock(): { readonly now: () => number; readonly advance: (ms: number) =
 	};
 }
 
+describe("logProxyRefresh under NODE_ENV=test", () => {
+	it("writes nothing, so proxy tests stay quiet", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation((): void => undefined);
+
+		logProxyRefresh({ app: "admin", pathname: "/users", status: 200, elapsedMs: 1, outcome: "refreshed", rotatedCookieCount: 2 });
+
+		expect(warn).not.toHaveBeenCalled();
+		warn.mockRestore();
+	});
+});
+
 describe("createProxyRefreshCooldown", () => {
+	it("runs with the library's own cooldown and circuit defaults when given no options", async () => {
+		const attempt = vi.fn<(token: string) => Promise<ProxyRefreshResult>>().mockResolvedValue(ROTATED);
+		const refresh = createProxyRefreshCooldown(attempt);
+
+		await expect(refresh("token")).resolves.toEqual(ROTATED);
+	});
+
 	it("cools down only the refresh token that failed — another member's refresh still runs", async () => {
 		const attempt = vi.fn<(token: string) => Promise<ProxyRefreshResult>>().mockResolvedValueOnce(TRANSIENT).mockResolvedValueOnce(ROTATED);
 		const refresh = createProxyRefreshCooldown(attempt, { cooldownMs: COOLDOWN_MS, now: clock().now });

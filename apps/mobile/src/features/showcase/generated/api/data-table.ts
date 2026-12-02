@@ -201,7 +201,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			},
 			{
 				name: "onCellEdit",
-				type: "((rowIndex: number, columnId: string, value: string | number | boolean | null, row: TData) => void)",
+				type: "((rowIndex: number, columnId: string, value: DataTableEditedCell, row: TData) => void)",
 				defaultValue: null,
 				description: "An edit, with the row it belongs to: write it back by the row's id.",
 				required: false,

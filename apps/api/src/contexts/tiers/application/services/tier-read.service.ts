@@ -37,24 +37,22 @@ function platformDayOf(at: EpochMs): string {
 	return new Intl.DateTimeFormat(DAY_KEY_LOCALE, { timeZone: PLATFORM_DISPLAY_REGION.timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 }
 
-/** Drop-offs folded into one per platform day (the day's first moment), the first `days` days. */
+/** Drop-offs (oldest first) folded into one per platform day (the day's first moment), the first `days` days. */
 export function dropOffsByDay(dropOffs: readonly DropOff[], days: number): readonly TierDropOff[] {
-	const byDay: TierDropOff[] = [];
-	let lastDay: string | null = null;
+	const byDay = new Map<string, TierDropOff>();
 	for (const dropOff of dropOffs) {
 		const day = platformDayOf(dropOff.at);
-		const last = byDay.at(-1);
-		if (day === lastDay && last !== undefined) {
-			byDay.splice(-1, 1, { on: last.on, count: last.count + dropOff.count });
+		const sameDay = byDay.get(day);
+		if (sameDay !== undefined) {
+			byDay.set(day, { on: sameDay.on, count: sameDay.count + dropOff.count });
 			continue;
 		}
-		if (byDay.length === days) {
+		if (byDay.size === days) {
 			break;
 		}
-		byDay.push({ on: dropOff.at, count: dropOff.count });
-		lastDay = day;
+		byDay.set(day, { on: dropOff.at, count: dropOff.count });
 	}
-	return byDay;
+	return [...byDay.values()];
 }
 
 /** The warning as the customer sees it: where they fall, when, and how many more counted redemptions keep the tier. */

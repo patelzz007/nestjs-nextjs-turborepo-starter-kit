@@ -9,7 +9,7 @@ import { filterMoveDestinations } from "../filters-chip";
 import { createFilterGroup, createFilterQuery, createFilterRule, findFilterNode, findFilterRule, flattenFilterRules } from "../filters-query";
 import { FiltersHarness, stubFiltersDom } from "@workspace/ui/testing/filters-test-utils";
 import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
-import type { FilterChangeDetails, FilterEmptyStateContext, FilterNode, FilterQuery, FilterRule } from "../filters-types";
+import type { FilterChangeDetails, FilterEmptyStateContext, FilterField, FilterNode, FilterQuery, FilterRule } from "../filters-types";
 
 type ChangeSpy = (query: FilterQuery, details: FilterChangeDetails) => void;
 
@@ -152,6 +152,45 @@ describe("FiltersAdvancedPanel (inline)", () => {
 		expect(committed?.value).toEqual([20, 9]);
 		expect(screen.getByRole("button", { name: "1 row needs attention" })).toBeTruthy();
 		expect(screen.getByRole("button", { name: /^Age:/u }).getAttribute("aria-invalid")).toBe("true");
+	});
+
+	it("jumps to the issue, runs a field's own validation, and clears everything", (): void => {
+		const onChange = vi.fn<ChangeSpy>();
+		const fields: readonly FilterField[] = [
+			{ id: "code", label: "Code", type: "text", validate: ({ value }): string | null => (value === "bad" ? "Not a code" : null) },
+			{ id: "status", label: "Status", type: "select", options: [{ value: "open", label: "Open" }] },
+		];
+		const query = createFilterQuery([
+			createFilterRule({ id: "c", path: ["code"], operator: "contains", value: "ok" }),
+			// A rule whose field the schema no longer has.
+			createFilterRule({ id: "x", path: ["gone"], operator: "is", value: "x" }),
+		]);
+		render(<FiltersHarness variant="advanced" advancedMode="inline" fields={fields} initialQuery={query} onChange={onChange} />);
+
+		fireEvent.click(screen.getByRole("button", { name: /^Code:/u }));
+		fireEvent.change(screen.getByRole("textbox", { name: "Code" }), { target: { value: "bad" } });
+		fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+		const jump = screen.getByRole("button", { name: "1 row needs attention" });
+		fireEvent.click(jump);
+		expect(document.activeElement?.getAttribute("aria-invalid")).toBe("true");
+
+		fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+		expect(flattenFilterRules(lastChange(onChange))).toHaveLength(0);
+	});
+
+	it("keeps a rule when its attribute is picked again, and draws a disabled panel", (): void => {
+		const onChange = vi.fn<ChangeSpy>();
+		const { rerender } = render(<FiltersHarness variant="advanced" advancedMode="inline" initialQuery={NESTED} onChange={onChange} />);
+		fireEvent.click(screen.getByRole("button", { name: "Status" }));
+		const option = screen.getAllByRole("option").find((candidate: HTMLElement): boolean => candidate.textContent.startsWith("Status"));
+		if (option === undefined) {
+			throw new Error("the attribute picker lists no Status");
+		}
+		fireEvent.click(option);
+		expect(onChange).not.toHaveBeenCalled();
+
+		rerender(<FiltersHarness variant="advanced" advancedMode="inline" initialQuery={NESTED} onChange={onChange} disabled />);
+		expect(screen.getByRole("group", { name: "Advanced filter" }).className).toContain("opacity");
 	});
 
 	it("renders a consumer empty state with the footer's actions", (): void => {

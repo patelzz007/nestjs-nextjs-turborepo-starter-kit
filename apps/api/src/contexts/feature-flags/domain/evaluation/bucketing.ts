@@ -7,13 +7,13 @@ export const BUCKETS = 100;
 
 const FNV_OFFSET_BASIS = 2_166_136_261;
 const FNV_PRIME = 16_777_619;
-const NO_CODE_POINT = 0;
 
 /** The bucket (0–99) of `id` under `seed`. */
 export function bucketOf(seed: string, id: string): number {
 	let hash = FNV_OFFSET_BASIS;
+	// Iterating a string yields whole characters, so each has a code point (`Number` only narrows the type).
 	for (const character of `${seed}:${id}`) {
-		hash = Math.imul(hash ^ (character.codePointAt(0) ?? NO_CODE_POINT), FNV_PRIME) >>> 0;
+		hash = Math.imul(hash ^ Number(character.codePointAt(0)), FNV_PRIME) >>> 0;
 	}
 	return hash % BUCKETS;
 }

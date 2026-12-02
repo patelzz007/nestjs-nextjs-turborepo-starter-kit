@@ -16,6 +16,14 @@ describe("formatSummaryTable", () => {
 		]);
 	});
 
+	it("leaves the description blank for a phase it doesn't know", () => {
+		expect(
+			formatSummaryTable([{ phase: "Z", target: "api", medianMs: 1, runs: 1 }])
+				.split("\n")
+				.at(-1),
+		).toBe("Z      api     1          1");
+	});
+
 	it("prints only the header for no measurements", () => {
 		expect(formatSummaryTable([]).split("\n")).toEqual(["Phase  Target  Median ms  Runs  What", "-----  ------  ---------  ----  ----"]);
 	});

@@ -8,6 +8,7 @@ import { Gantt, type GanttApi, type GanttColumn, type GanttColumnContext, type G
 import { GanttNav, GanttToolbar } from "@workspace/ui/components/gantt/gantt-nav";
 import type { GanttClock, GanttEvent, GanttInteractions, GanttResource } from "@workspace/ui/components/gantt/gantt-types";
 import { GanttView } from "@workspace/ui/components/gantt/gantt-view";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import { addDays, parseISO, startOfDay, startOfWeek } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import type * as React from "react";
@@ -61,7 +62,7 @@ const OWNER_AVATARS: ReadonlyMap<string, string> = new Map<string, string>([
 
 /** First + last initial from an owner name, used as the avatar fallback -
  *  "Ada Lovelace" reads "AL", "Unassigned" reads "UN". */
-function ownerInitials(name: string): string {
+export function ownerInitials(name: string): string {
 	const [first, ...rest] = name
 		.trim()
 		.split(/\s+/)
@@ -201,7 +202,7 @@ function buildColumns(meta: ReadonlyMap<string, TaskMeta>): readonly GanttColumn
 }
 
 /** Appends a new leaf row under the given group, leaving every other group untouched. */
-function appendChild(resources: readonly GanttResource[], groupId: string, child: GanttResource): readonly GanttResource[] {
+export function appendChild(resources: readonly GanttResource[], groupId: string, child: GanttResource): readonly GanttResource[] {
 	return resources.map((group: GanttResource): GanttResource => (group.id === groupId ? { ...group, children: [...(group.children ?? []), child] } : group));
 }
 
@@ -218,10 +219,7 @@ export function Gantt5Example(): React.JSX.Element {
 	// Append a new task as its own row under the Launch phase, register its
 	// Owner/Status, and drop a not-started bar on its row.
 	const addTask = useCallback((): void => {
-		const api = apiRef.current;
-		if (api === null) {
-			return;
-		}
+		const api = requireCurrent(apiRef, "status report");
 		const n = addedRef.current + 1;
 		addedRef.current = n;
 		const id = `task-${String(n)}`;

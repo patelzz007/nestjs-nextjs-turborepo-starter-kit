@@ -224,6 +224,32 @@ describe("HealthService", () => {
 		it("throws 503 while starting up", async () => {
 			await expect(createService().deepHealthCheck()).rejects.toBeInstanceOf(DependencyUnavailableError);
 		});
+
+		it("reports a disconnected database, and a module without a report as healthy with no details", async () => {
+			const service = createService([{ name: "cache", indicator: indicator(true), critical: false }]);
+			service.markReady();
+			queryRaw.mockRejectedValue(new Error("down"));
+
+			await expect(service.deepHealthCheck()).resolves.toMatchObject({ db: "disconnected", modules: [{ name: "cache", healthy: true, details: {} }] });
+		});
+	});
+
+	describe("readiness reports", () => {
+		it("shows an indicator whose report fails as such, without failing the probe", async () => {
+			const flaky: ModuleHealthIndicator = { isHealthy: () => Promise.resolve(true), getReport: () => Promise.reject(new Error("stats down")) };
+			const service = createService([{ name: "queue", indicator: flaky, critical: false }]);
+			service.markReady();
+
+			expect((await service.readiness()).checks).toContainEqual({ name: "queue", status: "up", critical: false, details: { error: "Health report failed" } });
+		});
+
+		it("carries a failing critical indicator's report into the 503 it answers", async () => {
+			const authorization: ModuleHealthIndicator = { isHealthy: () => Promise.resolve(false), getReport: () => Promise.resolve({ systemRoles: 0 }) };
+			const service = createService([{ name: "authorization", indicator: authorization, critical: true }]);
+			service.markReady();
+
+			expect((await readinessFailure(service)).details?.checks).toContainEqual({ name: "authorization", status: "down", critical: true, details: { systemRoles: 0 } });
+		});
 	});
 });
 

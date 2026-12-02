@@ -119,6 +119,26 @@ Never hardcode business labels inside generic components.
 - After a kit change, run `pnpm kit:compare ../nextjs-admin-dashboard-layout`, copy the change across with `--sync`, then run the dashboard's format, typecheck, lint and tests. Never add a mapping to hide code that differs ([Kit compare](../docs/technical/tooling/kit-compare.md)).
 - Showcase examples link only to routes both apps have (`ROUTES.home`, `ROUTES.analytics.index`, `ROUTES.account.*`) or to the showcase (`SHOWCASE_ROUTES`).
 
+## Form field labels — floating, on every platform
+
+A labelled form field names itself through its control, and the label floats: it rests inside the empty box at the size of the text the field will hold, and rises onto the border (through a gap cut to its width, so it works on any surface) on focus or once the field holds a value. The placeholder shows only while the field has focus.
+
+```tsx
+// ❌ DON'T — a separate label above the box; it no longer matches every other field
+<Label htmlFor="email">Email</Label>
+<Input id="email" value={email} onChange={handleEmailChange} />
+
+// ✅ DO — the control takes the label (web)
+<Input id="email" label="Email" value={email} onChange={handleEmailChange} />
+
+// ✅ DO — mobile: TextField floats by default; a hand-built field opts in
+<Field label="Email" labelPlacement="floating"><Input value={email} onChange={setEmail} /></Field>
+```
+
+- Web: `Input`, `Textarea`, `PasswordInput`, `SelectTrigger`, `DatePicker`, `NativeSelect`, `InputGroup` (`label` + `htmlFor`) and `ComboboxInput` take `label`; all draw `FloatingLabelFrame`. With a label, `className` styles the outlined box and `controlClassName` the typed text.
+- Mobile: `Field` `labelPlacement="floating"` hands the label to the `Input` inside it (so `Textarea` and `PasswordInput` too); `TextField` defaults to it.
+- Checkboxes, radios, switches and choice cards keep their label beside the control. A box with no visible label (a search, a table filter) uses `aria-label` or a screen-reader-only `Label`.
+
 ## Production polish
 
 ```text

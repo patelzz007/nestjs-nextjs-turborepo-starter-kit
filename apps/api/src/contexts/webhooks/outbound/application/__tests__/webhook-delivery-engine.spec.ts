@@ -206,6 +206,65 @@ describe("WebhookDeliveryEngine", () => {
 			]);
 		});
 
+		it("cancels a delivery whose event is no longer kept", async () => {
+			const deliveryId = await queuedDelivery();
+			store.eventRows.delete(EVENT_ID);
+
+			expect(await engine.deliver(deliveryId, TENANT_ID)).toBe("cancelled");
+			expect(store.deliveries.delivery(deliveryId)).toMatchObject({ status: "CANCELLED", lastError: "The event is no longer kept." });
+		});
+
+		it("logs a delivery that failed outright for a background caller, answering nothing", async () => {
+			const deliveryId = await queuedDelivery();
+			store.deliveries.findById = (): ReturnType<typeof store.deliveries.findById> => Promise.reject(new Error("database down"));
+
+			await expect(engine.deliverSafely(deliveryId)).resolves.toBeNull();
+		});
+
+		it("records the outcome without touching an endpoint removed while the request was in flight", async () => {
+			const deliveryId = await queuedDelivery();
+			const send = sender.send.bind(sender);
+			sender.send = (...args: Parameters<typeof send>): ReturnType<typeof send> => {
+				store.endpointRows.delete(ENDPOINT_A);
+				return send(...args);
+			};
+
+			expect(await engine.deliver(deliveryId, TENANT_ID)).toBe("sent");
+			expect(store.deliveries.delivery(deliveryId)?.status).toBe("SUCCEEDED");
+			expect(store.endpointRows.has(ENDPOINT_A)).toBe(false);
+		});
+
+		it("gives up on the endpoint's failure streak after losing every compare-and-set to member changes", async () => {
+			const deliveryId = await queuedDelivery();
+			let saves = 0;
+			store.save = (): Promise<boolean> => {
+				saves += 1;
+				return Promise.resolve(false);
+			};
+
+			expect(await engine.deliver(deliveryId, TENANT_ID)).toBe("sent");
+			expect(saves).toBeGreaterThan(1);
+			expect(store.deliveries.delivery(deliveryId)?.status).toBe("SUCCEEDED");
+		});
+
+		it("turns a failing endpoint off without a notice when its tenant has no owners to tell", async () => {
+			seedEndpoint(store, secrets, ENDPOINT_A, { consecutiveFailures: WEBHOOK_ENDPOINT_AUTO_DISABLE_THRESHOLD - 1 });
+			await appendSale();
+			const [deliveryId] = await engine.fanOut(EVENT_ID, TENANT_ID);
+			const row = deliveryId === undefined ? undefined : store.deliveries.delivery(deliveryId);
+			if (deliveryId === undefined || row === undefined) {
+				throw new Error("no delivery queued");
+			}
+			store.deliveryRows.set(deliveryId, { ...row, status: "FAILED", attempts: WEBHOOK_DELIVERY_RETRY_POLICY.maxAttempts - 1 });
+			sender.answer = FAILED_SEND;
+			store.owners = null;
+
+			await engine.deliver(deliveryId, TENANT_ID);
+
+			expect(store.endpointRows.get(ENDPOINT_A)?.status).toBe("DISABLED");
+			expect(store.notifications).toEqual([]);
+		});
+
 		it("resets the failure streak on a success", async () => {
 			seedEndpoint(store, secrets, ENDPOINT_A, { consecutiveFailures: 3 });
 			await appendSale();

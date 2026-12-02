@@ -13,7 +13,6 @@ import { AccessHierarchyRow } from "@/contexts/authorization/components/access-h
 import { AccessPermissionTree } from "@/contexts/authorization/components/access-permission-tree";
 import { UserDetailButton } from "@/contexts/identity";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { ListPager } from "@workspace/ui/components/list-pager";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
@@ -136,10 +135,9 @@ export function UserAccessPanel({ userId, user, initialGrantsPage }: UserAccessP
 		setAssignRoleId(value);
 	}, []);
 
+	// Assign stays disabled until a role is picked, so a click always carries one.
 	const handleAssignRoleClick = React.useCallback((): void => {
-		if (assignRoleId.length > 0) {
-			assignRole.mutate({ userId, roleId: assignRoleId });
-		}
+		assignRole.mutate({ userId, roleId: assignRoleId });
 	}, [assignRole, assignRoleId, userId]);
 
 	const handleToggleDirectPermission = React.useCallback(
@@ -216,8 +214,14 @@ export function UserAccessPanel({ userId, user, initialGrantsPage }: UserAccessP
 							{canManageRoles ? (
 								<div className="flex flex-wrap items-end gap-3 border-t border-dashed pt-4">
 									<div className="min-w-[200px] flex-1 space-y-1">
-										<Label htmlFor="assign-role">Add role</Label>
-										<RolePicker id="assign-role" value={assignRoleId} onChange={handleAssignRoleChange} excludedRoleIds={assignedRoleIds} enabled={canListRoles} />
+										<RolePicker
+											id="assign-role"
+											label="Add role"
+											value={assignRoleId}
+											onChange={handleAssignRoleChange}
+											excludedRoleIds={assignedRoleIds}
+											enabled={canListRoles}
+										/>
 									</div>
 									<UserDetailButton type="button" disabled={assignRoleId.length === 0 || assignRole.isPending} onClick={handleAssignRoleClick}>
 										Assign role

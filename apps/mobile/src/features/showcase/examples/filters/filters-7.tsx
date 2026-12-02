@@ -5,6 +5,7 @@ import type { FilterBarField } from "@workspace/ui-native/lib/filters";
 import * as React from "react";
 import { View } from "react-native";
 
+import { lookupOr } from "../example-support";
 import { scalarText } from "./filters-sample";
 
 interface Staff {
@@ -30,6 +31,8 @@ const TEAMS: readonly { readonly value: string; readonly label: string }[] = [
 	{ value: "design", label: "Design" },
 ];
 
+const TEAM_LABELS: Readonly<Record<string, string>> = Object.fromEntries(TEAMS.map((team): [string, string] => [team.value, team.label]));
+
 const FIELDS: readonly FilterBarField[] = [
 	{ id: "name", label: "Name", type: "text" },
 	{ id: "team", label: "Team", type: "multiselect", options: TEAMS },
@@ -38,7 +41,7 @@ const FIELDS: readonly FilterBarField[] = [
 
 const COLUMNS: readonly DataTableColumn<Staff>[] = [
 	{ id: "name", header: "Name", value: (row: Staff): string => row.name },
-	{ id: "team", header: "Team", width: "sm", value: (row: Staff): string => TEAMS.find((team) => team.value === row.team)?.label ?? row.team },
+	{ id: "team", header: "Team", width: "sm", value: (row: Staff): string => lookupOr(TEAM_LABELS, row.team, row.team) },
 	{ id: "role", header: "Role", width: "sm", value: (row: Staff): string => row.role },
 	{ id: "years", header: "Years", width: "sm", align: "end", value: (row: Staff): string => String(row.years) },
 ];

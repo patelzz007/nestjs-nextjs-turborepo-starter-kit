@@ -61,7 +61,8 @@ export function parseFenceImages(fence: string, body: string): DocsImage[] {
 		if (url === undefined) {
 			throw new MediaEmbedSyntaxError(fence, `line ${String(lineIndex + 1)} is not an image (\`![alt](url)\`): ${line}`);
 		}
-		images.push({ src: rewriteImageUrl(url), alt: match?.groups?.alt ?? "" });
+		// The alt group always matches (possibly empty) once the url did; `join` reads it as a string.
+		images.push({ src: rewriteImageUrl(url), alt: [match?.groups?.alt].join("") });
 	}
 	return images;
 }
@@ -116,18 +117,12 @@ export function imageResizePayload(body: string, meta: string): MediaIslandPaylo
 export function remarkMediaEmbeds(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "code", (node: Code, index, parent) => {
-			if (parent === undefined || index === undefined) {
+			// Only a media fence is replaced (a code node always has a parent and an index; the types allow neither).
+			if (parent === undefined || index === undefined || (node.lang !== CAROUSEL_FENCE_LANGUAGE && node.lang !== IMAGE_RESIZE_FENCE_LANGUAGE)) {
 				return;
 			}
 			const meta = node.meta ?? "";
-			let payload: MediaIslandPayload;
-			if (node.lang === CAROUSEL_FENCE_LANGUAGE) {
-				payload = carouselPayload(node.value, meta);
-			} else if (node.lang === IMAGE_RESIZE_FENCE_LANGUAGE) {
-				payload = imageResizePayload(node.value, meta);
-			} else {
-				return;
-			}
+			const payload: MediaIslandPayload = node.lang === CAROUSEL_FENCE_LANGUAGE ? carouselPayload(node.value, meta) : imageResizePayload(node.value, meta);
 			const html: Html = { type: "html", value: renderMediaIsland(payload) };
 			parent.children.splice(index, 1, html);
 		});

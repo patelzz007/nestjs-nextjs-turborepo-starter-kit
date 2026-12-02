@@ -35,7 +35,8 @@ const items: readonly Item[] = [
 	},
 ];
 
-function formatItem(value: string): React.ReactNode {
+/** The trigger's label for a value: its item, or the raw value when it names no item. */
+export function formatItem(value: string): React.ReactNode {
 	const item = items.find((option) => option.value === value);
 	if (item === undefined) {
 		return value;

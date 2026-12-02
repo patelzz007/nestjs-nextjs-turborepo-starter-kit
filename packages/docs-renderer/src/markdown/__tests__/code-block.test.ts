@@ -37,6 +37,8 @@ describe("fence helpers", () => {
 		expect(fenceLanguage(code)).toBe("ts");
 		expect(codeSource(code)).toBe("a\nb");
 		expect(fenceLanguage(codeElement("x", []))).toBe("");
+		expect(fenceLanguage(codeElement("x", ["wide", "language-sh"]))).toBe("sh");
+		expect(fenceLanguage({ type: "element", tagName: "code", properties: {}, children: [] })).toBe("");
 	});
 
 	it("reads fence meta, defaulting to empty", () => {

@@ -1,4 +1,4 @@
-import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
+import { Inject, Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { nowEpochMs, type ApiPaginatedMeta, type ApiResponseMeta, type DataValue, type PaginatedServiceResult } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
@@ -53,8 +53,8 @@ type ResponseBody = SingleEnvelope | PaginatedEnvelope | DataValue;
 @Injectable()
 export class ResponseInterceptor implements NestInterceptor {
 	public constructor(
-		private readonly reflector: Reflector,
-		private readonly requestContext: RequestContextService,
+		@Inject(Reflector) private readonly reflector: Pick<Reflector, "get" | "getAllAndOverride">,
+		@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "resolveCorrelationId">,
 	) {}
 
 	public intercept(context: ExecutionContext, next: CallHandler<DataValue>): Observable<ResponseBody> {

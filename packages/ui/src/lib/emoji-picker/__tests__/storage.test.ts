@@ -20,6 +20,14 @@ describe("stored values", () => {
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
 
+	it("reads nothing when the browser refuses storage", (): void => {
+		vi.spyOn(Storage.prototype, "getItem").mockImplementation((): string | null => {
+			throw new DOMException("Storage is disabled", "SecurityError");
+		});
+
+		expect(readStoredValue("emoji-refused")).toBeNull();
+	});
+
 	it("re-reads after another tab's write", (): void => {
 		const listener = vi.fn();
 		const unsubscribe = subscribeStoredValue("emoji-tab", listener);

@@ -23,7 +23,8 @@ export function countryFlag(code: string): string | null {
 /** `MY` → `Malaysia` (in `locale`); the code itself when the platform does not know it. */
 export function countryName(code: string, locale = "en"): string {
 	try {
-		return new Intl.DisplayNames([locale], { type: "region", fallback: "code" }).of(code.toUpperCase()) ?? code;
+		// `fallback: "none"`: a well-formed code the platform does not know comes back undefined, and keeps its code here.
+		return new Intl.DisplayNames([locale], { type: "region", fallback: "none" }).of(code.toUpperCase()) ?? code;
 	} catch {
 		// `Intl` rejects malformed region codes (e.g. "T1") with a RangeError.
 		return code;

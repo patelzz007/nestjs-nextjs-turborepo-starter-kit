@@ -23,7 +23,7 @@ const LABEL_COLORS = [
 ];
 
 /** The label badge filled with the picked colour, its text in whichever ink reads on it. */
-function badgeStyleFor(color: string | null): React.CSSProperties {
+export function badgeStyleFor(color: string | null): React.CSSProperties {
 	const ink = color ? getForegroundColor(color) : null;
 	return { backgroundColor: color ?? undefined, color: ink ?? undefined };
 }

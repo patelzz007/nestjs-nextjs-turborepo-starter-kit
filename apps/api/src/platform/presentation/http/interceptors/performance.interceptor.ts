@@ -1,4 +1,4 @@
-import { Injectable, type NestInterceptor, type ExecutionContext, type CallHandler, Logger } from "@nestjs/common";
+import { Inject, Injectable, type NestInterceptor, type ExecutionContext, type CallHandler, Logger } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { FastifyRequest } from "fastify";
 import { type Observable, tap } from "rxjs";
@@ -20,7 +20,7 @@ export const SLOW_REQUEST_THRESHOLD_MS = 1000;
 export class PerformanceInterceptor implements NestInterceptor {
 	private readonly logger: Logger = new Logger(PerformanceInterceptor.name);
 
-	public constructor(private readonly reflector: Reflector) {}
+	public constructor(@Inject(Reflector) private readonly reflector: Pick<Reflector, "get">) {}
 
 	public intercept<T>(context: ExecutionContext, next: CallHandler<T>): Observable<T> {
 		if (isEventStreamRequest(context, this.reflector)) {

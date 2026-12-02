@@ -6,7 +6,7 @@ import FolderIcon from "lucide-react-native/icons/folder";
 import * as React from "react";
 import { Text, View } from "react-native";
 
-import { PORTRAITS } from "./table-sample";
+import { portraitOf } from "./table-sample";
 
 type Column = "project" | "status" | "team" | "due";
 
@@ -75,13 +75,7 @@ function Team({ project }: { readonly project: Project }): React.JSX.Element {
 	return (
 		<View className="flex-row items-center">
 			{project.team.map((name: string, position: number): React.JSX.Element => (
-				<Avatar
-					key={name}
-					name={name}
-					imageUrl={PORTRAITS[name] ?? null}
-					size="sm"
-					className={position === 0 ? "border-2 border-background" : "-ml-2 border-2 border-background"}
-				/>
+				<Avatar key={name} name={name} imageUrl={portraitOf(name)} size="sm" className={position === 0 ? "border-2 border-background" : "-ml-2 border-2 border-background"} />
 			))}
 			{project.extra > 0 ? (
 				<View className="-ml-2 size-6 items-center justify-center rounded-full border-2 border-background bg-muted">

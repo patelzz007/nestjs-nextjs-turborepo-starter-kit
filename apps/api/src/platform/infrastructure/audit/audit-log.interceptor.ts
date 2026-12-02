@@ -1,4 +1,4 @@
-import { Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
+import { Inject, Injectable, type CallHandler, type ExecutionContext, type NestInterceptor } from "@nestjs/common";
 import { HTTP_CODE_METADATA, SSE_METADATA } from "@nestjs/common/constants.js";
 import { Reflector } from "@nestjs/core";
 import type { DataValue } from "@workspace/shared";
@@ -20,8 +20,8 @@ import { defaultSuccessStatus, isAuditedRoute } from "./http-audit-entry";
 @Injectable()
 export class AuditLogInterceptor implements NestInterceptor<DataValue, DataValue> {
 	public constructor(
-		private readonly reflector: Reflector,
-		private readonly auditTrail: AuditTrailService,
+		@Inject(Reflector) private readonly reflector: Pick<Reflector, "get">,
+		@Inject(AuditTrailService) private readonly auditTrail: Pick<AuditTrailService, "recordSuccess" | "runInScope">,
 	) {}
 
 	public intercept(context: ExecutionContext, next: CallHandler<DataValue>): Observable<DataValue> {

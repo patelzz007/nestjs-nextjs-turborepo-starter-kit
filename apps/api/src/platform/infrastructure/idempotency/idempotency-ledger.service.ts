@@ -52,7 +52,8 @@ const StoredHttpResponseSchema = z.object({ body: JsonValueSchema }).strict();
 @Injectable()
 export class IdempotencyLedgerService {
 	public constructor(
-		private readonly records: IdempotencyRecordRepository,
+		@Inject(IdempotencyRecordRepository)
+		private readonly records: Pick<IdempotencyRecordRepository, "tryAcquire" | "find" | "takeOverExpired" | "complete" | "release">,
 		@Inject(IDEMPOTENCY_KEY_LOCKS) private readonly locks: IdempotencyKeyLocks,
 	) {}
 

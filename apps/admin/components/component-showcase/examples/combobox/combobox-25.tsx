@@ -1,5 +1,6 @@
 "use client";
 
+import { requireMapValue } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Calendar } from "@workspace/ui/components/calendar";
 import { Combobox, ComboboxContent, ComboboxItem, ComboboxList, ComboboxSeparator, ComboboxTrigger } from "@workspace/ui/components/combobox";
@@ -150,6 +151,24 @@ function DateOptionRow({ option }: { readonly option: DateOption }): React.JSX.E
 	);
 }
 
+interface ConfirmDateButtonProps {
+	readonly date: Date;
+	readonly onConfirm: (date: Date) => void;
+}
+
+/** Sets the picked day as the custom date. */
+function ConfirmDateButton({ date, onConfirm }: ConfirmDateButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onConfirm(date);
+	}, [date, onConfirm]);
+
+	return (
+		<Button size="sm" onClick={handleClick}>
+			Confirm
+		</Button>
+	);
+}
+
 interface DateSelectionComboboxProps {
 	readonly value: DateSelectionValue;
 	readonly onValueChange: (value: DateSelectionValue) => void;
@@ -163,20 +182,23 @@ function DateSelectionCombobox({ value, onValueChange }: DateSelectionComboboxPr
 	const presetOptions = useMemo((): readonly PresetDateOption[] => presetOptionsFor(today), [today]);
 	const dateOptions = useMemo((): readonly DateOption[] => [NO_DATE_OPTION, ...presetOptions, CUSTOM_DATE_OPTION], [presetOptions]);
 
+	const presetById = useMemo(
+		(): ReadonlyMap<string, PresetDateOption> => new Map(presetOptions.map((option: PresetDateOption): [string, PresetDateOption] => [option.id, option])),
+		[presetOptions],
+	);
+
 	const activeOption = useMemo((): DateOption | null => {
 		if (value === null) {
 			return NO_DATE_OPTION;
 		}
-		return value.type === "preset" ? (presetOptions.find((option: PresetDateOption): boolean => option.id === value.id) ?? null) : null;
-	}, [presetOptions, value]);
+		// A preset value was set from one of these presets, so its id is always among them.
+		return value.type === "preset" ? requireMapValue(presetById, value.id, "date preset") : null;
+	}, [presetById, value]);
 
 	const handleOptionChange = useCallback(
 		(nextValue: DateOption | null): void => {
-			if (nextValue === null) {
-				return;
-			}
-
-			if (nextValue.type === "none") {
+			// A cleared combobox and the "No date" row mean the same thing: no date.
+			if (nextValue === null || nextValue.type === "none") {
 				onValueChange(null);
 				return;
 			}
@@ -195,14 +217,13 @@ function DateSelectionCombobox({ value, onValueChange }: DateSelectionComboboxPr
 		[onValueChange, today, value],
 	);
 
-	const handleConfirmCustomDate = useCallback((): void => {
-		if (draftDate === undefined) {
-			return;
-		}
-
-		onValueChange({ type: "custom", label: format(draftDate, SHORT_DATE_FORMAT), date: draftDate });
-		setPickerOpen(false);
-	}, [draftDate, onValueChange]);
+	const confirmCustomDate = useCallback(
+		(date: Date): void => {
+			onValueChange({ type: "custom", label: format(date, SHORT_DATE_FORMAT), date });
+			setPickerOpen(false);
+		},
+		[onValueChange],
+	);
 
 	return (
 		<>
@@ -258,9 +279,14 @@ function DateSelectionCombobox({ value, onValueChange }: DateSelectionComboboxPr
 
 					<DialogFooter>
 						<DialogClose render={DISMISS_BUTTON}>Dismiss</DialogClose>
-						<Button size="sm" onClick={handleConfirmCustomDate} disabled={draftDate === undefined}>
-							Confirm
-						</Button>
+						{/* Confirm only has something to set once a day is picked; until then it is a plain disabled button. */}
+						{draftDate === undefined ? (
+							<Button size="sm" disabled>
+								Confirm
+							</Button>
+						) : (
+							<ConfirmDateButton date={draftDate} onConfirm={confirmCustomDate} />
+						)}
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>

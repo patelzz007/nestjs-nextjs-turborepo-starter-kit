@@ -60,6 +60,22 @@ afterEach(() => {
 });
 
 describe("createAuthChannel", () => {
+	it("posts nothing once closed, and closing twice is harmless", () => {
+		const a = createAuthChannel("test:closed");
+		const b = createAuthChannel("test:closed");
+		const received: AuthSyncEvent[] = [];
+		b.subscribe((event) => {
+			received.push(event);
+		});
+
+		a.close();
+		a.close();
+		a.post("logged-out");
+
+		expect(received).toEqual([]);
+		b.close();
+	});
+
 	it("delivers posts to subscribers on the same channel name", () => {
 		const a = createAuthChannel("test:one");
 		const b = createAuthChannel("test:one");

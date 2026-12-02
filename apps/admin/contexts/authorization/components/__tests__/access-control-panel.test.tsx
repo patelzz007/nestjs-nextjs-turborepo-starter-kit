@@ -183,6 +183,12 @@ describe("AccessControlPanel loading", () => {
 		expect(screen.queryByText("No permissions in catalog.")).toBeNull();
 	});
 
+	it("loads the explorer in its own chunk once the permission catalog is there", async () => {
+		renderPanel([PERMISSION.PERMISSION.LIST]);
+
+		expect(await screen.findByText("No permissions in catalog.")).toBeTruthy();
+	});
+
 	it("shows no skeleton once the catalogs are there", () => {
 		renderPanel([PERMISSION.ROLE.LIST, PERMISSION.PERMISSION.LIST]);
 		expect(screen.queryByRole("status")).toBeNull();

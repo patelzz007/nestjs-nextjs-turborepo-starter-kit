@@ -3,7 +3,7 @@
 // discrete change PUSHES one, and that Back/Forward restore the table from the
 // URL — all without a document load.
 
-import { BrowserHistoryProbe } from "@workspace/client/lib/url-state/browser-history-probe";
+import { BrowserHistoryProbe } from "@workspace/client/testing/browser-history-probe";
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {

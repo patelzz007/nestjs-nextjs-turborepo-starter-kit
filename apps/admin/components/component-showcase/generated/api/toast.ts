@@ -320,4 +320,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		inherits: [],
 		signature: "(manager?: ToastManager<any> | undefined) => ToastMessageApi",
 	},
+	{
+		name: "resumedCountdownMs",
+		kind: "function",
+		module: "@workspace/ui/components/toast",
+		description:
+			"Where a countdown picks up when it starts ticking: where it stood, or its full `duration` when it ran out while paused (base-ui's `resumeTimers`: `remaining > 0 ? remaining : delay`).",
+		props: [],
+		inherits: [],
+		signature: "(remainingMs: number, duration: number, wasPaused: boolean) => number",
+	},
 ];

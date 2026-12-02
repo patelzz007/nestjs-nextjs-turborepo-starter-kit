@@ -248,8 +248,8 @@ export function isRouterSubtree(value: object): value is RouterTree {
 /** Every router node — a procedure def or a nested router — is a plain object (zod rejects arrays and functions). */
 const RouterNodeSchema = z.object({});
 
-/** Zod-backed guard — the value is a router node object (not a primitive, array or function). */
-function isRouterNode<T>(value: T): value is T & object {
+/** Zod-backed guard — the value is a router node object (not a primitive, array or function): a leaf or a subtree. */
+function isRouterNode<T>(value: T): value is T & RouterTreeValue {
 	return RouterNodeSchema.safeParse(value).success;
 }
 
@@ -301,14 +301,10 @@ export function mapRouterTree<R extends object, TNode extends object>(router: R,
 		if (!isRouterNode(value)) {
 			throw new Error(INVALID_ROUTER_NODE_MESSAGE);
 		}
-		let node: TNode | undefined;
-		if (isErasedProcedureDef(value)) {
-			node = mapper.leaf(value);
-		} else if (isRouterSubtree(value)) {
-			node = mapper.router(value);
-		} else {
-			throw new Error(INVALID_ROUTER_NODE_MESSAGE);
-		}
+		// A router node is a procedure leaf or, failing that, a nested router (as isRouterSubtree says).
+		const node: TNode | undefined = isErasedProcedureDef(value) ? mapper.leaf(value) : mapper.router(value);
+		// A leaf the mapper declines (the read-only server caller declines every mutation) leaves its key out: it is
+		// settled, so the tree counts as complete, but nothing is bound under it.
 		if (node !== undefined) {
 			nodes[key] = node;
 		}
@@ -425,6 +421,13 @@ export interface ResolvedRequest {
  * The `Input` constraint is what keeps this cast-free: a `SerializableInput`
  * is indexable by any key, so no `Record` re-typing is needed.
  */
+// A mutation always gets a body: this overload says so in the type, the implementation below does it.
+export function resolveRequest(
+	path: string,
+	input: SerializableInput,
+	options: ResolveRequestOptions & { readonly method: Exclude<RestMethod, "GET"> },
+): ResolvedRequest & { readonly body: DataValue };
+export function resolveRequest(path: string, input: SerializableInput, options?: ResolveRequestOptions): ResolvedRequest;
 export function resolveRequest(path: string, input: SerializableInput, options?: ResolveRequestOptions): ResolvedRequest {
 	const record: Readonly<Record<string, DataValue | undefined>> = input ?? {};
 	const method: RestMethod = options?.method ?? "GET";

@@ -14,7 +14,10 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 76, statements: 75, functions: 68, branches: 54 },
+			// Every source file counts, loaded by a test or not; test support (testing/, e2e/), scripts and config are not source.
+			include: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "contexts/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "instrumentation.ts", "proxy.ts"],
+			exclude: ["**/__tests__/**", "**/*.d.ts"],
+			thresholds: { lines: 86, statements: 87, functions: 86, branches: 63 },
 		},
 		environment: "node",
 		// Declares the React act environment so `act()` runs silently (React 19

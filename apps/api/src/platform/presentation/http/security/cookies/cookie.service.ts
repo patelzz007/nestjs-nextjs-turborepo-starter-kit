@@ -1,22 +1,19 @@
 import { Logger } from "@nestjs/common";
-import type { FastifyReply } from "fastify";
 
 import { type CookieResult } from "@workspace/shared";
 
 import type { CookieNames, ExtendedCookieOptions } from "./cookie.config";
-import {
-	ACCESS_TOKEN_COOKIE_NAME,
-	REFRESH_TOKEN_COOKIE_NAME,
-	ADMIN_ACCESS_TOKEN_COOKIE_NAME,
-	ADMIN_REFRESH_TOKEN_COOKIE_NAME,
-	MERCHANT_ACCESS_TOKEN_COOKIE_NAME,
-	MERCHANT_REFRESH_TOKEN_COOKIE_NAME,
-} from "./cookie.config";
+
+/** The part of a reply the service writes cookies through (a FastifyReply is one). */
+export interface CookieWriter {
+	setCookie(name: string, value: string, options: ExtendedCookieOptions): void;
+	clearCookie(name: string, options: ExtendedCookieOptions): void;
+}
 
 /**
  * Service for setting and clearing httpOnly cookies with validation.
  *
- * All cookie names are validated against the allowed `CookieNames` union.
+ * Cookie names are the `CookieNames` union (checked by the type system).
  * Values longer than 4096 bytes are rejected to respect browser limits.
  */
 export class CookieService {
@@ -25,35 +22,17 @@ export class CookieService {
 	/** Maximum cookie value length in bytes (most browsers: 4096) */
 	private static readonly maxCookieValueBytes: number = 4096;
 
-	/** Allowed cookie names */
-	private static readonly allowedNames: readonly CookieNames[] = [
-		ACCESS_TOKEN_COOKIE_NAME,
-		REFRESH_TOKEN_COOKIE_NAME,
-		ADMIN_ACCESS_TOKEN_COOKIE_NAME,
-		ADMIN_REFRESH_TOKEN_COOKIE_NAME,
-		MERCHANT_ACCESS_TOKEN_COOKIE_NAME,
-		MERCHANT_REFRESH_TOKEN_COOKIE_NAME,
-	];
-
 	/**
 	 * Set (or clear) a cookie on the response object.
 	 *
-	 * @param response - FastifyReply object (setCookie/clearCookie)
-	 * @param name - Cookie name (validated against CookieNames union)
+	 * @param response - Where the cookie is written (a FastifyReply)
+	 * @param name - Cookie name (one of the {@link CookieNames} the app sets)
 	 * @param value - Cookie value (null/undefined clears the cookie)
 	 * @param options - Optional overrides for cookie options
 	 *
 	 * @returns A {@link CookieResult} indicating success or failure
 	 */
-	public static setCookie(response: FastifyReply, name: CookieNames, value: string | null | undefined, options?: Partial<ExtendedCookieOptions>): CookieResult {
-		// Validate cookie name
-		if (!CookieService.allowedNames.includes(name)) {
-			return {
-				success: false,
-				error: new Error(`Invalid cookie name: "${name}". Allowed: ${CookieService.allowedNames.join(", ")}`),
-			};
-		}
-
+	public static setCookie(response: CookieWriter, name: CookieNames, value: string | null | undefined, options?: Partial<ExtendedCookieOptions>): CookieResult {
 		// Validate cookie value length (only for non-null values)
 		if (value !== null && value !== undefined && Buffer.byteLength(value, "utf-8") > CookieService.maxCookieValueBytes) {
 			const size = Buffer.byteLength(value, "utf-8");

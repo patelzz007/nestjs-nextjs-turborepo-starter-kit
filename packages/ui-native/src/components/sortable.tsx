@@ -80,11 +80,8 @@ export function moveSortableItem<T>(value: readonly T[], from: number, to: numbe
 		return value;
 	}
 	const next = [...value];
-	const [moved] = next.splice(from, 1);
-	if (moved === undefined) {
-		return value;
-	}
-	next.splice(to, 0, moved);
+	// `from` is within the list, so the splice takes out exactly the one moved item, and it goes back in at `to`.
+	next.splice(to, 0, ...next.splice(from, 1));
 	return next;
 }
 

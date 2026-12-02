@@ -9,6 +9,7 @@ import {
 	type SignaturePadApi,
 	type SignaturePadStroke,
 } from "@workspace/ui/components/signature-pad";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import * as React from "react";
 
 import { formatKilobytes } from "@/components/component-showcase/examples/signature-pad/signature-pad-example-helpers";
@@ -31,8 +32,9 @@ export function SignaturePad12Example(): React.JSX.Element {
 	const [empty, setEmpty] = React.useState(true);
 
 	const prepareUpload = React.useCallback(async (): Promise<void> => {
-		const blob = await padRef.current?.toBlob({ scale: UPLOAD_SCALE });
-		if (!blob) return;
+		// The canvas hands back null when it cannot encode the image; nothing is attached then.
+		const blob = await requireCurrent(padRef, "signature pad").toBlob({ scale: UPLOAD_SCALE });
+		if (blob === null) return;
 		const file = new File([blob], UPLOAD_FILE_NAME, { type: UPLOAD_MIME_TYPE });
 		/* Append `file` to a FormData and POST it to your own endpoint. */
 		setUpload({ name: file.name, size: file.size });

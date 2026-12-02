@@ -65,7 +65,7 @@ export class PrismaStatusIncidentRepository implements StatusIncidentRepository 
 
 	public async find(id: string): Promise<StatusIncidentRecord | null> {
 		const row = await this.db.statusIncident.findFirst({ where: { ...LIVE, id }, include: WITH_UPDATES });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async open(incident: NewStatusIncident): Promise<StatusIncidentRecord> {
@@ -93,7 +93,7 @@ export class PrismaStatusIncidentRepository implements StatusIncidentRepository 
 			},
 			include: WITH_UPDATES,
 		});
-		return (await this.withNames([row])).at(0) ?? toRecord(row, new Map());
+		return this.recordOf(row);
 	}
 
 	public async postUpdate(id: string, update: NewStatusIncidentUpdate): Promise<StatusIncidentRecord | null> {
@@ -120,12 +120,21 @@ export class PrismaStatusIncidentRepository implements StatusIncidentRepository 
 	}
 
 	private async withNames(rows: readonly IncidentWithUpdates[]): Promise<readonly StatusIncidentRecord[]> {
+		const names = await this.namesOf(rows);
+		return rows.map((row) => toRecord(row, names));
+	}
+
+	private async recordOf(row: IncidentWithUpdates): Promise<StatusIncidentRecord> {
+		return toRecord(row, await this.namesOf([row]));
+	}
+
+	/** Who opened and who posted, by user id — only on staff reads (the public page names no one). */
+	private async namesOf(rows: readonly IncidentWithUpdates[]): Promise<ReadonlyMap<string, string>> {
 		if (this.audience === "public" || rows.length === 0) {
-			return rows.map((row) => toRecord(row, new Map()));
+			return new Map();
 		}
 		const ids = [...new Set(rows.flatMap((row) => [row.openedById, ...row.updates.map((update) => update.postedById)]))];
 		const users = await this.db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
-		const names = new Map(users.map((user): [string, string] => [user.id, user.fullName]));
-		return rows.map((row) => toRecord(row, names));
+		return new Map(users.map((user): [string, string] => [user.id, user.fullName]));
 	}
 }

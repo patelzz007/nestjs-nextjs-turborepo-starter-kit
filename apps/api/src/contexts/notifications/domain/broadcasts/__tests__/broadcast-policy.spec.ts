@@ -20,6 +20,10 @@ describe("broadcastLinkProblems", () => {
 		]);
 	});
 
+	it("refuses a link that is not an address at all as not https", () => {
+		expect(broadcastLinkProblems(documentWithLinks("menu at the counter"), [])).toEqual([{ href: "menu at the counter", problem: "not-https" }]);
+	});
+
 	it("checks the call-to-action button too", () => {
 		const document: RichTextDocument = { type: "doc", content: [{ type: "callToAction", attrs: { label: "Order", href: "https://tinyurl.com/x" } }] };
 
@@ -32,6 +36,11 @@ describe("isoWeek", () => {
 		expect(isoWeek(Date.UTC(2026, 9, 30))).toBe("2026-W44");
 		expect(isoWeek(Date.UTC(2027, 0, 1))).toBe("2026-W53");
 		expect(isoWeek(Date.UTC(2027, 0, 4))).toBe("2027-W01");
+	});
+
+	it("counts a Sunday as the last day of its week, not the first of the next", () => {
+		expect(isoWeek(Date.UTC(2026, 10, 1))).toBe("2026-W44");
+		expect(isoWeek(Date.UTC(2026, 10, 2))).toBe("2026-W45");
 	});
 });
 

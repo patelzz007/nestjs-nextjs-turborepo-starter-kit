@@ -148,4 +148,26 @@ describe("normalizeFacetedUniqueValues", () => {
 		expect([...normalizeFacetedUniqueValues({ open: 2 })]).toEqual([["open", 2]]);
 		expect(normalizeFacetedUniqueValues(undefined).size).toBe(0);
 	});
+
+	it("keys a value it cannot show as empty text, skips a count that is not a number, and reads a record of anything else as nothing", () => {
+		const raw = new Map<object | string, number | string>([
+			[[1, 2], 4],
+			["open", "many"],
+		]);
+
+		expect([...normalizeFacetedUniqueValues(raw)]).toEqual([["", 4]]);
+		expect(normalizeFacetedUniqueValues({ open: "two" }).size).toBe(0);
+	});
+});
+
+describe("edges of the cell text and the page size", () => {
+	it("writes a value JSON cannot hold as empty text", () => {
+		expect(toDataTableCellString({ toJSON: (): undefined => undefined })).toBe("");
+	});
+
+	it("falls back to the default page size when no option is offered", () => {
+		const reconciled = reconcileDataTablePrefs({ prefs: { pageSize: 7 }, columnIds: ["name"], pageSizeOptions: [], defaultPageSize: DEFAULT_PAGE_SIZE, isServerMode: false });
+
+		expect(reconciled.pageSize).toBe(DEFAULT_PAGE_SIZE);
+	});
 });

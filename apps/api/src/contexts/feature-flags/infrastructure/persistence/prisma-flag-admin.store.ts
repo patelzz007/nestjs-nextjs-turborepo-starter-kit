@@ -1,10 +1,12 @@
 import { Prisma } from "@prisma/client";
 import {
+	CaughtValueSchema,
 	DecisionSourceSchema,
 	DeploymentEnvironmentSchema,
 	epochMs,
 	FeatureFlagKeySchema,
 	RevisionContentSchema,
+	type CaughtValue,
 	type ExposureCount,
 	type ExposureStats,
 	type FeatureFlagKey,
@@ -102,11 +104,14 @@ function toRevision(row: RevisionRow, names: ReadonlyMap<string, string>): Revis
 	};
 }
 
+/** A stored override row, read back: null when its unit's subject column is empty (a row this code never writes). */
 function toOverride(row: OverrideRow, key: FeatureFlagKey, names: ReadonlyMap<string, string>): FlagOverride | null {
 	const subjectId = row.unit === "USER" ? row.userId : row.unit === "LOCATION" ? row.locationId : row.tenantId;
-	if (subjectId === null) {
-		return null;
-	}
+	return subjectId === null ? null : overrideOf(row, key, subjectId, names);
+}
+
+/** An override row whose subject is known. */
+function overrideOf(row: OverrideRow, key: FeatureFlagKey, subjectId: string, names: ReadonlyMap<string, string>): FlagOverride {
 	const subjectName = row.unit === "USER" ? (row.user?.fullName ?? null) : row.unit === "LOCATION" ? (row.location?.name ?? null) : (row.tenant?.displayName ?? null);
 	return {
 		id: row.id,
@@ -125,7 +130,7 @@ function toOverride(row: OverrideRow, key: FeatureFlagKey, names: ReadonlyMap<st
 /** The indexes two concurrent saves of one flag collide on: the second is refused as a conflict. */
 const REVISION_RACE_INDEXES: readonly string[] = ["FlagRevision_kind_key_number_key", "FlagRevision_kind_key_live_key", "FlagRevision_kind_key_pending_key"];
 
-function isRevisionRace(error: Error): boolean {
+function isRevisionRace(error: CaughtValue): boolean {
 	return REVISION_RACE_INDEXES.some((index) => isUniqueViolationOf(error, index));
 }
 
@@ -325,7 +330,7 @@ export class PrismaFlagAdminStore implements FlagAdminStore {
 				return { kind: "WRITTEN", written: { value: toRevision(row, names), version } };
 			});
 		} catch (error) {
-			if (error instanceof Error && isRevisionRace(error)) {
+			if (isRevisionRace(CaughtValueSchema.safeParse(error).data)) {
 				return { kind: "CONFLICT", live: null };
 			}
 			throw error;
@@ -398,8 +403,7 @@ export class PrismaFlagAdminStore implements FlagAdminStore {
 			});
 			const row = await tx.featureFlagOverride.create({ data: { key, unit, ...subject, isOn: on, reason }, select: OVERRIDE_SELECT });
 			const version = await bumpCatalogVersion(tx);
-			const override = toOverride(row, key, await namesOf(tx, [row.updatedBy]));
-			return override === null ? null : { value: override, version };
+			return { value: overrideOf(row, key, subjectId, await namesOf(tx, [row.updatedBy])), version };
 		});
 	}
 

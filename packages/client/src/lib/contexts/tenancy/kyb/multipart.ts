@@ -18,6 +18,8 @@ import {
 } from "../../../storage/direct-upload";
 import type { MerchantKybPendingDocument } from "./pending-document";
 
+const TICKET_COUNT_MISMATCH = "Upload ticket count does not match selected documents.";
+
 /**
  * Resolves once an uploaded document is READY — immediately when `files/complete`
  * already said so, otherwise through the shared bounded poll. Rejects with a
@@ -81,28 +83,25 @@ export async function submitMerchantOnboardingDocuments(api: ApiClient<ApiRouter
 		})),
 	});
 
-	await Promise.all(
-		batchTickets.data.uploads.map((ticket, index) => {
-			const prepared = preparedDocuments[index];
-			if (prepared === undefined) {
-				throw new Error("Upload ticket count does not match selected documents.");
-			}
-			return uploadFileWithTicket(ticket, prepared.document.file);
-		}),
-	);
+	// One ticket per document, in order: a surplus ticket or a missing one would upload the wrong file or silently
+	// leave a document out, so either refuses the whole batch before any byte is sent.
+	const tickets = batchTickets.data.uploads;
+	if (tickets.length > preparedDocuments.length) {
+		throw new Error(TICKET_COUNT_MISMATCH);
+	}
+	const uploads = preparedDocuments.map((prepared, index) => {
+		const ticket = tickets[index];
+		if (ticket === undefined) {
+			throw new Error(TICKET_COUNT_MISMATCH);
+		}
+		return { ticket, prepared };
+	});
+
+	await Promise.all(uploads.map(({ ticket, prepared }) => uploadFileWithTicket(ticket, prepared.document.file)));
 
 	const completed = await api.tenants.onboarding.documentBatchUploadComplete.mutate({
 		token,
-		completions: batchTickets.data.uploads.map((ticket, index) => {
-			const prepared = preparedDocuments[index];
-			if (prepared === undefined) {
-				throw new Error("Upload completion count does not match selected documents.");
-			}
-			return {
-				fileId: ticket.fileId,
-				checksumSha256: prepared.checksumSha256,
-			};
-		}),
+		completions: uploads.map(({ ticket, prepared }) => ({ fileId: ticket.fileId, checksumSha256: prepared.checksumSha256 })),
 	});
 
 	await api.tenants.onboarding.documentsSubmit.mutate({ token, documentFileIds: completed.data.fileIds });

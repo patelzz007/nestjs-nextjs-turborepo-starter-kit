@@ -7,6 +7,8 @@ import type { GanttClock, GanttEvent, GanttResource } from "@workspace/ui/compon
 import { GanttView } from "@workspace/ui/components/gantt/gantt-view";
 import { addDays, parseISO, startOfDay, startOfWeek } from "date-fns";
 import type * as React from "react";
+import { requireMapValue } from "@workspace/shared";
+import { leafResourceTitles } from "@/components/component-showcase/examples/gantt/gantt-resource-titles";
 
 /** The sample clock: Wednesday 17 June 2026, 09:30 local — fixed so the timeline always opens on the same bars. */
 const SAMPLE_NOW = parseISO("2026-06-17T09:30:00");
@@ -42,9 +44,7 @@ const RESOURCES: readonly GanttResource[] = [
 ];
 
 /** Leaf titles for bar labels, resolved from the tree by id. */
-const RESOURCE_TITLES: ReadonlyMap<string, string> = new Map(
-	RESOURCES.flatMap((group: GanttResource): readonly GanttResource[] => group.children ?? []).map((leaf: GanttResource): readonly [string, string] => [leaf.id, leaf.title]),
-);
+const RESOURCE_TITLES: ReadonlyMap<string, string> = leafResourceTitles(RESOURCES);
 
 /** Chained fixture around the sample week: FS arrows plus a milestone gate. */
 function buildBars(anchor: Date): readonly GanttEvent[] {
@@ -55,7 +55,8 @@ function buildBars(anchor: Date): readonly GanttEvent[] {
 	// and renders as a diamond instead of a bar.
 	const bar = (resourceId: string, startOffset: number, days: number, color: string, dependencies?: readonly string[], progress?: number): GanttEvent => ({
 		id: `bar-${resourceId}`,
-		title: RESOURCE_TITLES.get(resourceId) ?? resourceId,
+		// Every bar sits on a leaf row of the tree, so its title is always there.
+		title: requireMapValue(RESOURCE_TITLES, resourceId, "row"),
 		start: day(startOffset),
 		end: day(startOffset + days),
 		allDay: true,

@@ -22,6 +22,7 @@ import {
 	rangesIntersect,
 	reorderResources,
 	resolveEventBaseline,
+	stepResource,
 	resolveOffDay,
 	snapMinutes,
 	spansMultipleDays,
@@ -105,6 +106,13 @@ describe("getGanttDateRange / stepGanttDate", (): void => {
 		expect(getRangeKey(quarter.visibleRange)).toBe(getRangeKey({ start: at(2025, 11, 29), end: at(2026, 3, 6) }));
 	});
 
+	it("adds no extra week when the quarter ends on the week's first day", (): void => {
+		// Q3 2026 ends on Thursday 1 October; with Thursday as the first day the axis stops right there.
+		const quarter = getGanttDateRange("quarter", at(2026, 7, 15), { timeZone: UTC, weekStartsOn: 4 });
+
+		expect(epoch(quarter.visibleRange.end)).toBe(epoch(at(2026, 9, 1)));
+	});
+
 	it("steps one period in either direction", (): void => {
 		expect(epoch(stepGanttDate("day", anchor, 1, options))).toBe(epoch(at(2026, 1, 12, 15)));
 		expect(epoch(stepGanttDate("week", anchor, -1, options))).toBe(epoch(at(2026, 1, 4, 15)));
@@ -181,6 +189,17 @@ describe("packTimedSegments", (): void => {
 		expect(packed.map((item: GanttSegment): number | undefined => item.column)).toEqual([0, 1]);
 	});
 
+	it("settles a remembered lane down when the lane below it is free", (): void => {
+		const b = segment("b", 0, 120);
+		const preferredLanes = new Map([[getLaneKey(b.occurrence), { lane: 2, startMs: b.occurrence.start.getTime(), endMs: b.occurrence.end.getTime() }]]);
+		expect(packTimedSegments([b], { preferredLanes }).map((item: GanttSegment): number | undefined => item.column)).toEqual([0]);
+	});
+
+	it("orders a lane's schedules by start when settling a cluster", (): void => {
+		const packed = packTimedSegments([segment("c", 60, 120), segment("a", 0, 60), segment("b", 30, 90)]);
+		expect(packed.map((item: GanttSegment): number | undefined => item.column)).toEqual([0, 0, 1]);
+	});
+
 	it("pads tiny schedules to the packing footprint", (): void => {
 		expect(packTimedSegments([segment("a", 0, 5), segment("b", 10, 15)]).map((item: GanttSegment): number | undefined => item.column)).toEqual([0, 1]);
 	});
@@ -240,6 +259,40 @@ describe("resource tree", (): void => {
 		expect(moved?.[LIST_SLOT_INDEX.first]?.children?.map((node: GanttResource): string => node.id)).toEqual(["b", "a1"]);
 		expect(tree).toHaveLength(2);
 		expect(reorderResources(tree, "a1", null, 99)?.map((node: GanttResource): string => node.id)).toEqual(["a", "b", "a1"]);
+	});
+
+	it("gives a childless node its first child when a node moves under it", (): void => {
+		const moved = reorderResources(tree, "a1", "b", 0);
+
+		expect(moved?.map((node: GanttResource): string => node.id)).toEqual(["a", "b"]);
+		expect(moved?.at(-1)?.children?.map((node: GanttResource): string => node.id)).toEqual(["a1"]);
+	});
+
+	it("steps a root or a nested node one place among its siblings, leaving the rest of the tree alone", (): void => {
+		const nested: readonly GanttResource[] = [
+			{
+				id: "a",
+				title: "A",
+				children: [
+					{ id: "a1", title: "A1" },
+					{ id: "a2", title: "A2" },
+				],
+			},
+			{ id: "b", title: "B" },
+		];
+
+		expect(stepResource(nested, "b", -1)).toEqual({ resourceId: "b", parentId: null, index: 0, resources: [nested.at(-1), nested.at(LIST_SLOT_INDEX.first)] });
+		const down = stepResource(nested, "a1", 1);
+		expect(down?.parentId).toBe("a");
+		expect(down?.index).toBe(1);
+		expect(down?.resources.at(LIST_SLOT_INDEX.first)?.children?.map((node: GanttResource): string => node.id)).toEqual(["a2", "a1"]);
+		expect(down?.resources.at(-1)).toBe(nested.at(-1));
+	});
+
+	it("refuses a step off either end of the siblings, or of an unknown node", (): void => {
+		expect(stepResource(tree, "a", -1)).toBeNull();
+		expect(stepResource(tree, "a1", 1)).toBeNull();
+		expect(stepResource(tree, "zz", 1)).toBeNull();
 	});
 
 	it("rejects impossible moves", (): void => {

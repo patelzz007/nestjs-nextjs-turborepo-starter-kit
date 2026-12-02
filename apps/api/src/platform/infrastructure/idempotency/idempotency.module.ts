@@ -6,8 +6,8 @@ import { IdempotencyRetentionIntervalModule } from "./idempotency-retention-inte
 import { IdempotencyRetentionQueueModule } from "./idempotency-retention-queue.module";
 
 /** The retention strategy for the validated config — retention ALWAYS runs, with or without Redis. */
-function retentionModule(): typeof IdempotencyRetentionQueueModule | typeof IdempotencyRetentionIntervalModule {
-	return getApiConfig().messaging.redisUrl !== undefined ? IdempotencyRetentionQueueModule : IdempotencyRetentionIntervalModule;
+export function idempotencyRetentionModule(redisUrl: string | undefined): typeof IdempotencyRetentionQueueModule | typeof IdempotencyRetentionIntervalModule {
+	return redisUrl !== undefined ? IdempotencyRetentionQueueModule : IdempotencyRetentionIntervalModule;
 }
 
 /**
@@ -19,6 +19,6 @@ function retentionModule(): typeof IdempotencyRetentionQueueModule | typeof Idem
 @Module({})
 export class IdempotencyModule {
 	public static register(): DynamicModule {
-		return { module: IdempotencyModule, imports: [IdempotencyCoreModule, retentionModule()], exports: [IdempotencyCoreModule] };
+		return { module: IdempotencyModule, imports: [IdempotencyCoreModule, idempotencyRetentionModule(getApiConfig().messaging.redisUrl)], exports: [IdempotencyCoreModule] };
 	}
 }

@@ -14,12 +14,24 @@ interface CaseReview {
 	readonly judge: string;
 }
 
-interface Case {
+/** A case that scored at or over the pass mark: the grader records nothing more. */
+interface PassedCase {
+	readonly outcome: "passed";
 	readonly id: string;
 	readonly name: string;
 	readonly score: number;
-	readonly review?: CaseReview;
 }
+
+/** A case under the pass mark always carries the grader's review of it. */
+interface FailedCase {
+	readonly outcome: "failed";
+	readonly id: string;
+	readonly name: string;
+	readonly score: number;
+	readonly review: CaseReview;
+}
+
+type Case = PassedCase | FailedCase;
 
 interface ReviewField {
 	readonly label: string;
@@ -32,14 +44,14 @@ const REVIEW_FIELDS: readonly ReviewField[] = [
 	{ label: "Judge", key: "judge" },
 ];
 
-const PASS_MARK = 0.7;
 const TOTAL = 48;
 /** Scores print with two decimals, the way the eval harness reports them. */
 const SCORE_DECIMALS = 2;
 
 const CASES: readonly Case[] = [
-	{ id: "c01", name: "Unopened item within 30 days", score: 0.98 },
+	{ outcome: "passed", id: "c01", name: "Unopened item within 30 days", score: 0.98 },
 	{
+		outcome: "failed",
 		id: "c03",
 		name: "Damaged item refund",
 		score: 0.31,
@@ -49,8 +61,9 @@ const CASES: readonly Case[] = [
 			judge: "Policy 3.1 keeps full refunds for items that do not work.",
 		},
 	},
-	{ id: "c04", name: "Refund request in German", score: 0.92 },
+	{ outcome: "passed", id: "c04", name: "Refund request in German", score: 0.92 },
 	{
+		outcome: "failed",
 		id: "c07",
 		name: "Chargeback already opened",
 		score: 0.18,
@@ -62,7 +75,7 @@ const CASES: readonly Case[] = [
 	},
 ];
 
-const FAILED = CASES.filter((item: Case): boolean => item.score < PASS_MARK);
+const FAILED = CASES.filter((item: Case): boolean => item.outcome === "failed");
 const [FIRST_FAILURE] = FAILED;
 const HIDDEN_PASSES = TOTAL - CASES.length;
 
@@ -97,7 +110,7 @@ interface CaseRowProps {
 
 function CaseRow({ item }: CaseRowProps): React.JSX.Element {
 	const score = item.score.toFixed(SCORE_DECIMALS);
-	if (item.score >= PASS_MARK) {
+	if (item.outcome === "passed") {
 		return (
 			<TraceLine>
 				<TraceIcon>
@@ -121,16 +134,14 @@ function CaseRow({ item }: CaseRowProps): React.JSX.Element {
 				</TraceLine>
 			</TraceCollapsibleTrigger>
 			<TraceCollapsibleContent>
-				{review === undefined ? null : (
-					<dl className="flex flex-col gap-1 text-xs">
-						{REVIEW_FIELDS.map((field: ReviewField): React.JSX.Element => (
-							<div key={field.key} className="flex gap-3">
-								<dt className="w-14 shrink-0">{field.label}</dt>
-								<dd className="min-w-0 text-foreground">{review[field.key]}</dd>
-							</div>
-						))}
-					</dl>
-				)}
+				<dl className="flex flex-col gap-1 text-xs">
+					{REVIEW_FIELDS.map((field: ReviewField): React.JSX.Element => (
+						<div key={field.key} className="flex gap-3">
+							<dt className="w-14 shrink-0">{field.label}</dt>
+							<dd className="min-w-0 text-foreground">{review[field.key]}</dd>
+						</div>
+					))}
+				</dl>
 			</TraceCollapsibleContent>
 		</TraceCollapsible>
 	);

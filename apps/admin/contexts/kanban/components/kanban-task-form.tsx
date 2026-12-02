@@ -1,7 +1,15 @@
 "use client";
 
 import { useForm } from "@tanstack/react-form";
-import { KanbanTaskPrioritySchema, KanbanTeamSchema, type CreateKanbanTaskInput, type KanbanItemType, type KanbanTaskPriority, type KanbanTeam } from "@workspace/shared";
+import {
+	KanbanTaskPrioritySchema,
+	KanbanTeamSchema,
+	requireMapValue,
+	type CreateKanbanTaskInput,
+	type KanbanItemType,
+	type KanbanTaskPriority,
+	type KanbanTeam,
+} from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import * as React from "react";
 
@@ -63,7 +71,11 @@ export function KanbanTaskForm({ initialValues, columns, types, parentLabel, sub
 	const submit = React.useCallback((): Promise<void> => form.handleSubmit(), [form]);
 	const handleFormSubmit = useFormSubmitHandler(submit);
 	const columnIds = React.useMemo((): readonly string[] => columns.map((column) => column.id), [columns]);
-	const columnLabel = React.useCallback((columnId: string): string => columns.find((column) => column.id === columnId)?.title ?? columnId, [columns]);
+	// The select offers exactly these columns, so every id it asks about is one of them.
+	const columnLabel = React.useCallback(
+		(columnId: string): string => requireMapValue(new Map(columns.map((column): [string, string] => [column.id, column.title])), columnId, "Kanban column"),
+		[columns],
+	);
 
 	return (
 		<form noValidate className="flex flex-col gap-5" onSubmit={handleFormSubmit}>

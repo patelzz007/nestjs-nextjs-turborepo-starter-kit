@@ -14,6 +14,7 @@ import {
 	tileTableEngineClipboardBlock,
 	type TableEngineCellSelectionApi,
 } from "../cell-selection";
+import { closestElement, getTableEngineActiveBound, getTableEngineActiveCorner, getTableEngineStepTarget, resolveTableEnginePasteSize } from "../cell-selection-model";
 import {
 	TableEngineContainer,
 	type TableEngineCellsChangeDetails,
@@ -209,6 +210,9 @@ describe("clipboard text", () => {
 		expect(stringifyTableEngineCellValue(true)).toBe("true");
 		expect(stringifyTableEngineCellValue(new Date(utcEpochMs(2024, 1, 2)))).toBe("2024-01-02T00:00:00Z");
 		expect(stringifyTableEngineCellValue({ a: 1 })).toBe('{"a":1}');
+		// JSON has no text for a function or a symbol.
+		expect(stringifyTableEngineCellValue((): void => undefined)).toBe("");
+		expect(stringifyTableEngineCellValue(Symbol("cell"))).toBe("");
 	});
 });
 
@@ -244,6 +248,23 @@ describe("selection-driven builders", () => {
 		expect(buildTableEngineClearDetails(table(), "clear", false)).toBeNull();
 		expect(buildTableEnginePasteDetails(table(), [["1"]])).toBeNull();
 		expect(getTableEngineVisibleSelectedCellCount(table(), null)).toBe(0);
+		expect(getTableEngineActiveBound(table())).toBeNull();
+		expect(getTableEngineActiveCorner(table())).toBeNull();
+	});
+
+	it("has no step target from a cell the grid does not show, and no element for a non-element target", (): void => {
+		const { table } = renderGrid();
+
+		expect(getTableEngineStepTarget(table(), grid(), { rowId: "p-1", columnId: "missing" }, "right")).toBeNull();
+		expect(getTableEngineStepTarget(table(), grid(), { rowId: "missing", columnId: "name" }, "down")).toBeNull();
+		expect(closestElement(null, "td")).toBeNull();
+	});
+
+	it("steps the range's far corner into view when the selection itself cannot grow", (): void => {
+		const { table } = renderGrid();
+		selectRange(table(), ["p-1", "name"], ["p-2", "email"]);
+
+		expect(getTableEngineActiveCorner(table())).toEqual({ rowId: "p-2", columnId: "email" });
 	});
 
 	it("formats the active region row-major, through each column's format", (): void => {
@@ -286,6 +307,22 @@ describe("selection-driven builders", () => {
 			{ rowId: "p-3", columnId: "role", raw: "Lead", reason: "readonly" },
 		]);
 		expect(result?.target).toEqual({ startRowIndex: 1, endRowIndex: 2, rowCount: 2, startColumnIndex: 1, endColumnIndex: 3 });
+	});
+
+	it("tiles a block over a region that is an exact multiple of it, and pastes nothing for an empty clipboard", (): void => {
+		expect(resolveTableEnginePasteSize(2, 1, 4, 1)).toEqual([4, 1]);
+		expect(resolveTableEnginePasteSize(2, 1, 3, 1)).toEqual([2, 1]);
+
+		const { table } = renderGrid();
+		selectRange(table(), ["p-1", "age"], ["p-4", "age"]);
+		const result = buildTableEnginePasteDetails(table(), [["21"], ["22"]]);
+		expect(result?.details.changes.map(({ rowId, value }) => ({ rowId, value }))).toEqual([
+			{ rowId: "p-1", value: 21 },
+			{ rowId: "p-2", value: 22 },
+			{ rowId: "p-3", value: 21 },
+			{ rowId: "p-4", value: 22 },
+		]);
+		expect(buildTableEnginePasteDetails(table(), [])).toBeNull();
 	});
 
 	it("fills the whole region from a 1×1 block", (): void => {
@@ -338,6 +375,46 @@ describe("TableEngineCellSelection", () => {
 		expect(selectedCellIds()).toEqual(["p-1/name", "p-1/email"]);
 		fireEvent.keyDown(grid(), { key: "a", ctrlKey: true });
 		expect(selectedCellIds()).toHaveLength(TABLE_ENGINE_TEST_PEOPLE.length * COLUMNS.length);
+	});
+
+	it("stops at the grid's edges, and jumps with Home, End, Ctrl+Home, Ctrl+End and PageDown", (): void => {
+		renderGrid();
+		const focusedAddress = (): string => addressOf(grid().querySelector("[data-cell-focused]") ?? grid());
+		pressCell("p-1", "name");
+
+		fireEvent.keyDown(grid(), { key: "ArrowLeft" });
+		fireEvent.keyDown(grid(), { key: "ArrowUp" });
+		expect(focusedAddress()).toBe("p-1/name");
+
+		fireEvent.keyDown(grid(), { key: "End" });
+		expect(focusedAddress()).toBe("p-1/role");
+		fireEvent.keyDown(grid(), { key: "Home" });
+		expect(focusedAddress()).toBe("p-1/name");
+
+		fireEvent.keyDown(grid(), { key: "End", ctrlKey: true });
+		const last = focusedAddress();
+		expect(last.endsWith("/role")).toBe(true);
+		fireEvent.keyDown(grid(), { key: "ArrowDown" });
+		fireEvent.keyDown(grid(), { key: "ArrowRight" });
+		expect(focusedAddress()).toBe(last);
+
+		fireEvent.keyDown(grid(), { key: "Home", ctrlKey: true });
+		expect(focusedAddress()).toBe("p-1/name");
+		fireEvent.keyDown(grid(), { key: "PageDown" });
+		expect(focusedAddress()).not.toBe("p-1/name");
+	});
+
+	it("grows the range with Shift+Arrow and Shift+End, and stops growing at the edge", (): void => {
+		renderGrid();
+		pressCell("p-1", "name");
+
+		fireEvent.keyDown(grid(), { key: "ArrowDown", shiftKey: true });
+		expect(selectedCellIds()).toEqual(["p-1/name", "p-2/name"]);
+		fireEvent.keyDown(grid(), { key: "End", shiftKey: true });
+		expect(selectedCellIds()).toContain("p-2/role");
+
+		fireEvent.keyDown(grid(), { key: "ArrowRight", shiftKey: true });
+		expect(selectedCellIds()).toContain("p-2/role");
 	});
 
 	it("clears the selection with Escape", (): void => {

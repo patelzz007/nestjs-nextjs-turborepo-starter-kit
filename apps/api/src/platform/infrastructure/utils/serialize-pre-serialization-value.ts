@@ -55,17 +55,14 @@ export function serializePreSerializationValue(value: PreSerializationValue): Da
 		return arrayParsed.data.map((entry) => serializePreSerializationValue(entry));
 	}
 
-	const recordParsed = z.record(z.string(), z.union([PreSerializationValueSchema, z.undefined()])).safeParse(value);
-	if (recordParsed.success) {
-		const result: Record<string, DataValue> = {};
-		for (const [key, val] of Object.entries(recordParsed.data)) {
-			if (val === undefined) {
-				continue;
-			}
-			result[key] = serializePreSerializationValue(val);
+	// Neither a bigint, a primitive nor an array: a validated payload is then a record.
+	const record = z.record(z.string(), z.union([PreSerializationValueSchema, z.undefined()])).parse(value);
+	const result: Record<string, DataValue> = {};
+	for (const [key, val] of Object.entries(record)) {
+		if (val === undefined) {
+			continue;
 		}
-		return result;
+		result[key] = serializePreSerializationValue(val);
 	}
-
-	throw new Error("serializePreSerializationValue: value is not a supported pre-serialization payload");
+	return result;
 }

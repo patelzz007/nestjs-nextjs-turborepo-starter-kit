@@ -12,22 +12,36 @@ import { request as httpRequest, type ClientRequest, type IncomingMessage, type 
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
 
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
+
 import { checkOutboundUrl, HTTPS_PROTOCOL, isAllowedOutboundAddress, type OutboundRefusalReason, type OutboundTargetPolicy } from "./outbound-target-policy";
 
 /** Resolves every address of a host name (`dns.lookup` with `all: true`). */
 export type HostResolver = (hostname: string) => Promise<readonly LookupAddress[]>;
 
-/** The system resolver: the same one Node's own connections use. */
-export const SYSTEM_HOST_RESOLVER: HostResolver = (hostname: string): Promise<readonly LookupAddress[]> =>
-	new Promise<readonly LookupAddress[]>((resolve, reject): void => {
-		dnsLookup(hostname, { all: true, order: "verbatim" }, (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]): void => {
-			if (error !== null) {
-				reject(error);
-				return;
-			}
-			resolve(addresses);
+/** `dns.lookup` asked for every address of a host, in the order the system resolver gave them. */
+export type LookupAll = (
+	hostname: string,
+	options: { readonly all: true; readonly order: "verbatim" },
+	callback: (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]) => void,
+) => void;
+
+/** A {@link HostResolver} over `lookup`. */
+export function lookupHostResolver(lookup: LookupAll): HostResolver {
+	return (hostname: string): Promise<readonly LookupAddress[]> =>
+		new Promise<readonly LookupAddress[]>((resolve, reject): void => {
+			lookup(hostname, { all: true, order: "verbatim" }, (error: NodeJS.ErrnoException | null, addresses: LookupAddress[]): void => {
+				if (error !== null) {
+					reject(error);
+					return;
+				}
+				resolve(addresses);
+			});
 		});
-	});
+}
+
+/** The system resolver: the same one Node's own connections use. */
+export const SYSTEM_HOST_RESOLVER: HostResolver = lookupHostResolver(dnsLookup);
 
 /** A host resolved to an address the policy refuses: thrown from the lookup, so the connection never opens. */
 export class OutboundAddressBlockedError extends Error {
@@ -81,7 +95,7 @@ export function createGuardedLookup(policy: OutboundTargetPolicy, resolver: Host
 				callback(null, first.address, first.family);
 			})
 			.catch((error: unknown): void => {
-				callback(error instanceof Error ? error : new OutboundHostNotFoundError(hostname), "");
+				callback(caughtValueError(CaughtValueSchema.safeParse(error).data), "");
 			});
 	};
 }
@@ -108,7 +122,47 @@ export type OutboundPostResult =
 	/** The connection failed (DNS, refused, reset, TLS). */
 	| { readonly kind: "failed"; readonly message: string; readonly durationMs: number };
 
-type RequestSettled = { readonly kind: "answered"; readonly status: number; readonly bodyExcerpt: string } | { readonly kind: "error"; readonly error: Error };
+/** How one exchange ended: an answer read (up to the byte cap), or the error that ended it. */
+export type RequestSettled = { readonly kind: "answered"; readonly status: number; readonly bodyExcerpt: string } | { readonly kind: "error"; readonly error: Error };
+
+/** The part of an HTTP answer {@link readAnswer} reads (an `IncomingMessage`). */
+export interface AnswerStream {
+	/** Always set on a client's answer; Node types it optional because server requests share the class. */
+	readonly statusCode?: number | undefined;
+	on(event: "data", listener: (chunk: Buffer) => void): object;
+	on(event: "end" | "error", listener: () => void): object;
+	destroy(): object;
+}
+
+/**
+ * Reads `response` into `settle`: at most `maxResponseBytes` of its body, then the connection is dropped. An answer
+ * that ends early (or fails mid-body) settles with what arrived.
+ */
+export function readAnswer(response: AnswerStream, maxResponseBytes: number, settle: (outcome: RequestSettled) => void): void {
+	const chunks: Buffer[] = [];
+	let received = 0;
+	const finish = (): void => {
+		const status = response.statusCode;
+		settle(
+			status === undefined
+				? { kind: "error", error: new Error("The answer had no HTTP status") }
+				: { kind: "answered", status, bodyExcerpt: Buffer.concat(chunks).toString("utf8") },
+		);
+	};
+	response.on("data", (chunk: Buffer): void => {
+		const room = maxResponseBytes - received;
+		if (room > 0) {
+			chunks.push(chunk.subarray(0, room));
+		}
+		received += chunk.length;
+		if (received >= maxResponseBytes) {
+			finish();
+			response.destroy();
+		}
+	});
+	response.on("end", finish);
+	response.on("error", finish);
+}
 
 /** A monotonic clock in milliseconds (durations only). */
 export type MonotonicClock = () => number;
@@ -166,29 +220,7 @@ export class GuardedHttpClient {
 				agent: false,
 			};
 			const onResponse = (response: IncomingMessage): void => {
-				const chunks: Buffer[] = [];
-				let received = 0;
-				const finish = (): void => {
-					const status = response.statusCode;
-					settle(
-						status === undefined
-							? { kind: "error", error: new Error("The answer had no HTTP status") }
-							: { kind: "answered", status, bodyExcerpt: Buffer.concat(chunks).toString("utf8") },
-					);
-				};
-				response.on("data", (chunk: Buffer): void => {
-					const room = request.maxResponseBytes - received;
-					if (room > 0) {
-						chunks.push(chunk.subarray(0, room));
-					}
-					received += chunk.length;
-					if (received >= request.maxResponseBytes) {
-						finish();
-						response.destroy();
-					}
-				});
-				response.on("end", finish);
-				response.on("error", finish);
+				readAnswer(response, request.maxResponseBytes, settle);
 			};
 			const outgoing: ClientRequest = url.protocol === HTTPS_PROTOCOL ? httpsRequest(url, options, onResponse) : httpRequest(url, options, onResponse);
 			const deadline = setTimeout((): void => {

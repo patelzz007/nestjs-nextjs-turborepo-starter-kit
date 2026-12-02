@@ -21,6 +21,7 @@ import path from "node:path";
 
 import { buildSteps, deployLayout, envLinks, healthUrl, isHealthy, PLATFORM_APPS, releasesToPrune, requiredEnvFiles } from "./deploy-plan.ts";
 import { toolingConfig } from "../../../../tooling.config.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 
 const HEALTH_ATTEMPTS = 60;
 const HEALTH_INTERVAL_MS = 2_000;
@@ -89,9 +90,10 @@ async function allHealthy(): Promise<boolean> {
 function prune(): void {
 	const names = readdirSync(layout.releases).filter((name) => /^[0-9a-f]{40}$/u.test(name));
 	const releases = names.map((name) => ({ name, deployedAt: statSync(path.join(layout.releases, name)).mtimeMs }));
-	const current = linkTarget(layout.current);
+	// Pruning runs only after `current` was pointed at the new release.
+	const current = readlinkSync(layout.current);
 	const previous = linkTarget(layout.previous);
-	for (const name of releasesToPrune(releases, { current: current === null ? null : path.basename(current), previous: previous === null ? null : path.basename(previous) })) {
+	for (const name of releasesToPrune(releases, { current: path.basename(current), previous: previous === null ? null : path.basename(previous) })) {
 		process.stdout.write(`Pruning release ${name}\n`);
 		rmSync(path.join(layout.releases, name), { recursive: true, force: true });
 	}
@@ -116,7 +118,7 @@ try {
 		}
 	}
 } catch (error) {
-	process.stderr.write(`Build failed; nothing live was changed. ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`Build failed; nothing live was changed. ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exit(1);
 }
 
@@ -133,7 +135,7 @@ try {
 	reload(release);
 	ok = await allHealthy();
 } catch (error) {
-	process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 }
 
 if (!ok) {

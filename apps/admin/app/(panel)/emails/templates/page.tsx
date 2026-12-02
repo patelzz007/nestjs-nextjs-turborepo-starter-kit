@@ -1,5 +1,4 @@
-import { LIST_SLOT_INDEX, EmailTemplateKeySchema } from "@workspace/shared";
-
+import { selectedEmailTemplateKey } from "@/contexts/notifications/lib/email-template-selection";
 import { createAdminServerCaller } from "@/lib/admin-server-api";
 import { EMAIL_TEMPLATES_URL_STATE } from "@/lib/url-state/selection";
 
@@ -23,9 +22,8 @@ export default async function EmailPreviewPage({
 
 	const listData = await server.email.previewList.query(undefined);
 
-	const firstKey: string | undefined = EmailTemplateKeySchema.options[LIST_SLOT_INDEX.first];
-	const effectiveKey = requestedKey ?? firstKey;
-	const detailData = effectiveKey !== undefined ? await server.email.previewDetail.query({ key: effectiveKey }) : undefined;
+	const effectiveKey = selectedEmailTemplateKey(requestedKey, listData.data.templates);
+	const detailData = effectiveKey === undefined ? undefined : await server.email.previewDetail.query({ key: effectiveKey });
 
 	return <EmailPreviewView initialList={listData} initialDetail={detailData} />;
 }

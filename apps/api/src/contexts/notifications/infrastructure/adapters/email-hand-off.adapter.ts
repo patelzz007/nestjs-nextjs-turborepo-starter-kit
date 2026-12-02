@@ -1,11 +1,12 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { NotificationEmailRequestedPayload } from "@workspace/shared";
+import { CaughtValueSchema, type NotificationEmailRequestedPayload } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { systemActor } from "../../../../platform/application/actor-context";
 import type { SystemCommandOrigin } from "../../../../platform/application/ports/command-audit.port";
 import { SystemCommandDispatcher } from "../../../../platform/application/system-command-dispatcher";
 import type { OutboxEmailRequestTarget } from "../../../../platform/infrastructure/outbox/outbox-email-relay";
+import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import { DeliverEmailCommand } from "../../application/commands/deliver-email/deliver-email.command";
 import { EmailDeliveryRetryRequestedError } from "../../application/commands/deliver-email/deliver-email.errors";
 import { EmailQueueService } from "./email-queue.adapter";
@@ -68,7 +69,7 @@ export class EmailRequestHandOff implements OutboxEmailRequestTarget {
 				}
 				// Abandoned (row finalized `failed`), sent-but-not-recorded (a webhook finishes it) or missing row:
 				// retrying inline cannot help, and the log row already says what happened.
-				this.logger.warn(`Inline delivery of email ${request.emailLogId} stopped: ${error instanceof Error ? error.message : "unknown error"}`);
+				this.logger.warn(`Inline delivery of email ${request.emailLogId} stopped: ${readCaughtErrorMessage(CaughtValueSchema.parse(error))}`);
 				return;
 			}
 		}

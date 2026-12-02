@@ -77,10 +77,15 @@ export function FeatureFlagsProvider({ app, tenantId, locationId, locale, initia
 				},
 			),
 	);
-	// Another person (or none) from here on: what was seen belongs to the session before.
+	// Another person (or none) from here on: what was seen belongs to the session before. Only a CHANGE resets — the
+	// screens' effects run before this provider's, so resetting on mount would drop the first page view's exposures.
 	const personId = user?.id ?? null;
+	const personRef = React.useRef(personId);
 	React.useEffect(() => {
-		queue.reset();
+		if (personRef.current !== personId) {
+			personRef.current = personId;
+			queue.reset();
+		}
 	}, [personId, queue]);
 	React.useEffect(
 		() => (): void => {

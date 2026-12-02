@@ -61,4 +61,39 @@ describe("MachineSpec", () => {
 		expect(screen.getByText("8.0 GB")).toBeDefined();
 		expect(screen.getAllByText("Used —")).toHaveLength(2);
 	});
+
+	it("says what the agent has not reported yet, and leaves out an unknown uptime", () => {
+		render(<MachineSpec server={{ ...SERVER, cpuModel: null, cpuCores: null, uptimeSeconds: null, os: null }} live={null} />);
+
+		expect(screen.getByText("CPU not reported yet")).toBeDefined();
+		expect(screen.getByText("—", { selector: "p" })).toBeDefined();
+		expect(screen.getByText("web-01")).toBeDefined();
+	});
+
+	it("shows swap in use, and each of several disks under their total", () => {
+		render(
+			<MachineSpec
+				server={SERVER}
+				live={live({
+					swapUsedBytes: GIB,
+					swapTotalBytes: 2 * GIB,
+					disks: [
+						{ mount: "/", usedBytes: 100 * GIB, totalBytes: 160 * GIB, inodesPercent: 10 },
+						{ mount: "/data", usedBytes: 20 * GIB, totalBytes: 40 * GIB, inodesPercent: 5 },
+					],
+				})}
+			/>,
+		);
+
+		expect(screen.getByText("Swap")).toBeDefined();
+		expect(screen.getByText("2 mounted disks")).toBeDefined();
+		expect(screen.getByText("/data")).toBeDefined();
+	});
+
+	it("counts a single mounted disk without listing it again", () => {
+		render(<MachineSpec server={SERVER} live={live()} />);
+
+		expect(screen.getByText("1 mounted disk")).toBeDefined();
+		expect(screen.queryByText("/")).toBeNull();
+	});
 });

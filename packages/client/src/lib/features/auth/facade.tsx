@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { assertNever, type ApiResponseMeta, type AuthClientType, type UserResponse } from "@workspace/shared";
+import { type ApiResponseMeta, type AuthClientType, type UserResponse } from "@workspace/shared";
 import * as React from "react";
 
 import { API_BASE_URL } from "../../api/config";
@@ -231,12 +231,12 @@ function createAuthTabLink(): AuthTabLink {
 		post: (event: AuthSyncEvent): void => {
 			openChannel?.post(event);
 		},
+		// One provider's effect attaches it, and React runs an effect's cleanup before the next run attaches
+		// again, so the channel being detached is always the open one.
 		attach: (channel: AuthChannel): (() => void) => {
 			openChannel = channel;
 			return (): void => {
-				if (openChannel === channel) {
-					openChannel = null;
-				}
+				openChannel = null;
 			};
 		},
 	};
@@ -298,20 +298,16 @@ function AuthSession({
 	const refreshPromiseRef = React.useRef<Promise<RefreshResult> | null>(null);
 
 	const performRefresh = React.useCallback(async (): Promise<RefreshResult> => {
-		try {
-			// Uses `fetchMutationUnchecked` (not `useApi`) deliberately: refresh must not
-			// re-enter the 401-refresh-unauthorized pipeline it drives. The procedure
-			// def still comes from the typed endpoint registry.
-			const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
-			const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.refresh, {});
-			if (response.ok) return "ok";
-			if (response.status === 401 || response.status === 403) return "expired";
-			// Server reachable but broken (5xx) or a non-401 error.
-			return "transient";
-		} catch {
-			// Network failure / API unreachable.
-			return "transient";
-		}
+		// Uses `fetchMutationUnchecked` (not `useApi`) deliberately: refresh must not
+		// re-enter the 401-refresh-unauthorized pipeline it drives. The procedure
+		// def still comes from the typed endpoint registry. It never throws: a network
+		// failure, an abort or a broken answer comes back as a failed response.
+		const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
+		const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.refresh, {});
+		if (response.ok) return "ok";
+		if (response.status === 401 || response.status === 403) return "expired";
+		// API unreachable, server broken (5xx), or a non-401 error.
+		return "transient";
 	}, [baseUrl, clientType]);
 
 	// Wrap the raw refresh with a 30s cooldown on transient failures, so a dead
@@ -347,7 +343,8 @@ function AuthSession({
 	// check of the current epoch applies.
 	const latestCheckRef = React.useRef<AbortController | null>(null);
 	const scheduledCheckRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-	const revalidateSessionRef = React.useRef<() => Promise<void>>((): Promise<void> => Promise.resolve());
+	// Set by an effect below before any check can be scheduled or requested.
+	const revalidateSessionRef = React.useRef<(() => Promise<void>) | null>(null);
 	const revalidationEnabledRef = React.useRef(revalidateSessionEnabled);
 	React.useEffect((): void => {
 		revalidationEnabledRef.current = revalidateSessionEnabled;
@@ -377,7 +374,7 @@ function AuthSession({
 				if (selectSessionCheck(getState()).status === "ok" || !revalidationEnabledRef.current || !canCheckSessionNow()) {
 					return;
 				}
-				void revalidateSessionRef.current();
+				void revalidateSessionRef.current?.();
 			}, delayMs);
 		},
 		[cancelScheduledCheck, getState],
@@ -394,21 +391,18 @@ function AuthSession({
 
 	const applySessionCheckResult = React.useCallback(
 		(result: SessionCheckResult): void => {
-			switch (result.kind) {
-				case "valid":
-					dispatch(authActions.sessionRestored(result.profile, result.permissions));
-					return;
-				case "no-session":
-					dispatch(authActions.sessionNotFound());
-					return;
-				case "unavailable":
-					// No verdict: the session status (and its cache) stays as it is.
-					dispatch(authActions.sessionCheckFailed(result.reason));
-					retryAfterFailure();
-					return;
-				default:
-					assertNever(result, "session check result");
+			// `checkSession` builds the result itself (never parsed from outside), so its three kinds are the only ones.
+			if (result.kind === "valid") {
+				dispatch(authActions.sessionRestored(result.profile, result.permissions));
+				return;
 			}
+			if (result.kind === "no-session") {
+				dispatch(authActions.sessionNotFound());
+				return;
+			}
+			// No verdict: the session status (and its cache) stays as it is.
+			dispatch(authActions.sessionCheckFailed(result.reason));
+			retryAfterFailure();
 		},
 		[dispatch, retryAfterFailure],
 	);
@@ -509,7 +503,7 @@ function AuthSession({
 			return;
 		}
 		dispatch(authActions.sessionRecheckRequested("manual"));
-		void revalidateSessionRef.current();
+		void revalidateSessionRef.current?.();
 	}, [dispatch]);
 
 	// ── Losing the session. The store's effects clear the query cache
@@ -527,15 +521,12 @@ function AuthSession({
 		[dispatch, getState],
 	);
 
+	// `fetchMutationUnchecked` never throws: an unreachable API is a failed response like any other.
 	const clearServerSession = React.useCallback(async (): Promise<void> => {
-		try {
-			const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
-			const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.logout, {});
-			if (!response.ok) {
-				console.error("Session clear request failed:", response.status);
-			}
-		} catch (error) {
-			console.error("Session clear request failed:", error);
+		const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
+		const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.logout, {});
+		if (!response.ok) {
+			console.error("Session clear request failed:", response.status);
 		}
 	}, [baseUrl, clientType]);
 
@@ -590,14 +581,10 @@ function AuthSession({
 	}, [clearServerSession, finalizeSessionExit, invalidateSession]);
 
 	const signOutEverywhere = React.useCallback(async (): Promise<boolean> => {
-		try {
-			const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
-			const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.logoutAll, {});
-			if (!response.ok) {
-				return false;
-			}
-		} catch (error) {
-			console.error("Sign out everywhere failed:", error);
+		// Never throws (see `clearServerSession`): a failure of any kind is a response that is not ok.
+		const uncheckedContext = createUncheckedApiRequestContext(baseUrl, clientType);
+		const response = await fetchMutationUnchecked(uncheckedContext, apiRouter.auth.logoutAll, {});
+		if (!response.ok) {
 			return false;
 		}
 		// Every session is revoked and this tab's cookies are cleared by the API: leave.

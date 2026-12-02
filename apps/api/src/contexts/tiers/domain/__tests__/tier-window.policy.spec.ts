@@ -50,6 +50,20 @@ describe("merchantCountsAt", () => {
 			{ tenantId: BAKERY, counted: 4, remainingUnderCap: 16 },
 		]);
 	});
+
+	it("orders merchants with the same count by their id", () => {
+		expect(merchantCountsAt([...redeemed(SALON, 2, 0), ...redeemed(CAFE, 2, 0)], day(1), RULES).map((merchant) => merchant.tenantId)).toStrictEqual([CAFE, SALON]);
+	});
+});
+
+describe("dropOffsAfter", () => {
+	it("looks only at redemptions still to leave the window, not ones already gone", () => {
+		const gone = redeemed(CAFE, 2, 0);
+		const staying = redeemed(BAKERY, 1, 10);
+		const now = epochMs(day(0) + windowMs(RULES) + 1);
+
+		expect(dropOffsAfter([...gone, ...staying], now, RULES)).toStrictEqual([{ at: epochMs(day(10) + windowMs(RULES)), count: 1 }]);
+	});
 });
 
 describe("firstMomentBelow", () => {

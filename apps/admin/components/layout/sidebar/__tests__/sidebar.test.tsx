@@ -133,6 +133,8 @@ interface HarnessProps {
 	readonly menu?: CompiledSidebarMenuData;
 	readonly status?: React.ReactNode;
 	readonly profileMenu?: React.ReactNode;
+	/** Whether the footer offers its "Report issue" action (default: it does). */
+	readonly withFooterAction?: boolean;
 }
 
 /**
@@ -142,7 +144,16 @@ interface HarnessProps {
  * typing in search / reordering sections re-renders with a fresh view, exactly
  * like the real layout.
  */
-function SidebarHarness({ pathname, onLogout, onReportIssue, pinnedItems = [], menu = COMPILED_MENU, status, profileMenu }: HarnessProps): React.JSX.Element {
+function SidebarHarness({
+	pathname,
+	onLogout,
+	onReportIssue,
+	pinnedItems = [],
+	menu = COMPILED_MENU,
+	status,
+	profileMenu,
+	withFooterAction = true,
+}: HarnessProps): React.JSX.Element {
 	const searchQuery = useSidebarSearchQuery();
 	const sectionOrder = useSidebarSectionOrder();
 	const { setSearchQuery, setItemExpanded, followLink, moveSectionUp, moveSectionDown } = useSidebarCommands();
@@ -166,7 +177,7 @@ function SidebarHarness({ pathname, onLogout, onReportIssue, pinnedItems = [], m
 			<AdminSidebarPanel
 				user={{ name: "Ada Lovelace", email: "ada@example.com" }}
 				onLogout={onLogout ?? vi.fn()}
-				footerActions={[{ icon: AlertCircle, label: "Report issue", onClick: onReportIssue ?? vi.fn() }]}
+				footerActions={withFooterAction ? [{ icon: AlertCircle, label: "Report issue", onClick: onReportIssue ?? vi.fn() }] : []}
 				view={view}
 				pathname={pathname}
 				navLabels={ADMIN_PANEL_SIDEBAR_NAV_LABELS}
@@ -306,6 +317,13 @@ describe("Sidebar", () => {
 		expect(screen.getByRole("navigation", { name: UI_KIT_LABELS_EN.panelSidebarNav.secondaryNavigationAriaLabel }).contains(link("Support"))).toBe(true);
 		// Footer action + user identity.
 		expect(screen.getByRole("button", { name: "Report issue" })).toBeTruthy();
+		expect(screen.getByText("ada@example.com")).toBeTruthy();
+	});
+
+	it("leaves the footer's action row out when there are no actions", () => {
+		renderSidebar({ pathname: "/", withFooterAction: false });
+
+		expect(screen.queryByRole("button", { name: "Report issue" })).toBeNull();
 		expect(screen.getByText("ada@example.com")).toBeTruthy();
 	});
 

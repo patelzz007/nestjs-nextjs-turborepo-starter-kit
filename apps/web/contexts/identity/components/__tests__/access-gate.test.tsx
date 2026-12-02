@@ -76,6 +76,12 @@ describe("AccessGate", () => {
 		expect(screen.getByText("Not available for your account")).toBeDefined();
 	});
 
+	it("opens on any one of several capabilities by default", () => {
+		renderGate(signedInSession({ capabilities: [PERMISSION.ANALYTICS.READ] }), { permissions: [PERMISSION.ORDER.LIST, PERMISSION.ANALYTICS.READ] });
+
+		expect(screen.getByText("gated-content")).toBeDefined();
+	});
+
 	it("renders nothing while permissions are still resolving", () => {
 		renderGate({ ...signedInSession(), isResolved: false }, { permission: PERMISSION.ANALYTICS.READ });
 

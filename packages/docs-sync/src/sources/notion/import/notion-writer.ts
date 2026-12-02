@@ -1,3 +1,4 @@
+import { isStringPrimitive } from "@workspace/shared";
 import { z } from "zod";
 
 import type { NotionClient } from "../notion-client.ts";
@@ -76,8 +77,8 @@ export interface DocsDatabases {
 /** Where a docs row sits in the folder tree. The blog has no tree. */
 export interface TreePosition {
 	readonly kind: TreeRowKind;
-	/** The folder it is in; null at the top. */
-	readonly parentId: string | null;
+	/** The folder it is in; null (or not known) at the top. */
+	readonly parentId: string | null | undefined;
 }
 
 /** What one page's properties hold. Nulls are left out. */
@@ -131,7 +132,7 @@ function treePropertiesOf(tree: TreePosition | null): object {
 	}
 	return {
 		[NOTION_PROPERTIES.kind]: { select: { name: tree.kind === "folder" ? FOLDER_KIND : PAGE_KIND } },
-		[NOTION_PROPERTIES.parent]: { relation: tree.parentId === null ? [] : [{ id: tree.parentId }] },
+		[NOTION_PROPERTIES.parent]: { relation: [tree.parentId].filter(isStringPrimitive).map((id) => ({ id })) },
 	};
 }
 

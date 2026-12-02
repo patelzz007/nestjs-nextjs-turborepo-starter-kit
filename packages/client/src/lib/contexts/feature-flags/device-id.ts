@@ -11,8 +11,10 @@ const COOKIE_PAIR_PATTERN = /(?:^|;\s*)(?<name>[^=;\s]+)=(?<value>[^;]*)/g;
 /** The value of one cookie in a `Cookie` header string, or null. */
 export function readCookieValue(cookieHeader: string, name: string): string | null {
 	for (const match of cookieHeader.matchAll(COOKIE_PAIR_PATTERN)) {
-		if (match.groups?.name === name) {
-			return decodeURIComponent(match.groups.value ?? "");
+		// Both groups always take part in a match (`value` may be empty, never absent); the default only satisfies the type.
+		const { name: pairName, value = "" } = { ...match.groups };
+		if (pairName === name) {
+			return decodeURIComponent(value);
 		}
 	}
 	return null;

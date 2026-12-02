@@ -14,11 +14,11 @@
 		"typecheck": "next typegen && tsrs --noEmit"
 	},
 	"dependencies": {
-		"@tanstack/react-query": "^5.108.0",
+		"@tanstack/react-query": "^5.108.4",
 		"@workspace/client": "workspace:*",
 		"@workspace/shared": "workspace:*",
 		"@workspace/ui": "workspace:*",
-		"lucide-react": "^1.74.0",
+		"lucide-react": "^1.85.0",
 		"next": "16.4.6",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
@@ -28,19 +28,19 @@
 		"@tailwindcss/postcss": "^4.3.5",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",
-		"@types/node": "^26.6.6",
-		"@types/react": "^19.3.0",
+		"@types/node": "^26.6.11",
+		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
 		"@vitejs/plugin-react": "^6.3.0",
 		"@workspace/oxlint-config": "workspace:^",
 		"@workspace/tokens": "workspace:*",
 		"@workspace/typescript-config": "workspace:*",
 		"jsdom": "^31.0.1",
-		"oxfmt": "0.79.0",
-		"oxlint": "1.94.0",
-		"oxlint-tsgolint": "7.0.2007",
-		"tsrs": "7.1.0-beta.tsrs2",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsrs": "7.1.0-beta.tsrs7",
 		"typescript": "7.0.2",
-		"vitest": "^5.1.0"
+		"vitest": "^5.1.2"
 	}
 }

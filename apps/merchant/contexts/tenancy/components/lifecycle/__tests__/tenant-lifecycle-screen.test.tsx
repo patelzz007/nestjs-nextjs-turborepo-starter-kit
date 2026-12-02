@@ -103,6 +103,26 @@ describe("TenantLifecycleScreen", () => {
 		expect(screen.getByText("Waiting for review")).toBeDefined();
 	});
 
+	it("shows a reviewed appeal with the platform's answer", () => {
+		renderScreen(membership("OWNER", "SUSPENDED"), {
+			...SUSPENDED,
+			appeals: [
+				{
+					id: "0199a1b2-0000-7000-8000-0000000000a2",
+					status: "REJECTED",
+					message: "Please",
+					submittedBy: null,
+					createdAt: epochMs(1_792_368_000_000),
+					reviewedAt: epochMs(1_792_454_400_000),
+					reviewNote: "The refunds did not cover every order.",
+				},
+			],
+		});
+
+		expect(screen.getByText("Rejected")).toBeDefined();
+		expect(screen.getByText("Platform answer: The refunds did not cover every order.")).toBeDefined();
+	});
+
 	it("lets any other member leave, but not appeal", () => {
 		renderScreen(membership("CASHIER", "SUSPENDED"), SUSPENDED);
 

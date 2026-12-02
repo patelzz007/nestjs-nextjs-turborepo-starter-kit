@@ -120,6 +120,16 @@ afterEach((): void => {
 	vi.unstubAllGlobals();
 });
 
+describe("MerchantAnalyticsPageView while another range loads", () => {
+	it("keeps the previous range's figures on screen, dimmed and marked busy", () => {
+		mocks.dashboardQuery.mockReturnValue({ ...ready(), isFetching: true, isPlaceholderData: true });
+		renderView();
+
+		const busy = document.querySelector("[aria-busy='true']");
+		expect(busy?.className).toContain("opacity-60");
+	});
+});
+
 describe("MerchantAnalyticsPageView authorization", () => {
 	it("renders the dashboard with merchant:view_analytics", () => {
 		renderView();

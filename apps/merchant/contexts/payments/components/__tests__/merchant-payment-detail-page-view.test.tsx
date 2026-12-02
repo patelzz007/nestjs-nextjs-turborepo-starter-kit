@@ -55,6 +55,15 @@ describe("MerchantPaymentDetailPageView", () => {
 		expect(refundMutate).toHaveBeenCalledWith({ tenantSlug: TEST_ORG_SLUG, paymentId: paymentFixture().id });
 	});
 
+	it("shows the gateway's reference once it has one, and no reference row before", () => {
+		renderPayment(paymentFixture({ providerPaymentId: null }));
+		expect(screen.queryByText("Gateway reference")).toBeNull();
+		cleanup();
+
+		renderPayment(paymentFixture({ providerPaymentId: "chip_ref_123" }));
+		expect(screen.getByText("chip_ref_123")).toBeTruthy();
+	});
+
 	it("says where a Billplz payment is refunded", () => {
 		renderPayment(paymentFixture({ provider: "BILLPLZ", status: "PAID", refundable: false, checkoutUrl: null }));
 

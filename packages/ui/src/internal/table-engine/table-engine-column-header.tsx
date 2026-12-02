@@ -7,9 +7,18 @@
 // state itself lives on the `<th>` (TableEngineTable); this part only names and
 // drives it.
 
+import { mapValue } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { TableEngineColumnVisibilityItem } from "./table-engine-column-visibility";
-import { getColumnHeaderLabel, getTableEngineHeaderSpans, useTableEngine, useTableEngineAtom, type TableEngineFeatures, type TableEngineLook } from "./table-engine";
+import {
+	getColumnHeaderLabel,
+	getTableEngineHeaderSpans,
+	useTableEngine,
+	useTableEngineAtom,
+	type TableEngineCoreTable,
+	type TableEngineFeatures,
+	type TableEngineLook,
+} from "./table-engine";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -107,7 +116,8 @@ export function getTableEngineColumnMoveTargets<TData extends RowData, TValue ex
 	const isPinned = column.getIsPinned();
 	const familyLeaves = isPinned === "start" ? table.getStartVisibleLeafColumns() : isPinned === "end" ? table.getEndVisibleLeafColumns() : table.getCenterVisibleLeafColumns();
 	const renderedOrder = new Map(familyLeaves.map((leafColumn, index) => [leafColumn.id, index]));
-	const byRenderedOrder = (left: string, right: string): number => (renderedOrder.get(left) ?? 0) - (renderedOrder.get(right) ?? 0);
+	// Only ever handed ids `renderedOrder` holds (the peers are filtered to them first).
+	const byRenderedOrder = (left: string, right: string): number => mapValue(renderedOrder, left, 0) - mapValue(renderedOrder, right, 0);
 	const headerSpans = getTableEngineHeaderSpans(table);
 	const coveredIds = new Set([...headerSpans.values()].flat().map((leafColumn) => leafColumn.id));
 	const siblings = column.parent?.columns ?? table.getAllColumns();
@@ -122,8 +132,10 @@ export function getTableEngineColumnMoveTargets<TData extends RowData, TValue ex
 		.filter((leaves) => leaves.length > 0)
 		.sort(([leftFirst = ""], [rightFirst = ""]) => byRenderedOrder(leftFirst, rightFirst));
 	const index = column.columns.length > 0 ? -1 : peers.findIndex(([first]) => first === column.id);
+	// Not `peers.at(index)` alone: at -1 it wraps to the LAST peer, and a group (or a leaf a span covers) would name another column.
+	const own = index === -1 ? undefined : peers.at(index);
 	return {
-		moving: peers.at(index) ?? [column.id],
+		moving: own ?? [column.id],
 		before: index > 0 ? peers.at(index - 1) : undefined,
 		after: index !== -1 && index < peers.length - 1 ? peers.at(index + 1) : undefined,
 	};
@@ -151,6 +163,26 @@ export function moveTableEngineColumns(
 	}
 	const insertAt = side === "before" ? at : at + 1;
 	return [...remaining.slice(0, insertAt), ...moving, ...remaining.slice(insertAt)];
+}
+
+/**
+ * Re-seats `moving` beside `neighbour` in the table's column order. No neighbour (the column is already at that end),
+ * or one the order does not hold, moves nothing.
+ */
+export function applyTableEngineColumnMove<TData extends RowData>(
+	table: TableEngineCoreTable<TData>,
+	order: { readonly columnOrder: readonly string[]; readonly definitionOrder: readonly string[] },
+	moving: readonly string[],
+	neighbour: readonly string[] | undefined,
+	side: "before" | "after",
+): void {
+	if (neighbour === undefined) {
+		return;
+	}
+	const next = moveTableEngineColumns(order.columnOrder, order.definitionOrder, moving, neighbour, side);
+	if (next !== null) {
+		table.setColumnOrder(next);
+	}
 }
 
 // Unpinning moves a column into another header list, which remounts its
@@ -218,13 +250,7 @@ export function TableEngineColumnHeader<TData extends RowData, TValue extends Ce
 
 	const moveBeside = React.useCallback(
 		(neighbour: readonly string[] | undefined, side: "before" | "after"): void => {
-			if (neighbour === undefined) {
-				return;
-			}
-			const next = moveTableEngineColumns(columnOrder, definitionOrder, moveTargets.moving, neighbour, side);
-			if (next !== null) {
-				table.setColumnOrder(next);
-			}
+			applyTableEngineColumnMove(table, { columnOrder, definitionOrder }, moveTargets.moving, neighbour, side);
 		},
 		[columnOrder, definitionOrder, moveTargets.moving, table],
 	);

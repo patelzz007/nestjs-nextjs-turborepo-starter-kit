@@ -107,7 +107,12 @@ class TestRepository extends PrismaBaseRepository<
 	TestUpdateInput,
 	{ id: string }
 > {
-	public constructor(prisma: PrismaService, delegates: { readonly root: MockDelegate; readonly transaction: MockDelegate }, extraPorts: Partial<TestPorts> = {}) {
+	public constructor(
+		prisma: PrismaService,
+		delegates: { readonly root: MockDelegate; readonly transaction: MockDelegate },
+		extraPorts: Partial<TestPorts> = {},
+		softDelete = true,
+	) {
 		const ports: TestPorts = {
 			toDomain: (testRow) => `${testRow.id}@v${String(testRow.version)}`,
 			toCreateInput: (input) => ({ id: input.id }),
@@ -126,7 +131,7 @@ class TestRepository extends PrismaBaseRepository<
 		};
 
 		super(rootRepositoryDb(prisma), ports, (db): TestDelegate => (Object.is(db, mocks.transactionClient) ? delegates.transaction : delegates.root), {
-			softDelete: true,
+			softDelete,
 		});
 	}
 }
@@ -289,6 +294,55 @@ describe("PrismaBaseRepository", () => {
 
 			await expect(cascadeRepository.restore("missing-id")).rejects.toBeInstanceOf(ResourceNotFoundError);
 			await expect(cascadeRepository.restore("missing-id")).rejects.toMatchObject({ httpStatus: 404, details: { resourceId: "missing-id" } });
+		});
+
+		it("answers 404 when a cascade-restored row is gone by the time it is read back", async () => {
+			root.findFirst.mockResolvedValueOnce({ id: "id-1", version: 0, deletedAt: BigInt(5) }).mockResolvedValueOnce(null);
+			const cascade = cascadePorts();
+			const cascadeRepository = repository({
+				cascadeSoftDelete: cascade,
+				buildFindByIdIncludingDeletedWhere: (id: string): TestWhere => ({ id }),
+				readDeletedAt: (testRow: TestRow): number | null => (testRow.deletedAt === null ? null : Number(testRow.deletedAt)),
+			});
+
+			await expect(cascadeRepository.restore("id-1")).rejects.toBeInstanceOf(ResourceNotFoundError);
+			expect(cascade.restoreChildren).toHaveBeenCalledWith({ parentId: "id-1", deletedAt: 5, transaction: mocks.transactionClient });
+		});
+	});
+
+	describe("reads and empty batches", () => {
+		it("finds a live row by id, and answers null for none", async () => {
+			root.findFirst.mockResolvedValueOnce(row("id-1", 3));
+
+			await expect(repository().findById("id-1")).resolves.toBe("id-1@v3");
+			await expect(repository().findById("id-2")).resolves.toBeNull();
+			expect(root.findFirst).toHaveBeenLastCalledWith({ where: { id: "id-2", deletedAt: null } });
+		});
+
+		it("deletes nothing, and opens no transaction, for an empty list of ids", async () => {
+			await expect(repository().deleteMany([])).resolves.toBe(0);
+			expect(mocks.$transaction).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("a hard-delete repository", () => {
+		function hardRepository(): TestRepository {
+			return new TestRepository(new PrismaService(createTestTypedConfig()), { root, transaction }, {}, false);
+		}
+
+		it("deletes one row outright, and a batch inside one transaction", async () => {
+			await hardRepository().delete("id-1");
+			await hardRepository().hardDelete("id-2");
+			await expect(hardRepository().deleteMany(["id-3", "id-4", "id-3"])).resolves.toBe(2);
+
+			expect(root.delete.mock.calls).toStrictEqual([[{ where: { id: "id-1" } }], [{ where: { id: "id-2" } }]]);
+			expect(transaction.delete.mock.calls).toStrictEqual([[{ where: { id: "id-3" } }], [{ where: { id: "id-4" } }]]);
+			expect(mocks.$transaction).toHaveBeenCalledOnce();
+		});
+
+		it("refuses soft delete and restore as misconfigurations", async () => {
+			await expect(hardRepository().softDelete("id-1")).rejects.toBeInstanceOf(RepositoryMisconfiguredError);
+			await expect(hardRepository().restore("id-1")).rejects.toBeInstanceOf(RepositoryMisconfiguredError);
 		});
 	});
 });

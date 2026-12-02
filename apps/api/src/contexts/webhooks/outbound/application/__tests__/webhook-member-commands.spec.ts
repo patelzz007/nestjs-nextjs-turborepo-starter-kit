@@ -11,6 +11,8 @@ import type { ActorContext } from "../../../../../platform/application/actor-con
 import { AuthenticationError } from "../../../../../platform/application/errors/app-error";
 import {
 	WebhookDeliveryInProgressError,
+	WebhookDeliveryNotFoundError,
+	WebhookEndpointChangedError,
 	WebhookEndpointLimitReachedError,
 	WebhookEndpointNotActiveError,
 	WebhookEndpointNotFoundError,
@@ -86,6 +88,13 @@ class StoreReads implements Pick<WebhooksReadPort, "findDelivery"> {
 			deliveredAt: row.deliveredAt,
 			createdAt: NOW,
 		});
+	}
+}
+
+/** A read model that has not caught up with the command (or lost the row): it shows no delivery. */
+class NoDeliveryReads implements Pick<WebhooksReadPort, "findDelivery"> {
+	public findDelivery(): Promise<WebhookDeliverySummary | null> {
+		return Promise.resolve(null);
 	}
 }
 
@@ -268,6 +277,80 @@ describe("webhook member commands", () => {
 			await expect(
 				new RedeliverWebhookHandler(uow, access, new StoreReads(store), clock).execute(new RedeliverWebhookCommand(member(), { tenantId: TENANT_ID, deliveryId })),
 			).rejects.toBeInstanceOf(WebhookDeliveryInProgressError);
+		});
+
+		it("answers an unknown delivery as not found, and refuses one whose endpoint is switched off", async () => {
+			const handler = new RedeliverWebhookHandler(uow, access, new StoreReads(store), clock);
+			await expect(handler.execute(new RedeliverWebhookCommand(member(), { tenantId: TENANT_ID, deliveryId: "missing" }))).rejects.toBeInstanceOf(
+				WebhookDeliveryNotFoundError,
+			);
+
+			const deliveryId = await settledDelivery("DEAD");
+			const endpoint = store.endpointRows.get(ENDPOINT_ID);
+			if (endpoint !== undefined) {
+				store.endpointRows.set(ENDPOINT_ID, { ...endpoint, status: "DISABLED", disabledReason: "MANUAL" });
+			}
+			await expect(handler.execute(new RedeliverWebhookCommand(member(), { tenantId: TENANT_ID, deliveryId }))).rejects.toBeInstanceOf(WebhookEndpointNotActiveError);
+		});
+
+		it("refuses a redelivery another request queued first, and answers not found when the log cannot show it", async () => {
+			const deliveryId = await settledDelivery("DEAD");
+			const requeue = store.deliveries.requeue.bind(store.deliveries);
+			store.deliveries.requeue = (): ReturnType<typeof requeue> => Promise.resolve(false);
+			await expect(
+				new RedeliverWebhookHandler(uow, access, new StoreReads(store), clock).execute(new RedeliverWebhookCommand(member(), { tenantId: TENANT_ID, deliveryId })),
+			).rejects.toBeInstanceOf(WebhookDeliveryInProgressError);
+
+			store.deliveries.requeue = requeue;
+			await expect(
+				new RedeliverWebhookHandler(uow, access, new NoDeliveryReads(), clock).execute(new RedeliverWebhookCommand(member(), { tenantId: TENANT_ID, deliveryId })),
+			).rejects.toBeInstanceOf(WebhookDeliveryNotFoundError);
+		});
+	});
+
+	describe("edges of change and test", () => {
+		it("changes only the description and event types when no address is given, and saves nothing when nothing changed", async () => {
+			seedEndpoint(store, secrets, ENDPOINT_ID);
+			const handler = new UpdateWebhookEndpointHandler(uow, access, clock, urls);
+
+			const changed = await handler.execute(
+				new UpdateWebhookEndpointCommand(member(), {
+					tenantId: TENANT_ID,
+					endpointId: ENDPOINT_ID,
+					description: "Billing",
+					eventTypes: [WebhookSubscribableEventTypeSchema.enum["reward.published"]],
+				}),
+			);
+			expect(changed).toMatchObject({ description: "Billing", eventTypes: ["reward.published"], version: 1 });
+
+			const unchanged = await handler.execute(new UpdateWebhookEndpointCommand(member(), { tenantId: TENANT_ID, endpointId: ENDPOINT_ID }));
+			expect(unchanged.version).toBe(1);
+		});
+
+		it("refuses a change that lost to a concurrent one", async () => {
+			seedEndpoint(store, secrets, ENDPOINT_ID);
+			store.save = (): Promise<boolean> => Promise.resolve(false);
+
+			await expect(
+				new UpdateWebhookEndpointHandler(uow, access, clock, urls).execute(
+					new UpdateWebhookEndpointCommand(member(), { tenantId: TENANT_ID, endpointId: ENDPOINT_ID, description: "Billing" }),
+				),
+			).rejects.toBeInstanceOf(WebhookEndpointChangedError);
+		});
+
+		it("answers a test for an unknown endpoint, or one the log cannot show, as not found", async () => {
+			await expect(
+				new SendWebhookTestHandler(uow, access, ids, new StoreReads(store), clock).execute(
+					new SendWebhookTestCommand(member(), { tenantId: TENANT_ID, endpointId: "missing" }),
+				),
+			).rejects.toBeInstanceOf(WebhookEndpointNotFoundError);
+
+			seedEndpoint(store, secrets, ENDPOINT_ID);
+			await expect(
+				new SendWebhookTestHandler(uow, access, ids, new NoDeliveryReads(), clock).execute(
+					new SendWebhookTestCommand(member(), { tenantId: TENANT_ID, endpointId: ENDPOINT_ID }),
+				),
+			).rejects.toBeInstanceOf(WebhookDeliveryNotFoundError);
 		});
 	});
 });

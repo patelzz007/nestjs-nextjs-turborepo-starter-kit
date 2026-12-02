@@ -25,8 +25,19 @@ interface FakeResponse {
 const HTTP_OK = 200;
 const encoder = new TextEncoder();
 const streams: FakeStream[] = [];
+/** Statuses the next requests are refused with, in order (`refuseNext`). */
+const refusals: number[] = [];
+
+/** The next request is refused with `status` (a 401 for an expired token) instead of opening a stream. */
+export function refuseNext(status: number): void {
+	refusals.push(status);
+}
 
 export function fetch(url: string, init: FakeInit): Promise<FakeResponse> {
+	const refusal = refusals.shift();
+	if (refusal !== undefined) {
+		return Promise.resolve({ ok: false, status: refusal, body: new ReadableStream<Uint8Array>() });
+	}
 	const body = new ReadableStream<Uint8Array>({
 		start(controller): void {
 			const stream: FakeStream = { url, headers: init.headers, controller, closed: false };
@@ -64,9 +75,19 @@ export function sendToStreams(urlPart: string, data: string): void {
 	}
 }
 
+/** Sends one named SSE event (`event: …`, then its `data: …`) down every open stream whose URL contains `urlPart`. */
+export function sendEventToStreams(urlPart: string, event: string, data: string): void {
+	for (const stream of streams) {
+		if (!stream.closed && stream.url.includes(urlPart)) {
+			stream.controller.enqueue(encoder.encode(`event: ${event}\ndata: ${data}\n\n`));
+		}
+	}
+}
+
 export function reset(): void {
 	for (const stream of streams) {
 		closeStream(stream);
 	}
 	streams.length = 0;
+	refusals.length = 0;
 }

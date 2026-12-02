@@ -172,9 +172,10 @@ interface BlockInputProps {
 	readonly marker: string | null;
 	readonly placeholder: string | undefined;
 	readonly label: string;
-	readonly onText: (id: string, text: string) => void;
+	/** The input hands over the block it draws, so the editor edits it without looking it up again. */
+	readonly onText: (block: EditorTextBlock, text: string) => void;
 	readonly onSelection: (id: string, range: TextRange) => void;
-	readonly onBackspaceAtStart: (id: string) => void;
+	readonly onBackspaceAtStart: (block: EditorTextBlock) => void;
 	readonly register: (id: string, input: TextInputInstance | null) => void;
 	/** Where to put the cursor, once (after Enter or Backspace moved the writing here); `null` leaves it to the person. */
 	readonly caret: number | null;
@@ -191,9 +192,9 @@ function BlockInput({ block, marker, placeholder, label, onText, onSelection, on
 	);
 	const change = React.useCallback(
 		(text: string): void => {
-			onText(block.id, text);
+			onText(block, text);
 		},
-		[block.id, onText],
+		[block, onText],
 	);
 	const select = React.useCallback(
 		(event: TextInputSelectionChangeEvent): void => {
@@ -205,10 +206,10 @@ function BlockInput({ block, marker, placeholder, label, onText, onSelection, on
 	const key = React.useCallback(
 		(event: TextInputKeyPressEvent): void => {
 			if (event.nativeEvent.key === "Backspace" && selection.current.start === 0 && selection.current.end === 0) {
-				onBackspaceAtStart(block.id);
+				onBackspaceAtStart(block);
 			}
 		},
-		[block.id, onBackspaceAtStart],
+		[block, onBackspaceAtStart],
 	);
 	const focus = React.useCallback((): void => {
 		onSelection(block.id, selection.current);
@@ -247,13 +248,14 @@ interface ToolProps {
 	readonly label: string;
 	readonly icon: LucideIcon;
 	readonly pressed: boolean;
-	readonly disabled?: boolean | undefined;
+	/** Every tool states it: a mark or kind needs a chosen text block. */
+	readonly disabled: boolean;
 	readonly value: string;
 	readonly onPress: (value: string) => void;
 }
 
 /** A toolbar toggle that says whether its mark or block kind is on. */
-function Tool({ label, icon, pressed, disabled = false, value, onPress }: ToolProps): React.JSX.Element {
+function Tool({ label, icon, pressed, disabled, value, onPress }: ToolProps): React.JSX.Element {
 	const change = React.useCallback((): void => {
 		onPress(value);
 	}, [onPress, value]);
@@ -279,32 +281,24 @@ const KIND_TOOLS: readonly { readonly kind: TextBlockKind; readonly icon: Lucide
 	];
 
 /** The marker before a list item: a bullet, or its number within its run of numbered items. */
-function markerOf(blocks: readonly EditorBlock[], index: number): string | null {
-	const block = blocks.at(index);
-	if (block === undefined || !isTextBlock(block)) {
-		return null;
-	}
+function markerOf(block: EditorTextBlock, before: readonly EditorBlock[]): string | null {
 	if (block.kind === "bullet") {
 		return "•";
 	}
 	if (block.kind !== "ordered") {
 		return null;
 	}
-	let number = 1;
-	for (let previous = index - 1; previous >= 0; previous -= 1) {
-		const candidate = blocks.at(previous);
-		if (candidate === undefined || !isTextBlock(candidate) || candidate.kind !== "ordered") {
-			break;
-		}
-		number += 1;
-	}
-	return `${String(number)}.`;
+	// The run reaches back to the nearest block that is not a numbered item; with none, `findLastIndex` gives -1 and
+	// the run starts at the first block.
+	const lastOther = before.findLastIndex((candidate): boolean => !isTextBlock(candidate) || candidate.kind !== "ordered");
+	return `${String(before.length - lastOther)}.`;
 }
 
-type Sheet =
-	| { readonly kind: "link"; readonly address: string; readonly error: string | null }
-	| { readonly kind: "button"; readonly text: string; readonly address: string; readonly error: string | null }
-	| null;
+/** The sheet that is open: linking a selection, or inserting a button. */
+type SheetKind = "link" | "button";
+
+/** Where an address field starts. */
+const HTTPS_START = "https://";
 
 export const RichTextEditor = React.memo(
 	React.forwardRef<ViewInstance, RichTextEditorProps>(function RichTextEditor(
@@ -317,7 +311,10 @@ export const RichTextEditor = React.memo(
 		const [focus, setFocus] = React.useState<EditorFocus | null>(null);
 		/** Marks toggled at a cursor with no text selected: what the next typed text takes. */
 		const [pending, setPending] = React.useState<readonly RichTextMark[] | null>(null);
-		const [sheet, setSheet] = React.useState<Sheet>(null);
+		const [sheet, setSheet] = React.useState<SheetKind | null>(null);
+		const [address, setAddressText] = React.useState(HTTPS_START);
+		const [buttonText, setButtonTextValue] = React.useState("");
+		const [sheetError, setSheetError] = React.useState<string | null>(null);
 		const inputs = React.useRef(new Map<string, TextInputInstance>());
 		/** The block to focus once it is drawn (after Enter or Backspace moved the writing into another block). */
 		const focusNext = React.useRef<string | null>(null);
@@ -355,15 +352,14 @@ export const RichTextEditor = React.memo(
 
 		const active = focus === null ? undefined : blocks.find((block): boolean => block.id === focus.id);
 		const activeText = active !== undefined && isTextBlock(active) ? active : undefined;
+		// The text block the tools act on, as a list of none or one: every tool that edits text is disabled without one.
+		const chosenText = React.useMemo((): readonly EditorTextBlock[] => (activeText === undefined ? [] : [activeText]), [activeText]);
 		const range = React.useMemo((): TextRange => focus?.range ?? { start: 0, end: 0 }, [focus]);
 
 		const onText = React.useCallback(
-			(id: string, text: string): void => {
-				const index = blocks.findIndex((block): boolean => block.id === id);
-				const block = blocks.at(index);
-				if (block === undefined || !isTextBlock(block)) {
-					return;
-				}
+			(block: EditorTextBlock, text: string): void => {
+				const { id } = block;
+				const index = blocks.findIndex((candidate): boolean => candidate.id === id);
 				const typing = pending ?? marksAt(block.spans, focus?.id === id ? focus.range.start : blockText(block).length);
 				setPending(null);
 				if (block.kind === "code") {
@@ -395,13 +391,10 @@ export const RichTextEditor = React.memo(
 		}, []);
 
 		const onBackspaceAtStart = React.useCallback(
-			(id: string): void => {
-				const index = blocks.findIndex((block): boolean => block.id === id);
-				const block = blocks.at(index);
+			(block: EditorTextBlock): void => {
+				const { id } = block;
+				const index = blocks.findIndex((candidate): boolean => candidate.id === id);
 				const previous = blocks.at(index - 1);
-				if (block === undefined || !isTextBlock(block)) {
-					return;
-				}
 				if (index === 0 || previous === undefined) {
 					if (block.kind !== "paragraph") {
 						commit(blocks.map((candidate): EditorBlock => (candidate.id === id ? { ...block, kind: "paragraph" } : candidate)));
@@ -419,30 +412,32 @@ export const RichTextEditor = React.memo(
 		);
 
 		const toggleMarkType = React.useCallback(
+			// Each mark tool's value is one of MARK_TOOLS' types.
 			(value: string): void => {
-				const type = MARK_TOOLS.find((tool): boolean => tool.type === value)?.type;
-				if (type === undefined || activeText === undefined) {
-					return;
-				}
-				if (range.start === range.end) {
-					const current = pending ?? marksAt(activeText.spans, range.start);
-					setPending(current.some((mark): boolean => mark.type === type) ? withoutMark(current, type) : withMark(current, { type }));
-					return;
-				}
-				commit(blocks.map((block): EditorBlock => (block.id === activeText.id ? { ...activeText, spans: toggleMark(activeText.spans, range, type) } : block)));
+				MARK_TOOLS.filter((tool): boolean => tool.type === value).forEach(({ type }): void => {
+					chosenText.forEach((text): void => {
+						if (range.start === range.end) {
+							const current = pending ?? marksAt(text.spans, range.start);
+							setPending(current.some((mark): boolean => mark.type === type) ? withoutMark(current, type) : withMark(current, { type }));
+							return;
+						}
+						commit(blocks.map((block): EditorBlock => (block.id === text.id ? { ...text, spans: toggleMark(text.spans, range, type) } : block)));
+					});
+				});
 			},
-			[activeText, blocks, commit, pending, range],
+			[blocks, chosenText, commit, pending, range],
 		);
 
 		const toggleKind = React.useCallback(
+			// Each kind tool's value is one of KIND_TOOLS' kinds.
 			(value: string): void => {
-				const kind = KIND_TOOLS.find((tool): boolean => tool.kind === value)?.kind;
-				if (kind === undefined || activeText === undefined) {
-					return;
-				}
-				commit(blocks.map((block): EditorBlock => (block.id === activeText.id ? { ...activeText, kind: activeText.kind === kind ? "paragraph" : kind } : block)));
+				KIND_TOOLS.filter((tool): boolean => tool.kind === value).forEach(({ kind }): void => {
+					chosenText.forEach((text): void => {
+						commit(blocks.map((block): EditorBlock => (block.id === text.id ? { ...text, kind: text.kind === kind ? "paragraph" : kind } : block)));
+					});
+				});
 			},
-			[activeText, blocks, commit],
+			[blocks, chosenText, commit],
 		);
 
 		const insertAfterActive = React.useCallback(
@@ -479,58 +474,56 @@ export const RichTextEditor = React.memo(
 				? undefined
 				: marksAt(activeText.spans, range.start === range.end ? range.start : range.start + 1).find((mark): boolean => mark.type === "link");
 		const openLink = React.useCallback((): void => {
-			setSheet({ kind: "link", address: linkMark?.type === "link" ? linkMark.attrs.href : "https://", error: null });
+			setSheet("link");
+			setAddressText(linkMark?.type === "link" ? linkMark.attrs.href : HTTPS_START);
+			setSheetError(null);
 		}, [linkMark]);
+		// The link tool is enabled only on a chosen text block, so the link sheet always has one to link.
 		const applyLink = React.useCallback((): void => {
-			if (sheet?.kind !== "link" || activeText === undefined) {
+			if (!HttpsLinkSchema.safeParse(address).success) {
+				setSheetError(labels.invalidLink);
 				return;
 			}
-			if (!HttpsLinkSchema.safeParse(sheet.address).success) {
-				setSheet({ ...sheet, error: labels.invalidLink });
-				return;
-			}
-			const link: RichTextMark = { type: "link", attrs: { href: sheet.address } };
-			commit(
-				blocks.map((block): EditorBlock =>
-					block.id === activeText.id ? { ...activeText, spans: mapRangeMarks(activeText.spans, range, (marks) => withMark(marks, link)) } : block,
-				),
-			);
+			const link: RichTextMark = { type: "link", attrs: { href: address } };
+			chosenText.forEach((text): void => {
+				commit(blocks.map((block): EditorBlock => (block.id === text.id ? { ...text, spans: mapRangeMarks(text.spans, range, (marks) => withMark(marks, link)) } : block)));
+			});
 			setSheet(null);
-		}, [activeText, blocks, commit, labels.invalidLink, range, sheet]);
+		}, [address, blocks, chosenText, commit, labels.invalidLink, range]);
 		const removeLink = React.useCallback((): void => {
-			if (activeText !== undefined) {
+			chosenText.forEach((text): void => {
 				commit(
-					blocks.map((block): EditorBlock =>
-						block.id === activeText.id ? { ...activeText, spans: mapRangeMarks(activeText.spans, range, (marks) => withoutMark(marks, "link")) } : block,
-					),
+					blocks.map((block): EditorBlock => (block.id === text.id ? { ...text, spans: mapRangeMarks(text.spans, range, (marks) => withoutMark(marks, "link")) } : block)),
 				);
-			}
+			});
 			setSheet(null);
-		}, [activeText, blocks, commit, range]);
+		}, [blocks, chosenText, commit, range]);
 
 		const buttons = blocks.filter((block): boolean => block.kind === "button").length;
 		const openButton = React.useCallback((): void => {
-			setSheet({ kind: "button", text: "", address: "https://", error: null });
+			setSheet("button");
+			setButtonTextValue("");
+			setAddressText(HTTPS_START);
+			setSheetError(null);
 		}, []);
 		const insertButton = React.useCallback((): void => {
-			if (sheet?.kind !== "button") {
+			if (buttonText.trim() === "" || !HttpsLinkSchema.safeParse(address).success) {
+				setSheetError(labels.invalidLink);
 				return;
 			}
-			if (sheet.text.trim() === "" || !HttpsLinkSchema.safeParse(sheet.address).success) {
-				setSheet({ ...sheet, error: labels.invalidLink });
-				return;
-			}
-			insertAfterActive({ id: nextId(), kind: "button", label: sheet.text.trim(), href: sheet.address });
+			insertAfterActive({ id: nextId(), kind: "button", label: buttonText.trim(), href: address });
 			setSheet(null);
-		}, [insertAfterActive, labels.invalidLink, nextId, sheet]);
+		}, [address, buttonText, insertAfterActive, labels.invalidLink, nextId]);
 		const closeSheet = React.useCallback((): void => {
 			setSheet(null);
 		}, []);
-		const setAddress = React.useCallback((address: string): void => {
-			setSheet((current) => (current === null ? null : { ...current, address, error: null }));
+		const setAddress = React.useCallback((next: string): void => {
+			setAddressText(next);
+			setSheetError(null);
 		}, []);
-		const setButtonText = React.useCallback((text: string): void => {
-			setSheet((current) => (current?.kind === "button" ? { ...current, text, error: null } : current));
+		const setButtonText = React.useCallback((next: string): void => {
+			setButtonTextValue(next);
+			setSheetError(null);
 		}, []);
 
 		const markOn = (type: PlainMarkType): boolean =>
@@ -594,7 +587,7 @@ export const RichTextEditor = React.memo(
 								<BlockInput
 									key={block.id}
 									block={block}
-									marker={markerOf(blocks, index)}
+									marker={markerOf(block, blocks.slice(0, index))}
 									placeholder={empty ? placeholder : undefined}
 									label={label}
 									onText={onText}
@@ -608,35 +601,21 @@ export const RichTextEditor = React.memo(
 						return <AtomBlock key={block.id} block={block} labels={labels} onRemove={removeBlock} />;
 					})}
 				</View>
-				<BottomSheet visible={sheet?.kind === "link"} title={labels.linkTitle} onClose={closeSheet}>
+				<BottomSheet visible={sheet === "link"} title={labels.linkTitle} onClose={closeSheet}>
 					<View className="gap-3">
-						<Input
-							value={sheet?.address ?? ""}
-							onChange={setAddress}
-							accessibilityLabel={labels.linkAddress}
-							keyboardType="url"
-							autoCapitalize="none"
-							invalid={sheet?.error != null}
-						/>
-						{sheet?.error == null ? null : <Text className="text-caption font-sans text-destructive">{sheet.error}</Text>}
+						<Input value={address} onChange={setAddress} accessibilityLabel={labels.linkAddress} keyboardType="url" autoCapitalize="none" invalid={sheetError !== null} />
+						{sheetError === null ? null : <Text className="text-caption font-sans text-destructive">{sheetError}</Text>}
 						<View className="flex-row justify-end gap-2">
 							{linkMark === undefined ? null : <Button label={labels.removeLink} variant="ghost" size="sm" onPress={removeLink} />}
 							<Button label={labels.apply} size="sm" onPress={applyLink} disabled={range.start === range.end} />
 						</View>
 					</View>
 				</BottomSheet>
-				<BottomSheet visible={sheet?.kind === "button"} title={labels.buttonTitle} onClose={closeSheet}>
+				<BottomSheet visible={sheet === "button"} title={labels.buttonTitle} onClose={closeSheet}>
 					<View className="gap-3">
-						<Input value={sheet?.kind === "button" ? sheet.text : ""} onChange={setButtonText} accessibilityLabel={labels.buttonLabel} />
-						<Input
-							value={sheet?.address ?? ""}
-							onChange={setAddress}
-							accessibilityLabel={labels.buttonAddress}
-							keyboardType="url"
-							autoCapitalize="none"
-							invalid={sheet?.error != null}
-						/>
-						{sheet?.error == null ? null : <Text className="text-caption font-sans text-destructive">{sheet.error}</Text>}
+						<Input value={buttonText} onChange={setButtonText} accessibilityLabel={labels.buttonLabel} />
+						<Input value={address} onChange={setAddress} accessibilityLabel={labels.buttonAddress} keyboardType="url" autoCapitalize="none" invalid={sheetError !== null} />
+						{sheetError === null ? null : <Text className="text-caption font-sans text-destructive">{sheetError}</Text>}
 						<View className="flex-row justify-end gap-2">
 							<Button label={labels.cancel} variant="ghost" size="sm" onPress={closeSheet} />
 							<Button label={labels.insert} size="sm" onPress={insertButton} />

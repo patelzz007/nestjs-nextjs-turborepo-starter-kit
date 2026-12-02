@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
+import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import { AuthorizationError, DependencyUnavailableError, ExternalServiceError } from "../../../../../platform/application/errors/app-error";
 import { OPERATIONAL_ALERTS, type OperationalAlertPort } from "../../../../../platform/application/ports/operational-alert.port";
@@ -74,7 +75,7 @@ export class ReceiveNotionWebhookHandler implements ICommandHandler<ReceiveNotio
 				facts: { eventType: envelope.eventType },
 			});
 			// Answered 502, so Notion retries the event.
-			throw new ExternalServiceError({ message: "The docs sync could not be started.", ...(error instanceof Error ? { cause: error } : {}) });
+			throw new ExternalServiceError({ message: "The docs sync could not be started.", cause: caughtValueError(CaughtValueSchema.safeParse(error).data) });
 		}
 		return { outcome: "RECORDED", result: "dispatched" };
 	}

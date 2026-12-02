@@ -180,7 +180,7 @@ function nodeFor(id: string): TreeNode {
 	return nodes.get(id) ?? ROOT_NODE;
 }
 
-function childrenOf(id: string): string[] {
+export function childrenOf(id: string): string[] {
 	return [...(nodeFor(id).children ?? [])];
 }
 
@@ -277,18 +277,19 @@ export function Stepper21Example(): React.JSX.Element {
 	// tree's focus along so Tab lands on the new check.
 	const goTo = useCallback(
 		(index: number): void => {
-			const check = checks[index];
-			if (check === undefined) return;
-			const path = foldersAbove(check);
-			for (const id of foldersAbove(active)) {
-				if (!path.includes(id)) tree.getItemInstance(id).collapse();
+			// Previous and Next disable at either end, so the slice always holds the one check to go to.
+			for (const check of checks.slice(index, index + STEP_INCREMENT)) {
+				const path = foldersAbove(check);
+				for (const id of foldersAbove(active)) {
+					if (!path.includes(id)) tree.getItemInstance(id).collapse();
+				}
+				for (const id of path) {
+					const folder = tree.getItemInstance(id);
+					if (!folder.isExpanded()) folder.expand();
+				}
+				tree.getItemInstance(check).setFocused();
+				setActive(check);
 			}
-			for (const id of path) {
-				const folder = tree.getItemInstance(id);
-				if (!folder.isExpanded()) folder.expand();
-			}
-			tree.getItemInstance(check).setFocused();
-			setActive(check);
 			// The pressed button disables itself at either end, so focus moves to
 			// its partner.
 			if (index === FIRST_POSITION) nextRef.current?.focus();

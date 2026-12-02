@@ -23,6 +23,11 @@ describe("renderWebStylesheet", () => {
 		expect(dark.get("background")).not.toBe(admin.get("background"));
 	});
 
+	it("scopes a light admin re-map to the light theme only (no theme class set)", () => {
+		const lightAdmin = renderWebStylesheet({ ...TOKEN_SOURCE, adminThemeOverrides: { light: GRAPHITE_DARK_THEME } });
+		expect(readDeclarations(lightAdmin, ":root:not(.dark):not(.nord) .admin-app").get("background")).toBe("var(--palette-graphite-950)");
+	});
+
 	it("writes the dark theme as exactly the themed roles, in role order", () => {
 		expect([...dark.keys()]).toStrictEqual(ThemeRoleSchema.options);
 	});

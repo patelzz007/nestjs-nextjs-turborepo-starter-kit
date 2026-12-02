@@ -5,7 +5,6 @@ import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-message
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { TENANT_CUSTOMER_BAN_REASON_MAX_LENGTH } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { toastMessage } from "@workspace/ui/components/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -64,8 +63,13 @@ export const BanCustomerControl = React.forwardRef<HTMLDivElement, BanCustomerCo
 		<div ref={ref} className="space-y-2">
 			{open ? (
 				<div className="space-y-2">
-					<Label htmlFor={fieldId}>Why is this customer banned? Only your staff see this.</Label>
-					<Textarea id={fieldId} value={reason} onChange={handleReasonChange} maxLength={TENANT_CUSTOMER_BAN_REASON_MAX_LENGTH} />
+					<Textarea
+						id={fieldId}
+						label="Why is this customer banned? Only your staff see this."
+						value={reason}
+						onChange={handleReasonChange}
+						maxLength={TENANT_CUSTOMER_BAN_REASON_MAX_LENGTH}
+					/>
 					<div className="flex flex-wrap gap-2">
 						<Button type="button" variant="destructive" size="sm" onClick={handleBan} disabled={ban.isPending || reason.trim().length === 0}>
 							Ban customer

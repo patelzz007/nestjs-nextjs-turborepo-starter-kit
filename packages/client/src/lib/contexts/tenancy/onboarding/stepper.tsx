@@ -25,7 +25,8 @@ export const MerchantOnboardingStepper = React.memo(function MerchantOnboardingS
 	);
 	const currentStep = steps[currentIndex];
 
-	if (currentStep === undefined || steps.length === 0) {
+	// No step at all (an empty list): nothing to show.
+	if (currentStep === undefined) {
 		return null;
 	}
 

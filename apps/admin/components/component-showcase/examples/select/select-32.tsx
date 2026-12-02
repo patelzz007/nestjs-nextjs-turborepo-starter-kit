@@ -30,7 +30,8 @@ function CategoryLabel({ category }: CategoryLabelProps): React.JSX.Element {
 	);
 }
 
-function formatCategory(value: string): React.ReactNode {
+/** The trigger's label for a value: its category, or the raw value when it names no category. */
+export function formatCategory(value: string): React.ReactNode {
 	const category = categories.find((item) => item.value === value);
 	return category === undefined ? value : <CategoryLabel category={category} />;
 }

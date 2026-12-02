@@ -1,6 +1,7 @@
 import { Lightbulb, Link2 } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
+import { Children } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -8,7 +9,7 @@ import { appRoute } from "@workspace/client/lib/navigation/app-route";
 import { CodeBlock, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLanguage, CodeBlockWrapToggle } from "@workspace/ui/components/code-block";
 import { Separator } from "@workspace/ui/components/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@workspace/ui/components/table";
-import { isArrayValue, isNumberPrimitive, isStringPrimitive } from "@workspace/shared";
+import { isStringPrimitive } from "@workspace/shared";
 
 import { remarkHeadingIds } from "./doc-outline";
 
@@ -16,15 +17,9 @@ const LANGUAGE_CLASS = /language-(?<language>[\w+-]+)/u;
 
 const LINK_CLASS = "font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground motion-safe:transition-colors";
 
-/** The plain text of a code element's children (react-markdown passes strings, sometimes split in an array). */
+/** The plain text of a code element's children (react-markdown passes its text as strings, sometimes split in an array). */
 function textOf(children: React.ReactNode): string {
-	if (isStringPrimitive(children) || isNumberPrimitive(children)) {
-		return String(children);
-	}
-	if (isArrayValue(children)) {
-		return children.map((child) => textOf(child)).join("");
-	}
-	return "";
+	return Children.toArray(children).filter(isStringPrimitive).join("");
 }
 
 interface SectionHeadingProps {
@@ -101,8 +96,7 @@ const COMPONENTS: Components = {
 	tr: ({ children }): React.JSX.Element => <TableRow>{children}</TableRow>,
 	th: ({ children }): React.JSX.Element => <TableHead className="text-muted-foreground">{children}</TableHead>,
 	td: ({ children }): React.JSX.Element => <TableCell className="align-top whitespace-normal">{children}</TableCell>,
-	a: ({ href, children }): React.JSX.Element => {
-		const target = href ?? "#";
+	a: ({ href: target = "#", children }): React.JSX.Element => {
 		if (target.startsWith("/")) {
 			return (
 				<Link href={appRoute(target)} className={LINK_CLASS}>

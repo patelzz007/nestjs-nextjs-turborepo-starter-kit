@@ -25,15 +25,13 @@ export default function LanguageScreen(): React.JSX.Element {
 	const { language, choose } = useLanguageChoice();
 	const labels = useLabels(PREFERENCES_LABELS);
 	const toast = useToast();
+	// A radio group reports only a new choice (pressing the chosen one changes nothing).
 	const changeLanguage = React.useCallback(
 		(next: AppLanguage): void => {
-			if (next === language) {
-				return;
-			}
 			choose(next);
 			toast.success(PREFERENCES_LABELS[next].messages.languageChanged(APP_LANGUAGE_NAMES[next]));
 		},
-		[choose, language, toast],
+		[choose, toast],
 	);
 	return (
 		<Screen description={labels.language.description}>

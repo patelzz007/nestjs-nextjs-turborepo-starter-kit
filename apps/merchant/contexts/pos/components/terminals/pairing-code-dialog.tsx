@@ -54,8 +54,8 @@ export interface PairingCodeDialogProps {
 	readonly isPaired: boolean;
 	/** The API's public origin for the `curl` example. */
 	readonly apiBaseUrl: string;
-	/** Issues a replacement code once this one has expired. */
-	readonly onNewCode: () => void;
+	/** Issues a replacement code, for the terminal shown, once this one has expired. */
+	readonly onNewCode: (terminal: MerchantTerminalPairing["terminal"]) => void;
 	readonly isIssuingCode: boolean;
 }
 
@@ -77,12 +77,15 @@ interface PairingCodeContentProps {
 	readonly pairing: MerchantTerminalPairing;
 	readonly isPaired: boolean;
 	readonly apiBaseUrl: string;
-	readonly onNewCode: () => void;
+	readonly onNewCode: (terminal: MerchantTerminalPairing["terminal"]) => void;
 	readonly isIssuingCode: boolean;
 }
 
 function PairingCodeContent({ pairing, isPaired, apiBaseUrl, onNewCode, isIssuingCode }: PairingCodeContentProps): React.JSX.Element {
 	const terminalName = pairing.terminal.name;
+	const handleNewCode = React.useCallback((): void => {
+		onNewCode(pairing.terminal);
+	}, [onNewCode, pairing.terminal]);
 	const secondsLeft = useSecondsLeft(pairing.pairingCodeExpiresAt, !isPaired);
 	const phase: PairingPhase = isPaired ? "paired" : secondsLeft === 0 ? "expired" : "waiting";
 	const remainingPercent = Math.min(FULL_PERCENT, (secondsLeft / PAIRING_CODE_TTL_SECONDS) * FULL_PERCENT);
@@ -162,7 +165,7 @@ function PairingCodeContent({ pairing, isPaired, apiBaseUrl, onNewCode, isIssuin
 
 			{phase === "expired" ? (
 				<DialogFooter>
-					<Button loading={isIssuingCode} disabled={isIssuingCode} onClick={onNewCode}>
+					<Button loading={isIssuingCode} disabled={isIssuingCode} onClick={handleNewCode}>
 						<RefreshCw className="size-4" aria-hidden="true" />
 						New code
 					</Button>

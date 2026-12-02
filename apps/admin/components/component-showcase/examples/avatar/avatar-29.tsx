@@ -23,10 +23,9 @@ export function Avatar29Example(): React.JSX.Element {
 				<AvatarGroupCount>+5</AvatarGroupCount>
 			</AvatarGroup>
 			<Tooltip>
-				<TooltipTrigger>
-					<Button variant="outline" size="icon" className="rounded-full">
-						<PlusIcon aria-hidden="true" />
-					</Button>
+				{/* The trigger IS the button (`render`): a Button inside the trigger's own button is invalid HTML. */}
+				<TooltipTrigger render={<Button variant="outline" size="icon" className="rounded-full" aria-label="Add user" />}>
+					<PlusIcon aria-hidden="true" />
 				</TooltipTrigger>
 				<TooltipContent>Add user</TooltipContent>
 			</Tooltip>

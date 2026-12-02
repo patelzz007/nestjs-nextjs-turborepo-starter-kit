@@ -7,7 +7,7 @@ import type { PersonalDataExportAuditPort } from "../../application/ports/person
 
 /** The export's audit row is the request's sensitive-read row (ADR 025): status 200, the export summary as its body. */
 export class AuditTrailPersonalDataExportAdapter implements PersonalDataExportAuditPort {
-	public constructor(private readonly auditTrail: AuditTrailService) {}
+	public constructor(private readonly auditTrail: Pick<AuditTrailService, "recordSensitiveRead">) {}
 
 	public async recordExport(request: FastifyRequest, summary: JsonValue): Promise<void> {
 		await this.auditTrail.recordSensitiveRead(request, HttpStatus.OK, summary);

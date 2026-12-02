@@ -1,8 +1,7 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { AuthorizationAuditLogRequest, AuthorizationEvaluationStep, AuthorizationResult } from "@workspace/shared";
-import { CaughtValueSchema, isStringPrimitive } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, isStringPrimitive } from "@workspace/shared";
 
-import { normalizeCaughtError } from "../../../../platform/infrastructure/utils/caught-error";
 import { parsePrismaNullableJson } from "../../../../platform/infrastructure/utils/prisma-json";
 import { SystemPrismaService } from "../../../../prisma/system-prisma.service";
 
@@ -43,7 +42,7 @@ function readEvaluationDetailId(step: AuthorizationEvaluationStep, detailKey: "p
 export class AuthorizationAuditKernelService {
 	private readonly logger = new Logger(AuthorizationAuditKernelService.name);
 
-	public constructor(private readonly systemDb: SystemPrismaService) {}
+	public constructor(@Inject(SystemPrismaService) private readonly systemDb: Pick<SystemPrismaService, "authorizationAudit">) {}
 
 	public async log(request: AuthorizationAuditLogRequest): Promise<void> {
 		try {
@@ -67,9 +66,7 @@ export class AuthorizationAuditKernelService {
 				},
 			});
 		} catch (error) {
-			const caught = CaughtValueSchema.safeParse(error);
-			const message = caught.success ? normalizeCaughtError(caught.data).message : "Unknown error";
-			this.logger.error(`Failed to record authorization audit: ${message}`);
+			this.logger.error(`Failed to record authorization audit: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 
@@ -97,6 +94,8 @@ export class AuthorizationAuditKernelService {
 			return id === undefined ? [] : [id];
 		});
 
+		// The decisive step is the last one evaluated.
+		const [decisiveStep] = result.evaluation.toReversed();
 		await this.log({
 			actorId: result.request.subject.userId,
 			tenantId: result.request.subject.tenantId,
@@ -105,7 +104,7 @@ export class AuthorizationAuditKernelService {
 			resource: result.request.resource,
 			resourceId: result.request.resourceId,
 			decision: result.decision,
-			reason: result.evaluation.at(-1)?.reason,
+			reason: decisiveStep?.reason,
 			policyIds,
 			aclIds,
 			evaluation: result.evaluation,

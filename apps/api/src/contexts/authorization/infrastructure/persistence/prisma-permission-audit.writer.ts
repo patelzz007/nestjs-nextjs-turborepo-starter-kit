@@ -11,7 +11,7 @@ import type { PermissionAuditEntry, PermissionAuditWriter } from "../../applicat
 export class PrismaPermissionAuditWriter implements PermissionAuditWriter {
 	public constructor(
 		private readonly db: Prisma.TransactionClient,
-		private readonly requestContext: RequestContextService,
+		private readonly requestContext: Pick<RequestContextService, "current">,
 	) {}
 
 	public async append(entry: PermissionAuditEntry): Promise<void> {

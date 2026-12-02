@@ -34,8 +34,11 @@ export function AnalyticsRangeControls({ controller, disabled = false, className
 	const shownPreset: AnalyticsRangePreset = isEditingCustom ? "custom" : range.preset;
 	const custom: CustomDays = draft ?? { from: range.days.fromDate, to: range.days.toDate };
 	const check = checkCustomRange(custom.from, custom.to);
-	// Shown (and Apply blocked) while the picked days cannot be applied — e.g. only the first day is picked yet.
-	const customError = !check.ok && isEditingCustom ? CUSTOM_RANGE_ISSUE_MESSAGES[check.issue] : undefined;
+	// Shown (and Apply blocked by the picker) while the picked days cannot be applied — e.g. only the first day is
+	// picked yet. Only a draft can be invalid: the range in effect was resolved valid from the URL.
+	const customError = check.ok ? undefined : CUSTOM_RANGE_ISSUE_MESSAGES[check.issue];
+	// What Apply commits: the picked days (the picker never applies while `customError` shows).
+	const applicableDays = check.ok ? check.range : range.days;
 
 	const handlePresetChange = React.useCallback(
 		(preset: AnalyticsRangePreset): void => {
@@ -50,11 +53,9 @@ export function AnalyticsRangeControls({ controller, disabled = false, className
 		[range.days.fromDate, range.days.toDate, selectPreset],
 	);
 	const handleApply = React.useCallback((): void => {
-		if (check.ok) {
-			applyCustomRange(check.range);
-			setDraft(undefined);
-		}
-	}, [applyCustomRange, check]);
+		applyCustomRange(applicableDays);
+		setDraft(undefined);
+	}, [applyCustomRange, applicableDays]);
 	const formatDays = React.useCallback((days: CustomDays): string => formatCustomDays(days, PLATFORM_DISPLAY_REGION.locale), []);
 
 	return (

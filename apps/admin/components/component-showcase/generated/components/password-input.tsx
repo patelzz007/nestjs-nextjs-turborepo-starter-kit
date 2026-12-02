@@ -13,6 +13,9 @@ import { ShowcaseFeatureList, type ShowcaseFeatureSetProps } from "@/components/
 const Example1 = dynamic(() => import("@/components/component-showcase/examples/password-input/password-input-1").then((m) => m.PasswordInput1Example), {
 	loading: FeatureLoading,
 });
+const Example2 = dynamic(() => import("@/components/component-showcase/examples/password-input/password-input-2").then((m) => m.PasswordInput2Example), {
+	loading: FeatureLoading,
+});
 const Guideline1 = dynamic(() => import("@/components/component-showcase/examples/password-input/password-input-do-1").then((m) => m.PasswordInputDo1Example), {
 	loading: FeatureLoading,
 });
@@ -37,6 +40,17 @@ const FEATURES: readonly ShowcaseFeature[] = [
 		source:
 			'"use client";\n\nimport * as React from "react";\nimport { Label } from "@workspace/ui/components/label";\nimport { PasswordInput } from "@workspace/ui/components/password-input";\n\nexport function PasswordInput1Example(): React.JSX.Element {\n\tconst [password, setPassword] = React.useState<string>("");\n\tconst [isVisible, setIsVisible] = React.useState<boolean>(false);\n\n\tconst handleChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {\n\t\tsetPassword(event.currentTarget.value);\n\t}, []);\n\n\treturn (\n\t\t<div className="flex w-full max-w-xs flex-col gap-1.5">\n\t\t\t<Label htmlFor="usage-password">Password</Label>\n\t\t\t<PasswordInput id="usage-password" value={password} onChange={handleChange} visible={isVisible} onVisibleChange={setIsVisible} autoComplete="new-password" />\n\t\t</div>\n\t);\n}\n',
 		render: (): React.JSX.Element => <Example1 />,
+	},
+	{
+		id: "c-password-input-2",
+		label: "Floating Label",
+		anchor: "floating-label",
+		part: null,
+		description: "A password field with a floating label. Best for a sign in form whose label rests in the box and rises onto the border as you type.",
+		file: "password-input-2",
+		source:
+			'"use client";\n\nimport * as React from "react";\nimport { PasswordInput } from "@workspace/ui/components/password-input";\n\nexport function PasswordInput2Example(): React.JSX.Element {\n\tconst [password, setPassword] = React.useState<string>("");\n\n\tconst handleChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {\n\t\tsetPassword(event.currentTarget.value);\n\t}, []);\n\n\treturn (\n\t\t<div className="flex w-full max-w-xs flex-col gap-1.5">\n\t\t\t<PasswordInput id="floating-label-password" label="Password" value={password} onChange={handleChange} autoComplete="new-password" />\n\t\t</div>\n\t);\n}\n',
+		render: (): React.JSX.Element => <Example2 />,
 	},
 ];
 

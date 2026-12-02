@@ -75,11 +75,15 @@ function StoreLogoPanel({ tenantSlug, tenant, canManage }: StoreLogoPanelProps):
 	}, []);
 	const picker = useImagePick({ rules: STORE_LOGO_IMAGE_RULES, onPrepared: handlePrepared, onRefused: handleRefused });
 
-	const handleRemove = React.useCallback((): void => {
-		if (tenant.logo !== null) {
-			removeLogo({ fileId: tenant.logo.fileId });
-		}
-	}, [tenant.logo, removeLogo]);
+	// Remove exists only while there is a logo: the field hides it without a handler.
+	const handleRemove = React.useMemo((): (() => void) | undefined => {
+		const { logo } = tenant;
+		return logo === null
+			? undefined
+			: (): void => {
+					removeLogo({ fileId: logo.fileId });
+				};
+	}, [tenant, removeLogo]);
 
 	return (
 		<Card className="gap-4 p-5 sm:p-6">
@@ -98,7 +102,7 @@ function StoreLogoPanel({ tenantSlug, tenant, canManage }: StoreLogoPanelProps):
 				isBusy={upload.isPending || remove.isPending || picker.isReading}
 				isReadOnly={!canManage}
 				onPick={picker.pick}
-				onRemove={handleRemove}
+				{...(handleRemove === undefined ? {} : { onRemove: handleRemove })}
 			/>
 			<ImageCropDialogClientOnly
 				source={picker.cropSource}

@@ -41,7 +41,7 @@ export function createOperationsReadScope(db: Prisma.TransactionClient): Operati
 }
 
 export class OperationsScopeFactory implements ScopeFactory<OperationsScope, Prisma.TransactionClient> {
-	public constructor(private readonly notifications: NotificationsTransactionalPortsFactory) {}
+	public constructor(private readonly notifications: Pick<NotificationsTransactionalPortsFactory, "create">) {}
 
 	public create(db: Prisma.TransactionClient, events: TransactionalEventCollector): OperationsScope {
 		const loadTestTenant = createPrismaLoadTestTenant(db);

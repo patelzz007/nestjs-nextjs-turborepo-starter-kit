@@ -9,7 +9,6 @@ import { ACCOUNT_ERASURE_GRACE_DAYS, PLATFORM_DISPLAY_REGION } from "@workspace/
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@workspace/ui/components/alert-dialog";
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { toastMessage } from "@workspace/ui/components/toast";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
@@ -50,12 +49,11 @@ export function DeleteMyAccountPanel(): React.JSX.Element {
 	const refresh = React.useCallback((): void => {
 		void queryClient.invalidateQueries({ queryKey: apiRouter.privacy.erasure.scopeKey(undefined) });
 	}, [queryClient]);
-	const handleOpenChange = React.useCallback((next: boolean): void => {
-		setOpen(next);
-		if (!next) {
-			setPassword("");
-			setRefusal(null);
-		}
+	// The dialog has no trigger of its own (`handleOpen` opens it), so it only ever reports closing.
+	const handleOpenChange = React.useCallback((): void => {
+		setOpen(false);
+		setPassword("");
+		setRefusal(null);
 	}, []);
 	const handleOpen = React.useCallback((): void => {
 		setOpen(true);
@@ -131,8 +129,7 @@ export function DeleteMyAccountPanel(): React.JSX.Element {
 						It&apos;s deleted in {String(ACCOUNT_ERASURE_GRACE_DAYS)} days and can&apos;t be undone after that. Download your data first if you want a copy.
 					</AlertDialogDescription>
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="erasure-password">Your password</Label>
-						<Input id="erasure-password" type="password" autoComplete="current-password" value={password} onChange={handlePasswordChange} />
+						<Input id="erasure-password" label="Your password" type="password" autoComplete="current-password" value={password} onChange={handlePasswordChange} />
 					</div>
 					{refusal === null ? null : (
 						<div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">

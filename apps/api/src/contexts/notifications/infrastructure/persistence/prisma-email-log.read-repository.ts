@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { EmailLog as EmailLogRow, Prisma } from "@prisma/client";
 import { emailLogListQuery, type EmailLogEntry, type EmailLogListQuery, type EmailLogListSortField, type PaginatedServiceResult } from "@workspace/shared";
 
@@ -8,6 +8,7 @@ import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrast
 import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaComparableFilter, toPrismaEqualityFilter, toPrismaStringFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
 import { PrismaReadExecutor } from "../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
+import type { RlsTransactionRunner } from "../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { EmailLogReadPort } from "../../application/ports/email-log-read.port";
 import { EMAIL_LOG_LIST_OPERATION } from "../../application/ports/notifications.tokens";
@@ -67,7 +68,7 @@ export function buildEmailLogListOrder(query: EmailLogListQuery): ListOrder<Pris
 export class PrismaEmailLogReadRepository implements EmailLogReadPort {
 	private readonly reads: PrismaReadExecutor<Prisma.TransactionClient>;
 
-	public constructor(transactions: TenantTransactionService) {
+	public constructor(@Inject(TenantTransactionService) transactions: RlsTransactionRunner<Prisma.TransactionClient>) {
 		this.reads = new PrismaReadExecutor(transactions);
 	}
 

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { useCallback, useState } from "react";
 
 import { Progress } from "@workspace/ui/components/progress";
@@ -13,7 +13,7 @@ export function Progress6Example(): React.JSX.Element {
 	const [value, setValue] = useState(INITIAL_VALUE);
 
 	const handleValueChange = useCallback((next: number | readonly number[]): void => {
-		const [first = INITIAL_VALUE] = isArrayValue(next) ? next : [next];
+		const [first = INITIAL_VALUE] = toValueList(next);
 		setValue(first);
 	}, []);
 	const sliderValue = React.useMemo((): readonly number[] => [value], [value]);

@@ -40,9 +40,10 @@ export function UnsubscribeView({ token, settingsHref }: UnsubscribeViewProps): 
 	const parsed = UnsubscribeBodySchema.safeParse({ token });
 	const body = parsed.success ? parsed.data : null;
 	const { mutate } = unsubscribe;
+	// The confirm button only shows for a valid link (an invalid one renders the alert below), so there is a body.
 	const handleConfirm = React.useCallback((): void => {
-		if (body !== null) {
-			mutate(body);
+		for (const confirmed of [body].filter((candidate): candidate is NonNullable<typeof body> => candidate !== null)) {
+			mutate(confirmed);
 		}
 	}, [body, mutate]);
 

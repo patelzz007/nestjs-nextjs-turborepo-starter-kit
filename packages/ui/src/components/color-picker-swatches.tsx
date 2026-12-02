@@ -6,7 +6,6 @@ import { formatColor, getForegroundColor } from "@workspace/ui/lib/color/color-f
 import { parseColor } from "@workspace/ui/lib/color/color-parse";
 import type { ColorPickerColor } from "@workspace/ui/lib/color/color-space";
 import { cn } from "@workspace/ui/lib/core/utils";
-import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
 import { cva } from "class-variance-authority";
 import { CheckIcon } from "lucide-react";
 import * as React from "react";
@@ -96,8 +95,6 @@ const ColorPickerSwatches = React.forwardRef<HTMLDivElement, ColorPickerSwatches
 ): React.JSX.Element {
 	const context = useColorPickerContext("ColorPickerSwatches");
 	const [activeId, setActiveId] = React.useState<string | null>(null);
-	const listRef = React.useRef<HTMLDivElement | null>(null);
-	const handleRef = React.useMemo(() => mergeRefs<HTMLDivElement>(listRef, ref), [ref]);
 	const keyedSwatches = React.useMemo((): readonly KeyedSwatch[] => keySwatches(colors ?? []), [colors]);
 	const swatchesContext = React.useMemo((): SwatchesContextValue => ({ shape, activeId, setActiveId }), [activeId, shape]);
 
@@ -122,7 +119,8 @@ const ColorPickerSwatches = React.forwardRef<HTMLDivElement, ColorPickerSwatches
 			if (event.defaultPrevented || copyOnShortcut(event, context) || context.disabled) {
 				return;
 			}
-			const options = Array.from(listRef.current?.querySelectorAll<HTMLElement>(OPTION_SELECTOR) ?? []);
+			// The handler sits on the list itself, so its options are read from the element the key landed on.
+			const options = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(OPTION_SELECTOR));
 			const current = options.find((option: HTMLElement): boolean => option.id === activeId);
 			if (event.key === "Enter" || event.key === " ") {
 				event.preventDefault();
@@ -147,7 +145,7 @@ const ColorPickerSwatches = React.forwardRef<HTMLDivElement, ColorPickerSwatches
 	return (
 		<SwatchesContext.Provider value={swatchesContext}>
 			<div
-				ref={handleRef}
+				ref={ref}
 				role="listbox"
 				tabIndex={context.disabled ? -1 : 0}
 				aria-label={context.i18n.labels.swatches}
@@ -210,7 +208,7 @@ const ColorPickerSwatchItem = React.forwardRef<HTMLDivElement, ColorPickerSwatch
 		return parsed !== null && !isAlpha ? { ...parsed, alpha: 1 } : parsed;
 	}, [isAlpha, value]);
 	const isSelected = color !== null && context.color !== null && formatColor(color, "hex") === formatColor(context.color, "hex");
-	const check = color === null ? CHECK_DARK : (getForegroundColor(color, { light: CHECK_LIGHT, dark: CHECK_DARK }) ?? CHECK_DARK);
+	const check = color === null ? CHECK_DARK : getForegroundColor(color, { light: CHECK_LIGHT, dark: CHECK_DARK });
 	const isInactive = disabled || color === null;
 	const { change, editable } = context;
 	const { setActiveId } = swatches;

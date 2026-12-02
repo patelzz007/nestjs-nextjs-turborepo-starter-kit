@@ -403,6 +403,13 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				description: "Styles the field as busy while something is checked. It does not disable the field; set `disabled` too if typing should stop.",
 				required: false,
 			},
+			{
+				name: "controlClassName",
+				type: "string",
+				defaultValue: null,
+				description: "With a `label`: extra classes for the typed text (a code's `font-mono uppercase`), since `className` styles the box.",
+				required: false,
+			},
 		],
 		inherits: ["HTML attributes"],
 		signature: null,

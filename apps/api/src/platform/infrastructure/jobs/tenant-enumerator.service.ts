@@ -1,13 +1,16 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
 import { TenantJobContextService } from "./tenant-job-context.service";
 
+/** How long a signed tenant job context stays valid: five minutes. */
+const TENANT_JOB_CONTEXT_TTL_MS = 300_000;
+
 @Injectable()
 export class TenantEnumeratorService {
 	public constructor(
-		private readonly tenantTx: TenantTransactionService,
-		private readonly jobContext: TenantJobContextService,
+		@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">,
+		@Inject(TenantJobContextService) private readonly jobContext: Pick<TenantJobContextService, "sign">,
 	) {}
 
 	public async listActiveTenantIds(): Promise<string[]> {
@@ -34,7 +37,7 @@ export class TenantEnumeratorService {
 			purpose,
 			correlationId: `${purpose}:${tenantId}:${String(now)}`,
 			issuedAt: now,
-			expiresAt: now + 300_000,
+			expiresAt: now + TENANT_JOB_CONTEXT_TTL_MS,
 		});
 	}
 }

@@ -6,6 +6,7 @@
 // reservoirs (a uniform sample), not in full.
 
 import { latencyPercentiles, OPS_SLOWEST_ENDPOINT_COUNT, Reservoir, type OpsSlowEndpoint } from "@workspace/shared";
+import { z } from "zod";
 
 /** Durations kept per minute for the instance's percentiles. */
 const MINUTE_SAMPLE_SIZE = 5_000;
@@ -15,6 +16,8 @@ const ENDPOINT_SAMPLE_SIZE = 200;
 const MAX_ENDPOINTS_PER_MINUTE = 500;
 const SERVER_ERROR_STATUS = 500;
 const CLIENT_ERROR_STATUS = 400;
+/** An endpoint's p95: its reservoir is created with the request that named it, so it is never empty. */
+const EndpointP95Schema = z.number();
 
 /** One finished minute of requests. */
 export interface MinuteRequestStats {
@@ -55,10 +58,7 @@ export class RequestMetricsRecorder {
 	public takeMinute(): MinuteRequestStats {
 		const { p50, p95, p99 } = latencyPercentiles(this.durations.sample);
 		const slowestEndpoints: OpsSlowEndpoint[] = [...this.endpoints]
-			.flatMap(([endpoint, reservoir]): OpsSlowEndpoint[] => {
-				const p95Ms: number | null = latencyPercentiles(reservoir.sample).p95;
-				return p95Ms === null ? [] : [{ endpoint, p95Ms, count: reservoir.count }];
-			})
+			.map(([endpoint, reservoir]): OpsSlowEndpoint => ({ endpoint, p95Ms: EndpointP95Schema.parse(latencyPercentiles(reservoir.sample).p95), count: reservoir.count }))
 			.sort((left, right) => right.p95Ms - left.p95Ms)
 			.slice(0, OPS_SLOWEST_ENDPOINT_COUNT);
 		const stats: MinuteRequestStats = {

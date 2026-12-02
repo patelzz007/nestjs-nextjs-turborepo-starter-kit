@@ -7,7 +7,7 @@ import { USER_GRANTS_READ, type UserGrantsReadPort } from "../../../../../platfo
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { ImpersonationSession, type ImpersonationParty } from "../../../domain/aggregates/impersonation-session.aggregate";
 import type { UserAccount } from "../../../domain/aggregates/user-account.aggregate";
-import { ImpersonationTargetNotFoundError, ImpersonatorNotSuperAdminError } from "../../../domain/errors/identity.errors";
+import { ImpersonatorNotSuperAdminError } from "../../../domain/errors/identity.errors";
 import { assertCanRequestImpersonation, assertImpersonationGrants } from "../../../domain/policies/impersonation-start.policy";
 import type { ImpersonationTenantFacts } from "../../ports/impersonation-tenant-facts.port";
 import type { IdentityScope } from "../../identity-scope";
@@ -26,8 +26,11 @@ import { auditOriginOf } from "../../services/audit-origin";
 import { accountViewOf, buildFlatUser, buildUserResponse } from "../../services/user-response.assembler";
 import { StartImpersonationCommand } from "./start-impersonation.command";
 
-function partyOf(account: UserAccount | null): ImpersonationParty | null {
-	return account === null ? null : { userId: account.id, isSuperAdmin: account.isSuperAdmin, isActive: account.isActive, isDeleted: account.isDeleted };
+/** An account's impersonation facts, carrying the account so the verified target comes back with it. */
+type AccountParty = ImpersonationParty & { readonly account: UserAccount };
+
+function partyOf(account: UserAccount | null): AccountParty | null {
+	return account === null ? null : { userId: account.id, isSuperAdmin: account.isSuperAdmin, isActive: account.isActive, isDeleted: account.isDeleted, account };
 }
 
 /**
@@ -72,12 +75,12 @@ export class StartImpersonationHandler implements ICommandHandler<StartImpersona
 			async (scope: IdentityScope): Promise<{ readonly accessToken: string; readonly target: UserAccount }> => {
 				const now: EpochMs = this.clock.now();
 				const impersonator: UserAccount | null = await scope.accounts.lockById(actor.userId);
-				const target: UserAccount | null = actor.userId === input.targetUserId ? impersonator : await scope.accounts.findById(input.targetUserId);
-				const session: ImpersonationSession = ImpersonationSession.start(
+				const found: UserAccount | null = actor.userId === input.targetUserId ? impersonator : await scope.accounts.findById(input.targetUserId);
+				const { session, target } = ImpersonationSession.start(
 					{
 						id: this.ids.next(),
 						impersonator: partyOf(impersonator),
-						target: partyOf(target),
+						target: partyOf(found),
 						targetUserId: input.targetUserId,
 						impersonatorHasLiveSession: await scope.impersonations.hasLiveSessionFor(actor.userId, now),
 						supportAccessGrantIds,
@@ -86,14 +89,10 @@ export class StartImpersonationHandler implements ICommandHandler<StartImpersona
 					},
 					now,
 				);
-				if (target === null) {
-					// Unreachable: `start` refuses a missing target first. Kept so the type narrows without a cast.
-					throw new ImpersonationTargetNotFoundError();
-				}
 				await scope.impersonations.add(session);
-				const accessToken: string = await this.tokens.generateImpersonationToken(buildFlatUser(accountViewOf(target), permissions, now), actor.userId, session.id);
+				const accessToken: string = await this.tokens.generateImpersonationToken(buildFlatUser(accountViewOf(target.account), permissions, now), actor.userId, session.id);
 				scope.events.collectFrom(session);
-				return { accessToken, target };
+				return { accessToken, target: target.account };
 			},
 		);
 

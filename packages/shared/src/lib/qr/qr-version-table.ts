@@ -33,9 +33,10 @@ const EC_BLOCK_COUNT: readonly (readonly number[])[] = [
 ];
 
 /** A row of a per-version table, for one level. */
-function levelRow(table: readonly (readonly number[])[], level: QrErrorCorrectionLevel, tableName: string): readonly number[] {
-	const row = table.at(QR_ERROR_CORRECTION_LEVEL_ORDINAL[level]);
-	if (row === undefined) throw new RangeError(`QR table "${tableName}" has no row for level ${level}`);
+function levelRow(table: readonly (readonly number[])[], level: QrErrorCorrectionLevel): readonly number[] {
+	// Each table has one row per level; a missing row would read as empty, and the entry lookup refuses that.
+	const ordinal = QR_ERROR_CORRECTION_LEVEL_ORDINAL[level];
+	const [row = []] = table.slice(ordinal, ordinal + 1);
 	return row;
 }
 
@@ -109,12 +110,12 @@ export function totalCodewords(version: number): number {
 
 /** Error-correction codewords in each block of `version` at `level`. */
 export function ecCodewordsPerBlock(version: number, level: QrErrorCorrectionLevel): number {
-	return readTableEntry(levelRow(EC_CODEWORDS_PER_BLOCK, level, "ec-codewords-per-block"), version - MIN_QR_VERSION, "ec-codewords-per-block");
+	return readTableEntry(levelRow(EC_CODEWORDS_PER_BLOCK, level), version - MIN_QR_VERSION, "ec-codewords-per-block");
 }
 
 /** Error-correction blocks in `version` at `level`. */
 export function ecBlockCount(version: number, level: QrErrorCorrectionLevel): number {
-	return readTableEntry(levelRow(EC_BLOCK_COUNT, level, "ec-block-count"), version - MIN_QR_VERSION, "ec-block-count");
+	return readTableEntry(levelRow(EC_BLOCK_COUNT, level), version - MIN_QR_VERSION, "ec-block-count");
 }
 
 /** Data codewords (the payload's capacity) of `version` at `level`. */

@@ -5,7 +5,7 @@ import type { ActorContext } from "../../../../platform/application/actor-contex
 import { TiersDisabledError } from "../../domain/errors/tier.errors";
 import type { CountedRedemption } from "../../domain/policies/tier-window.policy";
 import { TierAccessService } from "../services/tier-access.service";
-import { TIER_HISTORY_LIMIT, TierReadService } from "../services/tier-read.service";
+import { dropOffsByDay, TIER_DROP_OFF_DAYS, TIER_HISTORY_LIMIT, TierReadService } from "../services/tier-read.service";
 import { FixedTierSettings, InMemoryTierReads, StoppedClock, SwitchableTiersAvailability } from "./fakes/tier-reads.fakes";
 
 const NOW: EpochMs = epochMs(1_800_000_000_000);
@@ -110,6 +110,25 @@ describe("TierReadService", () => {
 			expect(tier).toMatchObject({ tier: "SILVER", evaluatedAt: NOW });
 			expect(tier.history).toHaveLength(TIER_HISTORY_LIMIT);
 		});
+
+		it("shows a never-evaluated customer as Bronze, never evaluated, with no hold or warning", async () => {
+			await expect(service.userTier(signedIn(CUSTOMER), NEWCOMER)).resolves.toStrictEqual({
+				tier: "BRONZE",
+				countedRedemptions: 0,
+				holdUntil: null,
+				demotionWarning: null,
+				evaluatedAt: null,
+				history: [],
+			});
+		});
+	});
+
+	describe("myTier at the top tier", () => {
+		it("names no next tier and no redemptions to it", async () => {
+			reads.standings.set(CUSTOMER, { tier: "DIAMOND", countedRedemptions: 40, holdUntil: null, warning: null, evaluatedAt: NOW });
+
+			await expect(service.myTier(signedIn(CUSTOMER))).resolves.toMatchObject({ tier: "DIAMOND", nextTier: null, redemptionsToNextTier: null });
+		});
 	});
 
 	describe("distribution", () => {
@@ -133,6 +152,44 @@ describe("TierReadService", () => {
 			availability.on = false;
 			await expect(service.distribution(signedIn(NEWCOMER))).rejects.toBeInstanceOf(TiersDisabledError);
 		});
+	});
+});
+
+describe("dropOffsByDay", () => {
+	/** Midday in the platform's zone (UTC+8), so every hour added below stays on the same platform day. */
+	const MIDDAY = epochMs(Date.UTC(2026, 10, 2, 4));
+	const HOUR_MS = MS_PER_DAY / 24;
+
+	function onDay(day: number, hours = 0): EpochMs {
+		return epochMs(MIDDAY + day * MS_PER_DAY + hours * HOUR_MS);
+	}
+
+	it("folds the drop-offs of one platform day into that day's first", () => {
+		expect(
+			dropOffsByDay(
+				[
+					{ at: onDay(0), count: 1 },
+					{ at: onDay(0, 2), count: 2 },
+					{ at: onDay(1), count: 1 },
+				],
+				TIER_DROP_OFF_DAYS,
+			),
+		).toStrictEqual([
+			{ on: onDay(0), count: 3 },
+			{ on: onDay(1), count: 1 },
+		]);
+	});
+
+	it("shows only the first days asked for, still folding the last one's later drop-offs", () => {
+		const days = [0, 1, 2, 3, 4, 5].map((day) => ({ at: onDay(day), count: 1 }));
+
+		const folded = dropOffsByDay(
+			[...days.slice(0, TIER_DROP_OFF_DAYS), { at: onDay(TIER_DROP_OFF_DAYS - 1, 1), count: 4 }, ...days.slice(TIER_DROP_OFF_DAYS)],
+			TIER_DROP_OFF_DAYS,
+		);
+
+		expect(folded.map((dropOff) => dropOff.on)).toStrictEqual(days.slice(0, TIER_DROP_OFF_DAYS).map((dropOff) => dropOff.at));
+		expect(folded.map((dropOff) => dropOff.count)).toStrictEqual([1, 1, 1, 1, 5]);
 	});
 });
 

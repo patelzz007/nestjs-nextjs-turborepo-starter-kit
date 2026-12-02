@@ -4,6 +4,7 @@ import * as React from "react";
 import { ArrowLeftIcon, ArrowRightIcon, CompassIcon } from "lucide-react";
 import { useCallback, useState } from "react";
 
+import { itemAt } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 
@@ -49,7 +50,7 @@ export function Popover11Example(): React.JSX.Element {
 
 	const isFirst = currentStep === FIRST_INDEX;
 	const isLast = currentStep === LAST_INDEX;
-	const step = steps.at(currentStep) ?? FIRST_STEP;
+	const step = itemAt(steps, currentStep, FIRST_STEP);
 
 	return (
 		<div className="flex min-h-[100px] items-center justify-center">

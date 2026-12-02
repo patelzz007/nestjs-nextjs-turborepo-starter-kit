@@ -93,6 +93,47 @@ function grid(): HTMLElement {
 	return screen.getByRole("grid");
 }
 
+describe("Spreadsheet page and range jumps", () => {
+	const ROW_HEIGHT_PX = 20;
+	const VIEW_HEIGHT_PX = 100;
+
+	afterEach((): void => {
+		Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
+	});
+
+	it("pages by the rows that fit the measured view, and extends a range to the last cell with Shift", () => {
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, VIEW_HEIGHT_PX, ROW_HEIGHT_PX));
+		Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: (): number => VIEW_HEIGHT_PX });
+		const onSelectionChange = vi.fn<(selection: SpreadsheetSelection) => void>();
+		renderSheet({ onSelectionChange });
+		pressCell("l-1", "item");
+
+		fireEvent.keyDown(grid(), { key: "PageDown" });
+		expect(onSelectionChange).toHaveBeenLastCalledWith(expect.objectContaining({ focused: { rowId: "l-2", columnId: "item" } }));
+
+		fireEvent.keyDown(grid(), { key: "PageUp" });
+		fireEvent.keyDown(grid(), { key: "End", ctrlKey: true, shiftKey: true });
+		expect(cell("l-2", "quantity").getAttribute("aria-selected")).toBe("true");
+		expect(cell("l-1", "item").getAttribute("aria-selected")).toBe("true");
+	});
+});
+
+describe("Spreadsheet options", () => {
+	it("caps its height, and virtualizes when asked", () => {
+		renderSheet({ layout: { maxHeight: 240 }, virtualize: { columns: true } });
+		expect(grid()).toBeTruthy();
+		const capped = document.querySelector<HTMLElement>('[style*="max-height"]');
+		expect(capped?.style.maxHeight).toBe("240px");
+	});
+
+	it("opens the editor on a single click with the click trigger", () => {
+		renderSheet({ editing: { trigger: "click" } });
+		pressCell("l-1", "quantity");
+		fireEvent.click(cell("l-1", "quantity"));
+		expect(screen.getByRole("textbox", { name: "Quantity" })).toBeTruthy();
+	});
+});
+
 describe("Spreadsheet", () => {
 	it("is a grid of selectable cells", () => {
 		renderSheet();

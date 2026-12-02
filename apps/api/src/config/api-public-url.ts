@@ -35,7 +35,8 @@ export function findLanAddress(interfaces: NetworkInterfaceMap): string | null {
 			.map((address) => ({ name, address: address.address })),
 	);
 	const physical = candidates.find((candidate) => PHYSICAL_INTERFACE.test(candidate.name));
-	return (physical ?? candidates.at(0))?.address ?? null;
+	const [firstPrivate] = candidates;
+	return (physical ?? firstPrivate)?.address ?? null;
 }
 
 export interface ApiPublicUrlInput {

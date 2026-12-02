@@ -46,6 +46,17 @@ describe("ContextMenu", () => {
 		expect(ref.current).not.toBeNull();
 	});
 
+	it("drops the pressed feedback and opens nothing while disabled", async () => {
+		await render(
+			<ContextMenu title="Page" items={ITEMS} onSelect={jest.fn()} disabled testID="menu">
+				<Text>{AREA}</Text>
+			</ContextMenu>,
+		);
+
+		expect(screen.getByRole("button", { name: "Page" })).toBeDisabled();
+		expect(screen.getByTestId("menu").props.className).not.toContain("active:opacity-80");
+	});
+
 	it("opens for a screen reader's long press action", async () => {
 		await render(
 			<ContextMenu title="Page" items={ITEMS} onSelect={jest.fn()}>

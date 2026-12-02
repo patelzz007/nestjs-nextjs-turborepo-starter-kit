@@ -36,9 +36,14 @@ export function assertUploadWithinCategoryPolicy(input: Pick<FileUploadRequest, 
 	return policy;
 }
 
+/** The resource that owns the file (product, tenant, or user), or `null` when the row does not name it (a product image without its product). */
+export function fileOwnerIdOf(fields: FileOwnerFields): string | null {
+	return fields.category === "PRODUCT_IMAGE" ? fields.productId : USER_OWNED_CATEGORIES.has(fields.category) ? fields.userId : fields.tenantId;
+}
+
 /** Object keys are namespaced by the resource that owns the file: product, tenant, or user. */
 export function resolveFileOwnerId(fields: FileOwnerFields): string {
-	const owner = fields.category === "PRODUCT_IMAGE" ? fields.productId : USER_OWNED_CATEGORIES.has(fields.category) ? fields.userId : fields.tenantId;
+	const owner = fileOwnerIdOf(fields);
 	if (owner === null) {
 		throw new FileOwnerUnresolvedError(fields.category);
 	}

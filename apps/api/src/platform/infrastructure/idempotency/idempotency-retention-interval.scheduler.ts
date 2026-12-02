@@ -1,5 +1,5 @@
 import { CaughtValueSchema } from "@workspace/shared";
-import { Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import { SchedulerRegistry } from "@nestjs/schedule";
 
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
@@ -26,8 +26,8 @@ export class IdempotencyRetentionIntervalScheduler implements OnModuleInit, Befo
 	private readonly ticks = new InFlightWork();
 
 	public constructor(
-		private readonly schedulerRegistry: SchedulerRegistry,
-		private readonly retention: IdempotencyRetentionService,
+		@Inject(SchedulerRegistry) private readonly schedulerRegistry: Pick<SchedulerRegistry, "addInterval" | "deleteInterval" | "doesExist">,
+		@Inject(IdempotencyRetentionService) private readonly retention: Pick<IdempotencyRetentionService, "purgeExpired">,
 	) {}
 
 	public onModuleInit(): void {

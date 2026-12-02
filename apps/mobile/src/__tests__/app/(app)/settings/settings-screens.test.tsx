@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "expo-router/testing-library";
+import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-library";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as React from "react";
 
@@ -40,6 +40,9 @@ const SETTINGS_SCREENS = {
 	"settings/security": markerScreen("security screen"),
 	"settings/devices": markerScreen("devices screen"),
 	"settings/app-lock": markerScreen("app-lock screen"),
+	"settings/language": markerScreen("language screen"),
+	"settings/till": markerScreen("till screen"),
+	"settings/pdf-viewer": markerScreen("pdf viewer screen"),
 };
 
 describe("Settings (§10.9)", () => {
@@ -52,6 +55,16 @@ describe("Settings (§10.9)", () => {
 		expect(screen.getByLabelText("Build type: Development build")).toBeOnTheScreen();
 		expect(screen.getByLabelText("Version: 1.0.0")).toBeOnTheScreen();
 		expect(screen.getByLabelText(`API address: ${TEST_API_URL}`)).toBeOnTheScreen();
+	});
+
+	it("says App lock is on once it is turned on", async () => {
+		stubApi({});
+		const runtime = await renderSettings(SETTINGS_SCREENS, "/settings");
+		await act((): void => {
+			runtime.preferencesStore.dispatch(preferencesActions.appLockTurnedOn());
+		});
+
+		expect(screen.getByRole("button", { name: "App lock, On" })).toBeOnTheScreen();
 	});
 
 	it("names a preview build and when its code was built, in the phone's time zone", async () => {
@@ -67,6 +80,13 @@ describe("Settings (§10.9)", () => {
 		const installedAt = new Date("2026-11-04T09:30:00Z");
 		await renderSettings(SETTINGS_SCREENS, "/settings", { build: { ...TEST_BUILD_IDENTITY, readInstalledAt: (): Promise<Date | null> => Promise.resolve(installedAt) } });
 		expect(await screen.findByLabelText(`Installed: ${formatBuildMoment(installedAt, "en")}`)).toBeOnTheScreen();
+	});
+
+	it("names a store build's build number", async () => {
+		stubApi({});
+		await renderSettings(SETTINGS_SCREENS, "/settings", { buildNumber: "42" });
+
+		expect(screen.getByLabelText("Build: 42")).toBeOnTheScreen();
 	});
 
 	it("hides the API address outside development", async () => {
@@ -105,6 +125,9 @@ describe("Settings (§10.9)", () => {
 		["Security", "security screen"],
 		["Signed-in devices", "devices screen"],
 		["App lock, Off", "app-lock screen"],
+		["Language, English", "language screen"],
+		[/^Till/u, "till screen"],
+		[/^PDF viewer/u, "pdf viewer screen"],
 	])("opens %s", async (row, target) => {
 		stubApi({});
 		await renderSettings(SETTINGS_SCREENS, "/settings");
@@ -139,6 +162,20 @@ describe("Settings (§10.9)", () => {
 		});
 	});
 
+	it("lets the person try again when this phone could not put its session away", async () => {
+		stubApi({ "POST /auth/logout": ok({ message: "Logged out successfully" }, 201) });
+		const runtime = await renderSettings(SETTINGS_SCREENS, "/settings");
+		memorySecureStore.deleteItemAsync.mockRejectedValue(new Error("Keychain unavailable"));
+
+		await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
+		await fireEvent.press(screen.getAllByRole("button", { name: "Sign out" }).at(-1) ?? screen.getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => {
+			expect(screen.getAllByRole("button", { name: "Sign out" }).at(-1)).toBeEnabled();
+		});
+		expect(runtime.sessionStore.getState().status).toBe("signedIn");
+	});
+
 	it("can cancel signing out", async () => {
 		stubApi({});
 		const runtime = await renderSettings(SETTINGS_SCREENS, "/settings");
@@ -169,6 +206,20 @@ describe("Appearance (§10.9)", () => {
 		await waitFor(() => {
 			expect(memorySecureStore.peek("prefs.theme")).toBe(JSON.stringify("dark"));
 		});
+	});
+
+	it("changes the drawer's style, and does nothing for a choice already made", async () => {
+		stubApi({});
+		const runtime = await renderSettings({ "settings/appearance": AppearanceScreen }, "/settings/appearance");
+
+		await fireEvent.press(screen.getByRole("radio", { name: "System" }));
+		await fireEvent.press(screen.getByRole("radio", { name: /^Centred dark/u }));
+		expect(screen.queryByTestId("app-toast")).toBeNull();
+
+		await fireEvent.press(screen.getByRole("radio", { name: /^Soft with sheet/u }));
+		expect(within(screen.getByTestId("app-toast")).getByText("Side menu set to Soft with sheet.")).toBeOnTheScreen();
+		expect(runtime.preferencesStore.getState().drawerStyle).toBe("wash-sheet");
+		expect(runtime.preferencesStore.getState().theme).toBe("system");
 	});
 });
 

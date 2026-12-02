@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 
 import { PublicUrlResolver } from "../../../config/public-url.resolver";
-import { MERCHANT_TENANT_RESOLVER, type MerchantTenantResolverPort } from "../../../platform/application/ports/merchant-tenant-resolver.port";
+import { MERCHANT_TENANT_RESOLVER } from "../../../platform/application/ports/merchant-tenant-resolver.port";
 import { PrismaModule } from "../../../prisma/prisma.module";
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
 import { MERCHANT_PORTAL_ACCESS } from "../../identity/public-api";
@@ -55,15 +55,7 @@ import { PrismaOwnMembershipsReadRepository } from "./persistence/prisma-own-mem
 			useFactory: (auth: TenantRewardAuthService, context: TenantContextService, apiKeys: ApiKeyCapabilitiesPort): MerchantCapabilityQueryPort =>
 				new MerchantAccessAdapter(auth, context, apiKeys),
 		},
-		{
-			provide: MERCHANT_TENANT_RESOLVER,
-			inject: [TenantRewardAuthService],
-			useFactory: (auth: TenantRewardAuthService): MerchantTenantResolverPort => ({
-				async tenantIdForMember(userId: string, tenantSlug: string): Promise<string> {
-					return (await auth.resolveTenantFromSlug(userId, tenantSlug)).tenantId;
-				},
-			}),
-		},
+		{ provide: MERCHANT_TENANT_RESOLVER, useExisting: TenantRewardAuthService },
 		{
 			provide: TENANT_DIRECTORY,
 			inject: [TenantContextService, TenantTransactionService],

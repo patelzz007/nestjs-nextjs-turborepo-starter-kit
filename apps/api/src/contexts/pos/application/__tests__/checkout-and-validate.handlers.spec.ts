@@ -472,6 +472,34 @@ describe("CheckoutSaleHandler", () => {
 		expect(store.referrals.pendingSignupReferral).toBeNull();
 	});
 
+	it("resolves no code from a bill that presents none", async () => {
+		await expect(handler.execute(new CheckoutSaleCommand(apiKeyActor(), POINT, bill([])))).rejects.toBeInstanceOf(RedemptionCodeNotFoundError);
+		expect(store.sales.rows.size).toBe(0);
+	});
+
+	it("fails loudly when a replayed sale's claim no longer resolves to a reward", async () => {
+		const input = bill([{ token: "gone" }], { idempotencyKey: "idem-ghost" });
+		store.sales.rows.set(`${TENANT_ID}:idem-ghost`, {
+			id: "sale-ghost",
+			billTotalMinor: 5_000,
+			currency: "MYR",
+			paidAt: NOW,
+			idempotencyKey: "idem-ghost",
+			requestHash: new JoinedFingerprint().of(input),
+			lines: [{ redemptionId: "redemption-ghost", claimId: "claim-ghost", method: "SCAN" }],
+		});
+
+		await expect(handler.execute(new CheckoutSaleCommand(apiKeyActor(), POINT, input))).rejects.toThrow(new SaleRedemptionUnresolvedError("sale-ghost", "claim-ghost"));
+	});
+
+	it("audits no lock a concurrent request took first, still answering 429", async () => {
+		const guesses = Array.from({ length: POS_CODE_MAX_FAILURES }, (_unused, index) => ({ backupCode: `GUESS${String(index).padStart(3, "2")}` }));
+		store.lockout.lock = (): Promise<boolean> => Promise.resolve(false);
+
+		await expect(handler.execute(new CheckoutSaleCommand(apiKeyActor(), POINT, bill(guesses)))).rejects.toBeInstanceOf(PosCodeLockedError);
+		expect(store.audit.actions()).toEqual(["pos.backup_code_rejected"]);
+	});
+
 	it("keeps a referral PENDING when the sale rolls back", async () => {
 		const { token } = store.claims.seed("claim-01");
 		store.referrals.pendingReferrals.set("reward-1", "referral-1");

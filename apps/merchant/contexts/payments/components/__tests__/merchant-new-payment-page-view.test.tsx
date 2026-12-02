@@ -126,4 +126,27 @@ describe("MerchantNewPaymentPageView", () => {
 		expect(screen.getByText("Payments aren't set up yet")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Create payment" })).toBeNull();
 	});
+
+	it("lets the merchant choose between two gateways", () => {
+		providersReturn(["BILLPLZ", "CHIP"]);
+		renderPage();
+		const [first, second] = screen.getAllByRole("radio");
+
+		fireEvent.click(second ?? document.body);
+		expect(second?.getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(first ?? document.body);
+		expect(first?.getAttribute("aria-checked")).toBe("true");
+	});
+
+	it("says the payment methods could not load, and waits for them before showing the form", () => {
+		providersQuery.mockReturnValue({ data: undefined, isError: true, error: new Error("offline") });
+		renderPage();
+		expect(screen.getByText("Couldn't load the payment methods. Check your connection and try again.")).toBeTruthy();
+		cleanup();
+
+		providersQuery.mockReturnValue({ data: undefined, isError: false, error: null });
+		renderPage();
+		expect(screen.queryByRole("button", { name: "Create payment" })).toBeNull();
+		expect(screen.getByRole("link", { name: "All payments" }).getAttribute("href")).toBe(tenantRoutes(TEST_ORG_SLUG).payments.list);
+	});
 });

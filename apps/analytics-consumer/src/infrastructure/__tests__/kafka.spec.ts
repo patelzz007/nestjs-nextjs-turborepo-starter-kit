@@ -131,6 +131,13 @@ describe("consumerLogSink", () => {
 		expect(entries).toEqual([{ event: "kafka.client_log", namespace: "consumer", clientEvent: KAFKA_BROKER_FAILED_EVENT, message: "Connection refused" }]);
 	});
 
+	it("writes info lines at info level", () => {
+		const entries: ConsumerLogEntry[] = [];
+		consumerLogSink(capturing(entries)).info("Consumer has joined the group", { namespace: "consumer", clientEvent: null, repeats: null });
+
+		expect(entries).toEqual([{ event: "kafka.client_log", namespace: "consumer", clientEvent: null, message: "Consumer has joined the group" }]);
+	});
+
 	it("writes debug lines at info level (the JSON logger has no debug)", () => {
 		const entries: ConsumerLogEntry[] = [];
 		consumerLogSink(capturing(entries)).debug("fetch", { namespace: null, clientEvent: null, repeats: null });

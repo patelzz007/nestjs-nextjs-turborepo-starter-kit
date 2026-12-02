@@ -180,6 +180,31 @@ export async function resetSeedRewardToPendingReview(pool: Pool, rewardId: strin
 	}
 }
 
+/**
+ * Puts a seed claim back to PENDING, redeemable for this run. The seed lets it expire a week after
+ * seeding (the dev API's scheduler then marks it EXPIRED), so a spec that redeems or re-issues it says so.
+ */
+export async function resetSeedClaimToPending(pool: Pool, claimId: string): Promise<void> {
+	const result = await pool.query(`UPDATE public."RewardClaim" SET status = 'PENDING', "claimExpiresAt" = $1 WHERE id = $2`, [Date.now() + E2E_PRECONDITION_MS, claimId]);
+	if (result.rowCount !== 1) {
+		throw new Error(`Seed claim ${claimId} is missing — run pnpm db:seed`);
+	}
+}
+
+/**
+ * Keeps a seed team invitation open for this run. The seed's invitation runs out a week after seeding,
+ * after which its invitee (who has no membership yet) can no longer sign in to the merchant app.
+ */
+export async function renewSeedTeamInvitation(pool: Pool, tenantId: string, email: string): Promise<void> {
+	const result = await pool.query(
+		`UPDATE public."TenantInvitation" SET "expiresAt" = $1 WHERE "tenantId" = $2 AND email = $3 AND kind = 'TEAM_MEMBER' AND status = 'PENDING' AND "isDeleted" = false`,
+		[Date.now() + E2E_PRECONDITION_MS, tenantId, email],
+	);
+	if (result.rowCount !== 1) {
+		throw new Error(`Seed team invitation for ${email} is missing — run pnpm db:seed`);
+	}
+}
+
 export function mutationHeaders(extra: Record<string, string> = {}): Record<string, string> {
 	return {
 		origin: CLIENT_ORIGIN,

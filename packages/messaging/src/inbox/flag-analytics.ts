@@ -1,4 +1,4 @@
-import { purgeInBatches, type BatchedPurgeResult } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, purgeInBatches, type BatchedPurgeResult } from "@workspace/shared";
 
 import { compareVariants, type VariantComparison, type VariantSums } from "./experiment-statistics";
 import { RETENTION_INITIAL_DELAY_MS, RETENTION_INTERVAL_MS, RETENTION_PURGE_POLICY, type LockedBatch, type RetentionTimers } from "./inbox-retention";
@@ -149,7 +149,7 @@ export class FlagAnalyticsScheduler {
 		try {
 			await runFlagAnalytics(this._deps);
 		} catch (error) {
-			this._deps.logger.error({ event: "analytics.flag_analytics_failed", error: error instanceof Error ? error.message : String(error) });
+			this._deps.logger.error({ event: "analytics.flag_analytics_failed", error: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 		} finally {
 			this._running = null;
 			this.schedule(RETENTION_INTERVAL_MS);

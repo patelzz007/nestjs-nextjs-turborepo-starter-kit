@@ -28,11 +28,10 @@ const COLUMN_TITLES: Record<string, string> = {
 
 interface TaskCardProps extends Omit<ComponentProps<typeof KanbanItem>, "value" | "children"> {
 	task: Task;
-	asHandle?: boolean | undefined;
-	isOverlay?: boolean | undefined;
 }
 
-function TaskCard({ task, asHandle, isOverlay, ...props }: TaskCardProps): React.JSX.Element {
+// The board's overlay is a plain dashed placeholder, so every card on it is its own drag handle.
+function TaskCard({ task, ...props }: TaskCardProps): React.JSX.Element {
 	const cardContent = (
 		<Card>
 			<CardContent className="space-y-2.5">
@@ -62,17 +61,16 @@ function TaskCard({ task, asHandle, isOverlay, ...props }: TaskCardProps): React
 
 	return (
 		<KanbanItem value={task.id} {...props}>
-			{asHandle && !isOverlay ? <KanbanItemHandle>{cardContent}</KanbanItemHandle> : cardContent}
+			<KanbanItemHandle>{cardContent}</KanbanItemHandle>
 		</KanbanItem>
 	);
 }
 
 interface TaskColumnProps extends Omit<ComponentProps<typeof KanbanColumn>, "children"> {
 	tasks: Task[];
-	isOverlay?: boolean | undefined;
 }
 
-function TaskColumn({ value, tasks, isOverlay, ...props }: TaskColumnProps): React.JSX.Element {
+function TaskColumn({ value, tasks, ...props }: TaskColumnProps): React.JSX.Element {
 	return (
 		<KanbanColumn value={value} {...props}>
 			<Card className="mb-2.5">
@@ -88,7 +86,7 @@ function TaskColumn({ value, tasks, isOverlay, ...props }: TaskColumnProps): Rea
 				<CardContent>
 					<KanbanColumnContent value={value} className="flex flex-col gap-2.5">
 						{tasks.map((task) => (
-							<TaskCard key={task.id} task={task} asHandle={!isOverlay} isOverlay={isOverlay} />
+							<TaskCard key={task.id} task={task} />
 						))}
 					</KanbanColumnContent>
 				</CardContent>
@@ -115,6 +113,12 @@ export function Kanban1Example(): React.JSX.Element {
 				assignee: "Alex Johnson",
 				assigneeAvatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=96&h=96&dpr=2&q=80",
 				dueDate: "Jan 10, 2025",
+			},
+			{
+				// Not picked up yet: no owner and no date, so the card shows neither.
+				id: "9",
+				title: "Triage incoming bug reports",
+				priority: "low",
 			},
 			{
 				id: "2",

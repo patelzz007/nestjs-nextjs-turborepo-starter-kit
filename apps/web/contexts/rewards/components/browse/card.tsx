@@ -18,6 +18,7 @@ import * as React from "react";
 import { rewardTypeLabel } from "@workspace/client/lib/contexts/rewards/reward-offer";
 import { REWARD_CARD_COVER_RATIO, REWARD_CARD_COVER_SIZES } from "@/contexts/rewards/lib/reward-cover";
 import { childPath, ROUTE_PREFIXES } from "@/lib/routes";
+import { isLowStock } from "@/contexts/rewards/lib/reward-stock";
 
 export interface RewardCardProps {
 	readonly reward: RewardResponse;
@@ -31,8 +32,7 @@ export interface RewardCardProps {
 /** Consumer reward tile — the offer's cover, then merchant context, copy and scarcity. A locked reward is a teaser (ADR 085). */
 export function RewardCard({ reward, detailPathPrefix = ROUTE_PREFIXES.dashboardRewards, priority = false, viewerTier = null }: RewardCardProps): React.JSX.Element {
 	const expiryLabel = formatEpochMs(reward.expiryDate, "date", PLATFORM_DISPLAY_REGION);
-	const percentLeft = reward.quantityTotal > 0 ? Math.round((reward.quantityRemaining / reward.quantityTotal) * 100) : 0;
-	const isLowStock = percentLeft > 0 && percentLeft <= 20;
+	const isLow = isLowStock(reward.quantityRemaining, reward.quantityTotal);
 	const isSoldOut = reward.quantityRemaining === 0;
 	const isLocked = isRewardLockedFor(reward, viewerTier);
 	const [cover] = reward.images;
@@ -57,7 +57,7 @@ export function RewardCard({ reward, detailPathPrefix = ROUTE_PREFIXES.dashboard
 						isSoldOut ? "grayscale" : "group-hover:scale-[1.03] motion-reduce:group-hover:scale-100",
 					)}
 				/>
-				{isLowStock && !isSoldOut ? <Badge className="absolute top-3 left-3 border-transparent bg-tone-yellow-soft text-tone-yellow shadow-xs">Almost gone</Badge> : null}
+				{isLow ? <Badge className="absolute top-3 left-3 border-transparent bg-tone-yellow-soft text-tone-yellow shadow-xs">Almost gone</Badge> : null}
 				{isSoldOut ? <Badge className="absolute top-3 left-3 border-transparent bg-card text-foreground shadow-xs">Sold out</Badge> : null}
 			</div>
 

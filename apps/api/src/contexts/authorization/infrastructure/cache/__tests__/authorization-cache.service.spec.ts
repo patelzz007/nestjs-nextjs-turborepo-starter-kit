@@ -127,4 +127,17 @@ describe("AuthorizationCacheService", () => {
 			expect(estimate.estimatedBytes).toBe(400); // 2 * 200
 		});
 	});
+
+	describe("bounds", () => {
+		it("stores nothing for a TTL that has already run out", () => {
+			service.set("user-1", makeAuth(), 0);
+
+			expect(service.get("user-1")).toBeNull();
+			expect(service.size).toBe(0);
+		});
+
+		it("reports the configured entry limit", () => {
+			expect(service.maxEntries).toBe(10_000);
+		});
+	});
 });

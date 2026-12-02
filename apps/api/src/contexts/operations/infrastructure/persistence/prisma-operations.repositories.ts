@@ -435,15 +435,15 @@ export class PrismaOpsHistoryRepository implements OpsHistoryRepository {
 			select: INSTANCE_POINT_SELECT,
 			orderBy: { bucketStart: "asc" },
 		});
-		const grouped = groupBy(rows, (row) => row.instanceId);
-		return new Map(
-			[...grouped].flatMap(([instanceId, group]): [string, { identity: InstanceIdentity; points: OpsInstancePoint[] }][] => {
-				const [latest] = group.slice(-1);
-				return latest === undefined
-					? []
-					: [[instanceId, { identity: { instanceId, service: latest.service, hostname: latest.hostname, version: latest.version }, points: group.map(toInstancePoint) }]];
-			}),
-		);
+		// Oldest first: each instance ends up named by its latest row (a restart can change its version).
+		const instances = new Map<string, { readonly identity: InstanceIdentity; readonly points: readonly OpsInstancePoint[] }>();
+		for (const row of rows) {
+			instances.set(row.instanceId, {
+				identity: { instanceId: row.instanceId, service: row.service, hostname: row.hostname, version: row.version },
+				points: [...(instances.get(row.instanceId)?.points ?? []), toInstancePoint(row)],
+			});
+		}
+		return instances;
 	}
 
 	public async dependencyMinutePointsBetween(from: EpochMs, to: EpochMs): Promise<ReadonlyMap<OpsDependency, readonly OpsDependencyPoint[]>> {
@@ -665,6 +665,11 @@ function toBackup(row: BackupRow): OpsBackupRecord {
 	};
 }
 
+/** A backup with its requester's name (null for a scheduled one, or a requester no longer found). */
+function backupNamed(row: OpsBackupRow, names: ReadonlyMap<string, string>): OpsBackupRecord {
+	return toBackup({ ...row, requestedByName: row.requestedById === null ? null : (names.get(row.requestedById) ?? null) });
+}
+
 export class PrismaOpsBackupRepository implements OpsBackupRepository {
 	public constructor(private readonly db: Db) {}
 
@@ -674,17 +679,17 @@ export class PrismaOpsBackupRepository implements OpsBackupRepository {
 
 	public async latestSucceeded(): Promise<OpsBackupRecord | null> {
 		const row = await this.db.opsBackup.findFirst({ where: { status: "SUCCEEDED", ...LIVE }, orderBy: { finishedAt: "desc" } });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async find(backupId: string): Promise<OpsBackupRecord | null> {
 		const row = await this.db.opsBackup.findFirst({ where: { id: backupId, ...LIVE } });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async findActive(): Promise<OpsBackupRecord | null> {
 		const row = await this.db.opsBackup.findFirst({ where: { status: { in: ["QUEUED", "RUNNING"] }, ...LIVE }, orderBy: { createdAt: "desc" } });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async lastScheduledAt(): Promise<EpochMs | null> {
@@ -694,7 +699,7 @@ export class PrismaOpsBackupRepository implements OpsBackupRepository {
 
 	public async create(backup: { readonly trigger: "MANUAL" | "SCHEDULED"; readonly requestedById: string | null }): Promise<OpsBackupRecord> {
 		const row = await this.db.opsBackup.create({ data: { status: "QUEUED", trigger: backup.trigger, requestedById: backup.requestedById } });
-		return (await this.withNames([row])).at(0) ?? toBackup({ ...row, requestedByName: null });
+		return this.recordOf(row);
 	}
 
 	public async markRunning(backupId: string, now: EpochMs, versions: { readonly pgDumpVersion: string; readonly serverVersion: string }): Promise<void> {
@@ -741,7 +746,7 @@ export class PrismaOpsBackupRepository implements OpsBackupRepository {
 
 	public async setPinned(backupId: string, pinned: boolean): Promise<OpsBackupRecord> {
 		const row = await this.db.opsBackup.update({ where: { id: backupId }, data: { pinned } });
-		return (await this.withNames([row])).at(0) ?? toBackup({ ...row, requestedByName: null });
+		return this.recordOf(row);
 	}
 
 	public async remove(backupId: string, now: EpochMs, actorUserId: string | null): Promise<void> {
@@ -749,10 +754,19 @@ export class PrismaOpsBackupRepository implements OpsBackupRepository {
 	}
 
 	private async withNames(rows: readonly OpsBackupRow[]): Promise<OpsBackupRecord[]> {
+		const names = await this.requesterNames(rows);
+		return rows.map((row) => backupNamed(row, names));
+	}
+
+	private async recordOf(row: OpsBackupRow): Promise<OpsBackupRecord> {
+		return backupNamed(row, await this.requesterNames([row]));
+	}
+
+	/** Who asked for each backup (a scheduled one has no requester). */
+	private async requesterNames(rows: readonly OpsBackupRow[]): Promise<ReadonlyMap<string, string>> {
 		const ids: string[] = [...new Set(rows.flatMap((row) => (row.requestedById === null ? [] : [row.requestedById])))];
 		const users = ids.length === 0 ? [] : await this.db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
-		const names = new Map<string, string>(users.map((user): [string, string] => [user.id, user.fullName]));
-		return rows.map((row) => toBackup({ ...row, requestedByName: row.requestedById === null ? null : (names.get(row.requestedById) ?? null) }));
+		return new Map<string, string>(users.map((user): [string, string] => [user.id, user.fullName]));
 	}
 }
 
@@ -760,6 +774,8 @@ export class PrismaOpsBackupRepository implements OpsBackupRepository {
 
 /** The newest runs a list shows. */
 const LOAD_TEST_LIST_LIMIT = 100;
+/** A run's requester whose user row is no longer found. */
+const UNKNOWN_REQUESTER = "Unknown";
 
 function toRun(row: LoadTestRunRow, requestedByName: string): LoadTestRunRecord {
 	const weights = row.mixWeights === null ? null : LoadTestMixWeightsSchema.parse(row.mixWeights);
@@ -803,12 +819,12 @@ export class PrismaLoadTestRepository implements LoadTestRepository {
 
 	public async find(runId: string): Promise<LoadTestRunRecord | null> {
 		const row = await this.db.loadTestRun.findFirst({ where: { id: runId, ...LIVE } });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async findActive(): Promise<LoadTestRunRecord | null> {
 		const row = await this.db.loadTestRun.findFirst({ where: { status: { in: ["QUEUED", "RUNNING"] }, ...LIVE }, orderBy: { createdAt: "desc" } });
-		return row === null ? null : ((await this.withNames([row])).at(0) ?? null);
+		return row === null ? null : this.recordOf(row);
 	}
 
 	public async create(run: NewLoadTestRun): Promise<LoadTestRunRecord> {
@@ -829,7 +845,7 @@ export class PrismaLoadTestRepository implements LoadTestRepository {
 				requestedById: run.requestedById,
 			},
 		});
-		return (await this.withNames([row])).at(0) ?? toRun(row, "");
+		return this.recordOf(row);
 	}
 
 	public async markRunning(runId: string, now: EpochMs): Promise<void> {
@@ -838,7 +854,7 @@ export class PrismaLoadTestRepository implements LoadTestRepository {
 
 	public async requestAbort(runId: string, reason: string, now: EpochMs): Promise<LoadTestRunRecord> {
 		const row = await this.db.loadTestRun.update({ where: { id: runId }, data: { abortRequestedAt: BigInt(now), abortReason: reason.slice(0, ABORT_REASON_MAX_LENGTH) } });
-		return (await this.withNames([row])).at(0) ?? toRun(row, "");
+		return this.recordOf(row);
 	}
 
 	public async recordProgress(runId: string, points: readonly LoadTestPoint[], steps: readonly LoadTestStepStat[]): Promise<void> {
@@ -916,10 +932,19 @@ export class PrismaLoadTestRepository implements LoadTestRepository {
 	}
 
 	private async withNames(rows: readonly LoadTestRunRow[]): Promise<LoadTestRunRecord[]> {
+		const names = await this.requesterNames(rows);
+		return rows.map((row) => toRun(row, names.get(row.requestedById) ?? UNKNOWN_REQUESTER));
+	}
+
+	private async recordOf(row: LoadTestRunRow): Promise<LoadTestRunRecord> {
+		return toRun(row, (await this.requesterNames([row])).get(row.requestedById) ?? UNKNOWN_REQUESTER);
+	}
+
+	/** Who started each run (every run has a requester; one no longer found reads "Unknown"). */
+	private async requesterNames(rows: readonly LoadTestRunRow[]): Promise<ReadonlyMap<string, string>> {
 		const ids: string[] = [...new Set(rows.map((row) => row.requestedById))];
 		const users = ids.length === 0 ? [] : await this.db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true } });
-		const names = new Map<string, string>(users.map((user): [string, string] => [user.id, user.fullName]));
-		return rows.map((row) => toRun(row, names.get(row.requestedById) ?? "Unknown"));
+		return new Map<string, string>(users.map((user): [string, string] => [user.id, user.fullName]));
 	}
 }
 

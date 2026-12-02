@@ -8,7 +8,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { WEBHOOK_SECRET_HINT_LENGTH, WEBHOOK_SECRET_PREFIX } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
@@ -35,7 +35,7 @@ function endpointContext(endpointId: string): Buffer {
 
 @Injectable()
 export class WebhookSecretCipher implements WebhookSecretsPort {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "webhooks">) {}
 
 	public isConfigured(): boolean {
 		return this.config.webhooks.secretEncryptionKeys !== null;

@@ -6,10 +6,11 @@ import { Badge } from "@workspace/ui/components/badge";
 import { buttonVariants } from "@workspace/ui/components/button";
 import { IconTile } from "@workspace/ui/components/icon-tile";
 import { Markdown } from "@/components/docs/markdown";
-import { SHOWCASE_FEATURE_INDEX, SHOWCASE_FEATURE_PARTS } from "@/components/component-showcase/generated/feature-index";
+import { SHOWCASE_FEATURE_PARTS } from "@/components/component-showcase/generated/feature-index";
 import { showcaseNeighbours, type ShowcaseCatalogItem } from "@/components/component-showcase/showcase-catalog";
 import type { ShowcaseFaqEntry, ShowcaseOverview } from "@/components/component-showcase/showcase-content";
 import type { ShowcaseFeatureSummary, ShowcasePart } from "@/components/component-showcase/showcase-feature";
+import { showcaseFeaturesOf } from "@/components/component-showcase/showcase-feature-lookup";
 import { SHOWCASE_FAMILY_META } from "@/components/component-showcase/showcase-family-meta";
 import { ShowcaseFaqAccordion, type ShowcaseFaqItem } from "@/components/component-showcase/showcase-faq-accordion";
 import { ShowcaseFeatures } from "@/components/component-showcase/showcase-features";
@@ -150,6 +151,33 @@ function PartNav({ slug, name, parts, current }: PartNavProps): React.JSX.Elemen
 	);
 }
 
+export interface FeatureJumpLinksProps {
+	/** The component's name, for the nav's accessible name. */
+	readonly name: string;
+	/** The features on the page, in page order. */
+	readonly features: readonly ShowcaseFeatureSummary[];
+}
+
+/** A jump link to each feature on the page; nothing for a single feature, which is already the whole page. */
+export function FeatureJumpLinks({ name, features }: FeatureJumpLinksProps): React.JSX.Element | null {
+	if (features.length <= 1) {
+		return null;
+	}
+	return (
+		<nav aria-label={`${name} features`}>
+			<ul className="flex flex-wrap gap-1.5">
+				{features.map((feature: ShowcaseFeatureSummary): React.JSX.Element => (
+					<li key={feature.id}>
+						<a href={`#${feature.anchor}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
+							{feature.label}
+						</a>
+					</li>
+				))}
+			</ul>
+		</nav>
+	);
+}
+
 /** One group of a grouped component page, by its id; `undefined` when the component has no such group. */
 export function resolveShowcasePart(slug: string, partId: string): ShowcasePart | undefined {
 	const parts = SHOWCASE_FEATURE_PARTS.get(slug) ?? [];
@@ -175,7 +203,7 @@ export function ShowcaseComponentPage({ item, overview, part }: ShowcaseComponen
 	const { key, entry, family } = item;
 	const meta = SHOWCASE_FAMILY_META[family.id];
 	const FamilyIcon = meta.icon;
-	const features = SHOWCASE_FEATURE_INDEX.get(entry.slug) ?? [];
+	const features = showcaseFeaturesOf(entry.slug);
 	const parts = SHOWCASE_FEATURE_PARTS.get(entry.slug) ?? [];
 	const shownFeatures = part === null ? features : features.filter((feature: ShowcaseFeatureSummary): boolean => feature.part === part.id);
 	const { previous, next } = showcaseNeighbours(key);
@@ -216,19 +244,7 @@ export function ShowcaseComponentPage({ item, overview, part }: ShowcaseComponen
 					Examples
 				</h2>
 				{parts.length === 0 ? null : <PartNav slug={entry.slug} name={entry.name} parts={parts} current={part} />}
-				{shownFeatures.length > 1 ? (
-					<nav aria-label={`${entry.name} features`}>
-						<ul className="flex flex-wrap gap-1.5">
-							{shownFeatures.map((feature: ShowcaseFeatureSummary): React.JSX.Element => (
-								<li key={feature.id}>
-									<a href={`#${feature.anchor}`} className={buttonVariants({ variant: "outline", size: "xs" })}>
-										{feature.label}
-									</a>
-								</li>
-							))}
-						</ul>
-					</nav>
-				) : null}
+				<FeatureJumpLinks name={entry.name} features={shownFeatures} />
 				<ShowcaseFeatures slug={entry.slug} part={part === null ? null : part.id} />
 			</section>
 			{overview === null ? null : (

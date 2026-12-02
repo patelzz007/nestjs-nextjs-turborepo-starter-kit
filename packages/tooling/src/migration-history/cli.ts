@@ -18,6 +18,7 @@ import path from "node:path";
 
 import { parseMigrationBaseline } from "./migration-baseline.ts";
 import { checkMigrationHistory, parseNameStatus } from "./migration-history.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 import { settings } from "../shared/settings.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -103,6 +104,6 @@ function main(): void {
 try {
 	main();
 } catch (error) {
-	process.stderr.write(`check-migration-history failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`check-migration-history failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 }

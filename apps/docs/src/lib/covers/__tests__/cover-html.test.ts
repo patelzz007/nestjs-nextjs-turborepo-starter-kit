@@ -10,6 +10,7 @@ import {
 	escapeHtml,
 	highlightedCode,
 	httpCode,
+	linesHtml,
 	screenshotHtml,
 	type CoverAssets,
 } from "../cover-html";
@@ -28,6 +29,18 @@ describe("darkTokenHex", () => {
 	it("resolves a token to its dark-theme colour as #rrggbb", () => {
 		expect(darkTokenHex("tone-blue")).toMatch(HEX);
 		expect(darkTokenHex("tone-blue")).not.toBe(darkTokenHex("tone-red"));
+	});
+});
+
+describe("highlightedCode, plain text", () => {
+	it("draws text the highlighter does not colour in the default text colour", async () => {
+		expect(await highlightedCode("just words", "not-a-language")).toContain('color:#abb2bf">just words');
+	});
+
+	it("keeps an italic token italic", () => {
+		expect(linesHtml([{ number: 1, text: "note", tokens: [{ content: "note", color: "#90949d", fontStyle: "italic" }] }])).toBe(
+			'<p><span style="color:#90949d;font-style:italic">note</span></p>',
+		);
 	});
 });
 

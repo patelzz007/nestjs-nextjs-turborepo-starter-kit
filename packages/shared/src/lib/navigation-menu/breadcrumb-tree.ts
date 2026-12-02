@@ -137,9 +137,5 @@ export function updateLastTrailItem<TItem>(trail: readonly TItem[], updater: (la
 		return trail;
 	}
 	const lastIndex = trail.length - 1;
-	const last = trail[lastIndex];
-	if (last === undefined) {
-		return trail;
-	}
-	return replaceLastTrailItem(trail, updater(last));
+	return [...trail.slice(0, lastIndex), ...trail.slice(lastIndex).map((last: TItem): TItem => updater(last))];
 }

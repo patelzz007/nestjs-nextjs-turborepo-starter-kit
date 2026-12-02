@@ -68,6 +68,8 @@ type FieldVariantProps = VariantProps<typeof fieldVariants>;
 export type FieldVariant = NonNullable<FieldVariantProps["variant"]>;
 export type FieldSize = NonNullable<FieldVariantProps["size"]>;
 export type FieldOrientation = NonNullable<FieldVariantProps["orientation"]>;
+/** Where a field's label sits: over the control, or inside the text control's box (see `FieldProps.labelPlacement`). */
+export type FieldLabelPlacement = "above" | "floating";
 
 /** What a field tells the control inside it. */
 export interface FieldContextValue {
@@ -81,6 +83,11 @@ export interface FieldContextValue {
 	readonly invalid: boolean;
 	readonly disabled: boolean;
 	readonly loading: boolean;
+	/**
+	 * The label the control draws inside its own box, when the field's `labelPlacement` is `floating`: the
+	 * visible label with its star or "(optional)". Unset when the label sits above the control.
+	 */
+	readonly floatingLabel: string | undefined;
 }
 
 export const FieldContext = React.createContext<FieldContextValue | null>(null);
@@ -112,6 +119,12 @@ export interface FieldProps {
 	readonly labelTrailing?: React.ReactNode;
 	/** `horizontal`: the label beside the control (a wide screen, a short control). */
 	readonly orientation?: FieldOrientation | undefined;
+	/**
+	 * `above` (default): the label over the control. `floating`: the text control (`Input`, `Textarea`,
+	 * `PasswordInput`) draws the label inside its box, resting there while the field is empty and rising onto
+	 * the border on focus or once there is a value. Only a text control draws it; vertical fields only.
+	 */
+	readonly labelPlacement?: FieldLabelPlacement | undefined;
 	/** The caller's validation outcome, when the message is shown elsewhere. */
 	readonly invalid?: boolean | undefined;
 	readonly disabled?: boolean | undefined;
@@ -136,6 +149,7 @@ export const Field = React.memo(
 			optional,
 			labelTrailing,
 			orientation = "vertical",
+			labelPlacement = "above",
 			invalid = false,
 			disabled = false,
 			loading = false,
@@ -151,14 +165,17 @@ export const Field = React.memo(
 		const hasError = invalid || hasContent(error) || (errors?.length ?? 0) > 0;
 		const state = resolveControlState({ disabled, loading, invalid: hasError });
 		const spokenLabel = label === undefined || !required ? label : `${label}, required`;
+		const isFloating = labelPlacement === "floating" && label !== undefined;
+		const floatingLabel = isFloating ? `${label}${required ? " *" : ""}${optional === undefined ? "" : ` (${optional})`}` : undefined;
 		const context = React.useMemo(
-			(): FieldContextValue => ({ label: spokenLabel, hint, labelId, state, invalid: hasError, disabled, loading }),
-			[disabled, hasError, hint, labelId, loading, spokenLabel, state],
+			(): FieldContextValue => ({ label: spokenLabel, hint, labelId, state, invalid: hasError, disabled, loading, floatingLabel }),
+			[disabled, floatingLabel, hasError, hint, labelId, loading, spokenLabel, state],
 		);
-		const hasLabelRow = label !== undefined || labelTrailing !== undefined;
+		const showsLabelAbove = label !== undefined && !isFloating;
+		const hasLabelRow = showsLabelAbove || labelTrailing !== undefined;
 		const labelRow = hasLabelRow ? (
 			<View className={cn("flex-row items-center gap-2", orientation === "horizontal" ? "w-1/3" : undefined)}>
-				{label === undefined ? null : (
+				{!showsLabelAbove ? null : (
 					<FieldLabel className="shrink">
 						{label}
 						{required ? <Text className="text-destructive-foreground">{" *"}</Text> : null}

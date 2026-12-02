@@ -9,27 +9,26 @@ import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@workspace/ui/components/dialog";
 import { Label } from "@workspace/ui/components/label";
 import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group";
-import {
-	DATA_TABLE_EXPORT_FORMATS,
-	DataTableExportFormatSchema,
-	formatDataTableLabel,
-	resolveDataTableColumnId,
-	type DataTableExportFormat,
-	type DataTableLabels,
-} from "@workspace/ui-kit-logic";
+import { requireMapValue } from "@workspace/shared";
+import { DATA_TABLE_EXPORT_FORMATS, formatDataTableLabel, type DataTableExportFormat, type DataTableLabels } from "@workspace/ui-kit-logic";
 import { Subscribe, type RowData } from "@tanstack/react-table";
 import { FileDown } from "lucide-react";
 import * as React from "react";
 import { z } from "zod";
 
 import { getColumnHeaderLabel } from "../table-engine/table-engine";
-import { EXPORT_FORMAT_OPTIONS, pickExportColumns, resolveExportColumns, type ExportColumnChoice } from "./export-menu";
+import { EXPORT_FORMAT_OPTIONS, pickExportColumns, resolveExportColumns, type ExportColumnChoice, type ExportFormatOption } from "./export-menu";
 import type { DataTableColumns, DataTableExporting } from "./props";
 import { memoGeneric, TOOLBAR_MENU_TRIGGER_CLASS_NAME, type DataTableInstance } from "./shared";
 
 /** Which rows an export from the dialog covers. */
 export const ExportScopeSchema = z.enum(["selected", "matching", "all"]);
 export type ExportScope = z.output<typeof ExportScopeSchema>;
+
+/** Each format's entry, by format: every format has one. */
+const EXPORT_FORMAT_OPTION_BY_FORMAT: ReadonlyMap<DataTableExportFormat, ExportFormatOption> = new Map(
+	EXPORT_FORMAT_OPTIONS.map((option): [DataTableExportFormat, ExportFormatOption] => [option.format, option]),
+);
 
 /** How many rows each scope covers, and whether it can be picked. `all` is `null` on a server table, which never holds every row. */
 export interface ExportScopeCounts {
@@ -132,8 +131,6 @@ const ExportDialogBody = memoGeneric(function ExportDialogBody<TData extends Row
 	const formatOptions = EXPORT_FORMAT_OPTIONS.filter((option) => formats.includes(option.format));
 	const choice = React.useMemo((): ExportColumnChoice<TData> => resolveExportColumns(columns, exporting.keys), [columns, exporting.keys]);
 	const startColumns = choice.initial;
-	// The ids the table has a column for: a row field without one is titled by its key.
-	const tableColumnIds = React.useMemo((): ReadonlySet<string> => new Set(columns.flatMap((column) => resolveDataTableColumnId(column) ?? [])), [columns]);
 
 	const [open, setOpen] = React.useState(false);
 	const [format, setFormat] = React.useState<DataTableExportFormat>(() => formatOptions.at(0)?.format ?? "csv");
@@ -152,16 +149,19 @@ const ExportDialogBody = memoGeneric(function ExportDialogBody<TData extends Row
 		[counts, startColumns],
 	);
 
+	// The radio group reports the value of one of the radios it was given: find which.
 	const handleFormatChange = React.useCallback((value: string): void => {
-		const next = DataTableExportFormatSchema.safeParse(value);
-		if (next.success) {
-			setFormat(next.data);
+		for (const candidate of DATA_TABLE_EXPORT_FORMATS) {
+			if (candidate === value) {
+				setFormat(candidate);
+			}
 		}
 	}, []);
 	const handleScopeChange = React.useCallback((value: string): void => {
-		const next = ExportScopeSchema.safeParse(value);
-		if (next.success) {
-			setScope(next.data);
+		for (const candidate of ExportScopeSchema.options) {
+			if (candidate === value) {
+				setScope(candidate);
+			}
 		}
 	}, []);
 	const handleColumnToggle = React.useCallback((id: string, checked: boolean): void => {
@@ -172,10 +172,7 @@ const ExportDialogBody = memoGeneric(function ExportDialogBody<TData extends Row
 	const canExport = rowCount > 0 && chosenColumns.length > 0;
 
 	const handleExport = React.useCallback((): void => {
-		const option = EXPORT_FORMAT_OPTIONS.find((candidate) => candidate.format === format);
-		if (option === undefined) {
-			return;
-		}
+		const option = requireMapValue(EXPORT_FORMAT_OPTION_BY_FORMAT, format, "Export format");
 		// The columns in the dialog's order, not the order they were ticked in.
 		const exportColumns = pickExportColumns(choice, chosenColumns);
 		void resolveExportScopeRows(table, scope, onFetchAllMatching).then((rows) => {
@@ -230,9 +227,9 @@ const ExportDialogBody = memoGeneric(function ExportDialogBody<TData extends Row
 				<fieldset className="flex flex-col gap-2">
 					<legend className="mb-2 text-sm font-medium">{labels.exportDialogColumns}</legend>
 					<div className="grid max-h-48 grid-cols-2 gap-2 overflow-y-auto">
-						{choice.available.map((columnDef) => {
-							const id = resolveDataTableColumnId(columnDef) ?? "";
-							const column = tableColumnIds.has(id) ? table.getColumn(id) : undefined;
+						{choice.available.map(({ id, inTable }) => {
+							// A row field no column shows is titled by its key.
+							const column = inTable ? table.getColumn(id) : undefined;
 							return (
 								<ColumnToggle
 									key={id}

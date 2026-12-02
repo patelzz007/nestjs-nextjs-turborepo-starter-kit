@@ -34,12 +34,12 @@ import { storedLocatorOf, toStoredFileView, type StoredFileDbClient } from "../p
 
 /** The collaborators the access forwards to (wired by FilesModule). */
 export interface FileServiceDependencies {
-	readonly config: TypedConfigService;
-	readonly transactions: TenantTransactionService;
+	readonly config: Pick<TypedConfigService, "http">;
+	readonly transactions: Pick<TenantTransactionService, "withBoundSession" | "withRlsContext">;
 	readonly storage: FileObjectStoragePort;
 	readonly objects: ObjectStorage;
 	readonly dispatcher: StorageTaskDispatcher;
-	readonly deletion: FileDeletion;
+	readonly deletion: Pick<FileDeletion, "delete">;
 }
 
 /**

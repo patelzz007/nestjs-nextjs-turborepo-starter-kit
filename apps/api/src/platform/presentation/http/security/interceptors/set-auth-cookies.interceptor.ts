@@ -1,4 +1,4 @@
-import { Injectable, type NestInterceptor, type ExecutionContext, type CallHandler } from "@nestjs/common";
+import { Inject, Injectable, type NestInterceptor, type ExecutionContext, type CallHandler } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { type Observable } from "rxjs";
 import { map } from "rxjs/operators";
@@ -15,7 +15,7 @@ import {
 	type JsonValue,
 } from "@workspace/shared";
 
-import { CookieConfigService } from "../cookies/cookie.config";
+import { CookieConfigService, type AuthCookieOptions } from "../cookies/cookie.config";
 import { CookieService } from "../cookies/cookie.service";
 import { resolveRequestClientType } from "../client-type";
 
@@ -43,7 +43,7 @@ const TOKEN_FIELD_NAMES: ReadonlySet<string> = new Set<string>(["accessToken", "
  */
 @Injectable()
 export class SetAuthCookiesInterceptor implements NestInterceptor {
-	public constructor(private readonly cookieConfig: CookieConfigService) {}
+	public constructor(@Inject(CookieConfigService) private readonly cookieConfig: AuthCookieOptions) {}
 
 	public intercept(context: ExecutionContext, next: CallHandler): Observable<JsonValue> {
 		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();

@@ -40,7 +40,7 @@ interface ProductTileProps {
 	readonly onRemove: (fileId: string) => void;
 }
 
-function ProductTile({ fileItem, onRemove }: ProductTileProps): React.JSX.Element {
+export function ProductTile({ fileItem, onRemove }: ProductTileProps): React.JSX.Element {
 	const { file, preview } = fileItem;
 	return (
 		<Card className="group/item relative flex shrink-0 items-center justify-center rounded-md bg-accent/50 p-0 shadow-none">

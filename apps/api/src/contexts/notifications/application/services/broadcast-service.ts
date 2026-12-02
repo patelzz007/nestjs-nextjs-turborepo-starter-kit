@@ -264,9 +264,9 @@ export class BroadcastService {
 			if (broadcast?.status !== "SCHEDULED") {
 				return null;
 			}
-			const refusal = await this.sendRefusal(scope, broadcast, now);
-			if (refusal !== null) {
-				await scope.broadcasts.move(broadcastId, ["SCHEDULED"], refusal.status, refusal.status === "PAUSED" ? { pausedAt: now, pauseReason: refusal.reason } : {}, now);
+			const check = await this.sendCheck(scope, broadcast, now);
+			if (check.kind === "refused") {
+				await scope.broadcasts.move(broadcastId, ["SCHEDULED"], check.status, check.status === "PAUSED" ? { pausedAt: now, pauseReason: check.reason } : {}, now);
 				return null;
 			}
 			const audience = await this.resolveAudience(
@@ -284,9 +284,7 @@ export class BroadcastService {
 			if (!moved) {
 				return null;
 			}
-			const senderName =
-				broadcast.tenantId === null ? this.deps.platformName : ((await scope.broadcasts.tenantState(broadcast.tenantId))?.displayName ?? this.deps.platformName);
-			return { broadcast, recipients: audience.recipients, senderName };
+			return { broadcast, recipients: audience.recipients, senderName: check.senderName };
 		});
 		if (started === null) {
 			return;
@@ -450,27 +448,32 @@ export class BroadcastService {
 		}
 	}
 
-	/** Why a scheduled broadcast may not start now: paused (it can resume) or failed (it cannot). */
-	private async sendRefusal(
+	/**
+	 * Whether a scheduled broadcast may start now, and in whose name: refused as paused (it can resume) or
+	 * failed (it cannot), or allowed with its sender's name (the business's, or the platform's).
+	 */
+	private async sendCheck(
 		scope: NotificationsScope,
 		broadcast: StoredBroadcast,
 		now: number,
-	): Promise<{ readonly status: "PAUSED" | "FAILED"; readonly reason: string } | null> {
+	): Promise<{ readonly kind: "refused"; readonly status: "PAUSED" | "FAILED"; readonly reason: string } | { readonly kind: "allowed"; readonly senderName: string }> {
 		if (broadcastLinkProblems(broadcast.body, this.deps.blockedLinkDomains).length > 0) {
-			return { status: "FAILED", reason: "A link became blocked" };
+			return { kind: "refused", status: "FAILED", reason: "A link became blocked" };
 		}
 		if (broadcast.tenantId === null) {
-			return null;
+			return { kind: "allowed", senderName: this.deps.platformName };
 		}
 		const state = await scope.broadcasts.tenantState(broadcast.tenantId);
 		if (state === null || !state.active) {
-			return { status: "FAILED", reason: "The business is no longer active" };
+			return { kind: "refused", status: "FAILED", reason: "The business is no longer active" };
 		}
 		if (state.broadcastsDisabledAt !== null) {
-			return { status: "PAUSED", reason: "Broadcasting is turned off for this business" };
+			return { kind: "refused", status: "PAUSED", reason: "Broadcasting is turned off for this business" };
 		}
 		const allowance = await this.weeklyAllowance(scope, broadcast.tenantId, now);
-		return allowance.used >= allowance.limit ? { status: "PAUSED", reason: "The weekly allowance is used up" } : null;
+		return allowance.used >= allowance.limit
+			? { kind: "refused", status: "PAUSED", reason: "The weekly allowance is used up" }
+			: { kind: "allowed", senderName: state.displayName };
 	}
 
 	private resolveAudience(scope: NotificationsScope, sender: BroadcastSender, audience: BroadcastAudience): Promise<AudienceResolution> {

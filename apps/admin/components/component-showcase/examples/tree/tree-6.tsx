@@ -9,13 +9,14 @@ import { Avatar, AvatarFallback, AvatarImage } from "@workspace/ui/components/av
 
 interface TenantItem {
 	name: string;
-	role?: string;
+	/** What the person does, read under their name; the company root is the organization itself. */
+	role: string;
 	avatar?: string;
 	children?: string[];
 }
 
 const items: Record<string, TenantItem> = {
-	company: { name: "Acme Inc.", children: ["ceo"] },
+	company: { name: "Acme Inc.", role: "Organization", children: ["ceo"] },
 	ceo: {
 		name: "Sarah Chen",
 		role: "CEO",
@@ -79,6 +80,11 @@ const items: Record<string, TenantItem> = {
 };
 
 /** The sample data for an id. Every id the tree asks for comes from `items` itself, so a miss is a typo in the data. */
+/** The ids under an item; none for a leaf. */
+export function childrenOf(itemId: string): string[] {
+	return lookupItem(itemId).children ?? [];
+}
+
 function lookupItem(itemId: string): TenantItem {
 	const item = items[itemId];
 	if (item === undefined) {
@@ -100,7 +106,7 @@ export function Tree6Example(): React.JSX.Element {
 		isItemFolder: (item) => (item.getItemData().children?.length ?? 0) > 0,
 		dataLoader: {
 			getItem: lookupItem,
-			getChildren: (itemId) => lookupItem(itemId).children ?? [],
+			getChildren: childrenOf,
 		},
 		features: [syncDataLoaderFeature, hotkeysCoreFeature],
 	});
@@ -124,7 +130,7 @@ export function Tree6Example(): React.JSX.Element {
 								</Avatar>
 								<span className="flex flex-col items-start">
 									<span className="text-sm leading-tight">{data.name}</span>
-									{data.role ? <span className="text-[10px] leading-tight text-muted-foreground">{data.role}</span> : null}
+									<span className="text-[10px] leading-tight text-muted-foreground">{data.role}</span>
 								</span>
 							</TreeItemLabel>
 						</TreeItem>

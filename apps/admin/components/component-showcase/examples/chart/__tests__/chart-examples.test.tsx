@@ -67,5 +67,13 @@ describe("Chart gallery example interactions", (): void => {
 		}
 
 		expect(screen.getByText("$289")).toBeTruthy();
+
+		const chart = container.querySelector(".recharts-wrapper");
+		if (chart === null) {
+			throw new Error("the chart is drawn");
+		}
+		fireEvent.mouseLeave(chart);
+
+		expect(screen.getByText("$123")).toBeTruthy();
 	});
 });

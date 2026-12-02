@@ -7,7 +7,7 @@ import type { KanbanAttachmentFilesPort, KanbanFileDownloadLink } from "../../ap
  * it was deleted meanwhile, not that processing is pending.
  */
 export class StoredFileKanbanAttachmentFiles implements KanbanAttachmentFilesPort {
-	public constructor(private readonly files: StoredFileAccess) {}
+	public constructor(private readonly files: Pick<StoredFileAccess, "findFile" | "createDownloadUrl" | "deleteStoredFile">) {}
 
 	public async downloadLink(fileId: string): Promise<KanbanFileDownloadLink | null> {
 		const file = await this.files.findFile(fileId);

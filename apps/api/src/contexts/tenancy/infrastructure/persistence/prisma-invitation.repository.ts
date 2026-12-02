@@ -57,10 +57,10 @@ export class PrismaInvitationRepository implements InvitationRepository {
 
 	public async add(invitation: Invitation): Promise<void> {
 		const change = invitation.pendingChange;
-		if (change?.kind !== "issued" || invitation.tenantId === null) {
+		if (change?.kind !== "issued") {
 			throw new Error(`Invitation ${invitation.id} is not a new invitation`);
 		}
-		const { tenantId } = invitation;
+		const { tenantId } = change;
 		await withUniqueViolationAs(
 			async () =>
 				this.db.tenantInvitation.create({

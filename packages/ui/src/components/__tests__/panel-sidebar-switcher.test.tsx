@@ -31,6 +31,39 @@ function openMenu(): HTMLElement {
 	return screen.getByRole("menu");
 }
 
+describe("PanelSidebarSwitcher menu layout", () => {
+	it("separates groups, shows an option's own visual, and lists actions alone when no group has options", () => {
+		const { unmount } = render(
+			<PanelSidebarSwitcher
+				title="Acme Coffee"
+				visual={<span>A</span>}
+				triggerLabel="Switch store"
+				groups={[group(), group({ id: "brands", label: "Brands", value: "own", options: [{ value: "own", label: "Own brand", visual: <span>OB</span> }] })]}
+				showCollapseToggle={false}
+			/>,
+			{ wrapper: UiKitTestProviders },
+		);
+		const menu = openMenu();
+		expect(within(menu).getAllByRole("separator").length).toBe(1);
+		expect(within(menu).getByRole("menuitemradio", { name: /Own brand/u }).textContent).toBe("OBOwn brand");
+		unmount();
+		render(
+			<PanelSidebarSwitcher
+				title="Acme Coffee"
+				visual={<span>A</span>}
+				triggerLabel="Switch store"
+				groups={[group({ options: [] })]}
+				actions={[{ id: "new", label: "Add a store", onSelect: vi.fn<() => void>() }]}
+				showCollapseToggle={false}
+			/>,
+			{ wrapper: UiKitTestProviders },
+		);
+		const actionsOnly = openMenu();
+		expect(within(actionsOnly).queryByRole("separator")).toBeNull();
+		expect(within(actionsOnly).getByRole("menuitem", { name: "Add a store" })).toBeTruthy();
+	});
+});
+
 describe("PanelSidebarSwitcher", () => {
 	it("names the current context and its sub-context on the trigger", () => {
 		render(

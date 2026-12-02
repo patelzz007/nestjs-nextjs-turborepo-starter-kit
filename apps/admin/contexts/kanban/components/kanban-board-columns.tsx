@@ -1,6 +1,6 @@
 "use client";
 
-import type { KanbanColumn as KanbanColumnData, KanbanTask } from "@workspace/shared";
+import { requireMapValue, type KanbanColumn as KanbanColumnData, type KanbanTask } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu";
@@ -69,6 +69,18 @@ export function KanbanWipBadge({ column }: { readonly column: KanbanColumnHeadin
 
 /** Which way a column moves from its menu (keyboard and pointer alternative to dragging it). */
 export type KanbanColumnStep = "left" | "right";
+
+/** One column of the board with the cards it holds right now. */
+interface ColumnLane {
+	readonly column: KanbanColumnHeading;
+	readonly tasks: readonly KanbanTask[];
+}
+
+/** A card being dragged, with the column it is over. */
+interface DraggedCard {
+	readonly task: KanbanTask;
+	readonly column: KanbanColumnHeading;
+}
 
 export interface KanbanBoardColumnsProps {
 	/** Left to right. */
@@ -253,30 +265,29 @@ export function KanbanBoardColumns({
 }: KanbanBoardColumnsProps): React.JSX.Element {
 	const destinations = React.useMemo((): readonly KanbanCardDestination[] => columns.map((column) => ({ id: column.id, title: column.title })), [columns]);
 	const actions = React.useMemo((): KanbanCardActions => ({ ...cardActions, destinations }), [cardActions, destinations]);
-	const headingOf = React.useCallback((columnId: string): KanbanColumnHeading | undefined => columns.find((column) => column.id === columnId), [columns]);
-	const ordered = React.useMemo((): KanbanColumnHeading[] => Object.keys(value).flatMap((columnId) => headingOf(columnId) ?? []), [headingOf, value]);
+	// The columns in the order `value` holds them (a column drag reorders `value` before it is saved), each with its
+	// cards. Every key of `value` is one of the board's columns.
+	const lanes = React.useMemo((): readonly ColumnLane[] => {
+		const headingById = new Map(columns.map((column): [string, KanbanColumnHeading] => [column.id, column]));
+		return Object.entries(value).map(([columnId, tasks]): ColumnLane => ({ column: requireMapValue(headingById, columnId, "Kanban column"), tasks }));
+	}, [columns, value]);
 
 	const renderOverlay = React.useCallback(
 		({ value: activeId, variant }: KanbanOverlayRenderParams): React.ReactNode => {
 			if (variant === "column") {
-				const column = headingOf(String(activeId));
-				return column === undefined ? null : (
+				const lane = requireMapValue(new Map(lanes.map((candidate): [string, ColumnLane] => [candidate.column.id, candidate])), String(activeId), "Kanban column");
+				return (
 					<div className="flex w-72 items-center gap-1.5 rounded-lg bg-muted px-3 py-2.5 shadow-lg">
-						<h2 className="truncate text-sm font-semibold text-foreground/80">{column.title}</h2>
-						<span className="text-xs text-muted-foreground tabular-nums">{itemCountLabel(value[column.id]?.length ?? 0)}</span>
+						<h2 className="truncate text-sm font-semibold text-foreground/80">{lane.column.title}</h2>
+						<span className="text-xs text-muted-foreground tabular-nums">{itemCountLabel(lane.tasks.length)}</span>
 					</div>
 				);
 			}
-			for (const [columnId, tasks] of Object.entries(value)) {
-				const task = tasks.find((candidate) => candidate.id === activeId);
-				const column = headingOf(columnId);
-				if (task !== undefined && column !== undefined) {
-					return <KanbanTaskCard task={task} column={column} href={taskHref(task.id)} isOverlay />;
-				}
-			}
-			return null;
+			const cards = new Map(lanes.flatMap((lane) => lane.tasks.map((task): [string, DraggedCard] => [task.id, { task, column: lane.column }])));
+			const { task, column } = requireMapValue(cards, String(activeId), "Kanban card");
+			return <KanbanTaskCard task={task} column={column} href={taskHref(task.id)} isOverlay />;
 		},
-		[headingOf, taskHref, value],
+		[lanes, taskHref],
 	);
 
 	return (
@@ -292,13 +303,13 @@ export function KanbanBoardColumns({
 			restoreOnCancel>
 			{/* One row as tall as the board (`minmax(0, 1fr)`), so a long column scrolls inside itself instead of growing past the board. */}
 			<KanbanBoard className="grid h-full min-w-full auto-cols-[minmax(17rem,1fr)] grid-flow-col grid-cols-none grid-rows-[minmax(0,1fr)] gap-3 sm:grid-cols-none">
-				{ordered.map((column, index) => (
+				{lanes.map(({ column, tasks }, index) => (
 					<KanbanBoardColumnSection
 						key={column.id}
 						column={column}
-						tasks={value[column.id] ?? []}
+						tasks={tasks}
 						isFirst={index === 0}
-						isLast={index === ordered.length - 1}
+						isLast={index === lanes.length - 1}
 						canDragTasks={canDragTasks}
 						canDragColumns={showHeaders ? canDragColumns : false}
 						canCreateTasks={canCreateTasks}

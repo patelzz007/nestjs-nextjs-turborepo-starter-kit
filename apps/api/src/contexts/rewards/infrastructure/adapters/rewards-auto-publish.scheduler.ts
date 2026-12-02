@@ -1,9 +1,9 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
-import type { Queue } from "bullmq";
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { QUEUE_NAMES, RewardsMaintenanceJobSchema } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
+import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
 import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
 
 const MS_PER_MINUTE = 60_000;
@@ -15,9 +15,9 @@ const AUTO_PUBLISH_SCHEDULER_ID = "rewards-auto-publish";
 @Injectable()
 export class RewardsAutoPublishScheduler implements OnModuleInit {
 	public constructor(
-		private readonly schedulers: MaintenanceSchedulerRegistry,
-		private readonly config: TypedConfigService,
-		@InjectQueue(QUEUE_NAMES.rewardsAutoPublish) private readonly autoPublishQueue: Queue,
+		@Inject(MaintenanceSchedulerRegistry) private readonly schedulers: Pick<MaintenanceSchedulerRegistry, "add">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useBullMq">,
+		@InjectQueue(QUEUE_NAMES.rewardsAutoPublish) private readonly autoPublishQueue: MaintenanceSchedulerQueue,
 	) {}
 
 	public onModuleInit(): void {

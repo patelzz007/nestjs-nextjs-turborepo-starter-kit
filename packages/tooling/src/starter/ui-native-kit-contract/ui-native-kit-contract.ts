@@ -58,13 +58,14 @@ export function kitContractProblems(name: string, source: string, hasTest: boole
 		problems.push("no React.forwardRef: every component forwards its ref");
 	}
 	for (const match of code.matchAll(EXPORTED_COMPONENT)) {
-		const { name: component = "", init = "" } = match.groups ?? {};
+		// The pattern always captures both groups.
+		const { name: component = "", init = "" } = { ...match.groups };
 		if (!component.endsWith("Context") && !init.includes("memo(")) {
 			problems.push(`${component} is not wrapped in React.memo`);
 		}
 	}
 	for (const match of code.matchAll(EXPORTED_FUNCTION_COMPONENT)) {
-		problems.push(`${match.groups?.name ?? ""} is a plain function: export React.memo(React.forwardRef(…))`);
+		problems.push(`${[match.groups?.name].join("")} is a plain function: export React.memo(React.forwardRef(…))`);
 	}
 	const composedFrom = COMPOSED_COMPONENTS[name];
 	if (!code.includes("cva(")) {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { generateCorrelationId } from "../platform/infrastructure/context/correlation-id";
@@ -67,8 +67,8 @@ export class TenantTransactionService {
 	private readonly logger: Logger = new Logger(TenantTransactionService.name);
 
 	public constructor(
-		private readonly prisma: PrismaService,
-		private readonly requestContext: RequestContextService,
+		@Inject(PrismaService) private readonly prisma: Pick<PrismaService, "ensureConnected" | "$transaction">,
+		@Inject(RequestContextService) private readonly requestContext: Pick<RequestContextService, "current" | "correlationId" | "recordSystemOperation">,
 	) {}
 
 	public async withTenantTransaction<T>(context: TenantDatabaseContext, handler: (tx: TransactionClient) => Promise<T>): Promise<T> {

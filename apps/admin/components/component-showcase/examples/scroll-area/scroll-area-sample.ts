@@ -2,6 +2,8 @@
 // images.unsplash.com, the one remote host `next.config` allows for
 // `next/image`; the strip repeats a small set of abstract photos.
 
+import { itemAt } from "@workspace/shared";
+
 /** The intrinsic size `next/image` reserves for each sample photo. */
 export const SCROLL_PHOTO_WIDTH = 400;
 export const SCROLL_PHOTO_HEIGHT = 300;
@@ -26,7 +28,7 @@ const PHOTO_IDS: readonly string[] = [
 const SCROLL_PHOTO_COUNT = 10;
 
 export const SCROLL_PHOTOS: readonly ScrollPhoto[] = Array.from({ length: SCROLL_PHOTO_COUNT }, (_: undefined, position: number): ScrollPhoto => {
-	const photoId = PHOTO_IDS.at(position % PHOTO_IDS.length) ?? "";
+	const photoId = itemAt(PHOTO_IDS, position % PHOTO_IDS.length, "");
 	const number = String(position + 1);
 	return { id: `sample-${number}`, src: `https://images.unsplash.com/${photoId}${UNSPLASH_PARAMS}`, alt: `Abstract sample artwork ${number}` };
 });

@@ -38,34 +38,37 @@ import { MODULE_HEALTH_INDICATORS, type ModuleHealthIndicator, type RegisteredMo
  * before it tried, but a Redis failure after that is reported and retried,
  * never a reason to leave rotation.
  */
+export function registeredModuleHealthIndicators(
+	authorizationIndicator: ModuleHealthIndicator,
+	schedulers: ModuleHealthIndicator,
+	tenantIsolation: ModuleHealthIndicator,
+	cacheIndicator: ModuleHealthIndicator,
+	queueIndicator?: ModuleHealthIndicator,
+	kafkaIndicator?: ModuleHealthIndicator,
+	rabbitIndicator?: ModuleHealthIndicator,
+): readonly RegisteredModuleHealthIndicator[] {
+	const indicators: RegisteredModuleHealthIndicator[] = [
+		{ name: "authorization", indicator: authorizationIndicator, critical: true },
+		{ name: "maintenance-schedulers", indicator: schedulers, critical: true },
+		{ name: "tenant-isolation", indicator: tenantIsolation, critical: true },
+		{ name: "cache", indicator: cacheIndicator, critical: false },
+	];
+	if (queueIndicator !== undefined) {
+		indicators.push({ name: "queue", indicator: queueIndicator, critical: false });
+	}
+	if (kafkaIndicator !== undefined) {
+		indicators.push({ name: "kafka", indicator: kafkaIndicator, critical: false });
+	}
+	if (rabbitIndicator !== undefined) {
+		indicators.push({ name: "rabbitmq", indicator: rabbitIndicator, critical: false });
+	}
+	return indicators;
+}
+
+/** {@link registeredModuleHealthIndicators} over the indicators the app registered (the messaging ones only when wired). */
 export const moduleHealthIndicatorsProvider: Provider = {
 	provide: MODULE_HEALTH_INDICATORS,
-	useFactory: (
-		authorizationIndicator: ModuleHealthIndicator,
-		schedulers: MaintenanceSchedulerRegistry,
-		tenantIsolation: RuntimeRoleProof,
-		cacheIndicator: CacheHealthIndicator,
-		queueIndicator?: BullMqHealthIndicator,
-		kafkaIndicator?: KafkaHealthIndicator,
-		rabbitIndicator?: RabbitMqHealthIndicator,
-	): readonly RegisteredModuleHealthIndicator[] => {
-		const indicators: RegisteredModuleHealthIndicator[] = [
-			{ name: "authorization", indicator: authorizationIndicator, critical: true },
-			{ name: "maintenance-schedulers", indicator: schedulers, critical: true },
-			{ name: "tenant-isolation", indicator: tenantIsolation, critical: true },
-			{ name: "cache", indicator: cacheIndicator, critical: false },
-		];
-		if (queueIndicator !== undefined) {
-			indicators.push({ name: "queue", indicator: queueIndicator, critical: false });
-		}
-		if (kafkaIndicator !== undefined) {
-			indicators.push({ name: "kafka", indicator: kafkaIndicator, critical: false });
-		}
-		if (rabbitIndicator !== undefined) {
-			indicators.push({ name: "rabbitmq", indicator: rabbitIndicator, critical: false });
-		}
-		return indicators;
-	},
+	useFactory: registeredModuleHealthIndicators,
 	inject: [
 		AUTHORIZATION_HEALTH_INDICATOR,
 		MaintenanceSchedulerRegistry,

@@ -93,6 +93,12 @@ describe("AuditOutcomeBadge", () => {
 		expect(screen.getByText(/Succeeded 201/)).toBeTruthy();
 		expect(screen.getByText(/Failed 403/)).toBeTruthy();
 	});
+
+	it("draws a status outside the HTTP classes as an outline", () => {
+		render(<AuditOutcomeBadge outcome="FAILED" status={0} />);
+
+		expect(screen.getByText(/Failed 0/).getAttribute("data-variant") ?? screen.getByText(/Failed 0/).className).toContain("outline");
+	});
 });
 
 describe("AuditActorCell", () => {
@@ -128,6 +134,18 @@ describe("AuditActorCell", () => {
 
 		expect(screen.getByText("API key")).toBeTruthy();
 		expect(screen.getByText("KL-REGISTER-01")).toBeTruthy();
+	});
+
+	it("names an impersonator, and a key without a terminal, by their ids when nothing else is known", () => {
+		render(
+			<>
+				<AuditActorCell entry={{ ...NOBODY, actor: { id: "u-1", email: null, fullName: "Jane Doe" }, impersonator: { id: "sa-9", email: null, fullName: null } }} />
+				<AuditActorCell entry={{ ...NOBODY, apiKeyId: "key-7" }} />
+			</>,
+		);
+
+		expect(screen.getByText(/Impersonated by sa-9/)).toBeTruthy();
+		expect(screen.getByText("key-7")).toBeTruthy();
 	});
 
 	it("shows an anonymous request as such", () => {

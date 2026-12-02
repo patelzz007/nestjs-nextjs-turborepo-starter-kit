@@ -31,7 +31,7 @@ export class LoadTestTrafficKeys {
 	private readonly confirmed = new Map<string, number>();
 
 	public constructor(
-		private readonly config: TypedConfigService,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "redisNamespace">,
 		@Inject(REDIS_PUBLISHER) private readonly redis: LoadTestKeyClient | null,
 	) {}
 

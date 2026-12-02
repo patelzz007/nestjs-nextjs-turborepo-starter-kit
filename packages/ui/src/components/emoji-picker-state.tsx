@@ -40,6 +40,7 @@ import {
 	EMOJI_PICKER_RECENT_CAP,
 	EMOJI_PICKER_SIZES,
 	EMOJI_PICKER_VISIBLE_ROWS,
+	layoutCellAt,
 	moveActiveCell,
 	type EmojiPickerMove,
 	type EmojiPickerSection,
@@ -88,13 +89,12 @@ interface DataResult {
 
 const PresetListSchema = z.array(EmojiPickerShortcodePresetSchema);
 
-/** The shortcode setting a preset key stands for (`""` = none). */
+/** The shortcode setting a preset key stands for (`""` = none). The key is built from parsed presets, so it reads back whole. */
 function presetsFromKey(presetKey: string): EmojiPickerShortcodes {
 	if (presetKey === "") {
 		return false;
 	}
-	const parsed = PresetListSchema.safeParse(presetKey.split("+"));
-	return parsed.success ? parsed.data : false;
+	return PresetListSchema.parse(presetKey.split("+"));
 }
 
 function resolveDataStatus(data: EmojiPickerData | null, error: Error | undefined, enabled: boolean): EmojiPickerDataStatus {
@@ -385,7 +385,11 @@ function buildPlaceholderTabs(categories: readonly string[] | undefined, labels:
 	});
 }
 
-function filterUnicode(data: EmojiPickerData | null, support: EmojiSupport, filter: ((emoji: EmojiPickerEmoji) => boolean) | undefined): EmojiPickerEmoji[] {
+/**
+ * The Unicode emoji this device can draw and `filter` keeps: none newer than its Emoji version, no flags where flags
+ * draw as letters, and skin tones dropped where the tones are newer than the device.
+ */
+export function filterUnicode(data: EmojiPickerData | null, support: EmojiSupport, filter: ((emoji: EmojiPickerEmoji) => boolean) | undefined): EmojiPickerEmoji[] {
 	if (data === null) {
 		return [];
 	}
@@ -513,7 +517,6 @@ export function useEmojiPickerController(props: EmojiPickerProps, triggerRef: Re
 	const listRef = React.useRef<HTMLDivElement | null>(null);
 	const focusTarget = React.useRef<HTMLElement | null>(null);
 	const fieldNode = React.useRef<HTMLInputElement | null>(null);
-	const resetRef = React.useRef((): void => undefined);
 	const pageRows = React.useRef(EMOJI_PICKER_VISIBLE_ROWS);
 	/* The column Up and Down aim for, kept across a shorter row. */
 	const goalColumn = React.useRef<number | null>(null);
@@ -586,7 +589,9 @@ export function useEmojiPickerController(props: EmojiPickerProps, triggerRef: Re
 	   Enter picks the best match. */
 	const firstResult: GridPosition | undefined = results !== null && layout.rows.length > 0 ? { row: 0, col: 0 } : undefined;
 	const activePosition = (active === null ? undefined : layout.positions.get(cellKey(active.section, active.id))) ?? firstResult;
-	const activeEmoji = activePosition === undefined ? null : (layout.rows[activePosition.row]?.cells[activePosition.col] ?? null);
+	// A position comes from this layout's own map (or is its first cell), so it always names a cell.
+	const activeCell = activePosition === undefined ? null : layoutCellAt(layout, activePosition);
+	const activeEmoji = activeCell === null ? null : activeCell.emoji;
 
 	const selected = React.useMemo((): Set<string> => new Set(values.map(bareEmojiValue)), [values]);
 	const isSelected = (emoji: EmojiPickerEmoji): boolean =>
@@ -796,6 +801,7 @@ export function useEmojiPickerController(props: EmojiPickerProps, triggerRef: Re
 		layout,
 		active,
 		activePosition,
+		activeCell,
 		activeEmoji,
 		setActive,
 		activeSection,
@@ -845,10 +851,13 @@ export function useEmojiPickerController(props: EmojiPickerProps, triggerRef: Re
 		registerFocusTarget,
 	};
 
+	/* A form reset restores the first values; kept current for the listener below. */
+	const reset = (): void => {
+		commitValues(initialValues);
+	};
+	const resetRef = React.useRef(reset);
 	React.useEffect((): void => {
-		resetRef.current = (): void => {
-			commitValues(initialValues);
-		};
+		resetRef.current = reset;
 	});
 
 	/* Listens on the field's own root and asks for its form at reset time, so a

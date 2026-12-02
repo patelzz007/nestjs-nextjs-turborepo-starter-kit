@@ -1,6 +1,7 @@
+import { Logger } from "@nestjs/common";
 import { CqrsModule } from "@nestjs/cqrs";
 import { Test } from "@nestjs/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	GITHUB_WEBHOOK_DELIVERY_RETENTION_MS,
@@ -57,6 +58,17 @@ describe("GithubWebhookDeliveryRetentionCron", () => {
 		expect(dispatched?.origin).toEqual({ kind: "cron", name: "GithubWebhookDeliveryRetentionCron.prune" });
 		expect(store.prunedBefore).toEqual([AT - GITHUB_WEBHOOK_DELIVERY_RETENTION_MS]);
 		expect(store.deliveries.size).toBe(0);
+	});
+
+	it("stays quiet when nothing is past retention", async () => {
+		const { cron, dispatcher } = await cronWith(new InMemoryWebhookStore());
+		const log = vi.spyOn(Logger.prototype, "log").mockImplementation((): void => undefined);
+
+		await cron.prune();
+
+		expect(dispatcher.dispatched).toHaveLength(1);
+		expect(log).not.toHaveBeenCalled();
+		log.mockRestore();
 	});
 
 	it("keeps a week of deliveries", () => {

@@ -74,14 +74,33 @@ const INVITE_OPTION: InviteOption = {
 	searchText: "Invite new user teammate member collaborator",
 };
 
-const INVITE_OPTIONS: readonly InviteOption[] = [INVITE_OPTION];
+/** One run of rows under an optional heading. A separator opens every run after the first. */
+interface AssigneeGroup {
+	readonly value: string;
+	readonly label: string | null;
+	readonly separated: boolean;
+	readonly items: readonly AssigneeSelectionItem[];
+}
 
-const ASSIGNEE_OPTIONS: readonly AssigneeSelectionItem[] = [NO_ASSIGNEE_OPTION, ...TEAM_MEMBERS, INVITE_OPTION];
+/**
+ * Grouped, so the combobox filters every row by its search text ("backend" finds Ryan, "clear" finds No assignee).
+ * Rows drawn by hand outside the collection would never be filtered.
+ */
+const ASSIGNEE_GROUPS: readonly AssigneeGroup[] = [
+	{ value: "none", label: null, separated: false, items: [NO_ASSIGNEE_OPTION] },
+	{ value: "members", label: "Team members", separated: true, items: TEAM_MEMBERS },
+	{ value: "invite", label: "New user", separated: true, items: [INVITE_OPTION] },
+];
 
 const TRIGGER_BUTTON = <Button type="button" variant="outline" className="w-full justify-between font-normal" />;
 
 function assigneeSearchText(item: AssigneeSelectionItem): string {
 	return item.searchText;
+}
+
+/** The search matches a row's own search text (the combobox would otherwise match its label alone). */
+function matchesAssigneeSearch(item: AssigneeSelectionItem, query: string): boolean {
+	return assigneeSearchText(item).toLocaleLowerCase().includes(query.toLocaleLowerCase());
 }
 
 function isAssigneeEqual(item: AssigneeSelectionItem, value: AssigneeSelectionItem): boolean {
@@ -145,11 +164,21 @@ function AssigneeListRow({ option }: { readonly option: AssigneeSelectionItem })
 	);
 }
 
-function renderAssigneeItem(option: TeamMember | InviteOption): React.JSX.Element {
+function renderAssigneeItem(option: AssigneeSelectionItem): React.JSX.Element {
 	return (
 		<ComboboxItem key={option.id} value={option}>
 			<AssigneeListRow option={option} />
 		</ComboboxItem>
+	);
+}
+
+function renderAssigneeGroup(group: AssigneeGroup): React.JSX.Element {
+	return (
+		<ComboboxGroup key={group.value} items={group.items}>
+			{group.separated ? <ComboboxSeparator /> : null}
+			{group.label === null ? null : <ComboboxLabel>{group.label}</ComboboxLabel>}
+			<ComboboxCollection>{renderAssigneeItem}</ComboboxCollection>
+		</ComboboxGroup>
 	);
 }
 
@@ -169,10 +198,11 @@ export function Combobox28Example(): React.JSX.Element {
 	return (
 		<Field className="max-w-xs">
 			<Combobox
-				items={ASSIGNEE_OPTIONS}
+				items={ASSIGNEE_GROUPS}
 				value={selectedAssignee}
 				onValueChange={handleAssigneeChange}
 				itemToStringValue={assigneeSearchText}
+				filter={matchesAssigneeSearch}
 				isItemEqualToValue={isAssigneeEqual}
 				autoHighlight>
 				<ComboboxTrigger render={TRIGGER_BUTTON}>
@@ -183,22 +213,7 @@ export function Combobox28Example(): React.JSX.Element {
 					<ComboboxInput showTrigger={false} placeholder="Select assignee" className="mb-1" />
 					<ComboboxEmpty text="No assignees found." />
 					<ComboboxList>
-						<ComboboxItem value={NO_ASSIGNEE_OPTION}>
-							<AssigneeListRow option={NO_ASSIGNEE_OPTION} />
-						</ComboboxItem>
-						<ComboboxSeparator />
-
-						<ComboboxGroup items={TEAM_MEMBERS}>
-							<ComboboxLabel>Team members</ComboboxLabel>
-							<ComboboxCollection>{renderAssigneeItem}</ComboboxCollection>
-						</ComboboxGroup>
-
-						<ComboboxSeparator />
-
-						<ComboboxGroup items={INVITE_OPTIONS}>
-							<ComboboxLabel>New user</ComboboxLabel>
-							<ComboboxCollection>{renderAssigneeItem}</ComboboxCollection>
-						</ComboboxGroup>
+						<ComboboxCollection>{renderAssigneeGroup}</ComboboxCollection>
 					</ComboboxList>
 				</ComboboxContent>
 			</Combobox>

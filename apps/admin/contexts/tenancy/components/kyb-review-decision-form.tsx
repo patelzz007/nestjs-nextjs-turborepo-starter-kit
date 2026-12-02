@@ -7,7 +7,7 @@ import { Button } from "@workspace/ui/components/button";
 import { Check, ShieldCheck, X } from "lucide-react";
 import * as React from "react";
 
-import { OptionSelectField, TextField, useFormSubmitHandler } from "@/components/common/form-fields";
+import { OptionSelectField, settleFailedSubmit, TextField, useFormSubmitHandler } from "@/components/common/form-fields";
 import { KYB_STATUS_LABELS } from "@/lib/data-table/enum-filter-options";
 import { KybReviewFormSchema, toKybReviewFormValues, type KybReviewDecision } from "@/contexts/tenancy/lib/kyb-review-form";
 
@@ -49,7 +49,7 @@ export function KybReviewDecisionForm({ kybStatus, kybFields, isSaving, onSubmit
 	const submitAs = React.useCallback(
 		(status: KybStatus): void => {
 			form.setFieldValue("kybStatus", status);
-			void form.handleSubmit();
+			form.handleSubmit().catch(settleFailedSubmit);
 		},
 		[form],
 	);

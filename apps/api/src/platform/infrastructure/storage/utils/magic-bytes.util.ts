@@ -93,14 +93,11 @@ export class UploadContentRejectedError extends Error {
 	}
 }
 
-/** Validate leading bytes against an allowlisted MIME type (declared + magic bytes). */
-export function assertAllowedUploadMime(prefix: Buffer, declaredMime: string, allowedMimeTypes: readonly DocumentMimeType[]): DocumentMimeType {
+/** Why leading bytes are refused for an allowlisted MIME type (declared + magic bytes), or null when they are accepted. */
+export function uploadMimeRejection(prefix: Buffer, declaredMime: string, allowedMimeTypes: readonly DocumentMimeType[]): UploadContentRejectedError | null {
 	const mimeParsed = DocumentMimeTypeSchema.safeParse(declaredMime);
 	if (!mimeParsed.success || !allowedMimeTypes.includes(mimeParsed.data)) {
-		throw new UploadContentRejectedError("MIME_NOT_ALLOWED");
+		return new UploadContentRejectedError("MIME_NOT_ALLOWED");
 	}
-	if (!verifyMagicBytes(prefix, mimeParsed.data)) {
-		throw new UploadContentRejectedError("MAGIC_BYTES_MISMATCH");
-	}
-	return mimeParsed.data;
+	return verifyMagicBytes(prefix, mimeParsed.data) ? null : new UploadContentRejectedError("MAGIC_BYTES_MISMATCH");
 }

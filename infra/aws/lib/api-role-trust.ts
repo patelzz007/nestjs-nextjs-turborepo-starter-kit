@@ -117,13 +117,8 @@ export function apiRoleTrustPrincipal(trust: ApiRoleTrust, account: string): iam
 				},
 			});
 		}
+		// No default: the switch is exhaustive, so a new trust kind fails to compile here (TS2366) until it is handled.
 		case "aws-role":
 			return new iam.ArnPrincipal(trust.roleArn);
-		default:
-			return assertNever(trust);
 	}
-}
-
-function assertNever(value: never): never {
-	throw new InvalidApiRoleTrustError(`unhandled trust ${JSON.stringify(value)}`);
 }

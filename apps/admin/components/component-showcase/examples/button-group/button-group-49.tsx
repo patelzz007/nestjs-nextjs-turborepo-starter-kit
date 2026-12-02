@@ -37,29 +37,33 @@ const navItems: readonly NavItem[] = [
 	},
 ];
 
+interface NavButtonProps {
+	readonly item: NavItem;
+	readonly active: boolean;
+	readonly onSelect: (id: string) => void;
+}
+
+/** One navigation entry; pressing it makes it the current page. */
+function NavButton({ item, active, onSelect }: NavButtonProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onSelect(item.id);
+	}, [item.id, onSelect]);
+
+	return (
+		<Button variant="outline" className={cn("justify-start", active ? "bg-muted" : "")} aria-current={active ? "page" : undefined} onClick={handleClick}>
+			{item.icon}
+			{item.label}
+		</Button>
+	);
+}
+
 export function ButtonGroup49Example(): React.JSX.Element {
 	const [active, setActive] = useState<string>("dashboard");
-
-	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		const { id } = event.currentTarget.dataset;
-		if (id !== undefined) {
-			setActive(id);
-		}
-	}, []);
 
 	return (
 		<ButtonGroup orientation="vertical">
 			{navItems.map((item) => (
-				<Button
-					key={item.id}
-					variant="outline"
-					className={cn("justify-start", active === item.id ? "bg-muted" : "")}
-					data-id={item.id}
-					aria-current={active === item.id ? "page" : undefined}
-					onClick={handleSelect}>
-					{item.icon}
-					{item.label}
-				</Button>
+				<NavButton key={item.id} item={item} active={active === item.id} onSelect={setActive} />
 			))}
 		</ButtonGroup>
 	);

@@ -192,7 +192,8 @@ function wallClockInZone(instant: number, timeZone: string): number {
 		minute: "2-digit",
 		hourCycle: "h23",
 	}).formatToParts(instant);
-	const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((entry) => entry.type === type)?.value ?? 0);
+	// The options above ask for each of these parts, so `formatToParts` always returns them.
+	const part = (type: Intl.DateTimeFormatPartTypes): number => Number(parts.find((entry) => entry.type === type)?.value);
 	return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"));
 }
 

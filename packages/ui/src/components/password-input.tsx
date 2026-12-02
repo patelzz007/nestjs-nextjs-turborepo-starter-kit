@@ -3,9 +3,13 @@
 import { Eye, EyeOff } from "lucide-react";
 import * as React from "react";
 
+import { FloatingLabelFrame } from "@workspace/ui/components/floating-label-frame";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@workspace/ui/components/input-group";
 import type { InputProps } from "@workspace/ui/components/input";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
+import { cn } from "@workspace/ui/lib/core/utils";
+import { resolveFieldState } from "@workspace/ui/lib/form/field-state";
+import { FLOATING_LABEL_BLANK_PLACEHOLDER, floatingLabelControlClasses } from "@workspace/ui/lib/form/field-variants";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 
 /** Copy for the show/hide toggle and the caps-lock hint — the `passwordInput` family of `UiKitLabels`. */
@@ -50,9 +54,26 @@ export type PasswordInputProps = InputProps & {
  * caps-lock hint.
  */
 const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(function PasswordInput(
-	{ className, onChange, onBlur, onFocus, onKeyDown, onKeyUp, visible: visibleProp, defaultVisible = false, onVisibleChange, labels: labelsOverride, ...props },
+	{
+		className,
+		onChange,
+		onBlur,
+		onFocus,
+		onKeyDown,
+		onKeyUp,
+		visible: visibleProp,
+		defaultVisible = false,
+		onVisibleChange,
+		labels: labelsOverride,
+		label,
+		controlClassName,
+		id,
+		placeholder,
+		...props
+	},
 	ref,
 ): React.JSX.Element {
+	const generatedId = React.useId();
 	const labels = useUiKitLabels("passwordInput", labelsOverride);
 	const [visibleState, setVisibleState] = React.useState(defaultVisible);
 	const isVisibilityControlled = visibleProp !== undefined;
@@ -104,27 +125,48 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(fun
 	);
 
 	const toggleLabel = visible ? labels.hide : labels.show;
+	const isFloating = label !== undefined;
+	const floatingControlId = id ?? generatedId;
+	const controlId = isFloating ? floatingControlId : id;
+
+	const group = (
+		<InputGroup variant={isFloating ? "bare" : "outline"} className={isFloating ? "grow" : undefined}>
+			<InputGroupInput
+				{...props}
+				ref={ref}
+				id={controlId}
+				placeholder={isFloating ? (placeholder ?? FLOATING_LABEL_BLANK_PLACEHOLDER) : placeholder}
+				type={visible ? "text" : "password"}
+				onChange={onChange}
+				onBlur={handleBlur}
+				onFocus={onFocus}
+				onKeyDown={handleKeyDown}
+				onKeyUp={handleKeyUp}
+				// In a floating-label frame the frame dims a disabled or busy field as a whole, so the control does not dim itself again.
+				className={isFloating ? cn(floatingLabelControlClasses, "opacity-100", controlClassName) : className}
+			/>
+			<InputGroupAddon align="inline-end">
+				<InputGroupButton type="button" variant="ghost" size="icon-xs" onClick={handleToggle} aria-label={toggleLabel} title={toggleLabel} tabIndex={-1}>
+					{visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+				</InputGroupButton>
+			</InputGroupAddon>
+		</InputGroup>
+	);
 
 	return (
 		<div className="space-y-1.5">
-			<InputGroup>
-				<InputGroupInput
-					{...props}
-					ref={ref}
-					type={visible ? "text" : "password"}
-					onChange={onChange}
-					onBlur={handleBlur}
-					onFocus={onFocus}
-					onKeyDown={handleKeyDown}
-					onKeyUp={handleKeyUp}
-					className={className}
-				/>
-				<InputGroupAddon align="inline-end">
-					<InputGroupButton type="button" variant="ghost" size="icon-xs" onClick={handleToggle} aria-label={toggleLabel} title={toggleLabel} tabIndex={-1}>
-						{visible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-					</InputGroupButton>
-				</InputGroupAddon>
-			</InputGroup>
+			{isFloating ? (
+				<FloatingLabelFrame
+					label={label}
+					htmlFor={floatingControlId}
+					state={resolveFieldState({ disabled: props.disabled, loading: props.loading, ariaInvalid: props["aria-invalid"] })}
+					size={props.size}
+					className={className}>
+					{group}
+				</FloatingLabelFrame>
+			) : (
+				group
+			)}
 
 			{capsLock ? (
 				<p role="status" data-slot="password-input-caps-lock" className="flex items-center gap-1.5 text-xs text-warning-foreground">

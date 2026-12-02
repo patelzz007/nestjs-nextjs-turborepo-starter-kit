@@ -1,13 +1,14 @@
 "use client";
 
 import { Calendar } from "@workspace/ui/components/calendar";
+import { FloatingLabelFrame } from "@workspace/ui/components/floating-label-frame";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
 import type { UiKitLabelsOverride } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { parseOptionalDate, useCalendarBounds } from "@workspace/ui/lib/form/calendar-bounds";
 import { formatDateInputString } from "@workspace/ui/lib/form/date-input";
 import { resolveFieldState } from "@workspace/ui/lib/form/field-state";
-import { inputVariants } from "@workspace/ui/lib/form/field-variants";
+import { floatingLabelRestingHiddenClasses, floatingLabelTriggerClasses, inputVariants } from "@workspace/ui/lib/form/field-variants";
 import { cn } from "@workspace/ui/lib/core/utils";
 import type { VariantProps } from "class-variance-authority";
 import { format } from "date-fns";
@@ -49,12 +50,23 @@ export interface DatePickerProps extends VariantProps<typeof inputVariants> {
 	readonly disabled?: boolean;
 	/** Shows the trigger as busy and disables it. */
 	readonly loading?: boolean;
-	/** Classes for the trigger. */
+	/** Classes for the trigger, or for the outlined box when it has a `label`. */
 	readonly className?: string;
+	/**
+	 * A floating label: it rests inside the empty trigger (the placeholder hidden in its place) and rises onto the
+	 * outline on focus, while the calendar is open, or once a day is picked. It names the trigger.
+	 */
+	readonly label?: React.ReactNode;
 	/** Styles the trigger as invalid. A button cannot carry `aria-invalid`, so link the error text with `ariaDescribedBy`. */
 	readonly ariaInvalid?: boolean | "true" | "false" | "grammar" | "spelling";
 	/** Id(s) of the element(s) describing the field — its hint and, when invalid, its error message. */
 	readonly ariaDescribedBy?: string;
+	/**
+	 * Names the trigger when no visible `Label` points at its `id`. A hyphenated
+	 * `aria-label` would type-check on this component and be dropped, so the
+	 * name is a prop of its own, like `ariaDescribedBy`.
+	 */
+	readonly ariaLabel?: string;
 	/** The first day that can be picked, as `yyyy-MM-dd`. */
 	readonly fromDate?: string;
 	/** The last day that can be picked, as `yyyy-MM-dd`. */
@@ -92,6 +104,7 @@ const DatePicker = React.forwardRef<HTMLButtonElement, DatePickerProps>(function
 		size,
 		ariaInvalid,
 		ariaDescribedBy,
+		ariaLabel,
 		fromDate,
 		toDate,
 		formatDate = formatDisplayDate,
@@ -102,9 +115,11 @@ const DatePicker = React.forwardRef<HTMLButtonElement, DatePickerProps>(function
 		onBlur,
 		onFocus,
 		labels: labelsOverride,
+		label,
 	},
 	ref,
 ): React.JSX.Element {
+	const generatedId = React.useId();
 	const labels = useUiKitLabels("datePicker", labelsOverride);
 	const [openState, setOpenState] = React.useState(defaultOpen);
 	const isOpenControlled = openProp !== undefined;
@@ -149,30 +164,46 @@ const DatePicker = React.forwardRef<HTMLButtonElement, DatePickerProps>(function
 		[handleOpenChange, isValueControlled, onValueChange],
 	);
 
+	const isFloating = label !== undefined;
+	const floatingTriggerId = id ?? generatedId;
+	const triggerId = isFloating ? floatingTriggerId : id;
+	const trigger = (
+		<PopoverTrigger
+			ref={ref}
+			disabled={disabled || loading}
+			render={
+				<button
+					type="button"
+					id={triggerId}
+					onBlur={onBlur}
+					onFocus={onFocus}
+					aria-label={ariaLabel}
+					aria-describedby={ariaDescribedBy}
+					data-loading={loading ? "" : undefined}
+					className={cn(
+						inputVariants({ variant, size, state: isFloating ? "default" : state }),
+						"flex w-full items-center justify-between gap-2 text-left font-normal",
+						selectedDate === undefined ? "text-muted-foreground" : "text-foreground",
+						isFloating ? floatingLabelTriggerClasses : className,
+					)}>
+					<span className={cn("truncate", isFloating ? floatingLabelRestingHiddenClasses : undefined)}>
+						{selectedDate !== undefined ? formatDate(selectedDate) : placeholder}
+					</span>
+					<CalendarIcon className="size-4 shrink-0 opacity-50" aria-hidden="true" />
+				</button>
+			}
+		/>
+	);
+
 	return (
 		<Popover open={open} onOpenChange={handleOpenChange}>
-			<PopoverTrigger
-				ref={ref}
-				disabled={disabled || loading}
-				render={
-					<button
-						type="button"
-						id={id}
-						onBlur={onBlur}
-						onFocus={onFocus}
-						aria-describedby={ariaDescribedBy}
-						data-loading={loading ? "" : undefined}
-						className={cn(
-							inputVariants({ variant, size, state }),
-							"flex w-full items-center justify-between gap-2 text-left font-normal",
-							selectedDate === undefined ? "text-muted-foreground" : "text-foreground",
-							className,
-						)}>
-						<span className="truncate">{selectedDate !== undefined ? formatDate(selectedDate) : placeholder}</span>
-						<CalendarIcon className="size-4 shrink-0 opacity-50" aria-hidden="true" />
-					</button>
-				}
-			/>
+			{isFloating ? (
+				<FloatingLabelFrame label={label} htmlFor={floatingTriggerId} state={state} size={size} filled={selectedDate !== undefined} className={className}>
+					{trigger}
+				</FloatingLabelFrame>
+			) : (
+				trigger
+			)}
 			<PopoverContent className="w-auto p-0" align="start" aria-label={labels.dialog}>
 				<Calendar mode="single" onSelect={handleSelect} disabled={isDateDisabled} {...boundsProps} {...selectionProps} />
 			</PopoverContent>

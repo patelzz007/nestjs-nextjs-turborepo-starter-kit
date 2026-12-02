@@ -37,4 +37,16 @@ describe("createCookieSidebarStorage", () => {
 
 		expect(createCookieSidebarStorage({ cookieName: "rail" }).read()).toBe(false);
 	});
+
+	it("reads an open rail as true, and anything else or no cookie as nothing saved", () => {
+		const cookie = vi.spyOn(document, "cookie", "get");
+		const storage = createCookieSidebarStorage({ cookieName: "rail" });
+
+		cookie.mockReturnValue("rail=true");
+		expect(storage.read()).toBe(true);
+		cookie.mockReturnValue("rail=maybe");
+		expect(storage.read()).toBeNull();
+		cookie.mockReturnValue("other=1");
+		expect(storage.read()).toBeNull();
+	});
 });

@@ -35,6 +35,7 @@ import {
 	type TenantCustomerEntry,
 	type TenantCustomerListQuery,
 	type TenantCustomerUnreachableReason,
+	type SortTerm,
 	maskEmailAddress,
 } from "@workspace/shared";
 import { z } from "zod";
@@ -54,6 +55,8 @@ import type {
 import { BROADCAST_STRIKE_WINDOW_MS } from "../../domain/broadcasts/broadcast-policy";
 
 const DAY_MS = 86_400_000;
+type TenantCustomerSortField = (typeof tenantCustomerListQuery.sortable)[number];
+const DEFAULT_CUSTOMER_ORDER: SortTerm<TenantCustomerSortField> = { field: "lastClaimedAt", direction: "desc" };
 const BROADCAST_COLUMNS: SortColumns<"createdAt", Prisma.BroadcastOrderByWithRelationInput> = { createdAt: (direction) => ({ createdAt: direction }) };
 const REPORT_COLUMNS: SortColumns<"createdAt", Prisma.BroadcastReportOrderByWithRelationInput> = { createdAt: (direction) => ({ createdAt: direction }) };
 const BROADCAST_KEYSET: ListKeyset<Broadcast, Prisma.BroadcastWhereInput> = timestampIdKeyset(
@@ -425,11 +428,16 @@ export class PrismaBroadcastStore implements BroadcastStore {
 		]);
 		const titles = new Map(broadcasts.map((broadcast) => [broadcast.id, broadcast.title]));
 		const names = new Map(tenants.map((tenant) => [tenant.id, tenant.displayName]));
-		const since = BigInt(now - BROADCAST_STRIKE_WINDOW_MS);
-		const strikes = new Map<string, number>();
-		for (const tenantId of tenantIds) {
-			strikes.set(tenantId, await this.db.tenantBroadcastStrike.count({ where: { tenantId, issuedAt: { gte: since }, isDeleted: false } }));
-		}
+		// Every listed tenant's strikes in the window, in one grouped count (a tenant with none has no group).
+		const strikeGroups =
+			tenantIds.length === 0
+				? []
+				: await this.db.tenantBroadcastStrike.groupBy({
+						by: ["tenantId"],
+						where: { tenantId: { in: tenantIds }, issuedAt: { gte: BigInt(now - BROADCAST_STRIKE_WINDOW_MS) }, isDeleted: false },
+						_count: { _all: true },
+					});
+		const strikes = new Map(strikeGroups.map((group) => [group.tenantId, group._count._all]));
 		return toPaginatedServiceResult(
 			mapListResult(page, (report: BroadcastReport): BroadcastReportEntry => ({
 				id: report.id,
@@ -487,15 +495,15 @@ export class PrismaBroadcastStore implements BroadcastStore {
 	}
 
 	public async customers(tenantId: string, query: TenantCustomerListQuery): Promise<PaginatedServiceResult<TenantCustomerEntry>> {
-		const search =
-			query.search === undefined || query.search.length === 0
-				? Prisma.empty
-				: Prisma.sql`AND (u."fullName" ILIKE ${`%${query.search}%`} OR u.email ILIKE ${`%${query.search}%`})`;
+		// The query schema refuses an empty search (ListSearchSchema), so present means non-empty.
+		const search = query.search === undefined ? Prisma.empty : Prisma.sql`AND (u."fullName" ILIKE ${`%${query.search}%`} OR u.email ILIKE ${`%${query.search}%`})`;
 		// A draft's picked people, looked up by id (bounded to one page by the contract; still only this tenant's customers).
 		const ids = query.ids === undefined ? Prisma.empty : Prisma.sql`AND tc."userId" = ANY(${query.ids}::text[])`;
-		const [sort] = tenantCustomerListQuery.resolveSort(query.sort).terms;
-		const column = sort?.field ?? "lastClaimedAt";
-		const direction = sort?.direction === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+		const [first] = tenantCustomerListQuery.resolveSort(query.sort).terms;
+		// The first resolved term (a list query always resolves at least one), over the newest-claim-first default.
+		const sort: SortTerm<TenantCustomerSortField> = { ...DEFAULT_CUSTOMER_ORDER, ...first };
+		const column = sort.field;
+		const direction = sort.direction === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
 		const order = column === "firstClaimedAt" ? Prisma.sql`"firstClaimedAt"` : column === "claimCount" ? Prisma.sql`"claimCount"` : Prisma.sql`"lastClaimedAt"`;
 		const offset = (query.page - 1) * query.limit;
 		const base = Prisma.sql`

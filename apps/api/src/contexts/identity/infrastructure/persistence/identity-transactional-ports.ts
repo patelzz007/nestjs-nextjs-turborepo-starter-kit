@@ -27,10 +27,30 @@ export interface IdentityTransactionalDependencies {
 }
 
 /**
- * Build identity's transactional ports on `db`, the caller's transaction (authorization's RBAC unit of
- * work, tenants' invite registration, claims' OTP-backed claim). New instances every call.
+ * Identity's session revocation on `db`, the caller's transaction (authorization's RBAC unit of work).
  * `events`, when given, receives `DeviceSessionsRevoked` so identity drops the revoked `sid`s on every
  * instance after the caller commits.
+ */
+export function createIdentitySessionsPort(db: Prisma.TransactionClient, events: TransactionalEventCollector | null): IdentitySessionsPort {
+	const accounts = new PrismaUserAccountRepository(db);
+	const sessions = new PrismaDeviceSessionRepository(db);
+	return {
+		async revokeAllSessions(userIds: readonly string[], revokedBy: SessionRevocationActor): Promise<void> {
+			const unique: string[] = [...new Set<string>(userIds)];
+			if (unique.length === 0) {
+				return;
+			}
+			const now: EpochMs = nowEpochMs();
+			await sessions.revokeAllOf(unique, revokedBy.kind === "user" ? revokedByUser(revokedBy.userId) : revokedBySystem(revokedBy.marker), now, null);
+			await accounts.bumpTokenVersions(unique, now);
+			events?.collect(new DeviceSessionsRevoked(unique, "rbac_mutation", now));
+		},
+	};
+}
+
+/**
+ * Build identity's transactional ports on `db`, the caller's transaction (authorization's RBAC unit of
+ * work, tenants' invite registration, claims' OTP-backed claim). New instances every call.
  */
 export function createIdentityTransactionalPorts(
 	db: Prisma.TransactionClient,
@@ -38,20 +58,8 @@ export function createIdentityTransactionalPorts(
 	events: TransactionalEventCollector | null,
 ): IdentityTransactionalPorts {
 	const accounts = new PrismaUserAccountRepository(db);
-	const sessions = new PrismaDeviceSessionRepository(db);
 	return {
-		sessions: {
-			async revokeAllSessions(userIds: readonly string[], revokedBy: SessionRevocationActor): Promise<void> {
-				const unique: string[] = [...new Set<string>(userIds)];
-				if (unique.length === 0) {
-					return;
-				}
-				const now: EpochMs = nowEpochMs();
-				await sessions.revokeAllOf(unique, revokedBy.kind === "user" ? revokedByUser(revokedBy.userId) : revokedBySystem(revokedBy.marker), now, null);
-				await accounts.bumpTokenVersions(unique, now);
-				events?.collect(new DeviceSessionsRevoked(unique, "rbac_mutation", now));
-			},
-		},
+		sessions: createIdentitySessionsPort(db, events),
 		accounts: {
 			async findAccountIdByEmail(email: string): Promise<string | null> {
 				return (await accounts.findByEmail(EmailAddress.of(email)))?.id ?? null;

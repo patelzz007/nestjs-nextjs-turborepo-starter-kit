@@ -38,6 +38,12 @@ export interface InstanceMinuteRequests {
 	readonly slowestEndpoints: readonly OpsSlowEndpoint[];
 }
 
+/** The database pool's connections right now: those checked out, and the callers queued for one. */
+export interface InstanceDbPoolLoad {
+	readonly inUse: number;
+	readonly waiting: number;
+}
+
 export interface InstanceReporterDeps {
 	readonly service: OpsInstanceService;
 	readonly hostname: string;
@@ -48,7 +54,7 @@ export interface InstanceReporterDeps {
 	readonly actor: ActorContext;
 	readonly sample: () => InstanceSample;
 	readonly takeMinuteRequests: () => InstanceMinuteRequests;
-	readonly dbPool: () => { readonly inUse: number; readonly waiting: number } | null;
+	readonly dbPool: () => InstanceDbPoolLoad | null;
 }
 
 export class InstanceReporter {

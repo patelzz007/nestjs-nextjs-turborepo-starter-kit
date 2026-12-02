@@ -2,8 +2,17 @@ import { Logger } from "@nestjs/common";
 import { QUEUE_JOB_OPTIONS, type TransactionLogWriteJob } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { firstLoggedFailure } from "../../../../../e2e/support/logged-failure";
+import { createTestApiConfig, createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 
 import { DirectTransactionLog, standaloneTransactionLog } from "../direct-transaction-log";
+import { TRANSACTION_LOG_FILE_WRITER_PROVIDER, TransactionLogDisabledError } from "../transaction-log-file-writer.provider";
+import {
+	directTransactionLog,
+	TransactionLogDirectModule,
+	TransactionLogDisabledModule,
+	TransactionLogQueueModule,
+	transactionLogStrategyModule,
+} from "../transaction-log.module";
 import { QueuedTransactionLog, type TransactionLogQueue } from "../queued-transaction-log";
 import { TransactionLogFileWriter } from "../transaction-log-file-writer";
 import { formatTransactionLogEntry } from "../transaction-log-format";
@@ -73,6 +82,50 @@ describe("transaction log sinks", () => {
 				expect(append).toHaveBeenCalledWith(OCCURRED_AT, formatTransactionLogEntry(entry, TIME_ZONE));
 			});
 			expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event: "transaction_log.enqueue_failed", correlationId: "corr-1", fallback: "direct_write" }));
+		});
+
+		it("logs an entry it could neither queue nor write itself", async () => {
+			const { queue, add } = fakeQueue();
+			add.mockRejectedValue(new Error("connection refused"));
+			const { writer, append } = fakeWriter();
+			append.mockRejectedValue(new Error("disk full"));
+
+			new QueuedTransactionLog(queue, writer).record(auditEntry());
+
+			await vi.waitFor(() => {
+				expect(firstLoggedFailure(error)).toMatchObject({ event: "transaction_log.write_failed", correlationId: "corr-1", error: "disk full" });
+			});
+		});
+
+		it("warns, and carries on, when Redis cannot take the cluster-wide worker limit", async () => {
+			const { queue, setGlobalConcurrency } = fakeQueue();
+			setGlobalConcurrency.mockRejectedValue(new Error("connection refused"));
+
+			new QueuedTransactionLog(queue, fakeWriter().writer).onModuleInit();
+
+			await vi.waitFor(() => {
+				expect(firstLoggedFailure(warn)).toMatchObject({ event: "transaction_log.concurrency_not_set", error: "connection refused" });
+			});
+		});
+	});
+
+	describe("TRANSACTION_LOG_FILE_WRITER_PROVIDER and the strategy", () => {
+		it("builds the file writer from an enabled log's config, and refuses to when the log is off", () => {
+			const build = TRANSACTION_LOG_FILE_WRITER_PROVIDER.useFactory;
+
+			expect(build(createTestTypedConfig({ TRANSACTION_LOG_ENABLED: "true" }))).toBeInstanceOf(TransactionLogFileWriter);
+			expect(() => build(createTestTypedConfig({ TRANSACTION_LOG_ENABLED: "false" }))).toThrow(TransactionLogDisabledError);
+		});
+
+		it("is off without a log config, queued with Redis, and direct without it", () => {
+			const off = createTestApiConfig({ TRANSACTION_LOG_ENABLED: "false" });
+			const withRedis = createTestApiConfig({ TRANSACTION_LOG_ENABLED: "true", REDIS_URL: "redis://localhost:6379" });
+			const withoutRedis = createTestApiConfig({ TRANSACTION_LOG_ENABLED: "true", REDIS_URL: undefined });
+
+			expect(transactionLogStrategyModule(off)).toBe(TransactionLogDisabledModule);
+			expect(transactionLogStrategyModule(withRedis)).toBe(TransactionLogQueueModule);
+			expect(transactionLogStrategyModule(withoutRedis)).toBe(TransactionLogDirectModule);
+			expect(directTransactionLog(fakeWriter().writer)).toBeInstanceOf(DirectTransactionLog);
 		});
 	});
 

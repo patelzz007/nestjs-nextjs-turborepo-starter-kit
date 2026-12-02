@@ -5,7 +5,14 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { useCascaderActions, useCascaderRender, useCascaderState } from "@workspace/ui/components/cascader/cascader-context";
 import type { CascaderItemState } from "@workspace/ui/components/cascader/cascader-context";
-import { getCascaderCount, getCascaderMoreParent, getCascaderPath, isCascaderMoreNode } from "@workspace/ui/components/cascader/cascader-lib";
+import {
+	cascaderMoreLoadedCount,
+	cascaderMoreParentKey,
+	getCascaderCount,
+	getCascaderMoreParent,
+	getCascaderPath,
+	isCascaderMoreNode,
+} from "@workspace/ui/components/cascader/cascader-lib";
 import type { CascaderLoadState, CascaderNodeBase } from "@workspace/ui/components/cascader/cascader-types";
 import { Spinner } from "@workspace/ui/components/spinner";
 import { assignRef } from "@workspace/ui/lib/core/merge-refs";
@@ -188,10 +195,8 @@ const AFFORDANCE_SELECTOR = '[data-slot="cascader-item-expander"],[data-slot="ca
 /** Which in-row affordance a press landed on. The row owns the press (an affordance is no interactive element of its own: nesting one in `role="option"` fails axe). */
 function pressedAffordance(event: CascaderRowEvent): "expander" | "chevron" | null {
 	const { target } = event;
-	if (!(target instanceof Element)) {
-		return null;
-	}
-	const slot = target.closest(AFFORDANCE_SELECTOR)?.getAttribute("data-slot");
+	// React reports a press on text against its element, so the target is always an element.
+	const slot = target instanceof Element && target.closest(AFFORDANCE_SELECTOR)?.getAttribute("data-slot");
 	if (slot === "cascader-item-expander") {
 		return "expander";
 	}
@@ -258,7 +263,6 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 		navigateAt,
 		toggleExpanded,
 		commit,
-		getState,
 		virtualized,
 		loadMore,
 		retryLevel,
@@ -267,6 +271,8 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 	const { renderItem, renderLabel } = useCascaderRender();
 
 	const isMore = isCascaderMoreNode(node);
+	// The depth a trail-column row drills from; listbox rows carry none.
+	const trailDepth = depth ?? 0;
 	const branch = branchProp ?? isBranch(node);
 	const selectable = selectableProp ?? isSelectable(node);
 	// An ancestor's flag counts: a search hit or a revealed path can list a row inside a branch nobody may open.
@@ -296,35 +302,42 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 	);
 
 	// The tree expander's own press: with `selectable="any"` the row press commits, so expanding needs its own target.
-	// A disabled row may still CLOSE what `expanded` opened, never open.
+	// An enabled row reaches it from `handleClick`; a disabled one only from `handleDisabledExpanderPress`, and only while open.
 	const pressExpander = React.useCallback(
 		(event: CascaderRowEvent): void => {
 			vetoBaseUiHandler(event);
 			if (expanded) {
-				if (!disabled || getState().expanded.has(node.value)) {
-					toggleExpanded(node.value);
-				}
-			} else if (!disabled) {
-				navigate(node);
-			}
-		},
-		[node, disabled, expanded, getState, toggleExpanded, navigate],
-	);
-
-	const pressChevron = React.useCallback(
-		(event: CascaderRowEvent): void => {
-			vetoBaseUiHandler(event);
-			if (disabled) {
-				return;
-			}
-			// From an ancestor column `navigate` would append and duplicate the level; `navigateAt` rebuilds the trail from this depth.
-			if (as === "button") {
-				navigateAt(node, depth ?? 0);
+				toggleExpanded(node.value);
 			} else {
 				navigate(node);
 			}
 		},
-		[node, disabled, as, navigateAt, depth, navigate],
+		[node, expanded, toggleExpanded, navigate],
+	);
+
+	// A disabled row may still CLOSE what `expanded` opened, never open. Base UI swallows every bubbling press on a disabled
+	// item (`useButton` drops click, mousedown and pointerdown), so this one press is read in the capture phase, which it leaves alone.
+	const handleDisabledExpanderPress = React.useCallback(
+		(event: CascaderRowEvent): void => {
+			if (pressedAffordance(event) === "expander") {
+				pressExpander(event);
+			}
+		},
+		[pressExpander],
+	);
+
+	// The chevron owns a press only on a committable branch (`affordanceOwnsPress`), and a disabled node never commits.
+	const pressChevron = React.useCallback(
+		(event: CascaderRowEvent): void => {
+			vetoBaseUiHandler(event);
+			// From an ancestor column `navigate` would append and duplicate the level; `navigateAt` rebuilds the trail from this depth.
+			if (as === "button") {
+				navigateAt(node, trailDepth);
+			} else {
+				navigate(node);
+			}
+		},
+		[node, as, navigateAt, trailDepth, navigate],
 	);
 
 	/** Whether a press on an affordance is the affordance's own: the expander always, the chevron only on a committable branch (elsewhere it is part of the row). */
@@ -350,16 +363,14 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 				pressChevron(event);
 				return;
 			}
+			// A disabled row never gets here: Base UI's item swallows its press.
 			onClick?.(event);
-			if (disabled) {
-				return;
-			}
 			if (branch && !selectable) {
 				vetoBaseUiHandler(event);
 				navigate(node);
 			}
 		},
-		[affordanceOwnsPress, pressExpander, pressChevron, onClick, node, disabled, branch, selectable, navigate],
+		[affordanceOwnsPress, pressExpander, pressChevron, onClick, node, branch, selectable, navigate],
 	);
 
 	const handleMouseUp = React.useCallback(
@@ -383,20 +394,18 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 				pressChevron(event);
 				return;
 			}
+			// A disabled row is a disabled `<button>`, which fires no click.
 			onClick?.(event);
-			if (disabled) {
-				return;
-			}
 			if (branch && !selectable) {
 				// Button rows only exist in the columns trail, where `depth` is the column's own depth.
-				navigateAt(node, depth ?? 0);
+				navigateAt(node, trailDepth);
 				return;
 			}
 			if (selectable) {
 				commit(node);
 			}
 		},
-		[affordanceOwnsPress, pressChevron, onClick, node, disabled, branch, selectable, navigateAt, depth, commit],
+		[affordanceOwnsPress, pressChevron, onClick, node, branch, selectable, navigateAt, trailDepth, commit],
 	);
 
 	// The paging row's press, never a selection, whatever `selectable` says.
@@ -404,10 +413,8 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 		(event: CascaderRowEvent): void => {
 			onClick?.(event);
 			vetoBaseUiHandler(event);
-			const parent = getCascaderMoreParent(node);
-			if (parent === null) {
-				return;
-			}
+			// Only the paging row binds this press, so the node is a paging node.
+			const parent = cascaderMoreParentKey(node);
 			if (error) {
 				retryLevel(parent);
 			} else if (!loading) {
@@ -468,7 +475,7 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 	/* ------------------------------- paging row ------------------------------ */
 
 	if (isMore) {
-		const moreText = resolveMoreText(error, loading, (node.count ?? 0) > 0, labels.error, labels.loadingMore, labels.loading, labels.loadMore);
+		const moreText = resolveMoreText(error, loading, cascaderMoreLoadedCount(node) > 0, labels.error, labels.loadingMore, labels.loading, labels.loadMore);
 		const moreClassName = cn(
 			cascaderItemVariants({ variant: "more", size, state: resolveItemState(false, loading, error) }),
 			ROW_FLUSH_CLASS,
@@ -720,6 +727,7 @@ const CascaderItemInner = React.forwardRef<HTMLElement, CascaderItemProps>(funct
 			title={title}
 			onPointerEnter={hoverNavigates ? handleHoverPointerEnter : undefined}
 			onPointerLeave={hoverNavigates ? cancelHoverNavigate : undefined}
+			onClickCapture={disabled && expanded ? handleDisabledExpanderPress : undefined}
 			onClick={handleClick}
 			onMouseUp={handleMouseUp}>
 			{body}

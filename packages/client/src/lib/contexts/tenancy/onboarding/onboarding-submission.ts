@@ -1,4 +1,6 @@
-import { CaughtValueSchema, type CaughtValue } from "@workspace/shared";
+import type { CaughtValue } from "@workspace/shared";
+
+import { catchCaught } from "../../../caught";
 
 import { classifyOnboardingFailure, type OnboardingFailure } from "./onboarding-outcome";
 
@@ -23,13 +25,11 @@ export type OnboardingSubmissionResult =
 	| { readonly kind: "submitted"; readonly businessName: string | undefined }
 	| { readonly kind: "failed"; readonly failure: OnboardingFailure; readonly isApplicationSubmitted: boolean };
 
-async function settle<T>(promise: Promise<T>): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CaughtValue }> {
-	try {
-		return { ok: true, value: await promise };
-	} catch (error) {
-		const caught = CaughtValueSchema.safeParse(error);
-		return { ok: false, error: caught.success ? caught.data : undefined };
-	}
+function settle<T>(promise: Promise<T>): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CaughtValue }> {
+	return catchCaught(
+		promise.then((value: T): { readonly ok: true; readonly value: T } => ({ ok: true, value })),
+		(error: CaughtValue): { readonly ok: false; readonly error: CaughtValue } => ({ ok: false, error }),
+	);
 }
 
 /**

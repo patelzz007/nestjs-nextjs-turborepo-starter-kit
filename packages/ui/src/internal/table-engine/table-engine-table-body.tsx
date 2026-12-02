@@ -572,7 +572,8 @@ export function renderTableEngineCellContent<TData extends RowData>(cell: TableE
 		);
 	}
 	if (cell.getIsAggregated()) {
-		return <span className="font-medium">{flexRender(cell.column.columnDef.aggregatedCell ?? cell.column.columnDef.cell, cell.getContext())}</span>;
+		// The row-aggregation feature (always on in `tableEngineFeatures`) gives every column a default `aggregatedCell`.
+		return <span className="font-medium">{flexRender(cell.column.columnDef.aggregatedCell, cell.getContext())}</span>;
 	}
 	if (cell.getIsPlaceholder()) {
 		return null;

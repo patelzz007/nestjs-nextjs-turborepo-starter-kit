@@ -62,14 +62,23 @@ export function formatDateRangeSummary(range: DataTableDateRange): string {
 	return `${displayDay(range.from)} – ${displayDay(range.to)}`;
 }
 
-/** The calendar's selection for a stored range. */
-function toCalendarRange(range: DataTableDateRange | null): DateRange | undefined {
+/** The calendar's selection for a stored range, and the month it opens on (the start, or the end of an open start). */
+interface CalendarSelection {
+	readonly range: DateRange;
+	readonly month: Date;
+}
+
+/** The calendar's selection for a stored range; `undefined` when neither end is a day. */
+function toCalendarSelection(range: DataTableDateRange | null): CalendarSelection | undefined {
 	if (range === null) {
 		return undefined;
 	}
 	const from = range.from === null ? undefined : parseDateInputString(range.from);
 	const to = range.to === null ? undefined : parseDateInputString(range.to);
-	return from === undefined && to === undefined ? undefined : { from, to };
+	if (from !== undefined) {
+		return { range: { from, to }, month: from };
+	}
+	return to === undefined ? undefined : { range: { from, to }, month: to };
 }
 
 export interface FilterDateRangeProps {
@@ -83,7 +92,7 @@ export interface FilterDateRangeProps {
 }
 
 export const FilterDateRange = React.memo(function FilterDateRange({ filter, value, labels, onFilterChange, fillWidth = false }: FilterDateRangeProps): React.JSX.Element {
-	const selected = React.useMemo((): DateRange | undefined => toCalendarRange(value), [value]);
+	const selected = React.useMemo((): CalendarSelection | undefined => toCalendarSelection(value), [value]);
 
 	const handleSelect = React.useCallback(
 		(range: DateRange | undefined): void => {
@@ -117,7 +126,7 @@ export const FilterDateRange = React.memo(function FilterDateRange({ filter, val
 				{selected === undefined ? (
 					<Calendar mode="range" numberOfMonths={MONTHS_SHOWN} onSelect={handleSelect} />
 				) : (
-					<Calendar mode="range" numberOfMonths={MONTHS_SHOWN} selected={selected} defaultMonth={selected.from ?? selected.to ?? new Date()} onSelect={handleSelect} />
+					<Calendar mode="range" numberOfMonths={MONTHS_SHOWN} selected={selected.range} defaultMonth={selected.month} onSelect={handleSelect} />
 				)}
 				{value === null ? null : (
 					<>

@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { epochMs } from "@workspace/shared";
 
 import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
@@ -12,7 +11,7 @@ import {
 	type ErasureSubject,
 	type PersonalDataEraser,
 } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import type { IdentityScope } from "../../application/identity-scope";
 import type { CredentialCryptoPort } from "../../application/ports/credential-crypto.port";
 import { DeviceSessionsRevoked } from "../../domain/events/identity.events";
@@ -22,9 +21,7 @@ const REQUEST_OPERATION = ACCOUNT_ERASURE_REQUEST_OPERATION;
 const ERASE_OPERATION = ACCOUNT_ERASE_OPERATION;
 
 /** The transaction method identity's erasure pieces need. */
-export interface IdentityErasureTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, handler: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
+export type IdentityErasureTransactions = SystemOperationRunner;
 
 /** The tombstone's email: unique per account, under `.invalid`, a top-level domain that can never receive mail (RFC 2606). */
 export function tombstoneEmailOf(userId: string): string {

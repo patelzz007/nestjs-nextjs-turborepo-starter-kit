@@ -1,10 +1,8 @@
 "use client";
 
 import { isRedundantResourceLabel } from "@/contexts/authorization/lib/permission-label-utils";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 import type { PermissionTreeGroupNode, PermissionTreeLeaf, PermissionTreeResourceNode } from "@/contexts/authorization/lib/build-permission-tree";
 import { Badge } from "@workspace/ui/components/badge";
-import { Button } from "@workspace/ui/components/button";
 import { Checkbox } from "@workspace/ui/components/checkbox";
 import { Label } from "@workspace/ui/components/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@workspace/ui/components/collapsible";
@@ -12,7 +10,14 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { ChevronRight, FolderTree, Layers3 } from "lucide-react";
 import * as React from "react";
 
-import { USER_DETAIL_PAGE_BUTTON_CLASS } from "@/contexts/identity";
+/** How the leaves read and act: a read-only hierarchy, or checkboxes that grant and revoke. */
+interface PermissionTreeSelection {
+	readonly selectable: boolean;
+	readonly selectedPermissionIds: ReadonlySet<string> | undefined;
+	readonly inheritedPermissionIds: ReadonlySet<string> | undefined;
+	readonly onTogglePermission: ((permissionId: string, selected: boolean) => void) | undefined;
+	readonly toggleDisabled: boolean;
+}
 
 export interface AccessPermissionTreeProps {
 	readonly groups: readonly PermissionTreeGroupNode[];
@@ -23,90 +28,46 @@ export interface AccessPermissionTreeProps {
 	readonly inheritedPermissionIds?: ReadonlySet<string> | undefined;
 	readonly onTogglePermission?: ((permissionId: string, selected: boolean) => void) | undefined;
 	readonly toggleDisabled?: boolean | undefined;
-	readonly onRemovePermission?: ((permissionId: string) => void) | undefined;
-	readonly removeDisabled?: boolean | undefined;
 }
 
 type PermissionTreeDisplay =
 	| { readonly kind: "flat"; readonly permissions: readonly PermissionTreeLeaf[] }
 	| { readonly kind: "nested"; readonly resources: readonly PermissionTreeResourceNode[] };
 
+/** A group holding one resource named like the group lists its actions directly; any other group nests its resources. */
 function resolveGroupDisplay(groupNode: PermissionTreeGroupNode): PermissionTreeDisplay {
-	if (groupNode.resources.length === 1) {
-		const onlyResource: PermissionTreeResourceNode | undefined = groupNode.resources[LIST_SLOT_INDEX.first];
-		if (onlyResource !== undefined) {
-			const redundant: boolean = isRedundantResourceLabel(groupNode.group, onlyResource.resource);
-			if (redundant) {
-				return { kind: "flat", permissions: onlyResource.permissions };
-			}
-		}
+	const [onlyResource, ...otherResources] = groupNode.resources;
+	if (onlyResource !== undefined && otherResources.length === 0 && isRedundantResourceLabel(groupNode.group, onlyResource.resource)) {
+		return { kind: "flat", permissions: onlyResource.permissions };
 	}
 	return { kind: "nested", resources: groupNode.resources };
 }
 
-function countSelectedInGroup(groupNode: PermissionTreeGroupNode, selectedPermissionIds: ReadonlySet<string> | undefined): number {
-	if (selectedPermissionIds === undefined) {
-		return 0;
-	}
-	let count = 0;
-	for (const resourceNode of groupNode.resources) {
-		for (const permission of resourceNode.permissions) {
-			if (selectedPermissionIds.has(permission.id)) {
-				count += 1;
-			}
-		}
-	}
-	return count;
+/** How many of `permissions` are granted directly. */
+function countSelected(permissions: readonly PermissionTreeLeaf[], selectedPermissionIds: ReadonlySet<string> | undefined): number {
+	return permissions.filter((permission) => selectedPermissionIds?.has(permission.id) ?? false).length;
 }
 
 interface AccessPermissionTreeLeafProps {
-	readonly permissionId: string;
-	readonly label: string;
-	readonly description?: string | null | undefined;
-	readonly selectable?: boolean | undefined;
-	readonly selected?: boolean | undefined;
-	readonly inherited?: boolean | undefined;
-	readonly onTogglePermission?: ((permissionId: string, selected: boolean) => void) | undefined;
-	readonly toggleDisabled?: boolean | undefined;
-	readonly onRemovePermission?: ((permissionId: string) => void) | undefined;
-	readonly removeDisabled?: boolean | undefined;
+	readonly permission: PermissionTreeLeaf;
+	readonly selection: PermissionTreeSelection;
 }
 
-const AccessPermissionTreeLeaf = React.forwardRef<HTMLDivElement, AccessPermissionTreeLeafProps>(function AccessPermissionTreeLeaf(
-	{
-		permissionId,
-		label,
-		description,
-		selectable = false,
-		selected = false,
-		inherited = false,
-		onTogglePermission,
-		toggleDisabled = false,
-		onRemovePermission,
-		removeDisabled = false,
-	},
-	ref,
-): React.JSX.Element {
-	const inputId = `permission-${permissionId}`;
-
-	const handleRemoveClick = React.useCallback((): void => {
-		if (onRemovePermission !== undefined) {
-			onRemovePermission(permissionId);
-		}
-	}, [onRemovePermission, permissionId]);
+function AccessPermissionTreeLeaf({ permission, selection }: AccessPermissionTreeLeafProps): React.JSX.Element {
+	const { selectable, onTogglePermission, toggleDisabled } = selection;
+	const inputId = `permission-${permission.id}`;
+	const selected = selection.selectedPermissionIds?.has(permission.id) ?? false;
+	const inherited = selection.inheritedPermissionIds?.has(permission.id) ?? false;
 
 	const handleCheckedChange = React.useCallback(
 		(checked: boolean): void => {
-			if (onTogglePermission !== undefined) {
-				onTogglePermission(permissionId, checked);
-			}
+			onTogglePermission?.(permission.id, checked);
 		},
-		[onTogglePermission, permissionId],
+		[onTogglePermission, permission.id],
 	);
 
 	return (
 		<div
-			ref={ref}
 			role="treeitem"
 			aria-selected={selectable ? selected : undefined}
 			className={cn(
@@ -118,11 +79,11 @@ const AccessPermissionTreeLeaf = React.forwardRef<HTMLDivElement, AccessPermissi
 				<div className="flex flex-wrap items-center gap-2">
 					{selectable ? (
 						<Label htmlFor={inputId} className="cursor-pointer font-mono text-xs tracking-wide text-foreground">
-							{label}
+							{permission.action}
 						</Label>
 					) : (
 						<Badge variant="outline" className="font-mono text-[11px] tracking-wide">
-							{label}
+							{permission.action}
 						</Badge>
 					)}
 					{inherited && !selected ? (
@@ -131,54 +92,24 @@ const AccessPermissionTreeLeaf = React.forwardRef<HTMLDivElement, AccessPermissi
 						</Badge>
 					) : null}
 				</div>
-				{description !== undefined && description !== null && description.length > 0 ? <p className="text-sm leading-relaxed text-muted-foreground">{description}</p> : null}
+				{permission.description === null || permission.description.length === 0 ? null : (
+					<p className="text-sm leading-relaxed text-muted-foreground">{permission.description}</p>
+				)}
 			</div>
-			{!selectable && onRemovePermission !== undefined ? (
-				<Button type="button" size="sm" className={cn("h-8 shrink-0 px-3", USER_DETAIL_PAGE_BUTTON_CLASS)} disabled={removeDisabled} onClick={handleRemoveClick}>
-					Remove
-				</Button>
-			) : null}
 		</div>
 	);
-});
+}
 
 interface AccessPermissionTreeLeafListProps {
 	readonly permissions: readonly PermissionTreeLeaf[];
-	readonly selectable?: boolean | undefined;
-	readonly selectedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly inheritedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly onTogglePermission?: ((permissionId: string, selected: boolean) => void) | undefined;
-	readonly toggleDisabled?: boolean | undefined;
-	readonly onRemovePermission?: ((permissionId: string) => void) | undefined;
-	readonly removeDisabled?: boolean | undefined;
+	readonly selection: PermissionTreeSelection;
 }
 
-function AccessPermissionTreeLeafList({
-	permissions,
-	selectable = false,
-	selectedPermissionIds,
-	inheritedPermissionIds,
-	onTogglePermission,
-	toggleDisabled = false,
-	onRemovePermission,
-	removeDisabled = false,
-}: AccessPermissionTreeLeafListProps): React.JSX.Element {
+function AccessPermissionTreeLeafList({ permissions, selection }: AccessPermissionTreeLeafListProps): React.JSX.Element {
 	return (
-		<div className={cn("grid gap-2", selectable ? "grid-cols-1" : "sm:grid-cols-2")}>
+		<div className={cn("grid gap-2", selection.selectable ? "grid-cols-1" : "sm:grid-cols-2")}>
 			{permissions.map((permission) => (
-				<AccessPermissionTreeLeaf
-					key={permission.id}
-					permissionId={permission.id}
-					label={permission.action}
-					description={permission.description}
-					selectable={selectable}
-					selected={selectedPermissionIds?.has(permission.id) ?? false}
-					inherited={inheritedPermissionIds?.has(permission.id) ?? false}
-					onTogglePermission={onTogglePermission}
-					toggleDisabled={toggleDisabled}
-					onRemovePermission={onRemovePermission}
-					removeDisabled={removeDisabled}
-				/>
+				<AccessPermissionTreeLeaf key={permission.id} permission={permission} selection={selection} />
 			))}
 		</div>
 	);
@@ -186,29 +117,13 @@ function AccessPermissionTreeLeafList({
 
 interface AccessPermissionTreeResourceProps {
 	readonly resourceNode: PermissionTreeResourceNode;
-	readonly defaultOpen?: boolean | undefined;
-	readonly selectable?: boolean | undefined;
-	readonly selectedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly inheritedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly onTogglePermission?: ((permissionId: string, selected: boolean) => void) | undefined;
-	readonly toggleDisabled?: boolean | undefined;
-	readonly onRemovePermission?: ((permissionId: string) => void) | undefined;
-	readonly removeDisabled?: boolean | undefined;
+	readonly defaultOpen: boolean;
+	readonly selection: PermissionTreeSelection;
 }
 
-function AccessPermissionTreeResource({
-	resourceNode,
-	defaultOpen = false,
-	selectable = false,
-	selectedPermissionIds,
-	inheritedPermissionIds,
-	onTogglePermission,
-	toggleDisabled = false,
-	onRemovePermission,
-	removeDisabled = false,
-}: AccessPermissionTreeResourceProps): React.JSX.Element {
+function AccessPermissionTreeResource({ resourceNode, defaultOpen, selection }: AccessPermissionTreeResourceProps): React.JSX.Element {
 	const [open, setOpen] = React.useState(defaultOpen);
-	const selectedCount: number = resourceNode.permissions.filter((permission) => selectedPermissionIds?.has(permission.id) ?? false).length;
+	const selectedCount: number = countSelected(resourceNode.permissions, selection.selectedPermissionIds);
 
 	return (
 		<div role="treeitem" aria-expanded={open} aria-selected={false} className="overflow-hidden rounded-md border border-border/70 bg-background">
@@ -218,20 +133,11 @@ function AccessPermissionTreeResource({
 					<Layers3 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 					<span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{resourceNode.resource}</span>
 					<Badge variant="secondary" className="shrink-0">
-						{selectable && selectedCount > 0 ? `${String(selectedCount)}/${String(resourceNode.permissions.length)}` : String(resourceNode.permissions.length)}
+						{selection.selectable && selectedCount > 0 ? `${String(selectedCount)}/${String(resourceNode.permissions.length)}` : String(resourceNode.permissions.length)}
 					</Badge>
 				</CollapsibleTrigger>
 				<CollapsibleContent className="space-y-2 border-t border-border/60 bg-muted/10 px-3 py-3">
-					<AccessPermissionTreeLeafList
-						permissions={resourceNode.permissions}
-						selectable={selectable}
-						selectedPermissionIds={selectedPermissionIds}
-						inheritedPermissionIds={inheritedPermissionIds}
-						onTogglePermission={onTogglePermission}
-						toggleDisabled={toggleDisabled}
-						onRemovePermission={onRemovePermission}
-						removeDisabled={removeDisabled}
-					/>
+					<AccessPermissionTreeLeafList permissions={resourceNode.permissions} selection={selection} />
 				</CollapsibleContent>
 			</Collapsible>
 		</div>
@@ -240,31 +146,17 @@ function AccessPermissionTreeResource({
 
 interface AccessPermissionTreeGroupProps {
 	readonly groupNode: PermissionTreeGroupNode;
-	readonly defaultOpen?: boolean | undefined;
-	readonly selectable?: boolean | undefined;
-	readonly selectedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly inheritedPermissionIds?: ReadonlySet<string> | undefined;
-	readonly onTogglePermission?: ((permissionId: string, selected: boolean) => void) | undefined;
-	readonly toggleDisabled?: boolean | undefined;
-	readonly onRemovePermission?: ((permissionId: string) => void) | undefined;
-	readonly removeDisabled?: boolean | undefined;
+	readonly defaultOpen: boolean;
+	readonly selection: PermissionTreeSelection;
 }
 
-function AccessPermissionTreeGroup({
-	groupNode,
-	defaultOpen = false,
-	selectable = false,
-	selectedPermissionIds,
-	inheritedPermissionIds,
-	onTogglePermission,
-	toggleDisabled = false,
-	onRemovePermission,
-	removeDisabled = false,
-}: AccessPermissionTreeGroupProps): React.JSX.Element {
+function AccessPermissionTreeGroup({ groupNode, defaultOpen, selection }: AccessPermissionTreeGroupProps): React.JSX.Element {
 	const [open, setOpen] = React.useState(defaultOpen);
 	const display: PermissionTreeDisplay = resolveGroupDisplay(groupNode);
-	const permissionCount: number = groupNode.resources.reduce((total, resourceNode) => total + resourceNode.permissions.length, 0);
-	const selectedCount: number = countSelectedInGroup(groupNode, selectedPermissionIds);
+	const permissions: readonly PermissionTreeLeaf[] = groupNode.resources.flatMap((resourceNode) => resourceNode.permissions);
+	const permissionCount: number = permissions.length;
+	const selectedCount: number = countSelected(permissions, selection.selectedPermissionIds);
+	const showsSelection: boolean = selection.selectable && selectedCount > 0;
 
 	return (
 		<div role="treeitem" aria-expanded={open} aria-selected={false} className="overflow-hidden rounded-lg border border-border/80 bg-card shadow-sm">
@@ -277,41 +169,21 @@ function AccessPermissionTreeGroup({
 					<div className="min-w-0 flex-1">
 						<p className="truncate text-sm font-semibold text-foreground">{groupNode.group}</p>
 						<p className="text-xs text-muted-foreground">
-							{selectable && selectedCount > 0
+							{showsSelection
 								? `${String(selectedCount)} of ${String(permissionCount)} granted directly`
 								: `${String(permissionCount)} permission${permissionCount === 1 ? "" : "s"}`}
 						</p>
 					</div>
-					<Badge variant={selectable && selectedCount > 0 ? "default" : "secondary"} className="shrink-0">
-						{selectable && selectedCount > 0 ? `${String(selectedCount)}/${String(permissionCount)}` : String(permissionCount)}
+					<Badge variant={showsSelection ? "default" : "secondary"} className="shrink-0">
+						{showsSelection ? `${String(selectedCount)}/${String(permissionCount)}` : String(permissionCount)}
 					</Badge>
 				</CollapsibleTrigger>
 				<CollapsibleContent className="space-y-3 border-t border-border/70 bg-muted/10 px-4 py-4">
 					{display.kind === "flat" ? (
-						<AccessPermissionTreeLeafList
-							permissions={display.permissions}
-							selectable={selectable}
-							selectedPermissionIds={selectedPermissionIds}
-							inheritedPermissionIds={inheritedPermissionIds}
-							onTogglePermission={onTogglePermission}
-							toggleDisabled={toggleDisabled}
-							onRemovePermission={onRemovePermission}
-							removeDisabled={removeDisabled}
-						/>
+						<AccessPermissionTreeLeafList permissions={display.permissions} selection={selection} />
 					) : (
 						display.resources.map((resourceNode) => (
-							<AccessPermissionTreeResource
-								key={`${groupNode.group}-${resourceNode.resource}`}
-								resourceNode={resourceNode}
-								defaultOpen={defaultOpen}
-								selectable={selectable}
-								selectedPermissionIds={selectedPermissionIds}
-								inheritedPermissionIds={inheritedPermissionIds}
-								onTogglePermission={onTogglePermission}
-								toggleDisabled={toggleDisabled}
-								onRemovePermission={onRemovePermission}
-								removeDisabled={removeDisabled}
-							/>
+							<AccessPermissionTreeResource key={`${groupNode.group}-${resourceNode.resource}`} resourceNode={resourceNode} defaultOpen={defaultOpen} selection={selection} />
 						))
 					)}
 				</CollapsibleContent>
@@ -321,7 +193,8 @@ function AccessPermissionTreeGroup({
 }
 
 /**
- * Nested group → resource → action tree for permission lists on the user detail page.
+ * Nested group → resource → action tree for permission lists on the user detail page: read-only, or with a checkbox
+ * per action to grant and revoke it directly.
  */
 export const AccessPermissionTree = React.forwardRef<HTMLDivElement, AccessPermissionTreeProps>(function AccessPermissionTree(
 	{
@@ -333,11 +206,14 @@ export const AccessPermissionTree = React.forwardRef<HTMLDivElement, AccessPermi
 		inheritedPermissionIds,
 		onTogglePermission,
 		toggleDisabled = false,
-		onRemovePermission,
-		removeDisabled = false,
 	},
 	ref,
 ): React.JSX.Element {
+	const selection = React.useMemo(
+		(): PermissionTreeSelection => ({ selectable, selectedPermissionIds, inheritedPermissionIds, onTogglePermission, toggleDisabled }),
+		[inheritedPermissionIds, onTogglePermission, selectable, selectedPermissionIds, toggleDisabled],
+	);
+
 	if (groups.length === 0) {
 		return (
 			<p ref={ref} className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
@@ -349,18 +225,7 @@ export const AccessPermissionTree = React.forwardRef<HTMLDivElement, AccessPermi
 	return (
 		<div ref={ref} role="tree" aria-label={selectable ? "Direct permission grants" : "Permission hierarchy"} className="space-y-4">
 			{groups.map((groupNode) => (
-				<AccessPermissionTreeGroup
-					key={groupNode.group}
-					groupNode={groupNode}
-					defaultOpen={defaultOpen}
-					selectable={selectable}
-					selectedPermissionIds={selectedPermissionIds}
-					inheritedPermissionIds={inheritedPermissionIds}
-					onTogglePermission={onTogglePermission}
-					toggleDisabled={toggleDisabled}
-					onRemovePermission={onRemovePermission}
-					removeDisabled={removeDisabled}
-				/>
+				<AccessPermissionTreeGroup key={groupNode.group} groupNode={groupNode} defaultOpen={defaultOpen} selection={selection} />
 			))}
 		</div>
 	);

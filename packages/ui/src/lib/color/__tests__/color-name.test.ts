@@ -23,4 +23,15 @@ describe("describeColor", () => {
 		expect(nameOf("#8b4513")).toMatchObject({ kind: "chromatic", hue: "brown" });
 		expect(nameOf("#808000")).toMatchObject({ kind: "chromatic", hue: "olive" });
 	});
+
+	it("tells dark and light greys apart, and names a hue past the last band pink", (): void => {
+		expect(nameOf("#333333")).toStrictEqual({ kind: "neutral", name: "darkGray" });
+		expect(nameOf("#d0d0d0")).toStrictEqual({ kind: "neutral", name: "lightGray" });
+		expect(nameOf("#ff69b4")).toMatchObject({ kind: "chromatic", hue: "pink" });
+	});
+
+	it("calls a faint colour greyish and a pale one light", (): void => {
+		expect(nameOf("oklch(60% 0.05 250)")).toMatchObject({ kind: "chromatic", tone: "grayish" });
+		expect(nameOf("#cfe8ff")).toMatchObject({ kind: "chromatic", shade: "light" });
+	});
 });

@@ -7,11 +7,7 @@ const PrismaInputJsonValueSchema: z.ZodType<Prisma.InputJsonValue> = z.custom<Pr
 
 /** Parses a non-null JSON payload for Prisma `InputJsonValue` columns. */
 export function parsePrismaInputJson(value: Exclude<JsonValueInput, null>): Prisma.InputJsonValue {
-	const parsed = JsonValueSchema.parse(value);
-	if (parsed === null) {
-		throw new Error("Prisma InputJsonValue cannot be null");
-	}
-	return PrismaInputJsonValueSchema.parse(parsed);
+	return PrismaInputJsonValueSchema.parse(JsonValueSchema.parse(value));
 }
 
 /** Parses nullable JSON payloads for optional Prisma `Json?` columns (SQL NULL). */

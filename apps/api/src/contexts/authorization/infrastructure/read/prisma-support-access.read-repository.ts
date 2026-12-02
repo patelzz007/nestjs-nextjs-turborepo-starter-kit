@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import {
 	epochMs,
@@ -18,6 +18,7 @@ import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../..
 import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
 import { buildListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import { fieldWhere, toPrismaEqualityFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+import type { RlsTransactionRunner } from "../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import { systemRlsContext } from "../../../../prisma/rls-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { SupportAccessReadPort } from "../../application/ports/support-access-read.port";
@@ -59,7 +60,7 @@ export function buildSupportAccessGrantListWhere(query: SupportAccessGrantListQu
  */
 @Injectable()
 export class PrismaSupportAccessReadRepository implements SupportAccessReadPort {
-	public constructor(private readonly transactions: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly transactions: RlsTransactionRunner<Prisma.TransactionClient>) {}
 
 	public listForAdmin(actor: ActorContext, query: SupportAccessGrantListQuery): Promise<PaginatedServiceResult<SupportAccessGrantDetail>> {
 		return this.read(actor, SUPPORT_ACCESS_ADMIN_READ_OPERATION, async (db) => {

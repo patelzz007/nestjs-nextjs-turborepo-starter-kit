@@ -23,6 +23,10 @@ interface ViewState {
 	readonly options: { current: UpdateOptionsStub | null };
 	readonly uploadAvatar: ReturnType<typeof vi.fn<(input: { readonly userId: string; readonly file: File }) => void>>;
 	readonly removeAvatar: ReturnType<typeof vi.fn<(input: { readonly fileId: string }) => void>>;
+	/** The upload hook's success callback, as the photo editor handed it. */
+	readonly avatarUploaded: { current: (() => void) | null };
+	/** Whether the session's roles and permissions have loaded. */
+	sessionLoaded: boolean;
 }
 
 const state = vi.hoisted((): ViewState => ({
@@ -34,6 +38,8 @@ const state = vi.hoisted((): ViewState => ({
 	options: { current: null },
 	uploadAvatar: vi.fn<(input: { readonly userId: string; readonly file: File }) => void>(),
 	removeAvatar: vi.fn<(input: { readonly fileId: string }) => void>(),
+	avatarUploaded: { current: null },
+	sessionLoaded: true,
 }));
 
 vi.mock("@workspace/client/lib/contexts/identity", () => ({
@@ -42,17 +48,19 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 			auth: {
 				permissions: {
 					useQuery: (): object => ({
-						data: {
-							data: {
-								isImpersonating: state.isImpersonating,
-								roles: [{ id: "role-1", name: "Super Admin", description: "Full access to the platform." }],
-								permissions: [
-									{ id: "perm-1", action: "LIST", resource: "USER", description: null, group: "Users" },
-									{ id: "perm-2", action: "LIST", resource: "AUDIT_LOG", description: null, group: "Audit" },
-									{ id: "perm-3", action: "UPDATE", resource: "USER", description: null, group: "Users" },
-								],
-							},
-						},
+						data: !state.sessionLoaded
+							? undefined
+							: {
+									data: {
+										isImpersonating: state.isImpersonating,
+										roles: [{ id: "role-1", name: "Super Admin", description: "Full access to the platform." }],
+										permissions: [
+											{ id: "perm-1", action: "LIST", resource: "USER", description: null, group: "Users" },
+											{ id: "perm-2", action: "LIST", resource: "AUDIT_LOG", description: null, group: "Audit" },
+											{ id: "perm-3", action: "UPDATE", resource: "USER", description: null, group: "Users" },
+										],
+									},
+								},
 					}),
 				},
 			},
@@ -61,7 +69,10 @@ vi.mock("@workspace/client/lib/contexts/identity", () => ({
 }));
 
 vi.mock("@workspace/client/lib/contexts/identity/profile/use-profile-avatar", () => ({
-	useUploadProfileAvatar: (): object => ({ mutate: state.uploadAvatar, isPending: false }),
+	useUploadProfileAvatar: (options: { readonly onSuccess: () => void }): object => {
+		state.avatarUploaded.current = options.onSuccess;
+		return { mutate: state.uploadAvatar, isPending: false };
+	},
 	useRemoveProfileAvatar: (): object => ({ mutate: state.removeAvatar, isPending: false }),
 }));
 
@@ -103,6 +114,7 @@ describe("ProfileView", () => {
 		state.isError = false;
 		state.isImpersonating = false;
 		state.isPending = false;
+		state.sessionLoaded = true;
 		state.mutate.mockReset();
 		state.uploadAvatar.mockReset();
 		state.removeAvatar.mockReset();
@@ -191,6 +203,23 @@ describe("ProfileView", () => {
 		fireEvent.change(screen.getByLabelText("Profile picture"), { target: { files: [image] } });
 
 		expect(state.uploadAvatar).toHaveBeenCalledWith({ userId: PROFILE.id, file: image });
+	});
+
+	it("says when the new picture is saved", () => {
+		const successToast = vi.spyOn(toastMessage, "success").mockImplementation(() => "toast-id");
+		render(<ProfileView />, { wrapper: UiKitTestProviders });
+
+		state.avatarUploaded.current?.();
+
+		expect(successToast).toHaveBeenCalledWith({ title: "Profile picture updated" });
+	});
+
+	it("shows the profile with no roles or permissions while the session is still loading", () => {
+		state.sessionLoaded = false;
+		render(<ProfileView />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByText("superadmin@example.com")).toBeTruthy();
+		expect(screen.getByText("Permissions").nextElementSibling?.textContent).toBe("0");
 	});
 
 	it("removes the live avatar by its file id", () => {

@@ -33,9 +33,11 @@ export function spreadsheetColumnLetters(columnIndex: number): string {
 
 /** `A` → `0`, `AA` → `26`, lower case too; `null` for text that is not column letters. */
 export function spreadsheetColumnIndex(letters: string): number | null {
-	if (!COLUMN_LETTERS.test(letters)) {
-		return null;
-	}
+	return COLUMN_LETTERS.test(letters) ? columnIndexOfLetters(letters) : null;
+}
+
+/** The column index of text already checked to be column letters. */
+function columnIndexOfLetters(letters: string): number {
 	let index = 0;
 	for (const letter of letters.toUpperCase()) {
 		index = index * LETTER_COUNT + (letter.charCodeAt(0) - LETTER_A_CODE + ONE_BASED);
@@ -49,8 +51,13 @@ export function parseSpreadsheetCellRef(text: string): SpreadsheetCellRef | null
 	if (groups === undefined) {
 		return null;
 	}
-	const column = spreadsheetColumnIndex(groups.letters ?? "");
-	return column === null ? null : { column, row: Number(groups.digits) - ONE_BASED };
+	// The pattern requires both parts, and its letters are column letters.
+	return spreadsheetCellRefOf([groups.letters].join(""), [groups.digits].join(""));
+}
+
+/** The cell that already-checked column `letters` and row `digits` name (`"B"`, `"2"` → column 1, row 1). */
+export function spreadsheetCellRefOf(letters: string, digits: string): SpreadsheetCellRef {
+	return { column: columnIndexOfLetters(letters), row: Number(digits) - ONE_BASED };
 }
 
 /** Column 1, row 1 → `B2`. */

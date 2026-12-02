@@ -150,6 +150,29 @@ describe("AuthorizationInvalidationService", () => {
 		expect(sender.cache.get("user-1")).toBeNull();
 	});
 
+	it("subscribes on clients that are already connected without connecting them again", async () => {
+		Reflect.set(publisher.client, "status", "ready");
+		Reflect.set(subscriber.client, "status", "ready");
+		const publisherConnect = vi.spyOn(publisher.client, "connect");
+		const subscriberConnect = vi.spyOn(subscriber.client, "connect");
+
+		await instance(publisher, subscriber).service.onModuleInit();
+
+		expect(publisherConnect).not.toHaveBeenCalled();
+		expect(subscriberConnect).not.toHaveBeenCalled();
+		expect(subscriber.subscriptions).toEqual([CHANNEL]);
+	});
+
+	it("publishes nothing for an empty list of users", async () => {
+		const sender = instance(publisher, subscriber);
+
+		await sender.service.invalidateUsers([], { accessTokenState: true, trigger: "rbac_mutation" });
+		sender.service.invalidateUsersOnThisInstance([], "authorization_change_sweep");
+
+		expect(publisher.published).toEqual([]);
+		expect(sender.accessTokenState.invalidated).toEqual([]);
+	});
+
 	it("stays local-only (no publish, no subscription) without the Redis authorization backend", async () => {
 		const local = instance(publisher, subscriber, {});
 		await local.service.onModuleInit();

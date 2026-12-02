@@ -137,8 +137,7 @@ export function fileNameFromContentDisposition(header: string | null): string | 
 
 /** The media type of a `Content-Type` header without its parameters (`text/csv; charset=utf-8` → `text/csv`). */
 function mediaTypeOf(contentType: string): string {
-	const [mediaType] = contentType.split(";");
-	return (mediaType ?? "").trim().toLowerCase();
+	return contentType.replace(/;.*$/su, "").trim().toLowerCase();
 }
 
 function toDownloadError(error: ApiErrorPayload, status: number, retryAfterHeader: string | null): ApiDownloadError {
@@ -152,9 +151,11 @@ function toDownloadError(error: ApiErrorPayload, status: number, retryAfterHeade
 	const headerRetryAfter = retryAfter.success ? retryAfter.data : undefined;
 	if (error instanceof ApiError) {
 		const details = RetryAfterDetailsSchema.safeParse(error.details);
+		// Every ApiError read from a response carries its status; the default covers one built elsewhere.
+		const { code = "DOWNLOAD_FAILED", statusCode = status } = error;
 		return new ApiDownloadError({
-			code: error.code ?? "DOWNLOAD_FAILED",
-			statusCode: error.statusCode ?? status,
+			code,
+			statusCode,
 			message: error.message,
 			correlationId: error.correlationId,
 			retryAfterSeconds: details.success ? details.data.retryAfterSeconds : headerRetryAfter,

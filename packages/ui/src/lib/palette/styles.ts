@@ -1,3 +1,5 @@
+import { itemAt } from "@workspace/shared";
+
 /**
  * Command palette colours — design tokens only, so every app theme (and dark
  * mode) restyles the palette without hunting literal colour classes.
@@ -28,7 +30,8 @@ export function getItemColor(title: string): string {
 		hash = ((hash << 5) - hash + title.charCodeAt(i)) | 0;
 	}
 	const index = ((hash % ITEM_ICON_COLORS.length) + ITEM_ICON_COLORS.length) % ITEM_ICON_COLORS.length;
-	return ITEM_ICON_COLORS[index] ?? DEFAULT_ICON_COLOR;
+	// `index` is reduced modulo the list's length, so it always names a tint.
+	return itemAt(ITEM_ICON_COLORS, index, DEFAULT_ICON_COLOR);
 }
 
 /** Every section's badge uses the same token pair — section names are app data, not something this package knows. */

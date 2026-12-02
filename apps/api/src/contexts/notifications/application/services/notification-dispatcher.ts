@@ -42,9 +42,7 @@ export class NotificationDispatcher {
 			return { queued: result.queued, signals };
 		});
 		for (const job of outcome.queued) {
-			if (job.channel === "PUSH" || job.channel === "SMS") {
-				await this.queues.deliver(job.channel, job.deliveryId);
-			}
+			await this.queues.deliver(job.channel, job.deliveryId);
 		}
 		for (const { userId, signal } of outcome.signals) {
 			await this.signals.publish(userId, signal);

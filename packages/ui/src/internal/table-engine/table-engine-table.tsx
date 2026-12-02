@@ -21,6 +21,7 @@ import { Button } from "@workspace/ui/components/button";
 import { useTableEngine, useTableEngineAtom, type TableEngineColumn, type TableEngineCoreTable, type TableEngineGridVisitor } from "./table-engine";
 import { Spinner } from "@workspace/ui/components/spinner";
 import { assignRef } from "@workspace/ui/lib/core/merge-refs";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { type RowData } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
@@ -294,11 +295,7 @@ export const TableEngineTableViewport = React.forwardRef<HTMLDivElement, TableEn
 		latestRef.current = { getTotalSize, autoSize };
 	});
 
-	const syncFillWidth = React.useCallback((): void => {
-		const node = viewportNodeRef.current;
-		if (node === null) {
-			return;
-		}
+	const syncFillWidth = React.useCallback((node: HTMLDivElement): void => {
 		const latest = latestRef.current;
 		const freeSpace = fillStateRef.current.containerWidth - latest.getTotalSize();
 		const fillWidth = Math.max(0, freeSpace);
@@ -330,7 +327,7 @@ export const TableEngineTableViewport = React.forwardRef<HTMLDivElement, TableEn
 			const measurementTarget = getTableEngineTableFillMeasurementTarget(node);
 			const measure = (): void => {
 				fillStateRef.current.containerWidth = measurementTarget.clientWidth;
-				syncFillWidth();
+				syncFillWidth(node);
 			};
 			// The first measure runs inside the mount commit, so the fill lands in the first painted frame.
 			measure();
@@ -348,7 +345,7 @@ export const TableEngineTableViewport = React.forwardRef<HTMLDivElement, TableEn
 	// Sizing commits and visibility changes alter the total size without moving the container.
 	React.useLayoutEffect((): void => {
 		if (isColumnsResizable) {
-			syncFillWidth();
+			syncFillWidth(mountedElement(viewportNodeRef, "The table viewport"));
 		}
 	});
 

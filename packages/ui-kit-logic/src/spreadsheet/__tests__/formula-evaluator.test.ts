@@ -169,6 +169,13 @@ describe("spreadsheet function edge cases", () => {
 		expect(evaluate("=ROUND(-2.5)")).toBe("-3");
 	});
 
+	it("refuses a function called without the value it needs", () => {
+		expect(evaluate("=ABS()")).toBe("#VALUE!");
+		expect(evaluate("=ROUND()")).toBe("#VALUE!");
+		expect(evaluate("=IF()")).toBe("#VALUE!");
+		expect(evaluate("=NOT()")).toBe("#VALUE!");
+	});
+
 	it("IF: a false condition without an else is FALSE, and a condition that is not a truth value fails", () => {
 		expect(evaluate("=IF(0, 1)")).toBe("FALSE");
 		expect(evaluate("=IF(0, 1, 2)")).toBe("2");

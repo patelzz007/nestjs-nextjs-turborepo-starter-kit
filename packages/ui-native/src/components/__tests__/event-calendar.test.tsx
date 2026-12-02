@@ -3,6 +3,7 @@ import type { CalendarEvent, EventCalendarResource, EventCalendarSlotDraft } fro
 import * as React from "react";
 import { Text, type ViewInstance } from "react-native";
 
+import { answerToTerminationRequest } from "../../../test/termination-request";
 import type { EventCalendarClock } from "../../lib/event-calendar";
 import { SHEET_MOTION } from "../../lib/motion";
 import { EventCalendar, type EventCalendarProps } from "../event-calendar";
@@ -134,6 +135,9 @@ describe("EventCalendar", () => {
 		const canSelectSlot = jest.fn((slot: EventCalendarSlotDraft): boolean => slot.start.getUTCHours() >= 11);
 		await render(calendar({ view: "resource", onSelectSlot, onSlotPress, canSelectSlot, slotMinutes: 30 }));
 		const room = screen.getByLabelText("Room 1");
+		await fireEvent(room, "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 600 } } });
+		// A drag still within the slop leaves the touch to a scrolling parent; a longer one keeps it.
+		expect(answerToTerminationRequest(room)).toBe(true);
 
 		// 144 pt is 11:00 (8:00 + 3 × 48 pt); the drag ends inside the 11:30–12:00 slot.
 		await fireEvent(room, "responderGrant", touch(144, 0, 1));

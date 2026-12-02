@@ -70,7 +70,7 @@ interface Summary {
 	readonly signer: string;
 }
 
-function labelOf(options: readonly Option[], value: FormDataEntryValue | null): string {
+export function labelOf(options: readonly Option[], value: FormDataEntryValue | null): string {
 	return options.find((option: Option): boolean => option.value === value)?.label ?? NOT_ANSWERED;
 }
 

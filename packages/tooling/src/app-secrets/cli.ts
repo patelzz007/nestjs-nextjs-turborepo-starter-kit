@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { describeUpdate, formatFreshEnvBlock, generateSecretValues, mergeSecretsIntoEnv } from "./app-secrets.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 
 function main(): void {
 	const writeTarget = process.argv.at(2);
@@ -35,6 +36,6 @@ function main(): void {
 try {
 	main();
 } catch (error) {
-	process.stderr.write(`secrets:generate failed: ${error instanceof Error ? error.message : String(error)}\n`);
+	process.stderr.write(`secrets:generate failed: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 	process.exitCode = 1;
 }

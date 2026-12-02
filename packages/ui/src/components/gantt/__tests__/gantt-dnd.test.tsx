@@ -167,6 +167,73 @@ describe("pointer gestures", (): void => {
 		expect(document.querySelector("[data-slot=gantt-drag-overlay]")).toBeNull();
 	});
 
+	it("resizes a bar from either edge by whole days", (): void => {
+		const onEventUpdate = vi.fn((_update: GanttProposedUpdate): GanttUpdateResult => undefined);
+		render(<DragHarness onEventUpdate={onEventUpdate} />, { wrapper: GanttTestProviders });
+		const axis = document.querySelector<HTMLElement>("[data-gantt-axis]");
+		if (axis === null) {
+			throw new Error("axis missing");
+		}
+		vi.spyOn(axis, "getBoundingClientRect").mockReturnValue(AXIS_RECT);
+		const handle = (edge: "start" | "end"): HTMLElement => {
+			const found = document.querySelector<HTMLElement>(`[data-slot=gantt-resize-handle][data-edge=${edge}]`);
+			if (found === null) {
+				throw new Error(`no ${edge} handle`);
+			}
+			return found;
+		};
+
+		act((): void => {
+			fireEvent.pointerDown(handle("end"), { pointerId: 2, button: 0, clientX: 200, clientY: 10, pointerType: "mouse" });
+			fireEvent.pointerMove(window, { pointerId: 2, clientX: 400, clientY: 10 });
+		});
+		expect(document.querySelector("[data-slot=gantt-drag-overlay], [data-slot=gantt-resize-indicator]")).not.toBeNull();
+		act((): void => {
+			fireEvent.pointerUp(window, { pointerId: 2, clientX: 400, clientY: 10 });
+		});
+		expect(onEventUpdate.mock.lastCall?.[LIST_SLOT_INDEX.first]?.source).toBe("resize-end");
+
+		act((): void => {
+			fireEvent.pointerDown(handle("start"), { pointerId: 3, button: 0, clientX: 100, clientY: 10, pointerType: "mouse" });
+			fireEvent.pointerMove(window, { pointerId: 3, clientX: 0, clientY: 10 });
+			fireEvent.pointerUp(window, { pointerId: 3, clientX: 0, clientY: 10 });
+		});
+		expect(onEventUpdate.mock.lastCall?.[LIST_SLOT_INDEX.first]?.source).toBe("resize-start");
+	});
+
+	it("puts a refused move back, and leaves a drag cancelled with Escape or a cancelled pointer uncommitted", (): void => {
+		const onEventUpdate = vi.fn((_update: GanttProposedUpdate): GanttUpdateResult => false);
+		render(<DragHarness onEventUpdate={onEventUpdate} />, { wrapper: GanttTestProviders });
+		const axis = document.querySelector<HTMLElement>("[data-gantt-axis]");
+		if (axis === null) {
+			throw new Error("axis missing");
+		}
+		vi.spyOn(axis, "getBoundingClientRect").mockReturnValue(AXIS_RECT);
+		const bar = (): HTMLElement => screen.getByRole("button", { name: /Alpha/ });
+
+		act((): void => {
+			fireEvent.pointerDown(bar(), { pointerId: 1, button: 0, clientX: 150, clientY: 10, pointerType: "mouse" });
+			fireEvent.pointerMove(window, { pointerId: 1, clientX: 350, clientY: 10 });
+			fireEvent.pointerUp(window, { pointerId: 1, clientX: 350, clientY: 10 });
+		});
+		expect(onEventUpdate).toHaveBeenCalledTimes(1);
+		expect(document.querySelector("[data-slot=gantt-drag-overlay]")).toBeNull();
+
+		act((): void => {
+			fireEvent.pointerDown(bar(), { pointerId: 4, button: 0, clientX: 150, clientY: 10, pointerType: "mouse" });
+			fireEvent.pointerMove(window, { pointerId: 4, clientX: 350, clientY: 10 });
+			fireEvent.keyDown(window, { key: "Escape" });
+		});
+		act((): void => {
+			fireEvent.pointerDown(bar(), { pointerId: 5, button: 0, clientX: 150, clientY: 10, pointerType: "mouse" });
+			fireEvent.pointerMove(window, { pointerId: 5, clientX: 350, clientY: 10 });
+			fireEvent.pointerCancel(window, { pointerId: 5 });
+		});
+
+		expect(onEventUpdate).toHaveBeenCalledTimes(1);
+		expect(document.querySelector("[data-slot=gantt-drag-ghost]")).toBeNull();
+	});
+
 	it("treats a sub-threshold press as a click", (): void => {
 		const onEventUpdate = vi.fn((_update: GanttProposedUpdate): GanttUpdateResult => undefined);
 		render(<DragHarness onEventUpdate={onEventUpdate} />, { wrapper: GanttTestProviders });

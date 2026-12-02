@@ -150,7 +150,8 @@ export function parseFilterDate(text: string, now: Date): FilterDateValue | null
 	const counted = COUNTED_PATTERN.exec(input)?.groups;
 	const countedUnit = relativeUnit(counted?.unit);
 	if (counted !== undefined && countedUnit !== null) {
-		const magnitude = Number.parseInt(counted.magnitude ?? "0", DECIMAL_RADIX);
+		// The pattern requires the digits of the magnitude.
+		const magnitude = Number.parseInt([counted.magnitude].join(""), DECIMAL_RADIX);
 		const offset = counted.ago === undefined ? magnitude : -magnitude;
 		const relative = FilterDateValueSchema.safeParse({ relative: { unit: countedUnit, offset } });
 		return relative.success ? relative.data : null;

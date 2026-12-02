@@ -16,7 +16,7 @@
 
 import { createHash } from "node:crypto";
 
-import { assertNever, type FileUploadRequest } from "@workspace/shared";
+import type { FileUploadRequest } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
@@ -108,8 +108,6 @@ export class ServerFileIngest {
 			case "FAILED":
 			case "SKIPPED":
 				throw new ServerFileIngestFailedError(fileId, outcome);
-			default:
-				return assertNever(outcome, "server ingest verdict");
 		}
 	}
 }

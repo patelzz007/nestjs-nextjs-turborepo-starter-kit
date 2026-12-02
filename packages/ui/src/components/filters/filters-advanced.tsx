@@ -3,7 +3,7 @@
 import { Button } from "@workspace/ui/components/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@workspace/ui/components/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@workspace/ui/components/popover";
-import { mergeRefs } from "@workspace/ui/lib/core/merge-refs";
+import { assignRef } from "@workspace/ui/lib/core/merge-refs";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { cva } from "class-variance-authority";
 import { ChevronDownIcon, EllipsisVerticalIcon, GripVerticalIcon, ListFilterIcon, PlusIcon, Trash2Icon, UngroupIcon } from "lucide-react";
@@ -599,7 +599,7 @@ function ownCells(row: HTMLElement): HTMLElement[] {
 	return Array.from(row.querySelectorAll<HTMLElement>(`[${CELL_ATTRIBUTE}]`)).filter((cell: HTMLElement): boolean => cell.closest<HTMLElement>(FILTER_ROW_SELECTOR) === row);
 }
 
-function focusCell(row: HTMLElement | undefined, column: string | undefined): boolean {
+function focusCell(row: HTMLElement | undefined, column: string | null): boolean {
 	if (row === undefined) {
 		return false;
 	}
@@ -641,7 +641,6 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 	const rowStateStore = useFilterRowStateStore();
 	const touchedIds = useFilterTouchedIds();
 	const panelRef = React.useRef<HTMLDivElement | null>(null);
-	const setPanelRef = React.useMemo(() => mergeRefs(panelRef, ref), [ref]);
 	const locked = isFilterLocked(actions);
 	const addCondition = useAddCondition();
 	const readOnlyId = React.useId();
@@ -656,9 +655,13 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 			return getFilterArity(getFilterOperator(resolveOperators(field), rule.operator));
 		};
 		const validateOf = (rule: FilterRule): string | null | undefined => {
+			// Only asked about rules `arityOf` accepted, so the field is known; one without `validate` has nothing to say.
 			const field = getFilterField(index, rule.path);
-			const operator = field === undefined ? undefined : getFilterOperator(resolveOperators(field), rule.operator);
-			if (field?.validate === undefined || operator === undefined) {
+			if (field?.validate === undefined) {
+				return null;
+			}
+			const operator = getFilterOperator(resolveOperators(field), rule.operator);
+			if (operator === undefined) {
 				return null;
 			}
 			return field.validate({ value: rule.value, values: filterValueItems(rule.value), field, operator, arity: getFilterArity(operator), rule, labels });
@@ -692,7 +695,7 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 	const drag = useFilterRowDrag({ root: getRoot, onDrop: handleDrop, disabled: locked });
 
 	const handleKeyDown = React.useCallback(
-		(event: KeyboardEvent): void => {
+		(event: KeyboardEvent, panel: HTMLElement): void => {
 			if (!(event.target instanceof HTMLElement)) {
 				return;
 			}
@@ -701,7 +704,7 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 			if (cell === null || row === null || event.target !== cell) {
 				return;
 			}
-			const column = cell.getAttribute(CELL_ATTRIBUTE) ?? undefined;
+			const column = cell.getAttribute(CELL_ATTRIBUTE);
 			const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
 			const delta = event.key === "ArrowUp" ? -1 : 1;
 			const nodeId = row.dataset.nodeId;
@@ -712,12 +715,13 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 				}
 				moveNode(nodeId, delta);
 				requestAnimationFrame((): void => {
-					focusCell(panelRef.current?.querySelector<HTMLElement>(`${FILTER_ROW_SELECTOR}[data-node-id="${CSS.escape(nodeId)}"]`) ?? undefined, column);
+					const moved = Array.from(panel.querySelectorAll<HTMLElement>(FILTER_ROW_SELECTOR)).find((candidate: HTMLElement): boolean => candidate.dataset.nodeId === nodeId);
+					focusCell(moved, column);
 				});
 				return;
 			}
 			if (vertical) {
-				const rows = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FILTER_ROW_SELECTOR) ?? []);
+				const rows = Array.from(panel.querySelectorAll<HTMLElement>(FILTER_ROW_SELECTOR));
 				if (focusCell(rows[rows.indexOf(row) + delta], column)) {
 					event.preventDefault();
 				}
@@ -738,17 +742,25 @@ export const FiltersAdvancedPanel = React.forwardRef<HTMLDivElement, FiltersAdva
 	);
 
 	// A listener, not a JSX handler: the panel is a group, not a widget; the
-	// cells inside it are the interactive elements the keys move between.
-	React.useEffect((): (() => void) | undefined => {
-		const panel = panelRef.current;
-		if (panel === null) {
-			return undefined;
-		}
-		panel.addEventListener("keydown", handleKeyDown);
-		return (): void => {
-			panel.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [handleKeyDown]);
+	// cells inside it are the interactive elements the keys move between. Attached
+	// as the panel mounts, so it always has the panel to search; the returned
+	// cleanup (React 19) detaches it and clears the refs.
+	const setPanelRef = React.useCallback(
+		(panel: HTMLDivElement): (() => void) => {
+			panelRef.current = panel;
+			assignRef(ref, panel);
+			const listener = (event: KeyboardEvent): void => {
+				handleKeyDown(event, panel);
+			};
+			panel.addEventListener("keydown", listener);
+			return (): void => {
+				panel.removeEventListener("keydown", listener);
+				panelRef.current = null;
+				assignRef(ref, null);
+			};
+		},
+		[ref, handleKeyDown],
+	);
 
 	const handleAddCondition = React.useCallback((): void => {
 		addCondition();

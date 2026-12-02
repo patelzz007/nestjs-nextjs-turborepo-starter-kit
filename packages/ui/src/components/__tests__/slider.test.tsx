@@ -34,6 +34,13 @@ describe("Slider", () => {
 		expect(countThumbs(container)).toBe(1);
 	});
 
+	it("renders a two-thumb range with no value, and marks a save in progress", (): void => {
+		vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+		const { container } = render(<Slider loading />);
+		expect(countThumbs(container)).toBe(2);
+		expect(container.querySelector<HTMLElement>('[data-slot="slider"]')?.dataset.loading).toBe("");
+	});
+
 	it("renders one thumb per value of an array", (): void => {
 		vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 		const { container } = render(<Slider defaultValue={[10, 40, 80]} />);

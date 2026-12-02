@@ -40,12 +40,14 @@ interface AuthStub {
 	};
 }
 
-/** Whether the detail query is still on its first load. */
+/** Whether the detail query is still on its first load, failed, or answers with a different category. */
 interface DetailLoadState {
 	loading: boolean;
+	failed: boolean;
+	category: SampleCategory | undefined;
 }
 
-const detailLoad = vi.hoisted((): DetailLoadState => ({ loading: false }));
+const detailLoad = vi.hoisted((): DetailLoadState => ({ loading: false, failed: false, category: undefined }));
 
 const { CATEGORY_INPUT, categoryListSpy, deleteOptions } = vi.hoisted(() => ({
 	deleteOptions: vi.fn<(options: DeleteMutationOptionsStub) => void>(),
@@ -82,7 +84,15 @@ vi.mock("@workspace/client/lib/contexts/identity", () => {
 					fetchOrThrow: () => Promise.resolve(),
 				},
 				detail: {
-					useQuery: () => (detailLoad.loading ? { data: undefined, isLoading: true, isError: false } : { data: { data: category }, isLoading: false, isError: false }),
+					useQuery: () => {
+						if (detailLoad.loading) {
+							return { data: undefined, isLoading: true, isError: false };
+						}
+						if (detailLoad.failed) {
+							return { data: undefined, isLoading: false, isError: true };
+						}
+						return { data: { data: detailLoad.category ?? category }, isLoading: false, isError: false };
+					},
 				},
 				delete: {
 					useMutation: (options: DeleteMutationOptionsStub) => {
@@ -113,6 +123,8 @@ const PATH = "/catalog/categories";
 beforeEach(() => {
 	window.history.replaceState(null, "", PATH);
 	detailLoad.loading = false;
+	detailLoad.failed = false;
+	detailLoad.category = undefined;
 });
 
 afterEach(() => {
@@ -156,6 +168,25 @@ describe("SampleCategoryDetailView loading", () => {
 		expect(status.textContent).toBe("Loading category…");
 		expect(status.querySelector('[data-skeleton="catalog-detail"]')).not.toBeNull();
 		expect(screen.queryByText("Beverages")).toBeNull();
+	});
+
+	it("says the category could not be loaded, with a way back to the list", () => {
+		detailLoad.failed = true;
+		renderWith([PERMISSION.SAMPLE_CATEGORY.READ], <SampleCategoryDetailView id={CATEGORY_INPUT.id} />);
+
+		expect(screen.getByText("Could not load this category.")).toBeDefined();
+		expect(screen.getByRole("link", { name: "Back to categories" }).getAttribute("href")).toBe("/catalog/categories");
+	});
+});
+
+describe("SampleCategoryDetailView fields", () => {
+	it("offers Edit with UPDATE, and marks an inactive category", () => {
+		detailLoad.category = SampleCategorySchema.parse({ ...CATEGORY_INPUT, isActive: false });
+		renderWith([PERMISSION.SAMPLE_CATEGORY.READ, PERMISSION.SAMPLE_CATEGORY.UPDATE], <SampleCategoryDetailView id={CATEGORY_INPUT.id} />);
+
+		expect(screen.getByRole("link", { name: "Edit" }).getAttribute("href")).toBe(`/catalog/categories/${CATEGORY_INPUT.id}/edit`);
+		expect(screen.getByText("Inactive")).toBeDefined();
+		expect(screen.getByText("No")).toBeDefined();
 	});
 });
 

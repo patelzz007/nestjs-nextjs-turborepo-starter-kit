@@ -28,6 +28,28 @@ export interface SearchableEntityPickerProps {
 	readonly emptyText: string;
 	readonly errorText: string;
 	readonly invalid?: boolean;
+	/** A floating label on the picker's outline, in place of a separate `<label>` (the picker's `id` is what it names). */
+	readonly label?: string | undefined;
+}
+
+/** What the picker's box shows for an id the combobox asks about. */
+export interface EntityLabelSource {
+	readonly options: readonly EntityOption[];
+	/** The selected id, or `""` for none. */
+	readonly value: string;
+	readonly selectedLabel: string | undefined;
+}
+
+/**
+ * The name of `entityId`: its match when it is among the options, else the given label when it is the selected id
+ * (a pre-filled value the search no longer matches), else blank — never another entity's name, never a raw id.
+ */
+export function entityLabelOf({ options, value, selectedLabel }: EntityLabelSource, entityId: string): string {
+	const match = options.find((option) => option.id === entityId);
+	if (match !== undefined) {
+		return match.label;
+	}
+	return entityId === value ? (selectedLabel ?? "") : "";
 }
 
 /**
@@ -48,11 +70,9 @@ export function SearchableEntityPicker({
 	emptyText,
 	errorText,
 	invalid = false,
+	label,
 }: SearchableEntityPickerProps): React.JSX.Element {
-	const labelOf = React.useCallback(
-		(entityId: string): string => options.find((option) => option.id === entityId)?.label ?? (entityId === value ? (selectedLabel ?? "") : ""),
-		[options, selectedLabel, value],
-	);
+	const labelOf = React.useCallback((entityId: string): string => entityLabelOf({ options, value, selectedLabel }, entityId), [options, selectedLabel, value]);
 
 	const handleValueChange = React.useCallback(
 		(next: string | null): void => {
@@ -71,7 +91,7 @@ export function SearchableEntityPicker({
 			onInputValueChange={onSearch}
 			loading={isLoading}
 			invalid={invalid}>
-			<ComboboxInput id={id} showClear placeholder={placeholder} />
+			<ComboboxInput id={id} label={label} showClear placeholder={placeholder} />
 			<ComboboxContent>
 				<ComboboxList>
 					{options.map((option) => (

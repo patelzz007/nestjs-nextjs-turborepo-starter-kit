@@ -24,6 +24,7 @@ import {
 	clampCalendarMonth,
 	type CalendarMonth,
 	type DateRangeDraft,
+	type PickedRange,
 	firstDayOf,
 	pickRangeDay,
 	rangeCrossesUnavailable,
@@ -32,6 +33,7 @@ import {
 	toggleCalendarDay,
 	type WeekStart,
 } from "../lib/calendar";
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import { playSelectionFeedback } from "../lib/haptics";
 import { type CalendarCellSize, type CalendarDayShape, CalendarMonthGrid } from "./calendar-month-grid";
@@ -102,7 +104,8 @@ export interface CalendarMultipleProps extends CalendarBaseProps {
 export interface CalendarRangeProps extends CalendarBaseProps {
 	readonly mode: "range";
 	readonly value: DateRangeDraft;
-	readonly onChange: (range: DateRangeDraft) => void;
+	/** A tap always sets the start, so the range handed over always has one. */
+	readonly onChange: (range: PickedRange) => void;
 }
 
 export type CalendarProps = CalendarSingleProps | CalendarMultipleProps | CalendarRangeProps;
@@ -115,7 +118,7 @@ export function initialCalendarMonth(props: CalendarProps): CalendarMonth {
 
 function anchorDayOf(props: CalendarProps): LocalDate | null {
 	if (props.mode === "multiple") {
-		return props.value.at(0) ?? null;
+		return itemAt<LocalDate | null>(props.value, 0, null);
 	}
 	if (props.mode === "range") {
 		return props.value.from;
@@ -143,7 +146,7 @@ function pickDay(props: CalendarProps, day: LocalDate): void {
 	}
 	if (props.mode === "range") {
 		const next = pickRangeDay(props.value, day);
-		const crosses = next.from !== null && next.to !== null && props.isUnavailable !== undefined && rangeCrossesUnavailable(next.from, next.to, props.isUnavailable);
+		const crosses = next.to !== null && props.isUnavailable !== undefined && rangeCrossesUnavailable(next.from, next.to, props.isUnavailable);
 		props.onChange(crosses ? { from: day, to: null } : next);
 		return;
 	}

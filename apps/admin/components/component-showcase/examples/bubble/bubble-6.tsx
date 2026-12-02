@@ -32,12 +32,22 @@ const options: readonly ReplyOption[] = [
 	{ id: "log", label: "Open the failed invoice log", href: "#component-bubble" },
 ];
 
+interface ReplyOptionContentProps {
+	readonly option: ReplyOption;
+	readonly onPick: (option: ReplyOption) => void;
+}
+
+/** One pickable answer, which hands its own option back when pressed. */
+function ReplyOptionContent({ option, onPick }: ReplyOptionContentProps): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onPick(option);
+	}, [onPick, option]);
+
+	return <BubbleContent render={<button type="button" onClick={handleClick} />}>{option.label}</BubbleContent>;
+}
+
 export function Bubble6Example(): React.JSX.Element {
-	const [picked, setPicked] = useState<string | null>(null);
-	const chosen = options.find((option: ReplyOption): boolean => option.id === picked);
-	const handlePick = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		setPicked(event.currentTarget.dataset.optionId ?? null);
-	}, []);
+	const [chosen, setChosen] = useState<ReplyOption | null>(null);
 
 	return (
 		<Card className="w-full max-w-sm">
@@ -87,7 +97,7 @@ export function Bubble6Example(): React.JSX.Element {
                       which earns the focus ring and the hover the variant
                       already ships; a button nested inside it would get
                       neither. The visible text is the accessible name. */}
-									<BubbleContent render={<button type="button" data-option-id={option.id} onClick={handlePick} />}>{option.label}</BubbleContent>
+									<ReplyOptionContent option={option} onPick={setChosen} />
 								</Bubble>
 							),
 						)}

@@ -15,6 +15,7 @@
 // - The initial hash is matched against the anchors directly instead of
 //   through a CSS selector, so no `CSS.escape` is needed.
 import { assignRef } from "@workspace/ui/lib/core/merge-refs";
+import { mountedElement } from "@workspace/ui/lib/core/mounted-element";
 import * as React from "react";
 
 /** A spy target: a scrollable element, or the document itself. */
@@ -116,36 +117,38 @@ const Scrollspy = React.forwardRef<HTMLDivElement, ScrollspyProps>(function Scro
 
 	const handleScroll = React.useCallback((): void => {
 		const anchors = anchorsRef.current;
-		if (anchors.length === 0) {
+		const [firstAnchor] = anchors;
+		if (firstAnchor === undefined) {
 			return;
 		}
 		const scrollElement = resolveScrollElement(targetRef?.current);
 		const scrollTop = scrollElement === document.documentElement ? window.scrollY || document.documentElement.scrollTop : scrollElement.scrollTop;
 
-		// The anchor whose section is closest to, but not past, the top.
-		let activeIndex = 0;
+		// The anchor whose section is closest to, but not past, the top (the first until one is).
+		let activeAnchor = firstAnchor;
+		let lastAnchor = firstAnchor;
 		let minDelta = Number.POSITIVE_INFINITY;
-		anchors.forEach((anchor, index): void => {
+		for (const anchor of anchors) {
+			lastAnchor = anchor;
 			const sectionId = anchorSectionId(anchor, dataAttribute);
 			const section = sectionId === null ? null : document.getElementById(sectionId);
 			if (section === null) {
-				return;
+				continue;
 			}
 			const sectionTop = section.offsetTop - anchorOffset(anchor, dataAttribute, offset);
 			const delta = Math.abs(sectionTop - scrollTop);
 			if (sectionTop <= scrollTop && delta < minDelta) {
 				minDelta = delta;
-				activeIndex = index;
+				activeAnchor = anchor;
 			}
-		});
+		}
 
 		// Scrolled to the bottom: the last section can never reach the top, so force it.
 		if (scrollTop + scrollElement.clientHeight >= scrollElement.scrollHeight - BOTTOM_TOLERANCE_PX) {
-			activeIndex = anchors.length - 1;
+			activeAnchor = lastAnchor;
 		}
 
-		const activeAnchor = anchors.at(activeIndex);
-		setActiveSection(activeAnchor === undefined ? null : anchorSectionId(activeAnchor, dataAttribute), false);
+		setActiveSection(anchorSectionId(activeAnchor, dataAttribute), false);
 	}, [dataAttribute, offset, setActiveSection, targetRef]);
 
 	const scrollToAnchor = React.useCallback(
@@ -168,8 +171,8 @@ const Scrollspy = React.forwardRef<HTMLDivElement, ScrollspyProps>(function Scro
 	);
 
 	React.useEffect(() => {
-		const root = selfRef.current;
-		const anchors = root === null ? [] : Array.from(root.querySelectorAll(`[data-${dataAttribute}-anchor]`));
+		const root = mountedElement(selfRef, "The scrollspy");
+		const anchors = Array.from(root.querySelectorAll(`[data-${dataAttribute}-anchor]`));
 		anchorsRef.current = anchors;
 
 		const clickHandlers = new Map<Element, (event: Event) => void>();

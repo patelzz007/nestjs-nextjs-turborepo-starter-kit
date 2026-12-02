@@ -273,9 +273,9 @@ Details: [ADR 056](../../docs/adr/056-in-house-pdf-viewer.md) and
 
 ### Versions installed (SDK 58)
 
-`expo` 58.0.19, `react` 19.3.0, `react-native` 0.88.0, `expo-router` 58.0.26, `react-native-reanimated`
-4.7.1, `uniwind` 1.13.0 + `tailwindcss` 4.3.3, `jest-expo` 58.0.12 + `jest` 30.5.2 +
-`@react-native/jest-preset` 0.88.0 + `@testing-library/react-native` 14.1.0, Metro 0.87.1 (pinned so
+`expo` 58.1.0, `react` 19.3.0, `react-native` 0.88.1, `expo-router` 58.0.33, `react-native-reanimated`
+4.7.1, `uniwind` 1.14.0 + `tailwindcss` 4.3.5, `jest-expo` 58.0.16 + `jest` 30.5.2 +
+`@react-native/jest-preset` 0.88.1 + `@testing-library/react-native` 14.1.1, Metro 0.87.1 (pinned so
 Uniwind uses the Metro Expo runs). `package.json` is the source of truth; what the SDK 58 upgrade
 changed and why: [`mobile-app.md` §9.11](../../docs/technical/mobile/mobile-app.md#911-the-sdk-58-upgrade).
 

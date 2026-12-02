@@ -3,6 +3,7 @@
  * its glow and the card in front. Deterministic, so `pnpm docs:covers` redraws the same cover until the guide
  * changes. `scripts/covers.ts` renders the specs (`cover-html.ts`).
  */
+import { GUIDE_COVER_EXTENSION, GUIDE_COVER_URL_FOLDER, guideCoverUrlFor } from "@workspace/docs-content/slug";
 import type { ColorTokenName } from "@workspace/tokens";
 
 import { coverDetail, type CoverDetail, type CoverSource } from "./cover-detail";
@@ -11,9 +12,9 @@ import { coverScreenshot } from "./cover-screenshot";
 /** The tone tokens a cover glows in (`@workspace/tokens`, resolved in the dark theme). */
 export const COVER_TONES: readonly ColorTokenName[] = ["tone-blue", "tone-violet", "tone-teal", "tone-green", "tone-orange", "tone-red", "tone-yellow"];
 
-/** Where a guide's cover lives, as its front matter names it. */
-export const COVER_URL_FOLDER = "/images/covers/";
-export const COVER_EXTENSION = ".webp";
+/** Where a guide's cover lives, as its front matter names it: one rule, shared with the docs sync. */
+export const COVER_URL_FOLDER = GUIDE_COVER_URL_FOLDER;
+export const COVER_EXTENSION = GUIDE_COVER_EXTENSION;
 
 export interface CoverSpec {
 	/** The guide's path under `docs/` without `.md`, which is also its cover's (`/images/covers/<slug>.webp`). */
@@ -36,7 +37,8 @@ const FNV_PRIME = 0x01000193;
 export function stableHash(text: string): number {
 	let hash = FNV_OFFSET;
 	for (const character of text) {
-		hash = Math.imul(hash ^ (character.codePointAt(0) ?? 0), FNV_PRIME) >>> 0;
+		// A character from `for…of` is one whole code point, so it always has one; `Number` reads it without a fallback.
+		hash = Math.imul(hash ^ Number(character.codePointAt(0)), FNV_PRIME) >>> 0;
 	}
 	return hash;
 }
@@ -48,7 +50,10 @@ export function coverAccents(slug: string): readonly [ColorTokenName, ColorToken
 	const first = hash % count;
 	// 1 … count-1 steps on, so the second tone never repeats the first.
 	const second = (first + 1 + (Math.floor(hash / count) % (count - 1))) % count;
-	return [COVER_TONES.at(first) ?? FALLBACK_TONE, COVER_TONES.at(second) ?? FALLBACK_TONE];
+	// Both indexes are taken modulo the list's length, so both tones exist; the defaults only satisfy the types.
+	const [firstTone = FALLBACK_TONE] = COVER_TONES.slice(first, first + 1);
+	const [secondTone = FALLBACK_TONE] = COVER_TONES.slice(second, second + 1);
+	return [firstTone, secondTone];
 }
 
 const LANGUAGE_LABELS: Readonly<Record<string, string>> = {
@@ -114,5 +119,5 @@ export const NOTION_HOME_SPEC: CoverSpec = {
 
 /** The cover URL a guide's front matter must name. */
 export function coverUrl(slug: string): string {
-	return `${COVER_URL_FOLDER}${slug}${COVER_EXTENSION}`;
+	return guideCoverUrlFor(slug);
 }

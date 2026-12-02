@@ -3,7 +3,7 @@
 // adapter is the one place integrations-github reaches it (reported as a
 // follow-up for the files migration).
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { StoredFile } from "@prisma/client";
 
 import { extensionForMimeType } from "../../../../platform/infrastructure/storage/utils/file-path.util";
@@ -13,7 +13,7 @@ import type { CommentPictureUpload, CommentPictureUploadsPort } from "../../appl
 
 @Injectable()
 export class CommentPictureUploadsAdapter implements CommentPictureUploadsPort {
-	public constructor(private readonly files: StoredFileAccess) {}
+	public constructor(@Inject(StoredFileAccess) private readonly files: Pick<StoredFileAccess, "findFile" | "readStoredBytes" | "deleteStoredFile">) {}
 
 	public async find(fileId: string): Promise<CommentPictureUpload | null> {
 		const upload = await this.files.findFile(fileId);

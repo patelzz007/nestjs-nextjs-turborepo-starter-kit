@@ -33,10 +33,13 @@ export interface ImageViewerProps {
 export function ImageViewer({ source, description, browserUrl, onClose }: ImageViewerProps): React.JSX.Element {
 	const insets = useSafeAreaInsets();
 	const openable = browserUrl === undefined || browserUrl === null ? null : openableHref(browserUrl);
+	// The button is shown only for an address it can open.
 	const openInBrowser = React.useCallback((): void => {
-		if (openable !== null) {
-			Linking.openURL(openable).catch((): void => undefined);
-		}
+		[openable]
+			.filter((href: string | null): href is string => href !== null)
+			.forEach((href: string): void => {
+				Linking.openURL(href).catch((): void => undefined);
+			});
 	}, [openable]);
 	return (
 		<Modal visible={source !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>

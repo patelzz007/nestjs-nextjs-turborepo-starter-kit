@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { AuthFlowEventSchema, type AuthFlowEvent } from "@workspace/shared";
 
 import { PlatformOutboxService, type TelemetryRecordResult } from "../../../../platform/infrastructure/outbox/platform-outbox.service";
@@ -21,7 +21,7 @@ export class TrackedAuthFlowSubject implements AuthFlowSubjectPort {
  */
 @Injectable()
 export class OutboxAuthFlowRecorder implements AuthFlowRecorder {
-	public constructor(private readonly outbox: PlatformOutboxService) {}
+	public constructor(@Inject(PlatformOutboxService) private readonly outbox: Pick<PlatformOutboxService, "recordTelemetry">) {}
 
 	public async recordFlow(event: AuthFlowEvent): Promise<TelemetryRecordResult> {
 		return this.outbox.recordTelemetry({ type: "auth.flow", payload: AuthFlowEventSchema.parse(event) });

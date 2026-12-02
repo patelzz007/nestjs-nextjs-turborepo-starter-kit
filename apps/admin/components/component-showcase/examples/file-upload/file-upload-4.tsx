@@ -48,7 +48,7 @@ interface GalleryTileProps {
 }
 
 /** One image of the gallery, with a spinner until its thumbnail has loaded. */
-function GalleryTile({ fileItem, onView, onRemove }: GalleryTileProps): React.JSX.Element {
+export function GalleryTile({ fileItem, onView, onRemove }: GalleryTileProps): React.JSX.Element {
 	const [isLoaded, setIsLoaded] = React.useState(false);
 	const handleLoad = React.useCallback((): void => {
 		setIsLoaded(true);
@@ -111,10 +111,9 @@ export function FileUpload4Example(): React.JSX.Element {
 		setIsPreviewLoading(true);
 	}, []);
 
-	const handleOpenChange = React.useCallback((open: boolean): void => {
-		if (!open) {
-			setSelectedId(null);
-		}
+	// The preview has no trigger of its own (a tile's View opens it), so the dialog only ever asks to close.
+	const handlePreviewClose = React.useCallback((): void => {
+		setSelectedId(null);
 	}, []);
 
 	const handlePreviewLoad = React.useCallback((): void => {
@@ -175,7 +174,7 @@ export function FileUpload4Example(): React.JSX.Element {
 
 			<FileUploadErrors errors={errors} />
 
-			<Dialog open={selectedPreview !== undefined} onOpenChange={handleOpenChange}>
+			<Dialog open={selectedPreview !== undefined} onOpenChange={handlePreviewClose}>
 				<DialogContent className="w-full border-none bg-transparent p-0 shadow-none sm:max-w-xl">
 					<DialogHeader className="sr-only">
 						<DialogTitle>Image preview</DialogTitle>

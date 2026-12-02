@@ -15,6 +15,7 @@ import {
 	type SwitcherStore,
 } from "@/components/layout/merchant-context-switcher";
 import { clearLocationCookie, locationCookieName } from "@/contexts/tenancy/lib/tenant/location";
+import { TENANT_ROLE_LABELS } from "@/contexts/tenancy/lib/tenant/role-labels";
 import { membershipFixture, renderWithAuthorization, TEST_ORG_SLUG } from "@/testing/authorization";
 import { testEnvelope } from "@/testing/envelope";
 import { contextQueryState, tenantContextFixture, STORE_A_LOCATION, STORE_B_LOCATION, TWO_STORE_CONTEXT, type ContextQueryState } from "@/testing/tenant-context";
@@ -123,6 +124,19 @@ describe("MerchantContextSwitcher", () => {
 		expect(trigger.textContent).toContain("Acme Coffee");
 	});
 
+	it("names the member's role on the trigger when they hold no location of the store", () => {
+		const noLocations = tenantContextFixture({ locations: [], locationScopeType: "SELECTED", locationIds: [] });
+		contextQuery.mockReturnValue(contextQueryState(noLocations));
+		renderWithAuthorization(
+			inSidebar(<MerchantContextSwitcher memberships={[OWNER]} hasMoreStores={false} tenantSlug={TEST_ORG_SLUG} onStoreChange={vi.fn<(slug: string) => void>()} />),
+			{ role: "CASHIER", tenantContext: { initialLocationId: null, initialTenantContext: testEnvelope(noLocations) } },
+		);
+
+		expect(screen.getByRole("button", { name: /, Switch store or location$/u }).textContent).toContain(
+			`${noLocations.tenant.displayName}, ${TENANT_ROLE_LABELS[noLocations.membership.role]}, Switch`,
+		);
+	});
+
 	it("switches location from the menu and remembers it for the server", () => {
 		renderSwitcher([OWNER], null);
 		expect(screen.getByRole("button", { name: "Acme Coffee, All locations, Switch store or location" })).toBeTruthy();
@@ -161,6 +175,20 @@ describe("MerchantContextSwitcher", () => {
 		renderSwitcher([OWNER], null);
 		fireEvent.click(within(openMenu()).getByRole("menuitem", { name: "Manage locations" }));
 		expect(push).toHaveBeenCalledWith(`/t/${TEST_ORG_SLUG}/settings/locations`);
+	});
+
+	it("asks to select a store, lists no locations and offers no location settings before a store is known", () => {
+		contextQuery.mockReturnValue(contextQueryState(undefined));
+		renderWithAuthorization(
+			inSidebar(<MerchantContextSwitcher memberships={[OWNER]} hasMoreStores={false} tenantSlug={undefined} onStoreChange={vi.fn<(slug: string) => void>()} />),
+			{ role: undefined },
+		);
+
+		const trigger = screen.getByRole("button", { name: /, Switch store or location$/u });
+		expect(trigger.textContent).toContain("Select a store");
+		const menu = openMenu();
+		expect(within(menu).queryAllByRole("menuitemradio")).toHaveLength(0);
+		expect(within(menu).queryByRole("menuitem", { name: "Manage locations" })).toBeNull();
 	});
 
 	it("shows a single-location member's only location, checked", () => {

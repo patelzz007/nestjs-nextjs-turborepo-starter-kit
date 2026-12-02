@@ -30,6 +30,7 @@ import CircleCheckIcon from "lucide-react-native/icons/circle-check";
 import ScanQrCodeIcon from "lucide-react-native/icons/scan-qr-code";
 import * as React from "react";
 import { Text, View } from "react-native";
+import { z } from "zod";
 
 import { errorMessageOf } from "../../lib/error-messages";
 import { useToast } from "../../features/toast/facade";
@@ -50,11 +51,18 @@ import { useTillApi } from "./use-till-api";
 type CounterStep =
 	| { readonly step: "ready" }
 	| { readonly step: "preview"; readonly code: RedemptionCode; readonly preview: RedemptionPreviewResponse }
-	| { readonly step: "redeemed"; readonly receipt: RedemptionCheckoutResponse }
+	/** The receipt, with the send that redeemed it (its request and answer) shown under it. */
+	| { readonly step: "redeemed"; readonly receipt: RedemptionCheckoutResponse; readonly exchange: ApiExchange }
 	/** Saved on the till for the connection (6.4): its key, so the step follows that redemption when it is sent. */
 	| { readonly step: "queued"; readonly idempotencyKey: string };
 
 const READY: CounterStep = { step: "ready" };
+
+/**
+ * A failed till call as the API client reports it: always an Error. Anything else is a bug, and goes on up as the
+ * parse error.
+ */
+const TillCallFailureSchema = z.instanceof(Error);
 
 /** Both scanners' words at the counter. */
 const SCANNER_LABELS: Partial<QrScannerLabels> = { ...TILL_SCANNER_LABELS, title: TILL_COPY.scanCustomer };
@@ -78,8 +86,8 @@ export function TillCounterBody({ terminal }: TillCounterProps): React.JSX.Eleme
 	}, []);
 	// The redemption's own request and answer, shown under its step (the receipt, or the failed checkout).
 	const [redeemExchange, setRedeemExchange] = React.useState<ApiExchange | null>(null);
-	const showReceipt = React.useCallback((receipt: RedemptionCheckoutResponse): void => {
-		setCounter({ step: "redeemed", receipt });
+	const showReceipt = React.useCallback((receipt: RedemptionCheckoutResponse, sent: ApiExchange): void => {
+		setCounter({ step: "redeemed", receipt, exchange: sent });
 	}, []);
 	const startOver = React.useCallback((): void => {
 		setRedeemExchange(null);
@@ -104,8 +112,7 @@ export function TillCounterBody({ terminal }: TillCounterProps): React.JSX.Eleme
 			// The redemption the counter shows as saved went through: its receipt, with the send that did it under it
 			// (not the attempt that got no answer).
 			if (shownQueuedKey.current === request.idempotencyKey) {
-				setRedeemExchange(checkoutExchange(terminal.credentials, request, { ok: true, body: response }));
-				setCounter({ step: "redeemed", receipt });
+				setCounter({ step: "redeemed", receipt, exchange: checkoutExchange(terminal.credentials, request, { ok: true, body: response }) });
 			}
 		},
 		[terminal.credentials, toast],
@@ -162,7 +169,7 @@ export function TillCounterBody({ terminal }: TillCounterProps): React.JSX.Eleme
 			return (
 				<View className="gap-4">
 					<Receipt receipt={shown.receipt} onNext={startOver} />
-					{redeemExchange === null ? null : <TillApiExchange exchange={redeemExchange} title={TILL_COPY.checkoutExchangeTitle} testID="till-checkout-exchange" />}
+					<TillApiExchange exchange={shown.exchange} title={TILL_COPY.checkoutExchangeTitle} testID="till-checkout-exchange" />
 				</View>
 			);
 	}
@@ -193,10 +200,9 @@ function CodeEntry({ till, credentials, onChecked, onExchange }: CodeEntryProps)
 				const preview = await till.validate.mutate(code);
 				onExchange(validateExchange(credentials, code, { ok: true, body: preview }));
 				onChecked(code, preview.data);
-			} catch (error: unknown) {
-				if (error instanceof Error) {
-					onExchange(validateExchange(credentials, code, { ok: false, error }));
-				}
+			} catch (caught: unknown) {
+				const error = TillCallFailureSchema.parse(caught);
+				onExchange(validateExchange(credentials, code, { ok: false, error }));
 				throw error;
 			}
 		},
@@ -295,7 +301,7 @@ interface CheckoutProps {
 	readonly credentials: PairedTerminal["credentials"];
 	readonly code: RedemptionCode;
 	readonly preview: RedemptionPreviewResponse;
-	readonly onRedeemed: (receipt: RedemptionCheckoutResponse) => void;
+	readonly onRedeemed: (receipt: RedemptionCheckoutResponse, sent: ApiExchange) => void;
 	/** What the redeem call sent and what came back, success or not. */
 	readonly onExchange: (exchange: ApiExchange) => void;
 	readonly onCancel: () => void;
@@ -307,7 +313,7 @@ interface CheckoutProps {
 
 /** What a redeem press came to: redeemed now, kept for the connection, or not kept (the queue is full). */
 type CheckoutOutcome =
-	| { readonly kind: "redeemed"; readonly receipt: RedemptionCheckoutResponse }
+	| { readonly kind: "redeemed"; readonly receipt: RedemptionCheckoutResponse; readonly sent: ApiExchange }
 	| { readonly kind: "queued"; readonly idempotencyKey: string }
 	| { readonly kind: "queueFull" };
 
@@ -324,13 +330,11 @@ function Checkout({ till, credentials, code, preview, onRedeemed, onExchange, on
 			const request = { idempotencyKey, billTotalMinor, currency, codes: [code] };
 			try {
 				const receipt = await till.checkout.mutate(request);
-				onExchange(checkoutExchange(credentials, request, { ok: true, body: receipt }));
 				idempotencyKeys.spend();
-				return { kind: "redeemed", receipt: receipt.data };
-			} catch (error: unknown) {
-				if (!(error instanceof Error)) {
-					throw error;
-				}
+				return { kind: "redeemed", receipt: receipt.data, sent: checkoutExchange(credentials, request, { ok: true, body: receipt }) };
+			} catch (caught: unknown) {
+				// The API client rejects with an Error; anything else is a bug and goes on up (as the parse error).
+				const error = TillCallFailureSchema.parse(caught);
 				onExchange(checkoutExchange(credentials, request, { ok: false, error }));
 				// No answer at all (no connection): kept with its key, sent when the connection is back (6.4).
 				if (!wasUnanswered(error)) {
@@ -345,7 +349,7 @@ function Checkout({ till, credentials, code, preview, onRedeemed, onExchange, on
 		},
 		onSuccess: (outcome: CheckoutOutcome): void => {
 			if (outcome.kind === "redeemed") {
-				onRedeemed(outcome.receipt);
+				onRedeemed(outcome.receipt, outcome.sent);
 			} else if (outcome.kind === "queued") {
 				onQueued(outcome.idempotencyKey);
 			}

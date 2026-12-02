@@ -5,7 +5,7 @@ import { API_VERSION_PREFIX } from "@workspace/shared";
 
 import { SEED_TEAM_INVITE_TOKEN_KL_ALICE, TENANT_SEED_IDS } from "../prisma/seed/tenants";
 import { getApiConfig } from "../src/config/api-config";
-import { createE2eApp, login, mutationHeaders } from "./e2e-helpers";
+import { createE2eApp, login, mutationHeaders, renewSeedTeamInvitation } from "./e2e-helpers";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const ORG_ID = TENANT_SEED_IDS.klTenant;
@@ -52,6 +52,7 @@ describe("Team invite acceptance by an existing account (e2e)", () => {
 		}
 		inviteeId = String(user.id);
 		invitation = row;
+		await renewSeedTeamInvitation(pool, ORG_ID, INVITEE_EMAIL);
 	});
 
 	afterAll(async () => {

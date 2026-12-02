@@ -84,6 +84,9 @@ describe("renderFrame", () => {
 		expect(text).toContain("1/21  api");
 		expect(text).toContain("login.handler.spec.ts");
 		expect(text).toContain("1 file · 14 tests");
+		// Counted, but no package has printed yet: the bar shows with no package name after it.
+		const counted = applyLine(startCheck(waitingCheck("test", "Unit tests", "test"), 2000), "   • Running test in 21 packages", NOW);
+		expect(frame([counted]).join("\n")).toMatch(/0\/21 +3\.0s/u);
 	});
 
 	it("shows a fixed note, and no package row for a check without packages", () => {
@@ -307,6 +310,16 @@ describe("renderSummary", () => {
 	it("shows the run's records", () => {
 		expect(renderSummary({ ...view, records: ["★ New best time, 1m 00s (was 1m 40s)", "● 3 green runs in a row"] }).join("\n")).toMatch(/New best time[\s\S]*3 green runs/u);
 		expect(renderSummary(view).join("\n")).not.toContain("★");
+	});
+
+	it("puts the files with a time before the ones without, whichever order they finished in", () => {
+		const untimed = { file: "src/untimed.spec.ts", passed: true, tests: 1, durationMs: undefined, workspace: "web" };
+		const timed = { file: "src/timed.spec.ts", passed: true, tests: 1, durationMs: 30, workspace: "web" };
+		const checks = [{ ...finished, slowest: [untimed, timed, untimed] }];
+
+		const text = renderSummary({ ...view, checks }).join("\n");
+
+		expect(text.indexOf("src/timed.spec.ts")).toBeLessThan(text.indexOf("src/untimed.spec.ts"));
 	});
 
 	it("leaves the slowest out when nothing was timed", () => {

@@ -12,7 +12,6 @@ import {
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 
@@ -97,6 +96,7 @@ export function ConditionRow({ id, index, condition, groupKeys, onReplace, onRem
 }
 
 interface RuleCardProps<TRule extends FlagRuleInput> {
+	readonly rule: TRule;
 	readonly index: number;
 	readonly rules: readonly TRule[];
 	readonly onChange: (rules: TRule[]) => void;
@@ -104,9 +104,26 @@ interface RuleCardProps<TRule extends FlagRuleInput> {
 	readonly valueChoice: ValueChoice<TRule> | undefined;
 }
 
+interface RuleValueFieldProps<TRule extends FlagRuleInput> {
+	readonly id: string;
+	readonly rule: TRule;
+	readonly valueChoice: ValueChoice<TRule>;
+	readonly onChange: (rule: TRule) => void;
+}
+
+/** A config rule's value: which of the config's named values the subjects it lets in get. */
+function RuleValueField<TRule extends FlagRuleInput>({ id, rule, valueChoice, onChange }: RuleValueFieldProps<TRule>): React.JSX.Element {
+	const setValue = React.useCallback(
+		(name: string): void => {
+			onChange(valueChoice.set(rule, name));
+		},
+		[onChange, rule, valueChoice],
+	);
+	return <OptionSelectField id={id} label="They get" value={valueChoice.of(rule)} options={valueChoice.names} onChange={setValue} />;
+}
+
 /** One rule: its name, order, conditions, share and (a config's) value. */
-function RuleCard<TRule extends FlagRuleInput>({ index, rules, onChange, groupKeys, valueChoice }: RuleCardProps<TRule>): React.JSX.Element | null {
-	const rule = rules.at(index);
+function RuleCard<TRule extends FlagRuleInput>({ rule, index, rules, onChange, groupKeys, valueChoice }: RuleCardProps<TRule>): React.JSX.Element {
 	const [nextAttribute, setNextAttribute] = React.useState<ConditionAttribute>("FLAG_GROUP");
 	// With no groups yet, a group condition starts empty and the form asks for one before saving.
 	const [firstGroup = ""] = groupKeys;
@@ -118,9 +135,7 @@ function RuleCard<TRule extends FlagRuleInput>({ index, rules, onChange, groupKe
 	);
 	const setName = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
-			if (rule !== undefined) {
-				update({ ...rule, name: event.target.value });
-			}
+			update({ ...rule, name: event.target.value });
 		},
 		[rule, update],
 	);
@@ -135,52 +150,32 @@ function RuleCard<TRule extends FlagRuleInput>({ index, rules, onChange, groupKe
 	}, [index, onChange, rules]);
 	const replaceCondition = React.useCallback(
 		(conditionIndex: number, next: ConditionInput): void => {
-			if (rule !== undefined) {
-				update({ ...rule, conditions: rule.conditions.map((existing, position) => (position === conditionIndex ? next : existing)) });
-			}
+			update({ ...rule, conditions: rule.conditions.map((existing, position) => (position === conditionIndex ? next : existing)) });
 		},
 		[rule, update],
 	);
 	const removeCondition = React.useCallback(
 		(conditionIndex: number): void => {
-			if (rule !== undefined) {
-				update({ ...rule, conditions: rule.conditions.filter((_existing, position) => position !== conditionIndex) });
-			}
+			update({ ...rule, conditions: rule.conditions.filter((_existing, position) => position !== conditionIndex) });
 		},
 		[rule, update],
 	);
 	const addCondition = React.useCallback((): void => {
-		if (rule !== undefined) {
-			update({ ...rule, conditions: [...rule.conditions, emptyCondition(nextAttribute, firstGroup)] });
-		}
+		update({ ...rule, conditions: [...rule.conditions, emptyCondition(nextAttribute, firstGroup)] });
 	}, [firstGroup, nextAttribute, rule, update]);
 	const setRollout = React.useCallback(
 		(rollout: RolloutInput): void => {
-			if (rule !== undefined) {
-				update({ ...rule, rollout });
-			}
+			update({ ...rule, rollout });
 		},
 		[rule, update],
 	);
-	const setValue = React.useCallback(
-		(name: string): void => {
-			if (rule !== undefined && valueChoice !== undefined) {
-				update(valueChoice.set(rule, name));
-			}
-		},
-		[rule, update, valueChoice],
-	);
-	if (rule === undefined) {
-		return null;
-	}
 	const ruleId = `rule-${rule.id}`;
 	return (
 		<Card>
 			<CardContent className="flex flex-col gap-4 pt-6">
 				<div className="flex flex-wrap items-end gap-2">
 					<div className="min-w-56 flex-1 space-y-1.5">
-						<Label htmlFor={`${ruleId}-name`}>{`Rule ${String(index + 1)}`}</Label>
-						<Input id={`${ruleId}-name`} value={rule.name} onChange={setName} />
+						<Input id={`${ruleId}-name`} label={`Rule ${String(index + 1)}`} value={rule.name} onChange={setName} />
 					</div>
 					<Button type="button" variant="ghost" size="icon" aria-label="Move up" disabled={index === 0} onClick={moveUp}>
 						<ArrowUp className="size-4" />
@@ -223,9 +218,7 @@ function RuleCard<TRule extends FlagRuleInput>({ index, rules, onChange, groupKe
 					</div>
 				</fieldset>
 				<RolloutEditor id={`${ruleId}-rollout`} rollout={rule.rollout} onChange={setRollout} />
-				{valueChoice === undefined ? null : (
-					<OptionSelectField id={`${ruleId}-value`} label="They get" value={valueChoice.of(rule)} options={valueChoice.names} onChange={setValue} />
-				)}
+				{valueChoice === undefined ? null : <RuleValueField id={`${ruleId}-value`} rule={rule} valueChoice={valueChoice} onChange={update} />}
 			</CardContent>
 		</Card>
 	);
@@ -240,7 +233,7 @@ export function RuleListEditor<TRule extends FlagRuleInput>({ rules, onChange, g
 		<div className="flex flex-col gap-4">
 			{rules.length === 0 ? <p className="text-sm text-muted-foreground">No rules: everyone gets the code default.</p> : null}
 			{rules.map((rule, index): React.JSX.Element => (
-				<RuleCard key={rule.id} index={index} rules={rules} onChange={onChange} groupKeys={groupKeys} valueChoice={valueChoice} />
+				<RuleCard key={rule.id} rule={rule} index={index} rules={rules} onChange={onChange} groupKeys={groupKeys} valueChoice={valueChoice} />
 			))}
 			<div>
 				<Button type="button" variant="outline" onClick={addRule}>

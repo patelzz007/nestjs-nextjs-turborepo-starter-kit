@@ -41,15 +41,12 @@ import { ConsumerClaimsApplicationService } from "./application/services/consume
 import { ClaimCodesAdapter } from "./infrastructure/adapters/claim-codes.adapter";
 import { UuidClaimIdGenerator } from "./infrastructure/adapters/uuid-claim-id.generator";
 import { ClaimsRegistrations } from "./infrastructure/claims-registrations";
-import { ClaimsQueueModule } from "./infrastructure/queue/claims-queue.module";
+import { claimsQueueImports } from "./infrastructure/queue/claims-queue.wiring";
 import { ClaimsScopeFactory } from "./infrastructure/persistence/claims-scope.factory";
 import { PrismaClaimReadRepository } from "./infrastructure/persistence/prisma-claims.read-repository";
 import { ConsumerClaimsController } from "./presentation/http/consumer-claims.controller";
 import { LegacyRewardNoticesCron } from "./presentation/jobs/legacy-reward-notices.cron";
 import { SignupSuccessNoticesCron } from "./presentation/jobs/signup-success-notices.cron";
-
-// Queue wiring is decided at load time from the validated config (parsed by main.ts first).
-const claimsQueueImports = getApiConfig().messaging.redisUrl !== undefined ? [ClaimsQueueModule] : [];
 
 /**
  * The claims context: a customer's claim of a reward (OTP, the claim with its stock reservation, the
@@ -59,7 +56,16 @@ const claimsQueueImports = getApiConfig().messaging.redisUrl !== undefined ? [Cl
  * transaction), mounted by `app.module.ts` only.
  */
 @Module({
-	imports: [PrismaModule, OutboxModule, UnitOfWorkModule, SystemCommandModule, NotificationsModule, TenantAccessModule, ...claimsQueueImports],
+	imports: [
+		PrismaModule,
+		OutboxModule,
+		UnitOfWorkModule,
+		SystemCommandModule,
+		NotificationsModule,
+		TenantAccessModule,
+		// Queue wiring is decided at load time from the validated config (parsed by main.ts first).
+		...claimsQueueImports(getApiConfig().messaging.redisUrl),
+	],
 	controllers: [ConsumerClaimsController],
 	providers: [
 		{

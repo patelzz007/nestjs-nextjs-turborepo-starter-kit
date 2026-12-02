@@ -31,6 +31,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import * as React from "react";
 import { ROUTE_PREFIXES, ROUTES } from "@/lib/routes";
 import { showsClaimFlow } from "@/contexts/rewards/lib/claim-hold";
+import { isLowStock } from "@/contexts/rewards/lib/reward-stock";
 
 export interface RewardDetailViewProps {
 	readonly rewardId: string;
@@ -48,8 +49,6 @@ export interface RewardDetailViewProps {
 const DAY_MS = 86_400_000;
 /** An offer ending within this many days is flagged "Ending soon". */
 const ENDING_SOON_DAYS = 3;
-/** Stock at or below this share of the total is flagged "Almost gone". */
-const LOW_STOCK_SHARE = 0.2;
 /** How often the page re-reads stock and re-checks the clock. */
 const REFRESH_INTERVAL_MS = 60_000;
 
@@ -129,7 +128,7 @@ export function RewardDetailView({ rewardId, initialReward, detailPathPrefix = R
 	// A unit already held stays claimable: the hold was taken while the customer's tier reached the reward.
 	const isLocked = isRewardLockedFor(reward, viewerTier) && !holdingUnit;
 	const isExpired = claimBlockReason === "expired";
-	const isLowStock = !isSoldOut && reward.quantityTotal > 0 && reward.quantityRemaining / reward.quantityTotal <= LOW_STOCK_SHARE;
+	const isLow = isLowStock(reward.quantityRemaining, reward.quantityTotal);
 	const timeLeft = isExpired ? null : describeTimeLeft(reward.expiryDate, nowMs);
 	const isEndingSoon = timeLeft !== null && Math.ceil((reward.expiryDate - nowMs) / DAY_MS) <= ENDING_SOON_DAYS;
 	const { locale } = PLATFORM_DISPLAY_REGION;
@@ -167,7 +166,7 @@ export function RewardDetailView({ rewardId, initialReward, detailPathPrefix = R
 							{hasTierMark(reward, viewerTier) ? <TierBadge tier={reward.minimumTier} locked={isLocked} /> : null}
 							{isSoldOut ? <Badge variant="destructive-light">Sold out</Badge> : null}
 							{isExpired ? <Badge variant="destructive-light">Expired</Badge> : null}
-							{isLowStock ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Almost gone</Badge> : null}
+							{isLow ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Almost gone</Badge> : null}
 							{isEndingSoon ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Ending soon</Badge> : null}
 						</div>
 						<h1 className="mt-3 text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-3xl">{reward.title}</h1>

@@ -98,7 +98,7 @@ indexLabels(menu);
 const MAINS_PATH: readonly string[] = ["food", "food.mains"];
 const ROOT_PATH: readonly string[] = [];
 
-function labelOf(entry: string): string {
+export function labelOf(entry: string): string {
 	return LABELS.get(entry) ?? entry;
 }
 

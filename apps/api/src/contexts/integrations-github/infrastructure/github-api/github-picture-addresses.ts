@@ -12,7 +12,7 @@
 // the picture then, with that reader's own GitHub token, so GitHub still
 // decides who sees it.
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { API_VERSION_PREFIX, apiRoutes, githubAttachmentIdOf, type GithubRepositoryFile } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
@@ -21,7 +21,7 @@ import { isSignedUploadLink, type BodyImageLink } from "./github-body-images";
 
 @Injectable()
 export class GithubPictureAddresses {
-	public constructor(private readonly config: TypedConfigService) {}
+	public constructor(@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "http">) {}
 
 	/** Where the app loads each picture of a body: the API's address for the two kinds above, GitHub's own for the rest. */
 	public readonly linkFor: BodyImageLink = (src: string, nodeId: string): string => {

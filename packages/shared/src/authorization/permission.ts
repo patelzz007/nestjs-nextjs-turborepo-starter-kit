@@ -508,11 +508,8 @@ export function parsePermissionSlug(slug: string): PermissionPair | null {
 	if (match === null) {
 		return null;
 	}
-	const resourcePart = match.at(1);
-	const actionPart = match.at(2);
-	if (resourcePart === undefined || actionPart === undefined) {
-		return null;
-	}
+	// Both groups are required by the pattern, so a match always carries them.
+	const [, resourcePart = "", actionPart = ""] = match;
 	const parsed = PermissionPairSchema.safeParse({ action: actionPart.toUpperCase(), resource: resourcePart.toUpperCase() });
 	return parsed.success ? parsed.data : null;
 }

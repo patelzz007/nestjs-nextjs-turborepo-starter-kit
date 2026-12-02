@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { FlagExposureRow, MetricEventRow } from "../flag-projections";
-import { PgInboxStore, type SqlParameter, type SqlPool, type SqlPoolClient, type SqlResult, type SqlRow } from "../pg-inbox-store";
+import { PgInboxStore } from "../pg-inbox-store";
+import { RecordingPool, result } from "./recording-pool";
 
 // The feature flag analytics SQL of `PgInboxStore` (ADR 087), against a recording pool: which statements run, in
 // which transaction, under which lock, and how their rows are read. The SQL itself runs against Postgres in
@@ -14,53 +15,6 @@ const NOW = 1_800_000_000_000;
 const DAY = 1_799_971_200_000;
 const GRACE_MS = 86_400_000;
 const BATCH = 500;
-
-interface Statement {
-	readonly text: string;
-	readonly values: readonly SqlParameter[];
-}
-
-function result(rows: readonly SqlRow[], rowCount: number | null = rows.length): SqlResult {
-	return { rows, rowCount };
-}
-
-/** A pool that records every statement and answers by the first matching rule (else no rows). */
-class RecordingPool implements SqlPool {
-	public readonly statements: Statement[] = [];
-	public readonly released: (Error | undefined)[] = [];
-	public lockFree = true;
-	public failOn: string | null = null;
-	public failRollback = false;
-	public answers: { readonly match: string; readonly result: SqlResult }[] = [];
-
-	public query(text: string, values: SqlParameter[] = []): Promise<SqlResult> {
-		this.statements.push({ text, values });
-		if (text.includes("pg_try_advisory_xact_lock")) {
-			return Promise.resolve(result([{ locked: this.lockFree }]));
-		}
-		if (this.failOn !== null && text.includes(this.failOn)) {
-			return Promise.reject(new Error(`failed: ${this.failOn}`));
-		}
-		if (this.failRollback && text === "ROLLBACK") {
-			return Promise.reject(new Error("connection reset"));
-		}
-		const answer = this.answers.find((candidate) => text.includes(candidate.match));
-		return Promise.resolve(answer?.result ?? result([], 0));
-	}
-
-	public connect(): Promise<SqlPoolClient> {
-		return Promise.resolve({
-			query: (text: string, values?: SqlParameter[]): Promise<SqlResult> => this.query(text, values),
-			release: (destroy?: Error): void => {
-				this.released.push(destroy);
-			},
-		});
-	}
-
-	public texts(): readonly string[] {
-		return this.statements.map((statement) => statement.text.trim().split(/\s+/u).slice(0, 3).join(" "));
-	}
-}
 
 describe("PgInboxStore — feature flag analytics", () => {
 	it("purges one bounded batch under the ledger's lock, and reports a held lock without deleting", async () => {

@@ -2,9 +2,9 @@
  * One `pnpm tools dev:timing` run (plan §19.1): optionally reset to cold, spawn
  * `pnpm dev`, measure phases A–D, then stop the whole process group and wait
  * until every port is free again. The measuring itself lives in
- * `measure.mjs`; this file only owns processes and the file system, which is
- * why it is the one part exercised by running the tool, not by unit tests
- * (no test spawns the real stack).
+ * `measure.ts`; this file only owns processes and the file system. Its test
+ * (`__tests__/run-dev-timing.test.ts`) fakes both, so no test spawns the real
+ * stack; running the tool is what proves the real one.
  */
 import { exec, spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
@@ -33,6 +33,7 @@ import {
 import { apiBootMeasurement, measureDownload, measureReadiness } from "./measure.ts";
 import { readLaunchAssetUrl } from "./probes.ts";
 import { signIn } from "./session.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 
 const execAsync = promisify(exec);
 
@@ -178,7 +179,6 @@ export async function runDevTiming({
 	}
 
 	const now = (): number => performance.now();
-	const sleep = (ms: number): Promise<void> => delay(ms);
 	const measurements: Measurement[] = [];
 	const errors: string[] = [];
 	const recorder = new ApiBootRecorder(now);
@@ -215,7 +215,7 @@ export async function runDevTiming({
 			timeoutMs: READY_TIMEOUT_MS,
 			pollIntervalMs: POLL_INTERVAL_MS,
 			now,
-			sleep,
+			sleep: delay,
 			signal: AbortSignal.any([stackExited.signal, signal]),
 		});
 		measurements.push(...readiness.measurements);
@@ -223,7 +223,7 @@ export async function runDevTiming({
 		try {
 			measurements.push(apiBootMeasurement({ compiledAt: recorder.compiledAt, readyAt: readiness.readyAt.get("api") }));
 		} catch (error) {
-			errors.push(`phase ${PHASES.apiBoot.id}: ${error instanceof Error ? error.message : String(error)}`);
+			errors.push(`phase ${PHASES.apiBoot.id}: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}`);
 		}
 
 		// Mailpit keeps every email under its real recipient (the API ignores EMAIL_TEST_TO with Mailpit).
@@ -237,7 +237,7 @@ export async function runDevTiming({
 				sessions.set(sessionKey, cookie);
 				measurements.push(await measureDownload({ phase: PHASES.firstPageCompile.id, target: page.id, url: localUrl(page.port, page.path), headers: { cookie }, now }));
 			} catch (error) {
-				errors.push(`phase ${PHASES.firstPageCompile.id} (${page.id}): ${error instanceof Error ? error.message : String(error)}`);
+				errors.push(`phase ${PHASES.firstPageCompile.id} (${page.id}): ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}`);
 			}
 		}
 
@@ -247,13 +247,13 @@ export async function runDevTiming({
 			const bundleUrl = await readLaunchAssetUrl(localUrl(METRO_PORT, METRO_MANIFEST_PATH), METRO_MANIFEST_HEADERS);
 			measurements.push(await measureDownload({ phase: PHASES.firstMetroBundle.id, target: "mobile-ios", url: bundleUrl, now }));
 		} catch (error) {
-			errors.push(`phase ${PHASES.firstMetroBundle.id}: ${error instanceof Error ? error.message : String(error)}`);
+			errors.push(`phase ${PHASES.firstMetroBundle.id}: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}`);
 		}
 	} catch (error) {
 		errors.push(
 			signal.aborted
-				? `run interrupted: ${signal.reason instanceof Error ? signal.reason.message : String(signal.reason)}`
-				: `phase ${PHASES.coldDev.id}: ${error instanceof Error ? error.message : String(error)}`,
+				? `run interrupted: ${caughtMessage(CaughtErrorSchema.safeParse(signal.reason), String(signal.reason))}`
+				: `phase ${PHASES.coldDev.id}: ${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}`,
 		);
 	} finally {
 		signal.removeEventListener("abort", stopRequested);

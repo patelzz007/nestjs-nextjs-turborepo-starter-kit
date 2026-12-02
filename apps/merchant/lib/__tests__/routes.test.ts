@@ -72,6 +72,8 @@ describe("tenantRoutes", () => {
 	it("encodes dynamic segments so an id cannot escape its segment", () => {
 		expect(TENANT_ROUTES.rewards.detail("a/b?c")).toBe("/rewards/a%2Fb%3Fc");
 		expect(TENANT_ROUTES.rewards.edit("a/b?c")).toBe("/rewards/a%2Fb%3Fc/edit");
+		expect(TENANT_ROUTES.webhooks.detail("a/b?c")).toBe("/webhooks/a%2Fb%3Fc");
+		expect(TENANT_ROUTES.webhooks.edit("a/b?c")).toBe("/webhooks/a%2Fb%3Fc/edit");
 		expect(tenantRoot("a/b")).toBe("/t/a%2Fb");
 	});
 });

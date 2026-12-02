@@ -1,7 +1,7 @@
 import { epochMs, type EpochMs, type PlatformEventId, type PlatformEventInput } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { systemActor } from "../../../application/actor-context";
+import { systemActor, type ActorContext } from "../../../application/actor-context";
 import { InTransactionEventRegistry } from "../../../application/events/in-transaction-event-registry";
 import { IntegrationEventMapperRegistry } from "../../../application/events/integration-event-mapper";
 import type { TransactionalEventCollector } from "../../../application/events/transactional-event-collector";
@@ -142,5 +142,24 @@ describe("PrismaUnitOfWork", () => {
 		await unitOfWork(trace, runner).runSystemOperation("outbox.enqueue", actor, (): Promise<string> => Promise.resolve("ok"));
 
 		expect(runner.scopes).toEqual([{ context: systemRlsContext("outbox.enqueue", "user-1", "org-1"), reason: "Re-publish rewards" }]);
+	});
+
+	it("names the operation itself as the reason when a signed-in user's request runs it", async () => {
+		const trace: string[] = [];
+		const runner = new TracingRunner(trace);
+		const user: ActorContext = {
+			kind: "user",
+			userId: "user-2",
+			sessionId: "session-2",
+			tenantId: "org-2",
+			isSuperAdmin: false,
+			accessScope: "tenant",
+			impersonatorUserId: null,
+			request: { requestId: "corr-2", ip: null, userAgent: null, deviceLabel: null, endpoint: "POST /rewards" },
+		};
+
+		await unitOfWork(trace, runner).runSystemOperation("outbox.enqueue", user, (): Promise<string> => Promise.resolve("ok"));
+
+		expect(runner.scopes).toEqual([{ context: systemRlsContext("outbox.enqueue", "user-2", "org-2"), reason: "outbox.enqueue" }]);
 	});
 });

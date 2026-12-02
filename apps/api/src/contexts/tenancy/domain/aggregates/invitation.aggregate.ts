@@ -49,7 +49,8 @@ export interface TeamInvitePreconditions {
 
 /** The transition this unit of work made, for the repository's compare-and-set. */
 export type InvitationChange =
-	| { readonly kind: "issued"; readonly tokenHash: string; readonly createdByUserId: string }
+	/** A new invitation: always into a tenant (only a loaded legacy row can lack one). */
+	| { readonly kind: "issued"; readonly tenantId: string; readonly tokenHash: string; readonly createdByUserId: string }
 	| { readonly kind: "accepted"; readonly userId: string; readonly at: EpochMs }
 	| { readonly kind: "revoked"; readonly at: EpochMs }
 	| { readonly kind: "expired"; readonly at: EpochMs }
@@ -85,7 +86,7 @@ export class Invitation extends AggregateRoot<TenantsDomainEvent> {
 		const status = TenantInvitationStatusSchema.safeParse(state.status);
 		const role = MembershipRoleSchema.safeParse(state.intendedRole);
 		if (!kind.success || !status.success || !role.success) {
-			throw new CorruptAggregateStateError("tenant", state.id);
+			throw new CorruptAggregateStateError("invitation", state.id);
 		}
 		const scopeRows: readonly LocationScopeRow[] =
 			state.locationScopeType === "ALL_LOCATIONS"
@@ -167,7 +168,7 @@ export class Invitation extends AggregateRoot<TenantsDomainEvent> {
 		now: EpochMs,
 	): Invitation {
 		const invitation = new Invitation(id, tenantId, email, kind, null, "PENDING", role, scope, expiresAt, null, null, null);
-		invitation.change = { kind: "issued", tokenHash, createdByUserId };
+		invitation.change = { kind: "issued", tenantId, tokenHash, createdByUserId };
 		invitation.record(new InvitationStatusChanged(now, id, null, "PENDING"));
 		return invitation;
 	}

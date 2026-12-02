@@ -1,3 +1,4 @@
+import { itemAt } from "@workspace/shared";
 import type * as React from "react";
 
 import type { EmojiPickerEmoji } from "./data";
@@ -100,6 +101,19 @@ export function cellKey(section: string, id: string): string {
 	return `${section}\u0000${id}`;
 }
 
+/** One cell of the layout: its row and the emoji in it. */
+export interface LayoutCell {
+	readonly row: LayoutRow;
+	readonly emoji: EmojiPickerEmoji;
+}
+
+/** The cell at `position`, or `null` for a position the layout does not hold. */
+export function layoutCellAt(layout: EmojiPickerLayout, position: GridPosition): LayoutCell | null {
+	const row = layout.rows[position.row];
+	const emoji = row?.cells[position.col];
+	return row === undefined || emoji === undefined ? null : { row, emoji };
+}
+
 /** Places every section's header and rows at fixed offsets. */
 export function buildLayout(sections: readonly EmojiPickerSection[], columns: number, size: EmojiPickerSizeTokens): EmojiPickerLayout {
 	const layoutSections: LayoutSection[] = [];
@@ -167,8 +181,11 @@ export type MoveResult =
 	| { readonly kind: "release" }
 	| { readonly kind: "cell"; readonly position: GridPosition; readonly sectionId: string; readonly emojiId: string; readonly goalColumn: number | null };
 
+/** Stands in for a row index off the layout: no cells, at the top. */
+const NO_ROW: LayoutRow = { section: 0, top: 0, cells: [] };
+
 function rowLength(rows: readonly LayoutRow[], row: number): number {
-	return rows[row]?.cells.length ?? 0;
+	return itemAt(rows, row, NO_ROW).cells.length;
 }
 
 function isVertical(to: EmojiPickerMove): boolean {
@@ -181,7 +198,7 @@ function firstVisibleRow(input: MoveInput): number {
 	const { rows } = input.layout;
 	const offset = input.scrollTop + input.headerPx - 1;
 	const row = indexAt(rows, offset);
-	const top = rows[row]?.top ?? 0;
+	const { top } = itemAt(rows, row, NO_ROW);
 	return top < offset && row + 1 < rows.length ? row + 1 : row;
 }
 
@@ -190,11 +207,14 @@ interface Step {
 	readonly col: number;
 }
 
-function stepFrom(input: MoveInput, at: GridPosition): Step | null {
+/** A move taken one step from the highlighted cell (first, last and the first visible row are placed directly). */
+type StepMove = Exclude<EmojiPickerMove, "first" | "last" | "visible">;
+
+function stepFrom(input: MoveInput, to: StepMove, at: GridPosition): Step | null {
 	const { rows } = input.layout;
-	const col = isVertical(input.to) ? (input.goalColumn ?? at.col) : at.col;
+	const col = isVertical(to) ? (input.goalColumn ?? at.col) : at.col;
 	const lastRow = rows.length - 1;
-	switch (input.to) {
+	switch (to) {
 		case "next":
 			if (col + 1 < rowLength(rows, at.row)) {
 				return { row: at.row, col: col + 1 };
@@ -216,17 +236,7 @@ function stepFrom(input: MoveInput, at: GridPosition): Step | null {
 				return null;
 			}
 			return { row: Math.max(at.row - 1, 0), col };
-		case "first":
-		case "last":
-		case "visible":
-			return { row: at.row, col };
-		default:
-			return assertNeverMove(input.to);
 	}
-}
-
-function assertNeverMove(value: never): never {
-	throw new Error(`Unhandled emoji picker move: ${String(value)}`);
 }
 
 /** Where the highlight lands after one keyboard move. `null` when the grid is empty. */
@@ -245,7 +255,7 @@ export function moveActiveCell(input: MoveInput): MoveResult | null {
 		row = rows.length - 1;
 		col = rowLength(rows, row) - 1;
 	} else if (to !== "first" && input.at !== undefined) {
-		const step = stepFrom({ ...input, to }, input.at);
+		const step = stepFrom(input, to, input.at);
 		if (step === null) {
 			return { kind: "release" };
 		}

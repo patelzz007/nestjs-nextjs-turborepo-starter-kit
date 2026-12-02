@@ -42,7 +42,8 @@ const RATE_SECONDS = 5;
 const CARD_EDGES = 4;
 
 export function spinnerAt(frame: number): string {
-	return SPINNER_FRAMES.at(frame % SPINNER_FRAMES.length) ?? "";
+	// The modulo keeps the frame inside the list.
+	return [SPINNER_FRAMES.at(frame % SPINNER_FRAMES.length)].join("");
 }
 
 /** How wide a panel's rows may be in a terminal this wide: the scrollbar takes the rest. */
@@ -59,7 +60,8 @@ function bar(fraction: number, width: number): string {
 export function sparkline(values: readonly number[]): string {
 	const peak = values.reduce((highest, value) => Math.max(highest, value), 0);
 	const top = SPARK_LEVELS.length - 1;
-	return values.map((value) => (peak === 0 ? LOWEST_SPARK : (SPARK_LEVELS.at(Math.round((Math.max(value, 0) / peak) * top)) ?? LOWEST_SPARK))).join("");
+	// No value is above the peak or below zero, so the level is always one of SPARK_LEVELS.
+	return values.map((value) => (peak === 0 ? LOWEST_SPARK : [SPARK_LEVELS.at(Math.round((Math.max(value, 0) / peak) * top))].join(""))).join("");
 }
 
 function statusMark(check: CheckProgress, frame: number, tint: Tint): string {
@@ -104,7 +106,8 @@ function detail(check: CheckProgress): string {
 }
 
 function checkRow(check: CheckProgress, frame: number, nowMs: number, width: number, tint: Tint): string {
-	const elapsedMs = check.status === "running" ? nowMs - (check.startedAtMs ?? nowMs) : check.elapsedMs;
+	// A running check was started, so it has its start time.
+	const elapsedMs = check.status === "running" ? nowMs - Number(check.startedAtMs) : check.elapsedMs;
 	const time = check.status === "waiting" ? "" : formatDuration(elapsedMs);
 	const label = check.label.padEnd(LABEL_WIDTH);
 	const room = Math.max(width - INDENT.length - LABEL_WIDTH - time.length - "✓  ".length - 1, 0);
@@ -201,7 +204,8 @@ function panelRows(state: DashboardState, panel: Panel, height: number, width: n
 	const bars = scrollbar(state, panel, height, tint);
 	return Array.from({ length: height }, (_, offset) => {
 		const row = top + offset < panel.length ? panel.row(top + offset) : "";
-		return `${padVisible(row, rowWidth)} ${bars.at(offset) ?? " "}`;
+		// The scrollbar has one cell per row.
+		return `${padVisible(row, rowWidth)} ${[bars.at(offset)].join("")}`;
 	});
 }
 

@@ -46,12 +46,24 @@ function replaceLine(text: string, pattern: RegExp, replacement: (match: RegExpE
 
 /** The root package's `name` (the first `"name"` key, which is the top-level one). */
 export function renderRootPackageJson(current: string, identity: ProjectIdentity): string {
-	return replaceLine(current, /^(?<indent>\t| +)"name": "[^"]*",$/mu, (match) => `${match.groups?.indent ?? "\t"}"name": "${identity.slug}",`, "package.json");
+	return replaceLine(
+		current,
+		/^(?<indent>\t| +)"name": "[^"]*",$/mu,
+		(match) => `${IndentGroupsSchema.parse(match.groups).indent}"name": "${identity.slug}",`,
+		"package.json",
+	);
 }
 
 const COMPOSE_SERVICE_LINE = /^ {2}(?:# )?(?<service>[a-z][a-z0-9-]*):\s*$/u;
 const COMPOSE_CONTAINER_LINE = /^(?<lead>\s*(?:#\s*)?)container_name: \S+\s*$/u;
 const COMPOSE_NETWORK_NAME_LINE = /^(?<lead> {4})name: \S+-(?<network>[a-z0-9]+)\s*$/u;
+
+/* Each pattern's named groups; none is optional, so every match carries them all. */
+const IndentGroupsSchema = z.object({ indent: z.string() });
+const ServiceGroupsSchema = z.object({ service: z.string() });
+const ContainerGroupsSchema = z.object({ lead: z.string() });
+const NetworkGroupsSchema = z.object({ lead: z.string(), network: z.string() });
+const MobileNameGroupsSchema = z.object({ head: z.string(), tail: z.string() });
 
 /**
  * compose.yml: the Compose project name, every `container_name` (`<slug>-<service>`, commented-out
@@ -72,16 +84,17 @@ export function renderCompose(current: string, identity: ProjectIdentity): strin
 		}
 		const serviceMatch = COMPOSE_SERVICE_LINE.exec(line);
 		if (serviceMatch !== null) {
-			service = serviceMatch.groups?.service ?? null;
+			service = ServiceGroupsSchema.parse(serviceMatch.groups).service;
 			return line;
 		}
 		const container = COMPOSE_CONTAINER_LINE.exec(line);
 		if (container !== null && service !== null) {
-			return `${container.groups?.lead ?? ""}container_name: ${identity.slug}-${service}`;
+			return `${ContainerGroupsSchema.parse(container.groups).lead}container_name: ${identity.slug}-${service}`;
 		}
 		const network = inNetworks ? COMPOSE_NETWORK_NAME_LINE.exec(line) : null;
 		if (network !== null) {
-			return `${network.groups?.lead ?? ""}name: ${identity.slug}-${network.groups?.network ?? "infra"}`;
+			const { lead, network: name } = NetworkGroupsSchema.parse(network.groups);
+			return `${lead}name: ${identity.slug}-${name}`;
 		}
 		return line;
 	});
@@ -102,7 +115,10 @@ export function renderMobileAppConfig(current: string, identity: ProjectIdentity
 	return replaceLine(
 		current,
 		/^(?<head>\tMOBILE_APP_NAME: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(APP_NAME_MAX_LENGTH\)\.default\()"[^"]*"(?<tail>\),)$/mu,
-		(match) => `${match.groups?.head ?? ""}${JSON.stringify(identity.displayName)}${match.groups?.tail ?? ""}`,
+		(match) => {
+			const { head, tail } = MobileNameGroupsSchema.parse(match.groups);
+			return `${head}${JSON.stringify(identity.displayName)}${tail}`;
+		},
 		`${toolingConfig.folders.mobile}/build-env/app-config-env.ts`,
 	);
 }

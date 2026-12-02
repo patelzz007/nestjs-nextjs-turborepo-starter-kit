@@ -5,6 +5,7 @@
 // restricted to that step. Verification finishes on the web page the emailed
 // link opens (§10.4); afterwards a refresh turns the session into a full one.
 
+import { CaughtValueSchema } from "@workspace/shared";
 import * as React from "react";
 import { withRootGate } from "../../../runtime/root-navigator";
 
@@ -14,7 +15,7 @@ import { Button } from "@workspace/ui-native/components/button";
 import { TextLink } from "@workspace/ui-native/components/text-link";
 import { useRefreshSession, useSignOut } from "../../../contexts/identity";
 import { useApi } from "../../../lib/api-context";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 
 export const NOT_VERIFIED_YET_MESSAGE = "Your email isn't verified yet. Open the link we emailed you, then try again.";
 
@@ -42,18 +43,20 @@ function VerifyEmailScreen(): React.JSX.Element {
 		});
 	}, [refreshSession]);
 
+	// The button is off until the address is known, so there is one address to send to.
 	const resendLink = React.useCallback((): void => {
-		if (email === null) {
-			return;
-		}
-		setMessage(null);
-		resend
-			.mutateAsync({ email })
-			.then((): void => {
-				setMessage({ tone: "success", text: `We sent a new verification link to ${email}.` });
-			})
-			.catch((error: unknown): void => {
-				setMessage({ tone: "error", text: errorMessageOf(error instanceof Error ? error : null) });
+		[email]
+			.filter((address: string | null): address is string => address !== null)
+			.forEach((address: string): void => {
+				setMessage(null);
+				resend
+					.mutateAsync({ email: address })
+					.then((): void => {
+						setMessage({ tone: "success", text: `We sent a new verification link to ${address}.` });
+					})
+					.catch((error: unknown): void => {
+						setMessage({ tone: "error", text: errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)) });
+					});
 			});
 	}, [email, resend]);
 

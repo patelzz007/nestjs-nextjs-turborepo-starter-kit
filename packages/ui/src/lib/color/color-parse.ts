@@ -348,8 +348,9 @@ function readLabChannels(name: string, parts: readonly string[]): ReadChannels |
 }
 
 function readColorFunctionChannels(parts: readonly string[]): ReadChannels | null {
-	const [spaceName, ...values] = parts;
-	const target = spaceName === undefined ? undefined : RGB_SPACES.get(spaceName);
+	// The caller has checked the part count, so the space name is there.
+	const [spaceName = "", ...values] = parts;
+	const target = RGB_SPACES.get(spaceName);
 	if (target === undefined || parts.length !== COLOR_FUNCTION_PARTS) {
 		return null;
 	}

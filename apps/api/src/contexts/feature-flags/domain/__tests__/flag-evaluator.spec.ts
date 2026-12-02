@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CatalogIndex } from "../catalog/catalog-index";
 import { EMPTY_FLAG_CATALOG, type FlagCatalog } from "../catalog/flag-catalog";
 import { bucketOf, rolloutSeed } from "../evaluation/bucketing";
-import { NO_FACTS, type EvaluationSubject } from "../evaluation/evaluation-subject";
+import { NO_FACTS, unitIdOf, type EvaluationSubject } from "../evaluation/evaluation-subject";
 import { evaluateConfig, evaluateFlag, nextChangeAt, requiredAttributes } from "../evaluation/flag-evaluator";
 
 const NOW = 1_800_000_000_000;
@@ -158,6 +158,29 @@ describe("evaluateFlag", () => {
 		expect(check({ attribute: "LOCATION_ID", operator: "IN", values: [LOCATION] }, {})).toBe(true);
 	});
 
+	it("matches no version, permission or group condition it cannot know about, and reads their negations", () => {
+		const check = (condition: Condition, over: Partial<EvaluationSubject>): boolean =>
+			evaluateFlag("showcase", index({ flagRevisions: [{ key: "showcase", number: 1, rules: [rule(RULE_A, [condition], 100)] }] }), subject(over)).result.on;
+		expect(check({ attribute: "APP_VERSION", operator: "AT_LEAST", version: "2.0.0" }, { appVersion: null })).toBe(false);
+		expect(check({ attribute: "PERMISSION", operator: "HAS", permission: { action: "LIST", resource: "FEATURE_FLAG" } }, { facts: { ...NO_FACTS, permissions: null } })).toBe(
+			false,
+		);
+		expect(check({ attribute: "PERMISSION", operator: "LACKS", permission: { action: "LIST", resource: "FEATURE_FLAG" } }, { facts: { ...NO_FACTS, permissions: [] } })).toBe(
+			true,
+		);
+		expect(check({ attribute: "FLAG_GROUP", operator: "IN_GROUP", groupKey: "no-such-group" }, {})).toBe(false);
+	});
+
+	it("reads NOT_IN_GROUP as everyone outside the group", () => {
+		const catalog = index({
+			groups: [{ key: "staff", kind: "CONDITIONS", conditions: [{ attribute: "PLATFORM_STAFF", is: true }] }],
+			flagRevisions: [{ key: "showcase", number: 1, rules: [rule(RULE_A, [{ attribute: "FLAG_GROUP", operator: "NOT_IN_GROUP", groupKey: "staff" }], 100)] }],
+		});
+
+		expect(evaluateFlag("showcase", catalog, subject()).result.on).toBe(true);
+		expect(evaluateFlag("showcase", catalog, subject({ facts: { ...NO_FACTS, platformStaff: true } })).result.on).toBe(false);
+	});
+
 	it("works a scheduled rollout out from the clock", () => {
 		const scheduled: FlagRule = {
 			id: RULE_A,
@@ -253,5 +276,69 @@ describe("evaluateConfig", () => {
 		expect(decision.result.source).toBe("RULE");
 		const [first] = decision.trace;
 		expect(first).toMatchObject({ step: "EXPERIMENT", matched: false });
+	});
+
+	it("leaves a taking-part subject to the rules when no variant covers its bucket, or its variant names no value", () => {
+		const uncovered = index({
+			configRevisions: [{ key: "reward-claim-cta", number: 2, content }],
+			experiments: [{ id: EXPERIMENT, configKey: "reward-claim-cta", salt: "salt", trafficPercentage: 100, variants: [{ valueName: "bold", allocation: 0 }] }],
+		});
+		const unnamed = index({
+			configRevisions: [{ key: "reward-claim-cta", number: 2, content }],
+			experiments: [{ id: EXPERIMENT, configKey: "reward-claim-cta", salt: "salt", trafficPercentage: 100, variants: [{ valueName: "retired", allocation: 100 }] }],
+		});
+
+		for (const catalog of [uncovered, unnamed]) {
+			const decision = evaluateConfig("reward-claim-cta", catalog, subject({ app: "mobile" }));
+			expect(decision.result).toMatchObject({ source: "RULE", valueName: "bold", experimentId: null });
+			expect(decision.trace).toContainEqual(expect.objectContaining({ step: "EXPERIMENT", matched: false, detail: "Not taking part" }));
+		}
+	});
+
+	it("skips a partial rule when the subject has no id for the config's rollout unit", () => {
+		const partial = index({
+			configRevisions: [{ key: "reward-claim-cta", number: 2, content: { ...content, rules: [{ ...mobileBold, rollout: { kind: "FIXED", percentage: 50 } }] } }],
+		});
+		const decision = evaluateConfig("reward-claim-cta", partial, subject({ app: "mobile", userId: null }));
+
+		expect(decision.result.source).toBe("DEFAULT");
+		expect(decision.trace.find((step) => step.step === "RULE")?.detail).toContain("A share needs the subject's");
+	});
+
+	it("answers the code default for a matched rule whose value the revision no longer lists", () => {
+		const stale = index({ configRevisions: [{ key: "reward-claim-cta", number: 2, content: { ...content, rules: [{ ...mobileBold, valueName: "retired" }] } }] });
+
+		expect(evaluateConfig("reward-claim-cta", stale, subject({ app: "mobile" })).result).toMatchObject({ valueName: null, value: { emphasis: "standard" }, source: "RULE" });
+	});
+
+	it("lists the attributes a config's rules read, and finds the earliest scheduled change across flags and configs", () => {
+		const ramp = (at: number): FlagRule["rollout"] => ({
+			kind: "SCHEDULED",
+			steps: [
+				{ at: epochMs(NOW - 1), percentage: 0 },
+				{ at: epochMs(at), percentage: 100 },
+			],
+		});
+		const catalog = index({
+			flagRevisions: [{ key: "web-activity", number: 1, rules: [{ ...rule(RULE_A, [], 0), rollout: ramp(NOW + 50) }] }],
+			configRevisions: [{ key: "reward-claim-cta", number: 2, content: { ...content, rules: [{ ...mobileBold, rollout: ramp(NOW + 20) }] } }],
+		});
+
+		expect([...requiredAttributes(catalog, [], ["reward-claim-cta"])]).toStrictEqual(["APP"]);
+		const listed = index({
+			groups: [{ key: "beta", kind: "LIST", unit: "USER", members: [USER] }],
+			flagRevisions: [{ key: "showcase", number: 1, rules: [rule(RULE_A, [{ attribute: "FLAG_GROUP", operator: "IN_GROUP", groupKey: "beta" }], 100)] }],
+		});
+		expect([...requiredAttributes(listed, ["showcase"], [])]).toStrictEqual(["FLAG_GROUP"]);
+		expect(nextChangeAt(catalog, ["web-activity"], ["reward-claim-cta"], NOW)).toBe(NOW + 20);
+		expect(nextChangeAt(catalog, ["web-activity"], [], NOW)).toBe(NOW + 50);
+	});
+});
+
+describe("unitIdOf", () => {
+	it("reads the subject's id for each rollout unit", () => {
+		const who = subject({ deviceId: "device-1" });
+
+		expect([unitIdOf(who, "USER"), unitIdOf(who, "TENANT"), unitIdOf(who, "LOCATION"), unitIdOf(who, "DEVICE")]).toStrictEqual([USER, TENANT, LOCATION, "device-1"]);
 	});
 });

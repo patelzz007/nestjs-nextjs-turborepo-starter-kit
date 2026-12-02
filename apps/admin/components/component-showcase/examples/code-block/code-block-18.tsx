@@ -31,9 +31,12 @@ diff --git a/app/api/invites/route.ts b/app/api/invites/route.ts
  */
 const FILES: readonly CodeBlockPatchFile[] = parseUnifiedDiff(PATCH);
 
+/** Everything up to and including a path's last slash: what is left is the file's own name. */
+const DIRECTORY_PREFIX = /^.*\//u;
+
 /** `lib/seats.ts` downloads as `seats.ts.patch`. */
 function patchFilename(path: string): string {
-	const basename = path.split("/").pop() ?? path;
+	const basename = path.replace(DIRECTORY_PREFIX, "");
 	return `${basename}.patch`;
 }
 

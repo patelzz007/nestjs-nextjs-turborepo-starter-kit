@@ -1,4 +1,4 @@
-import { Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Logger, type BeforeApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import { SchedulerRegistry } from "@nestjs/schedule";
 import { nowEpochMs, CaughtValueSchema } from "@workspace/shared";
 
@@ -25,8 +25,8 @@ export class TransactionLogRetentionScheduler implements OnModuleInit, BeforeApp
 	private readonly ticks = new InFlightWork();
 
 	public constructor(
-		private readonly schedulerRegistry: SchedulerRegistry,
-		private readonly writer: TransactionLogFileWriter,
+		@Inject(SchedulerRegistry) private readonly schedulerRegistry: Pick<SchedulerRegistry, "addInterval" | "deleteInterval" | "doesExist">,
+		@Inject(TransactionLogFileWriter) private readonly writer: Pick<TransactionLogFileWriter, "purgeExpired">,
 	) {}
 
 	public onModuleInit(): void {

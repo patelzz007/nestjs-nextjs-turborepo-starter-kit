@@ -1,4 +1,6 @@
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { Admin, Producer } from "@platformatic/kafka";
 import { describe, expect, it } from "vitest";
@@ -105,6 +107,14 @@ describe("buildKafkaClientOptions", () => {
 
 		expect(options.tls).toEqual({});
 		expect(paths).toEqual([]);
+	});
+
+	it("reads the CA bundle from disk by default", () => {
+		const caLocation = fileURLToPath(new URL("../../../package.json", import.meta.url));
+
+		const options = buildKafkaClientOptions({ clientId: "api", brokers: ["broker:9093"], security: { tls: { caLocation }, sasl: null } });
+
+		expect(options.tls).toEqual({ ca: readFileSync(caLocation) });
 	});
 
 	it("is accepted by the real clients (they validate their options on construction)", async () => {

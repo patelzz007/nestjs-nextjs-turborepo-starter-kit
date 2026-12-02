@@ -13,6 +13,7 @@
 // entries may have been written while it was down.
 
 import { Inject, Injectable, Logger, type OnModuleDestroy } from "@nestjs/common";
+import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 import { Observable, Subject } from "rxjs";
 
 import type { AuditTrailSignalsPort } from "../../application/ports/audit-trail-signals.port";
@@ -68,13 +69,13 @@ export class PgAuditTrailSignals implements AuditTrailSignalsPort, OnModuleDestr
 			this.signals.next();
 		});
 		connection.onClose((error: Error | null): void => {
-			this.handleLoss(connection, error);
+			this.handleLoss(connection, error?.message ?? "ended");
 		});
 		try {
 			await connection.connect();
 			await connection.listen(AUDIT_TRAIL_CHANNEL);
-		} catch (error: unknown) {
-			this.handleLoss(connection, error instanceof Error ? error : null);
+		} catch (error) {
+			this.handleLoss(connection, caughtValueMessage(CaughtValueSchema.safeParse(error).data));
 			return;
 		}
 		if (this.connection !== connection) {
@@ -88,23 +89,23 @@ export class PgAuditTrailSignals implements AuditTrailSignalsPort, OnModuleDestr
 		}
 	}
 
-	private handleLoss(connection: ListenConnection, error: Error | null): void {
+	/**
+	 * The current connection was lost (`reason` says why). Only the current connection counts: a superseded one
+	 * changes nothing. While it is current, someone is subscribed — the last unsubscribe {@link stop}s it, which
+	 * forgets it and cancels a pending retry — so a lost connection always reconnects.
+	 */
+	private handleLoss(connection: ListenConnection, reason: string): void {
 		if (this.connection !== connection) {
 			return;
 		}
 		this.connection = null;
 		void this.closeQuietly(connection);
-		if (this.subscribers === 0) {
-			return;
-		}
 		const delayMs = reconnectDelayMs(this.failedAttempts);
 		this.failedAttempts += 1;
-		this.logger.warn(`The audit trail listener lost its connection (${error?.message ?? "ended"}); reconnecting in ${String(delayMs)} ms`);
+		this.logger.warn(`The audit trail listener lost its connection (${reason}); reconnecting in ${String(delayMs)} ms`);
 		this.retry = setTimeout((): void => {
 			this.retry = null;
-			if (this.subscribers > 0 && this.connection === null) {
-				void this.listen(true);
-			}
+			void this.listen(true);
 		}, delayMs);
 	}
 
@@ -124,8 +125,8 @@ export class PgAuditTrailSignals implements AuditTrailSignalsPort, OnModuleDestr
 	private async closeQuietly(connection: ListenConnection): Promise<void> {
 		try {
 			await connection.close();
-		} catch (error: unknown) {
-			this.logger.debug(`Closing the audit trail listener failed: ${error instanceof Error ? error.message : "unknown"}`);
+		} catch (error) {
+			this.logger.debug(`Closing the audit trail listener failed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

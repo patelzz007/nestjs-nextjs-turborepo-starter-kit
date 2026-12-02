@@ -3,6 +3,8 @@
 // highlight marks (a word, a search match), splitting coloured tokens at those stretches, and terminal output's ANSI
 // colour codes read as token roles.
 
+import { itemAt } from "./array";
+
 /** A colour role a token can carry: code's (keyword, string…) or a terminal's (red, green…). */
 export type CodeTokenRole =
 	| "plain"
@@ -98,7 +100,8 @@ export function markTokens(line: CodeLine, ranges: readonly HighlightRange[]): r
 		}
 		const points = [...cuts].sort((first, second): number => first - second);
 		points.slice(0, -1).forEach((from: number, index: number): void => {
-			const to = points.at(index + 1) ?? end;
+			// Every cut but the last has a next one.
+			const to = itemAt(points, index + 1, end);
 			const range = ranges.find((candidate): boolean => candidate.start <= from && candidate.end >= to);
 			out.push({ ...token, text: token.text.slice(from - position, to - position), highlight: range?.kind });
 		});
@@ -213,9 +216,9 @@ export function ansiToCodeLines(text: string): readonly CodeLine[] {
 				} else if (code === SGR_DEFAULT_FOREGROUND) {
 					role = "plain";
 				} else if (code >= FOREGROUND_FIRST && code <= FOREGROUND_LAST) {
-					role = ANSI_ROLES.at(code - FOREGROUND_FIRST) ?? "plain";
+					role = itemAt(ANSI_ROLES, code - FOREGROUND_FIRST, "plain");
 				} else if (code >= BRIGHT_FIRST && code <= BRIGHT_LAST) {
-					role = ANSI_ROLES.at(code - BRIGHT_FIRST) ?? "plain";
+					role = itemAt(ANSI_ROLES, code - BRIGHT_FIRST, "plain");
 				}
 			}
 			index = end + 1;

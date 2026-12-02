@@ -13,7 +13,7 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
 import { useRender } from "@base-ui/react/use-render";
-import { hasGlobalConstructor } from "@workspace/shared";
+import { hasGlobalConstructor, itemAt } from "@workspace/shared";
 import { ScrollArea, ScrollBar } from "@workspace/ui/components/scroll-area";
 import { Spinner } from "@workspace/ui/components/spinner";
 import { TooltipProvider } from "@workspace/ui/components/tooltip";
@@ -23,9 +23,9 @@ import { format } from "date-fns";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import * as React from "react";
 import { resolveTimelineLines, useGantt, useGanttNow, useGanttSelector, useGanttSettings, useGanttViewConfig, type GanttColumn } from "./gantt";
-import { cancelActiveGanttGestures, markGestureEnd, useGanttGestureTeardown } from "./gantt-dnd";
+import { announceInGantt, cancelActiveGanttGestures, markGestureEnd, useGanttGestureTeardown } from "./gantt-dnd";
 import { resolveSnapMinutes } from "./gantt-gesture-math";
-import { clampNumber, FRACTION_EPSILON, getRangeKey, reorderResources, toZoned } from "./gantt-lib";
+import { clampNumber, FRACTION_EPSILON, getRangeKey, reorderResources, stepResource, toZoned } from "./gantt-lib";
 import type { GanttDateRange, GanttEvent, GanttOccurrence, GanttResourceReorder, GanttScale, GanttState } from "./gantt-types";
 import {
 	applyDraftLane,
@@ -53,6 +53,7 @@ import {
 	resolveCenterTarget,
 	resolveHintStop,
 	ROW_PADDING_REM,
+	rowBarMetrics,
 	type HintStop,
 	type RowWindow,
 	type TimelineRow,
@@ -100,8 +101,6 @@ import {
 	type PendingRestore,
 	RANGE_SELECTOR_OPTIONS,
 	REORDER_CARET_OFFSET_PX,
-	REORDER_FALLBACK_GRAB_PX,
-	REORDER_FALLBACK_ROW_PX,
 	type ReorderState,
 	SCROLL_SLACK_PX,
 	SPLITTER_KEY_STEP_PX,
@@ -118,9 +117,9 @@ import {
 	flexStyle,
 	getPaneViewport,
 	getScrollStart,
+	instantAtOffset,
 	isElement,
 	lineStyle,
-	readLiveAxis,
 	readRemPx,
 	rem,
 	selectDraftLayout,
@@ -131,6 +130,7 @@ import {
 	useIdList,
 	useTodayKey,
 	wheelUnitPx,
+	withPaneViewport,
 } from "./gantt-view-shared";
 
 /* -------------------------------------------------------------------------- */
@@ -152,6 +152,12 @@ export interface GanttViewProps extends useRender.ComponentProps<"div">, Omit<Va
 	/** Day-scale unit interval in minutes; defaults to the interval view config. */
 	readonly interval?: number | undefined;
 }
+
+/** A row's grip moves it one place up or down among its siblings on these keys: the keyboard path beside the drag. */
+const ROW_GRIP_KEY_STEPS: ReadonlyMap<string, number> = new Map<string, number>([
+	["ArrowUp", -1],
+	["ArrowDown", 1],
+]);
 
 /** The tree pane and the timeline with its bars. */
 export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(function GanttView(
@@ -251,7 +257,7 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 		const map = new Map<string, number | null>();
 		for (const row of rows) {
 			if (row.isGroup) {
-				const ids = new Set(descendantIds.get(row.resource.id) ?? []);
+				const ids = new Set(descendantIds.get(row.resource.id));
 				const events = allEvents.filter((event: GanttEvent): boolean => event.resourceId !== undefined && ids.has(event.resourceId));
 				map.set(row.resource.id, getSummaryProgress({ resource: row.resource, events }));
 			}
@@ -539,8 +545,7 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 		const watcher = viewport !== null && hasGlobalConstructor("ResizeObserver") ? new ResizeObserver(run) : null;
 		if (viewport !== null && watcher !== null) {
 			watcher.observe(viewport);
-			const axisNode = viewport.querySelector("[data-gantt-axis]");
-			if (axisNode !== null) {
+			for (const axisNode of viewport.querySelectorAll("[data-gantt-axis]")) {
 				watcher.observe(axisNode);
 			}
 		}
@@ -587,14 +592,14 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 			return undefined;
 		}
 		const tryExtend = (direction: "before" | "after"): void => {
-			const live = readLiveAxis(viewport);
-			if (live === null) {
+			// anchor the leading edge as an instant, from the LIVE axis range
+			const leadingMs = instantAtOffset(viewport, 0);
+			if (leadingMs === null) {
 				return;
 			}
 			extendLockRef.current = true;
 			manageRef.current.userTook = true;
-			// anchor the leading edge as an instant, from the LIVE axis range
-			pendingRestoreRef.current = { ms: live.startMs + (getScrollStart(viewport) / readAxisWidth(viewport)) * (live.endMs - live.startMs), align: "start" };
+			pendingRestoreRef.current = { ms: leadingMs, align: "start" };
 			if (!instance.internals.extendRange(direction)) {
 				pendingRestoreRef.current = null;
 				extendLockRef.current = false;
@@ -645,12 +650,10 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 		let lastKey = "";
 		const measure = (): void => {
 			frame = 0;
-			const live = readLiveAxis(viewport);
-			if (live === null) {
+			const centerMs = instantAtOffset(viewport, viewport.clientWidth / 2);
+			if (centerMs === null) {
 				return;
 			}
-			const fraction = (getScrollStart(viewport) + viewport.clientWidth / 2) / Math.max(1, readAxisWidth(viewport));
-			const centerMs = live.startMs + fraction * (live.endMs - live.startMs);
 			fineCenterRef.current = centerMs;
 			const center = new Date(centerMs);
 			const key = format(toZoned(center, timeZone), keyFormat);
@@ -709,17 +712,18 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 
 	/** Keep the instant at the viewport centre (buttons) or under the pointer (wheel) across a zoom step. */
 	const anchorZoom = React.useCallback((clientX: number | null): void => {
-		const viewport = getPaneViewport(timelinePaneRef.current);
-		const live = viewport === null ? null : readLiveAxis(viewport);
-		if (viewport === null || live === null) {
-			return;
-		}
-		const offsetPx = clientX === null ? viewport.clientWidth / 2 : trackPoint(viewport, clientX).offset;
-		pendingRestoreRef.current = {
-			ms: live.startMs + ((getScrollStart(viewport) + offsetPx) / readAxisWidth(viewport)) * (live.endMs - live.startMs),
-			align: clientX === null ? "center" : "start",
-			offsetPx: clientX === null ? undefined : offsetPx,
-		};
+		withPaneViewport(timelinePaneRef.current, (viewport: HTMLElement): void => {
+			const offsetPx = clientX === null ? viewport.clientWidth / 2 : trackPoint(viewport, clientX).offset;
+			const anchorMs = instantAtOffset(viewport, offsetPx);
+			if (anchorMs === null) {
+				return;
+			}
+			pendingRestoreRef.current = {
+				ms: anchorMs,
+				align: clientX === null ? "center" : "start",
+				offsetPx: clientX === null ? undefined : offsetPx,
+			};
+		});
 	}, []);
 	const zoomIn = React.useCallback((): void => {
 		if (!canZoomIn) {
@@ -819,7 +823,10 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 	}, []);
 
 	// ----- row virtualization (display state only) -----
-	const heightsRem = React.useMemo((): number[] => rows.map((row: TimelineRow): number => rowBars.get(row.resource.id)?.heightRem ?? minRowRem), [rows, rowBars, minRowRem]);
+	const heightsRem = React.useMemo(
+		(): number[] => rows.map((row: TimelineRow): number => rowBarMetrics(rowBars, row.resource.id, minRowRem).heightRem),
+		[rows, rowBars, minRowRem],
+	);
 	const rowOffsets = React.useMemo((): number[] => computeRowOffsets(heightsRem), [heightsRem]);
 	const virtualizationThreshold = viewConfig.rowVirtualization?.threshold ?? DEFAULT_VIRTUALIZATION_THRESHOLD;
 	const overscanRows = viewConfig.rowVirtualization?.overscanRows ?? DEFAULT_OVERSCAN_ROWS;
@@ -857,8 +864,9 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 		? computeRowWindow(rowOffsets, viewportBox.scrollTopRem, Math.max(viewportBox.heightRem, minRowRem), overscanRows)
 		: { start: 0, end: rows.length };
 	const visibleRows = rows.slice(rowWindow.start, rowWindow.end);
-	const topSpacerRem = rowOffsets.at(rowWindow.start) ?? 0;
-	const bottomSpacerRem = (rowOffsets.at(-1) ?? 0) - (rowOffsets.at(rowWindow.end) ?? 0);
+	// The offsets run from 0 to the total, one past every row, so the window's edges are always in them.
+	const topSpacerRem = itemAt(rowOffsets, rowWindow.start, 0);
+	const bottomSpacerRem = itemAt(rowOffsets, -1, 0) - itemAt(rowOffsets, rowWindow.end, 0);
 
 	// ----- tree-row drag reorder -----
 	const [reorder, setReorder] = React.useState<ReorderState | null>(null);
@@ -868,7 +876,8 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 			const currentSettings = instance.settings;
 			const container = treeRowsRef.current;
 			const pane = treePaneRef.current;
-			if (event.button !== 0 || currentSettings.onResourceReorder === undefined || container === null || pane === null) {
+			const rowElement = event.currentTarget.closest<HTMLElement>("[data-slot=gantt-row-group]");
+			if (event.button !== 0 || currentSettings.onResourceReorder === undefined || container === null || pane === null || rowElement === null) {
 				return;
 			}
 			event.preventDefault();
@@ -876,55 +885,46 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 			const rowElements = [...container.querySelectorAll<HTMLElement>("[data-slot=gantt-row-group]")];
 			const rects = rowElements.map((element: HTMLElement): DOMRect => element.getBoundingClientRect());
 			const rowIndexes = rowElements.map((element: HTMLElement): number => Number(element.dataset.ganttRowIndex));
-			const rowElement = event.currentTarget.closest<HTMLElement>("[data-slot=gantt-row-group]");
 			const pointerId = event.pointerId;
 			const paneRect = pane.getBoundingClientRect();
 			document.body.style.cursor = "grabbing";
 			document.body.style.userSelect = "none";
-			// carry overlay: a flat clone of the WHOLE row, vertical-only, locked to the tree pane
+			// carry overlay: a flat clone of the WHOLE row, vertical-only, locked to the tree pane; it lives on the
+			// document body, so it copies the text styles the pane inherits from the gantt
 			const overlay = document.createElement("div");
 			overlay.setAttribute("data-slot", "gantt-drag-overlay");
 			overlay.setAttribute("aria-hidden", "true");
-			overlay.className = "pointer-events-none fixed z-popover overflow-hidden bg-background opacity-95";
-			const ganttRoot = pane.closest<HTMLElement>("[data-slot=gantt]");
-			if (ganttRoot !== null) {
-				const rootStyle = getComputedStyle(ganttRoot);
-				overlay.style.fontSize = rootStyle.fontSize;
-				overlay.style.lineHeight = rootStyle.lineHeight;
-				overlay.style.fontFamily = rootStyle.fontFamily;
-				overlay.style.direction = rootStyle.direction;
-			}
-			const grabRect = rowElement?.getBoundingClientRect();
-			if (rowElement !== null && grabRect !== undefined) {
-				overlay.style.width = `${String(grabRect.width)}px`;
-				overlay.style.height = `${String(grabRect.height)}px`;
-				const clone = rowElement.cloneNode(true);
-				if (clone instanceof HTMLElement) {
-					clone.removeAttribute("data-gantt-row-id");
-					clone.style.height = "100%";
-					overlay.appendChild(clone);
-				}
-			}
+			overlay.className = "pointer-events-none fixed z-popover overflow-hidden bg-background opacity-95 [&>*]:h-full";
+			const paneStyle = getComputedStyle(pane);
+			overlay.style.fontSize = paneStyle.fontSize;
+			overlay.style.lineHeight = paneStyle.lineHeight;
+			overlay.style.fontFamily = paneStyle.fontFamily;
+			overlay.style.direction = paneStyle.direction;
+			const grabRect = rowElement.getBoundingClientRect();
+			overlay.style.width = `${String(grabRect.width)}px`;
+			overlay.style.height = `${String(grabRect.height)}px`;
+			overlay.appendChild(rowElement.cloneNode(true));
+			overlay.querySelector("[data-gantt-row-id]")?.removeAttribute("data-gantt-row-id");
 			document.body.appendChild(overlay);
-			const grabOffsetY = grabRect === undefined ? REORDER_FALLBACK_GRAB_PX : event.clientY - grabRect.top;
-			const lockedX = grabRect?.left ?? paneRect.left;
-			const rowHeight = grabRect?.height ?? REORDER_FALLBACK_ROW_PX;
+			const grabOffsetY = event.clientY - grabRect.top;
+			const lockedX = grabRect.left;
+			const rowHeight = grabRect.height;
 			const place = (y: number): void => {
 				overlay.style.left = `${String(lockedX)}px`;
 				overlay.style.top = `${String(clampNumber(y - grabOffsetY, paneRect.top, paneRect.bottom - rowHeight))}px`;
 			};
 			place(event.clientY);
 			const propose = (boundary: number): ReorderState => {
-				const lastIndex = rowIndexes.at(-1) ?? -1;
-				const rowIndex = boundary < rowIndexes.length ? (rowIndexes.at(boundary) ?? lastIndex + 1) : lastIndex + 1;
+				// Past the last drawn row, the boundary sits right after it.
+				const rowIndex = itemAt(rowIndexes, boundary, itemAt(rowIndexes, -1, -1) + 1);
 				const below = rows.at(rowIndex);
 				const parentId = below?.parentId ?? rows.at(-1)?.parentId ?? null;
 				const index = rows.slice(0, rowIndex).filter((row: TimelineRow): boolean => row.parentId === parentId && row.resource.id !== dragRow.resource.id).length;
 				const next = reorderResources(currentSettings.resources, dragRow.resource.id, parentId, index);
 				const proposal: GanttResourceReorder | null = next === null ? null : { resourceId: dragRow.resource.id, parentId, index, resources: next };
 				const valid = proposal !== null && (currentSettings.canReorderResource?.(proposal) ?? true);
-				const boundaryRect = rects.at(boundary);
-				const top = (boundaryRect === undefined ? (rects.at(-1)?.bottom ?? paneRect.top) : boundaryRect.top) - paneRect.top;
+				// The line sits on top of the boundary row, or under the last row past the end.
+				const top = (boundary < rects.length ? itemAt(rects, boundary, paneRect).top : itemAt(rects, -1, paneRect).bottom) - paneRect.top;
 				return { resourceId: dragRow.resource.id, top, valid, proposal };
 			};
 			let current: ReorderState | null = null;
@@ -961,10 +961,7 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 					currentSettings.onResourceReorderReject?.(proposal);
 				} else if (commit && proposal !== null && current?.valid === true) {
 					currentSettings.onResourceReorder?.(proposal);
-					const announcer = ganttRoot?.querySelector("[data-slot=gantt-announcer]");
-					if (announcer !== null && announcer !== undefined) {
-						announcer.textContent = currentSettings.i18n.labels.announceReorder(dragRow.resource.title);
-					}
+					announceInGantt(pane, currentSettings.i18n.labels.announceReorder(dragRow.resource.title));
 				}
 				setReorder(null);
 			};
@@ -990,6 +987,37 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 		},
 		[instance, rows],
 	);
+	// After a keyed move the row is redrawn in its new place, so its grip takes the focus back for the next press.
+	const gripToRefocusRef = React.useRef<string | null>(null);
+	const stepRowByKey = React.useCallback(
+		(event: React.KeyboardEvent<HTMLElement>, keyedRow: TimelineRow): void => {
+			const step = ROW_GRIP_KEY_STEPS.get(event.key);
+			if (step === undefined) {
+				return;
+			}
+			event.preventDefault();
+			const currentSettings = instance.settings;
+			const proposal = stepResource(currentSettings.resources, keyedRow.resource.id, step);
+			if (proposal === null) {
+				return;
+			}
+			if (currentSettings.canReorderResource?.(proposal) ?? true) {
+				gripToRefocusRef.current = keyedRow.resource.id;
+				currentSettings.onResourceReorder?.(proposal);
+				announceInGantt(event.currentTarget, currentSettings.i18n.labels.announceReorder(keyedRow.resource.title));
+			} else {
+				currentSettings.onResourceReorderReject?.(proposal);
+			}
+		},
+		[instance],
+	);
+	React.useEffect((): void => {
+		const resourceId = gripToRefocusRef.current;
+		gripToRefocusRef.current = null;
+		const rowElements = [...(treeRowsRef.current?.querySelectorAll<HTMLElement>("[data-slot=gantt-row-group]") ?? [])];
+		const moved = rowElements.find((element: HTMLElement): boolean => resourceId !== null && element.dataset.ganttRowId === resourceId);
+		moved?.querySelector<HTMLElement>("[data-slot=gantt-row-grip]")?.focus();
+	}, [settings.resources]);
 
 	const toggleRow = React.useCallback(
 		(row: TimelineRow): void => {
@@ -1063,14 +1091,15 @@ export const GanttView = React.forwardRef<HTMLDivElement, GanttViewProps>(functi
 						key={row.resource.id}
 						row={row}
 						rowIndex={rowWindow.start + offset}
-						heightRem={rowBars.get(row.resource.id)?.heightRem ?? minRowRem}
-						bandRem={rowBars.get(row.resource.id)?.bandRem ?? minRowRem}
+						heightRem={rowBarMetrics(rowBars, row.resource.id, minRowRem).heightRem}
+						bandRem={rowBarMetrics(rowBars, row.resource.id, minRowRem).bandRem}
 						columns={columns}
 						nameWidth={nameColumnWidth}
 						isDimmed={reorder?.resourceId === row.resource.id}
 						isSelected={selectedSet.has(row.resource.id)}
 						onSelectedChange={row.isGroup ? undefined : toggleRowSelected}
 						onGripPointerDown={isReorderEnabled ? beginRowReorder : undefined}
+						onGripKeyDown={stepRowByKey}
 						onToggle={toggleRow}
 					/>
 				))}

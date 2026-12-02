@@ -38,6 +38,7 @@ const CODE_LANGUAGES: Readonly<Record<string, string>> = {
 	"java/c/c++/c#": "java",
 };
 
+const EQUATION_FIX = "Replace the equation with an image or text: the site does not draw maths yet.";
 /** Why each unsupported block is held back, and what the writer can do. */
 const UNSUPPORTED_FIXES: Readonly<Record<string, string>> = {
 	column_list: "Stack the columns one after another.",
@@ -50,7 +51,7 @@ const UNSUPPORTED_FIXES: Readonly<Record<string, string>> = {
 	audio: "Link to the audio instead.",
 	file: "Link to the file instead.",
 	pdf: "Link to the PDF instead.",
-	equation: "Replace the equation with an image or text: the site does not draw maths yet.",
+	equation: EQUATION_FIX,
 	breadcrumb: "Remove the breadcrumb: the site draws its own.",
 	table_of_contents: "Remove it: the site draws its own table of contents.",
 };
@@ -126,7 +127,7 @@ class Conversion {
 		const result = inlineMarkdown(items ?? []);
 		this.links.push(...result.links);
 		if (result.hasEquation) {
-			this.issues.push({ blockId: block.id, blockType: "equation", reason: "This text holds an equation.", fix: UNSUPPORTED_FIXES.equation ?? DEFAULT_UNSUPPORTED_FIX });
+			this.issues.push({ blockId: block.id, blockType: "equation", reason: "This text holds an equation.", fix: EQUATION_FIX });
 		}
 		return result.markdown;
 	}

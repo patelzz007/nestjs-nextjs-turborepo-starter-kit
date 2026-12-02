@@ -271,6 +271,9 @@ function cookieNames(value: string): string {
 	return names.length === 0 ? REDACTED : `${REDACTED} (${names.join(", ")})`;
 }
 
+/** One header as the request carried it: its lower-cased name and its value(s). */
+type SentHeader = [name: string, raw: string | string[] | undefined];
+
 /**
  * Every request header, as sent: names lower-cased and sorted, repeated values
  * joined with `, `, bounded to the shared contract. Credentials are
@@ -278,12 +281,13 @@ function cookieNames(value: string): string {
  * names); `Cookie` keeps the cookie names only.
  */
 export function auditRequestHeaders(headers: FastifyRequest["headers"]): AuditRequestHeaders {
-	const names: string[] = Object.keys(headers)
-		.map((name: string): string => name.toLowerCase())
-		.toSorted((left: string, right: string): number => left.localeCompare(right))
+	// Each value travels with its own name: looking it up again by the lower-cased name would lose a header sent with
+	// capitals by any caller that did not normalize names the way Node does.
+	const sent: SentHeader[] = Object.entries(headers)
+		.map(([name, raw]): SentHeader => [name.toLowerCase(), raw])
+		.toSorted(([left]: SentHeader, [right]: SentHeader): number => left.localeCompare(right))
 		.slice(0, AUDIT_REQUEST_HEADERS_MAX_COUNT);
-	const entries: [string, string][] = names.flatMap((name: string): [string, string][] => {
-		const raw = headers[name];
+	const entries: [string, string][] = sent.flatMap(([name, raw]: SentHeader): [string, string][] => {
 		if (raw === undefined) {
 			return [];
 		}

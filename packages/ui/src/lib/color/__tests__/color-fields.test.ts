@@ -23,6 +23,10 @@ describe("readChannelText", () => {
 		expect(readChannelText("xyz", ORANGE, "rgb", "hex")).toBeNull();
 	});
 
+	it("refuses a number too large to be finite", (): void => {
+		expect(readChannelText("9".repeat(400), ORANGE, "rgb", "red")).toBeNull();
+	});
+
 	it("reads comma decimals, percentages of the range, and clamps", (): void => {
 		const half = readChannelText("50%", ORANGE, "rgb", "red");
 		expect(half?.channels).toStrictEqual([127.5, 128, 0]);
@@ -35,6 +39,9 @@ describe("readChannelText", () => {
 		expect(readChannelText("-30", hsl, "hsl", "hue")?.channels).toStrictEqual([330, 100, 50]);
 		expect(readChannelText("0.25turn", hsl, "hsl", "hue")?.channels).toStrictEqual([90, 100, 50]);
 		expect(readChannelText("50%", hsl, "hsl", "hue")).toBeNull();
+		expect(readChannelText("100grad", hsl, "hsl", "hue")?.channels).toStrictEqual([90, 100, 50]);
+		expect(readChannelText(`${String(Math.PI)}rad`, hsl, "hsl", "hue")?.channels.map(Math.round)).toStrictEqual([180, 100, 50]);
+		expect(readChannelText("1e999", hsl, "hsl", "hue")).toBeNull();
 	});
 
 	it("rejects anything else", (): void => {

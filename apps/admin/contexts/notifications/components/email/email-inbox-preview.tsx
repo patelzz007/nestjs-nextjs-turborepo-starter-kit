@@ -53,9 +53,11 @@ const STATUS_DOT: Record<EmailPreviewStatus, string> = {
 export function EmailInboxPreview({ preview, recipient, status, device, onDeviceChange, onRetry, templatesHref }: EmailInboxPreviewProps): React.JSX.Element {
 	const handleDeviceChange = React.useCallback(
 		(values: readonly string[]): void => {
-			const parsed = EmailPreviewDeviceSchema.safeParse(values.find((value) => value !== device) ?? device);
-			if (parsed.success) {
-				onDeviceChange(parsed.data);
+			// The other device, once pressed; pressing the shown one again changes nothing (one is always shown).
+			for (const option of EmailPreviewDeviceSchema.options) {
+				if (option !== device && values.includes(option)) {
+					onDeviceChange(option);
+				}
 			}
 		},
 		[device, onDeviceChange],

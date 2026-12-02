@@ -78,7 +78,8 @@ export function parseManifest(text: string): Manifest {
 	try {
 		return ManifestSchema.parse(parseJson(text));
 	} catch (error) {
-		throw new CorruptManifestError(error instanceof Error ? error.message : "not a manifest");
+		// Only JSON.parse (SyntaxError) and the schema (ZodError) throw here; both read as "Name: message".
+		throw new CorruptManifestError(String(error));
 	}
 }
 

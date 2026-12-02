@@ -35,8 +35,8 @@ export function SignaturePad6Example(): React.JSX.Element {
 	const ready = mode === "draw" ? strokes.length > 0 : typedName.length >= MIN_TYPED_SIGNATURE_LENGTH;
 
 	const handleModeChange = React.useCallback((value: string | number | null): void => {
-		const parsed = SignatureModeSchema.safeParse(value);
-		setMode(parsed.success ? parsed.data : "draw");
+		// The tabs only ever report one of the two modes.
+		setMode(SignatureModeSchema.parse(value));
 	}, []);
 
 	const handleStrokesChange = React.useCallback((next: SignaturePadStroke[]): void => {

@@ -51,8 +51,8 @@ function EventRow({ event }: { readonly event: CalendarEvent }): React.JSX.Eleme
 }
 
 export function Calendar22Example(): React.JSX.Element {
-	const [day, setDay] = React.useState<LocalDate | null>(SAMPLE_TODAY);
-	const shown = day === null ? [] : eventsOn(day);
+	const [day, setDay] = React.useState<LocalDate>(SAMPLE_TODAY);
+	const shown = eventsOn(day);
 	return (
 		<View className="rounded-card gap-3 border border-border bg-card p-3">
 			<Calendar

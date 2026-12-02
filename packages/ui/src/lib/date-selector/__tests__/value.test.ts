@@ -138,6 +138,7 @@ describe("parseDateSelectorInput", () => {
 		expect(parseDateSelectorInput("   ", options)).toBeNull();
 		expect(parseDateSelectorInput("soon", options)).toBeNull();
 		expect(parseDateSelectorInput("1800", options)).toBeNull();
+		expect(parseDateSelectorInput("Q2 1800", options)).toBeNull();
 		expect(parseDateSelectorInput("03/14/2", options)).toBeNull();
 	});
 });

@@ -60,14 +60,6 @@ export const DetailPanel = memoGeneric(function DetailPanel<TData extends RowDat
 	const handleStepForward = React.useCallback((): void => {
 		onStep(1);
 	}, [onStep]);
-	const handleSheetOpenChange = React.useCallback(
-		(open: boolean): void => {
-			if (!open) {
-				onClose();
-			}
-		},
-		[onClose],
-	);
 
 	const steppers = (
 		<div className="flex items-center gap-1">
@@ -81,8 +73,9 @@ export const DetailPanel = memoGeneric(function DetailPanel<TData extends RowDat
 	);
 
 	if (isNarrow) {
+		// The sheet has no trigger: a row opens it through `open`, so the only change it ever asks for is to close.
 		return (
-			<Sheet open={row !== null} onOpenChange={handleSheetOpenChange}>
+			<Sheet open={row !== null} onOpenChange={onClose}>
 				<SheetContent side="right" closeLabel={labels.detailPanelClose} onKeyDown={handleKeyDown}>
 					<SheetHeader className="flex-row items-center justify-between gap-2 pe-10">
 						<SheetTitle className="truncate">{title}</SheetTitle>

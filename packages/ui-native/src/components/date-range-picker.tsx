@@ -137,10 +137,13 @@ const PickerSheet = React.memo(function PickerSheet({
 	/** The next tap sets the end (a start is picked, no end yet); otherwise it sets the start. */
 	const pickingEnd = draft.from !== null && draft.to === null;
 	const problem = complete === null ? null : validate(complete);
+	// Apply is disabled until the range is complete and passes `validate`.
 	const apply = React.useCallback((): void => {
-		if (complete !== null && problem === null) {
-			onApply(complete);
-		}
+		[complete]
+			.filter((range): range is LocalDateRange => range !== null && problem === null)
+			.forEach((range): void => {
+				onApply(range);
+			});
 	}, [complete, onApply, problem]);
 
 	const status = complete === null ? "Tap a start date, then an end date. Tap a date twice for a single day." : (problem ?? dayCountLabel(complete));

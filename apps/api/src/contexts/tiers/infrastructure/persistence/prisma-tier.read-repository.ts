@@ -86,10 +86,11 @@ export class PrismaTierReadRepository implements TierReadPort {
 				// One number, however many customers: Prisma has no COUNT(DISTINCT …).
 				db.$queryRaw`SELECT COUNT(DISTINCT "userId")::int AS customers FROM "TenantCustomer" WHERE "isDeleted" = false`,
 			]);
-			const [counted] = CustomerCountRowSchema.array().length(1).parse(customers);
+			// `COUNT` always answers exactly one row; the tuple schema says so, and refuses anything else.
+			const [counted] = z.tuple([CustomerCountRowSchema]).parse(customers);
 			return {
 				aboveBronze: new Map(groups.map((group): [CustomerTier, number] => [CustomerTierSchema.parse(group.tier), group._count._all])),
-				customers: counted?.customers ?? 0,
+				customers: counted.customers,
 			};
 		});
 	}

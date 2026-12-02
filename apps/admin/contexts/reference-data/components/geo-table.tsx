@@ -15,7 +15,6 @@ import {
 	COUNTRY_SORT_ALIASES,
 	GEO_PAGE_SIZE_OPTIONS,
 	GEO_URL_STATE,
-	GeoTabSchema,
 	STATE_SORT_ALIASES,
 	toCitiesListQuery,
 	toCountriesListQuery,
@@ -136,56 +135,59 @@ function SegmentedTabs({
 	readonly onTabWarm: (tab: GeoTab) => void;
 	readonly counts: Readonly<Record<GeoTab, number | undefined>>;
 }): React.JSX.Element {
-	const handleTabClick = useCallback(
-		(event: React.MouseEvent<HTMLButtonElement>): void => {
-			const tab = GeoTabSchema.safeParse(event.currentTarget.dataset.tabKey);
-			if (tab.success) {
-				onTabChange(tab.data);
-			}
-		},
-		[onTabChange],
-	);
-	const handleTabWarm = useCallback(
-		(event: React.SyntheticEvent<HTMLButtonElement>): void => {
-			const tab = GeoTabSchema.safeParse(event.currentTarget.dataset.tabKey);
-			if (tab.success) {
-				onTabWarm(tab.data);
-			}
-		},
-		[onTabWarm],
-	);
-
 	return (
 		<div className="inline-flex items-center gap-0.5 rounded-xl border border-border/60 bg-muted/50 p-1">
-			{TAB_CONFIG.map(({ key, label, icon: Icon }) => {
-				const isActive = key === activeTab;
-				const count = counts[key];
-				return (
-					<Button
-						key={key}
-						type="button"
-						variant={isActive ? "secondary" : "ghost"}
-						size="sm"
-						data-tab-key={key}
-						onClick={handleTabClick}
-						onPointerEnter={handleTabWarm}
-						onFocus={handleTabWarm}
-						className={cn(
-							"gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200",
-							isActive ? "bg-background text-foreground shadow-sm ring-1 ring-border/40" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-						)}>
-						<Icon className="size-4" />
-						<span>{label}</span>
-						{count !== undefined ? (
-							<span
-								className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground/70"} `}>
-								{formatCount(count)}
-							</span>
-						) : null}
-					</Button>
-				);
-			})}
+			{TAB_CONFIG.map(({ key, label, icon }) => (
+				<SegmentedTab key={key} tab={key} label={label} icon={icon} isActive={key === activeTab} count={counts[key]} onTabChange={onTabChange} onTabWarm={onTabWarm} />
+			))}
 		</div>
+	);
+}
+
+/** One tab of the bar: it opens, and warms, the tab it stands for. */
+function SegmentedTab({
+	tab,
+	label,
+	icon: Icon,
+	isActive,
+	count,
+	onTabChange,
+	onTabWarm,
+}: {
+	readonly tab: GeoTab;
+	readonly label: string;
+	readonly icon: typeof Globe;
+	readonly isActive: boolean;
+	readonly count: number | undefined;
+	readonly onTabChange: (tab: GeoTab) => void;
+	readonly onTabWarm: (tab: GeoTab) => void;
+}): React.JSX.Element {
+	const handleClick = useCallback((): void => {
+		onTabChange(tab);
+	}, [onTabChange, tab]);
+	const handleWarm = useCallback((): void => {
+		onTabWarm(tab);
+	}, [onTabWarm, tab]);
+	return (
+		<Button
+			type="button"
+			variant={isActive ? "secondary" : "ghost"}
+			size="sm"
+			onClick={handleClick}
+			onPointerEnter={handleWarm}
+			onFocus={handleWarm}
+			className={cn(
+				"gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200",
+				isActive ? "bg-background text-foreground shadow-sm ring-1 ring-border/40" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+			)}>
+			<Icon className="size-4" />
+			<span>{label}</span>
+			{count !== undefined ? (
+				<span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${isActive ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground/70"} `}>
+					{formatCount(count)}
+				</span>
+			) : null}
+		</Button>
 	);
 }
 

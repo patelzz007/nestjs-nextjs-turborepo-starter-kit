@@ -34,7 +34,8 @@ function PriorityBadge({ priority }: PriorityBadgeProps): React.JSX.Element {
 	);
 }
 
-function formatPriority(value: string): React.ReactNode {
+/** The trigger's label for a value: its priority, or the raw value when it names no priority. */
+export function formatPriority(value: string): React.ReactNode {
 	const priority = priorities.find((item) => item.value === value);
 	return priority === undefined ? value : <PriorityBadge priority={priority} />;
 }

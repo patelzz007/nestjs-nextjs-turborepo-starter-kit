@@ -73,6 +73,37 @@ describe("useCopyToClipboard", () => {
 		expect(result.current.isCopied).toBe(false);
 	});
 
+	it("wraps a rejection that is not an Error, keeping it as the cause", async (): Promise<void> => {
+		stubClipboard(vi.fn<(text: string) => Promise<void>>().mockRejectedValue("blocked"));
+		const onError = vi.fn<(error: Error) => void>();
+		const { result } = renderHook(() => useCopyToClipboard({ onError }));
+		await act(async (): Promise<void> => {
+			result.current.copyToClipboard("hello");
+			await Promise.resolve();
+		});
+		expect(onError.mock.lastCall?.at(0)?.cause).toBe("blocked");
+	});
+
+	it("restarts the reset timer when copying again before it ran", async (): Promise<void> => {
+		stubClipboard(vi.fn((): Promise<void> => Promise.resolve()));
+		const { result } = renderHook(() => useCopyToClipboard({ timeout: RESET_MS }));
+		for (const text of ["one", "two"]) {
+			await act(async (): Promise<void> => {
+				result.current.copyToClipboard(text);
+				await Promise.resolve();
+				await Promise.resolve();
+			});
+			act((): void => {
+				vi.advanceTimersByTime(RESET_MS - 1);
+			});
+		}
+		expect(result.current.isCopied).toBe(true);
+		act((): void => {
+			vi.advanceTimersByTime(1);
+		});
+		expect(result.current.isCopied).toBe(false);
+	});
+
 	it("does nothing for empty text or without a clipboard", async (): Promise<void> => {
 		const writeText = vi.fn((): Promise<void> => Promise.resolve());
 		stubClipboard(writeText);
@@ -89,6 +120,19 @@ describe("useCopyToClipboard", () => {
 			result.current.copyToClipboard("hello");
 			await Promise.resolve();
 		});
+		expect(result.current.isCopied).toBe(false);
+	});
+
+	it("does nothing where there is no navigator at all", async (): Promise<void> => {
+		const { result } = renderHook(() => useCopyToClipboard());
+		vi.stubGlobal("navigator", undefined);
+
+		await act(async (): Promise<void> => {
+			result.current.copyToClipboard("hello");
+			await Promise.resolve();
+		});
+
+		vi.unstubAllGlobals();
 		expect(result.current.isCopied).toBe(false);
 	});
 });

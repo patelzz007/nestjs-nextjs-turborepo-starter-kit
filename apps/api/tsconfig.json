@@ -9,6 +9,8 @@
 	"extends": "@workspace/typescript-config/nestjs.json",
 	"compilerOptions": {
 		"noEmit": true,
+		// The Vitest configs import their helpers with the `.ts` extension, as Vite's native config loader requires.
+		"allowImportingTsExtensions": true,
 		"incremental": false,
 		"rootDir": ".",
 		// Unit specs use vitest's bare describe/it/expect globals (vitest.config.unit.ts `globals: true`).

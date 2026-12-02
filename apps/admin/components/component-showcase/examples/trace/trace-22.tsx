@@ -2,6 +2,7 @@
 
 import { CloudUploadIcon, GlobeIcon, ImageIcon, VideoIcon } from "lucide-react";
 import * as React from "react";
+import { itemAt } from "@workspace/shared";
 
 import {
 	Trace,
@@ -60,7 +61,7 @@ function initialProgress(): readonly number[] {
 }
 
 function advance(current: readonly number[]): readonly number[] {
-	return RENDITIONS.map((rendition: Rendition, index: number): number => Math.min(COMPLETE_PERCENT, (current.at(index) ?? 0) + rendition.speed));
+	return RENDITIONS.map((rendition: Rendition, index: number): number => Math.min(COMPLETE_PERCENT, itemAt(current, index, 0) + rendition.speed));
 }
 
 // Renditions encode in parallel under one row that stays open while any of
@@ -74,7 +75,8 @@ export function Trace22Example(): React.JSX.Element {
 	// The stage is derived, never stored, so it cannot lag behind the numbers.
 	const finished = progress.filter((percent: number): boolean => percent >= COMPLETE_PERCENT).length;
 	const encoding = finished < RENDITIONS.length;
-	const stage: Stage = encoding ? "encode" : (AFTER_ENCODE.at(after) ?? "done");
+	// Past the last step after encoding, the upload is done.
+	const stage: Stage = encoding ? "encode" : itemAt<Stage>(AFTER_ENCODE, after, "done");
 
 	React.useEffect((): (() => void) | undefined => {
 		if (stage === "done") {
@@ -130,7 +132,7 @@ export function Trace22Example(): React.JSX.Element {
 					<TraceCollapsibleContent>
 						<Trace>
 							{RENDITIONS.map((rendition: Rendition, index: number): React.JSX.Element => (
-								<RenditionLine key={rendition.label} rendition={rendition} percent={progress.at(index) ?? 0} />
+								<RenditionLine key={rendition.label} rendition={rendition} percent={itemAt(progress, index, 0)} />
 							))}
 						</Trace>
 					</TraceCollapsibleContent>

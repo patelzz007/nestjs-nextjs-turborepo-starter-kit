@@ -127,7 +127,7 @@ interface TitleSlots {
 }
 
 /** The incoming title: from `drift` points away and transparent, to its place. */
-function titleEntering(drift: number): () => LayoutAnimation {
+export function titleEntering(drift: number): () => LayoutAnimation {
 	return (): LayoutAnimation => {
 		"worklet";
 		return {
@@ -141,7 +141,7 @@ function titleEntering(drift: number): () => LayoutAnimation {
  * The outgoing title, mounted afresh as its own element so it leaves in the NEW page's direction
  * (an `exiting` animation would keep the one it was rendered with): from its place to `-drift`, fading out.
  */
-function titleLeaving(drift: number): () => LayoutAnimation {
+export function titleLeaving(drift: number): () => LayoutAnimation {
 	return (): LayoutAnimation => {
 		"worklet";
 		return {

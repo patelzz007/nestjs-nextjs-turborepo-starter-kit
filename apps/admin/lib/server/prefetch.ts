@@ -37,7 +37,8 @@ export interface PrefetchSite {
 /** Writes the failure to the server log: auth outcomes as warnings, everything else as errors. */
 export type PrefetchFailureLogger = (level: "warn" | "error", message: string) => void;
 
-function logToConsole(level: "warn" | "error", message: string): void {
+/** The default {@link PrefetchFailureLogger}: the server console. */
+export function logPrefetchFailureToConsole(level: "warn" | "error", message: string): void {
 	if (level === "warn") {
 		console.warn(message);
 		return;
@@ -55,7 +56,11 @@ export function prefetchResultFromFailure<TData>(failure: PrefetchFailure): Pref
 }
 
 /** Runs `load`, classifying and logging a rejection instead of swallowing it. */
-export async function prefetch<TData>(site: PrefetchSite, load: () => Promise<TData>, log: PrefetchFailureLogger = logToConsole): Promise<PrefetchResult<TData>> {
+export async function prefetch<TData>(
+	site: PrefetchSite,
+	load: () => Promise<TData>,
+	log: PrefetchFailureLogger = logPrefetchFailureToConsole,
+): Promise<PrefetchResult<TData>> {
 	try {
 		return { status: "ok", data: await load() };
 	} catch (error) {

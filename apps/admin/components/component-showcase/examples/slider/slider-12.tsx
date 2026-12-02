@@ -1,6 +1,6 @@
 "use client";
 
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { Label } from "@workspace/ui/components/label";
 import { Slider } from "@workspace/ui/components/slider";
 import * as React from "react";
@@ -28,7 +28,7 @@ export function Slider12Example(): React.JSX.Element {
 	const level = RATING_LEVELS.find((candidate) => candidate.value === value);
 
 	const handleValueChange = React.useCallback((next: number | readonly number[]): void => {
-		const [first = RATING_INITIAL] = isArrayValue(next) ? next : [next];
+		const [first = RATING_INITIAL] = toValueList(next);
 		setValue(first);
 	}, []);
 

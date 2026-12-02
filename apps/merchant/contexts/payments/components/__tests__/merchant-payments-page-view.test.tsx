@@ -7,6 +7,7 @@ import { MerchantPaymentsPageView } from "@/contexts/payments/components/merchan
 import { tenantRoutes } from "@/lib/routes";
 import { renderWithAuthorization, TEST_ORG_SLUG } from "@/testing/authorization";
 import { paymentFixture } from "@/testing/payments";
+import { MERCHANT_CAPABILITY } from "@workspace/shared";
 import { accessibilityViolations } from "@workspace/ui/testing/axe";
 
 const { paymentsQuery } = vi.hoisted(() => ({ paymentsQuery: vi.fn() }));
@@ -50,6 +51,15 @@ describe("MerchantPaymentsPageView", () => {
 
 		expect(screen.getByText("No payments yet")).toBeTruthy();
 		expect(screen.getByRole("link", { name: "Ask for your first payment" })).toBeTruthy();
+	});
+
+	it("lists payments without the way to ask for one to a member who may only see them", () => {
+		paymentsQuery.mockReturnValue({ data: { data: [], meta: { ...META, total: 0 } }, isPlaceholderData: false, isError: false });
+		renderWithAuthorization(<MerchantPaymentsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "MANAGER", capabilities: [MERCHANT_CAPABILITY.viewPayments] });
+
+		expect(screen.getByText("No payments yet")).toBeTruthy();
+		expect(screen.queryByRole("link", { name: "New payment" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "Ask for your first payment" })).toBeNull();
 	});
 
 	it("says so when the list can't load, and shows placeholders while it loads", () => {

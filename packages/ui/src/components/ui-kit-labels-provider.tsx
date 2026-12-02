@@ -36,6 +36,15 @@ export interface UiKitLanguageState {
 
 const UiKitLanguageContext = React.createContext<UiKitLanguageState | null>(null);
 
+/** A language's labels: at once when its pack is loaded, otherwise once it has (the caller suspends until then). */
+function useLanguagePackLabels(language: UiKitLanguage): UiKitLabels {
+	const ready = readyUiKitLanguagePack(language);
+	if (ready !== undefined) {
+		return ready;
+	}
+	return React.use(loadUiKitLanguagePack(language));
+}
+
 /**
  * `UiKitLabelsProvider` with a shipped language pack, and the language for `useUiKitLanguage`. English, and
  * any pack already loaded, is at hand; another pack is loaded on demand and waited for once (`React.use`):
@@ -43,7 +52,7 @@ const UiKitLanguageContext = React.createContext<UiKitLanguageState | null>(null
  */
 export function UiKitLanguageProvider({ language, onLanguageChange, children }: UiKitLanguageProviderProps): React.JSX.Element {
 	const state = React.useMemo((): UiKitLanguageState => ({ language, chooseLanguage: onLanguageChange ?? null }), [language, onLanguageChange]);
-	const labels = readyUiKitLanguagePack(language) ?? React.use(loadUiKitLanguagePack(language));
+	const labels = useLanguagePackLabels(language);
 	return (
 		<UiKitLanguageContext.Provider value={state}>
 			<UiKitLabelsProvider labels={labels}>{children}</UiKitLabelsProvider>

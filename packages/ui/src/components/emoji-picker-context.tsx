@@ -1,7 +1,7 @@
 "use client";
 
 import type { EmojiPickerData, EmojiPickerDataStatus, EmojiPickerEmoji, EmojiPickerSkinTone } from "@workspace/ui/lib/emoji-picker/data";
-import type { EmojiPickerLayout, EmojiPickerMove, EmojiPickerSection, EmojiPickerSizeTokens, GridPosition } from "@workspace/ui/lib/emoji-picker/layout";
+import type { EmojiPickerLayout, EmojiPickerMove, EmojiPickerSection, EmojiPickerSizeTokens, GridPosition, LayoutCell } from "@workspace/ui/lib/emoji-picker/layout";
 import { cn } from "@workspace/ui/lib/core/utils";
 import type { FieldState } from "@workspace/ui/lib/form/field-state";
 import {
@@ -154,6 +154,8 @@ export interface EmojiPickerContextValue {
 	readonly layout: EmojiPickerLayout;
 	readonly active: EmojiPickerActiveCell | null;
 	readonly activePosition: GridPosition | undefined;
+	/** The highlighted cell's row and emoji, `null` while nothing is highlighted. */
+	readonly activeCell: LayoutCell | null;
 	readonly activeEmoji: EmojiPickerEmoji | null;
 	readonly setActive: (cell: EmojiPickerActiveCell | null) => void;
 	readonly activeSection: string | null;

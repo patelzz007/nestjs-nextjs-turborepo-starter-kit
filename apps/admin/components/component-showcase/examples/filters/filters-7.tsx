@@ -292,7 +292,7 @@ interface StackedDotsProps {
  * count, so the chip is one width whether two statuses are picked or all three.
  * The empty word is a prop because the same renderer serves two fields.
  */
-function StackedDots({ options, empty }: StackedDotsProps): React.JSX.Element {
+export function StackedDots({ options, empty }: StackedDotsProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>{empty}</>;
 	if (options.length === 1) {
@@ -335,7 +335,7 @@ interface StackedStarsProps {
  * `StackedDots` above takes its: this renderer serves ONE field, that one
  * serves two.
  */
-function StackedStars({ options }: StackedStarsProps): React.JSX.Element {
+export function StackedStars({ options }: StackedStarsProps): React.JSX.Element {
 	const [only] = options;
 	if (only === undefined) return <>any priority</>;
 	if (options.length === 1) {
@@ -534,7 +534,7 @@ function boundsOf(value: FilterValue | undefined): readonly [from: number, to: n
  * no number field in sight: the catalog is fixed, so a compiler written against
  * it is complete, and adding a Salary column later needs no change here.
  */
-function testRule(actual: string, rule: FilterRule): boolean {
+export function testRule(actual: string, rule: FilterRule): boolean {
 	const text = scalarText(rule.value);
 	const haystack = actual.toLowerCase();
 	const needle = text.toLowerCase();
@@ -610,7 +610,7 @@ function isIncomplete(rule: FilterRule): boolean {
 	return rule.value === undefined || (isFilterValueList(rule.value) && rule.value.length === 0);
 }
 
-function matches(row: Staff, node: FilterNode): boolean {
+export function matches(row: Staff, node: FilterNode): boolean {
 	if (isFilterRule(node)) {
 		if (isIncomplete(node)) return true;
 		return matchesRule(row, node);
@@ -636,8 +636,9 @@ function rankIn(ladder: readonly Tone[], value: string): number {
 	return ladder.findIndex((entry: Tone): boolean => entry.value === value);
 }
 
-function toneOf(ladder: readonly Tone[], value: string): Tone | undefined {
-	return ladder.find((entry: Tone): boolean => entry.value === value);
+/** A value's step on its ladder. A value on no step reads as itself, in the neutral tone. */
+export function toneOf(ladder: readonly Tone[], value: string, neutral: string): Tone {
+	return ladder.find((entry: Tone): boolean => entry.value === value) ?? { value, label: value, tone: neutral };
 }
 
 /** Column widths, each the widest line that column actually holds, in pixels. */
@@ -679,11 +680,11 @@ const COLUMNS: DataTableColumns<Staff> = [
 		accessorFn: (row: Staff): number => rankIn(PRIORITIES, row.priority),
 		header: "Priority",
 		cell: ({ row }): React.JSX.Element => {
-			const tone = toneOf(PRIORITIES, row.original.priority);
+			const tone = toneOf(PRIORITIES, row.original.priority, NEUTRAL_STAR);
 			return (
 				<span className="flex items-center gap-1.5">
-					<Star className={cn("size-3.5", tone?.tone ?? NEUTRAL_STAR)} />
-					{tone?.label}
+					<Star className={cn("size-3.5", tone.tone)} />
+					{tone.label}
 				</span>
 			);
 		},
@@ -697,11 +698,11 @@ const COLUMNS: DataTableColumns<Staff> = [
 		// A badge here and a bare swatch in the menu, deliberately: the option row
 		// prints the word beside the swatch already.
 		cell: ({ row }): React.JSX.Element => {
-			const tone = toneOf(STATUSES, row.original.status);
+			const tone = toneOf(STATUSES, row.original.status, NEUTRAL_DOT);
 			return (
 				<Badge variant="outline" className="gap-1.5">
-					<Dot className={tone?.tone ?? NEUTRAL_DOT} />
-					{tone?.label}
+					<Dot className={tone.tone} />
+					{tone.label}
 				</Badge>
 			);
 		},
@@ -713,11 +714,11 @@ const COLUMNS: DataTableColumns<Staff> = [
 		accessorFn: (row: Staff): number => rankIn(AVAILABILITIES, row.availability),
 		header: "Availability",
 		cell: ({ row }): React.JSX.Element => {
-			const tone = toneOf(AVAILABILITIES, row.original.availability);
+			const tone = toneOf(AVAILABILITIES, row.original.availability, NEUTRAL_DOT);
 			return (
 				<span className="flex items-center gap-1.5">
-					<Dot className={tone?.tone ?? NEUTRAL_DOT} />
-					{tone?.label}
+					<Dot className={tone.tone} />
+					{tone.label}
 				</span>
 			);
 		},

@@ -130,6 +130,27 @@ describe("neighbour policies", (): void => {
 		expect(clampToNeighbours("move", current, current, [])).toBe(current);
 	});
 
+	it("lets a move run freely inside its window, stops it at the floor, and ignores a neighbour it already overlaps", (): void => {
+		const inside = { start: at(2026, 2, 9, 6), end: at(2026, 2, 10, 6) };
+		expect(iso(clampToNeighbours("move", inside, current, neighbours))).toEqual([inside.start.toISOString(), inside.end.toISOString()]);
+
+		expect(iso(clampToNeighbours("move", { start: at(2026, 2, 7), end: at(2026, 2, 8) }, current, neighbours))).toEqual([
+			at(2026, 2, 8).toISOString(),
+			at(2026, 2, 9).toISOString(),
+		]);
+
+		const overlapping = [{ start: at(2026, 2, 9, 12).getTime(), end: at(2026, 2, 9, 18).getTime() }];
+		expect(clampToNeighbours("move", inside, current, overlapping)).toBe(inside);
+	});
+
+	it("keeps the exact duration of a bar that is not day-aligned on a day grid, and bounds a day-grid resize by midnights", (): void => {
+		const timed = { start: at(2026, 2, 9, 3), end: at(2026, 2, 10, 5), allDay: false };
+		expect(movedEnd(timed, at(2026, 2, 11, 3), MINUTES_PER_DAY, UTC).toISOString()).toBe(at(2026, 2, 12, 5).toISOString());
+
+		expect(maxResizeStartMs({ start: at(2026, 2, 8), end: at(2026, 2, 10, 12) }, MINUTES_PER_DAY, UTC)).toBe(at(2026, 2, 10).getTime());
+		expect(maxResizeStartMs({ start: at(2026, 2, 8), end: at(2026, 2, 10) }, MINUTES_PER_DAY, UTC)).toBe(at(2026, 2, 9).getTime());
+	});
+
 	it("parks a move against the earlier edge when the window is too narrow", (): void => {
 		const wide = { start: at(2026, 2, 8), end: at(2026, 2, 11) };
 		const tight = [

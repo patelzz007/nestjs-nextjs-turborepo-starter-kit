@@ -85,6 +85,25 @@ export function importLabel(plan: KanbanImportPlan): string {
 	return plan.skipped.length === 0 ? `Import ${items}` : `Import ${items}, skip ${String(plan.skipped.length)}`;
 }
 
+interface ImportButtonProps {
+	readonly importable: readonly KanbanCsvTask[];
+	readonly label: string;
+	readonly isPending: boolean;
+	readonly onImport: (importable: readonly KanbanCsvTask[]) => void;
+}
+
+/** "Import 3 items, skip 1" once the file is checked: it sends the rows that will import (none: it stays disabled). */
+function ImportButton({ importable, label, isPending, onImport }: ImportButtonProps): React.JSX.Element {
+	const handleClick = React.useCallback((): void => {
+		onImport(importable);
+	}, [importable, onImport]);
+	return (
+		<Button type="button" disabled={importable.length === 0 || isPending} onClick={handleClick}>
+			{isPending ? "Importing…" : label}
+		</Button>
+	);
+}
+
 /**
  * "Import CSV" (enhancement 5.8): reads the picked file in the browser, asks the board for a dry run of the rows
  * that read cleanly (`POST /admin/kanban/tasks/import/dry-run`: full columns, parents, assignees), and lists every
@@ -164,24 +183,21 @@ export function ImportKanbanTasksDialog({ open, board, columns, onClose }: Impor
 	const plan = read === null ? null : planKanbanImport(read, report);
 
 	const { mutate: runImport } = importTasks;
-	const handleImport = React.useCallback((): void => {
-		if (plan !== null && plan.importable.length > 0) {
-			runImport({ input: { board, tasks: plan.importable.map(({ task }) => task) }, idempotencyKey });
-		}
-	}, [board, idempotencyKey, plan, runImport]);
-
-	const handleOpenChange = React.useCallback(
-		(next: boolean): void => {
-			if (!next) {
-				reset();
-				onClose();
-			}
+	const handleImport = React.useCallback(
+		(importable: readonly KanbanCsvTask[]): void => {
+			runImport({ input: { board, tasks: importable.map(({ task }) => task) }, idempotencyKey });
 		},
-		[onClose, reset],
+		[board, idempotencyKey, runImport],
 	);
 
+	// No trigger: the dialog opens from `open`, so a change of open is only ever a close.
+	const handleClose = React.useCallback((): void => {
+		reset();
+		onClose();
+	}, [onClose, reset]);
+
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
+		<Dialog open={open} onOpenChange={handleClose}>
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>Import to the {KANBAN_BOARD_DISPLAY[board].label.toLowerCase()} board</DialogTitle>
@@ -220,9 +236,13 @@ export function ImportKanbanTasksDialog({ open, board, columns, onClose }: Impor
 					<Button type="button" variant="outline" onClick={onClose}>
 						Cancel
 					</Button>
-					<Button type="button" disabled={!checked || plan === null || plan.importable.length === 0 || importTasks.isPending} onClick={handleImport}>
-						{importTasks.isPending ? "Importing…" : plan === null || !checked ? "Import items" : importLabel(plan)}
-					</Button>
+					{checked && plan !== null ? (
+						<ImportButton importable={plan.importable} label={importLabel(plan)} isPending={importTasks.isPending} onImport={handleImport} />
+					) : (
+						<Button type="button" disabled>
+							Import items
+						</Button>
+					)}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

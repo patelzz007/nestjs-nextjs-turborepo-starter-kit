@@ -10,9 +10,13 @@ const VARIANTS: { value: FileTypeVariant; label: string }[] = [
 	{ value: "mono", label: "Mono" },
 ];
 
-/* Partial: folder and empty are families without an extension, so they
-   never form a group here. */
-const FAMILY_NAMES: Partial<Record<FileTypeCategory, string>> = {
+/* Every family has a heading, so a group always reads as a name. Folder, empty
+   and plain file have no extension of their own, so they never form a group
+   here, but the record stays complete rather than falling back to the key. */
+const FAMILY_NAMES: Readonly<Record<FileTypeCategory, string>> = {
+	folder: "Folders",
+	empty: "Empty files",
+	file: "Other files",
 	document: "Documents",
 	spreadsheet: "Spreadsheets",
 	presentation: "Presentations",
@@ -64,7 +68,7 @@ export function FileType5Example(): React.JSX.Element {
 								<div key={category} className="flex flex-col gap-3 py-4 last:pb-0 @2xl:flex-row @2xl:gap-6">
 									{/* pt-2.5 centers the 20px name line on the 40px icon row. */}
 									<p className="flex items-baseline gap-2 text-sm font-medium @2xl:w-36 @2xl:shrink-0 @2xl:pt-2.5">
-										{FAMILY_NAMES[category] ?? category}
+										{FAMILY_NAMES[category]}
 										<span className="text-xs font-normal text-muted-foreground tabular-nums">{types.length}</span>
 									</p>
 									{/* gap-2 is enough: the page's ink sits inside its box, so

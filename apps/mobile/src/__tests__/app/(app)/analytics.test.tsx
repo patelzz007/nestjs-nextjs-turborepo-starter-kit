@@ -9,7 +9,7 @@ import { testAccessToken } from "../../../../test/jwt";
 import AppTabsLayout from "../../../app/(app)/_layout";
 import AnalyticsScreen from "../../../app/(app)/analytics";
 import HomeScreen from "../../../app/(app)/index";
-import { activityRangeOfDays, activityToday, rangeLabelOf } from "../../../contexts/reporting";
+import { activityRangeOfDays, activityToday, CUSTOM_RANGE_ISSUE_MESSAGES, rangeLabelOf } from "../../../contexts/reporting";
 import { addCalendarMonths, calendarMonthOf, firstDayOf } from "@workspace/ui-native/lib/calendar";
 
 const TAB_SCREENS = {
@@ -161,6 +161,27 @@ describe("Analytics screen", () => {
 
 		await fireEvent.press(screen.getByTestId("analytics-visit-times-evening-sunday"));
 		expect(within(screen.getByTestId("analytics-visit-times")).getByText(/^Evening .+ · Sunday$/u, HIDDEN)).toBeOnTheScreen();
+	});
+
+	it("explains a picked range longer than the API allows, and offers no apply", async () => {
+		stubAccount();
+		await renderAnalytics();
+		const thisMonth = calendarMonthOf(activityToday(Date.now()));
+		const monthsBack = 13;
+		const from = firstDayOf(addCalendarMonths(thisMonth, -monthsBack));
+
+		await fireEvent.press(screen.getByRole("radio", { name: "Custom dates" }));
+		for (let step = 0; step < monthsBack; step += 1) {
+			await fireEvent.press(screen.getByRole("button", { name: "Previous month" }));
+		}
+		await fireEvent.press(screen.getByTestId(`day-${from}`));
+		for (let step = 0; step < monthsBack; step += 1) {
+			await fireEvent.press(screen.getByRole("button", { name: "Next month" }));
+		}
+		await fireEvent.press(screen.getByTestId(`day-${firstDayOf(thisMonth)}`));
+
+		expect(screen.getByText(CUSTOM_RANGE_ISSUE_MESSAGES.tooLong)).toBeOnTheScreen();
+		expect(screen.getByTestId("analytics-date-picker-apply")).toBeDisabled();
 	});
 
 	it("shows any start and end date picked on the calendar", async () => {

@@ -7,7 +7,6 @@ import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { ACCOUNT_ERASURE_REASON_MAX_LENGTH, ACCOUNT_ERASURE_REASON_MIN_LENGTH, type AdminUserDetail } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
-import { Label } from "@workspace/ui/components/label";
 import { Textarea } from "@workspace/ui/components/textarea";
 import * as React from "react";
 
@@ -103,9 +102,9 @@ export function UserErasurePanel({ user }: UserErasurePanelProps): React.JSX.Ele
 					</p>
 				) : pending === null ? (
 					<div className="space-y-2">
-						<Label htmlFor="user-erasure-reason">Reason</Label>
 						<Textarea
 							id="user-erasure-reason"
+							label="Reason"
 							value={reason}
 							onChange={handleReasonChange}
 							maxLength={ACCOUNT_ERASURE_REASON_MAX_LENGTH}

@@ -24,6 +24,7 @@ import { z } from "zod";
 
 import { runLoadBaseline } from "./load-baseline-run.ts";
 import { compareToLoadBaselines, formatLoadReport, parseLoadBaselines, parseLoadRunResults, recalibratedBaselines } from "./load-baselines.ts";
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
 import { settings } from "../shared/settings.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
@@ -83,7 +84,7 @@ async function check(args: readonly string[]): Promise<number> {
 	const results = parseLoadRunResults(await readFile(options.results, "utf8"));
 	if (options["write-baseline"]) {
 		const [measuredOn = ""] = new Date().toISOString().split("T");
-		const updated = recalibratedBaselines(results, baselines, { measuredOn, source: options.source ?? "", provisional: options.provisional });
+		const updated = recalibratedBaselines(results, baselines, { measuredOn, source: [options.source].join(""), provisional: options.provisional });
 		await writeFile(BASELINES_FILE, `${JSON.stringify(updated, null, JSON_INDENT)}\n`);
 		process.stdout.write(`Wrote ${BASELINES_FILE} (p95 × ${String(baselines.calibration.factor)}). Review the diff before committing it.\n`);
 		return 0;
@@ -110,7 +111,7 @@ if (handler === undefined) {
 	try {
 		process.exitCode = await handler(rest);
 	} catch (error) {
-		process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+		process.stderr.write(`${caughtMessage(CaughtErrorSchema.safeParse(error), String(error))}\n`);
 		process.exitCode = FAILED;
 	}
 }

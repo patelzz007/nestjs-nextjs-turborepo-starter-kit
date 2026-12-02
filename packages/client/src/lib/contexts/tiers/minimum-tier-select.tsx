@@ -23,22 +23,22 @@ export interface MinimumTierSelectProps {
 	readonly describedById?: string;
 	/** The select's name where no `<label>` points at `id` (`aria-label`). */
 	readonly accessibleName?: string;
+	/** A floating label on the select's outline, in place of a separate `<label>`. */
+	readonly label?: string;
 }
 
 /** A reward's minimum tier (ADR 085): a controlled select over the four tiers. Holds no data of its own. */
-export function MinimumTierSelect({ id, value, onValueChange, disabled = false, describedById, accessibleName }: MinimumTierSelectProps): React.JSX.Element {
+export function MinimumTierSelect({ id, value, onValueChange, disabled = false, describedById, accessibleName, label }: MinimumTierSelectProps): React.JSX.Element {
 	const handleChange = React.useCallback(
+		// The select only offers the four tiers (and never clears); anything else keeps the current tier.
 		(next: string | null): void => {
-			const parsed = CustomerTierSchema.safeParse(next);
-			if (parsed.success) {
-				onValueChange(parsed.data);
-			}
+			onValueChange(CustomerTierSchema.catch(value).parse(next));
 		},
-		[onValueChange],
+		[onValueChange, value],
 	);
 	return (
 		<Select items={MINIMUM_TIER_OPTIONS} value={value} onValueChange={handleChange} disabled={disabled}>
-			<SelectTrigger id={id} aria-describedby={describedById} aria-label={accessibleName}>
+			<SelectTrigger id={id} label={label} aria-describedby={describedById} aria-label={accessibleName}>
 				<SelectValue />
 			</SelectTrigger>
 			<SelectContent>

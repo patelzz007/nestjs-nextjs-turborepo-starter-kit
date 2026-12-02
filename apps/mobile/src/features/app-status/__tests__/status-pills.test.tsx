@@ -54,6 +54,35 @@ describe("the drawer's status", () => {
 		expect(screen.getByText("Strong, 0 ms")).toBeTruthy();
 	});
 
+	it("draws on the ink panel and without test ids, and closes the connection sheet", async () => {
+		await renderPill(
+			<>
+				<StatusLine onInk />
+				<StatusCards connectionTitle="Connection" sessionTitle="Session" />
+			</>,
+		);
+		await waitFor(() => {
+			expect(screen.getAllByRole("button", { name: "Connection: strong, 0 ms ping" })).toHaveLength(2);
+		});
+		expect(screen.getByText("Strong, 0 ms")).toHaveProp("className", expect.stringContaining("text-auth-panel-muted"));
+
+		const [line] = screen.getAllByRole("button", { name: "Connection: strong, 0 ms ping" });
+		if (line === undefined) {
+			throw new Error("No connection button");
+		}
+		await fireEvent.press(line);
+		expect(screen.getByText("Strong connection")).toBeTruthy();
+		const [close] = screen.getAllByRole("button", { name: /close/iu });
+		if (close === undefined) {
+			throw new Error("No close button");
+		}
+		await fireEvent.press(close);
+
+		await waitFor(() => {
+			expect(screen.queryByText("Strong connection")).toBeNull();
+		});
+	});
+
 	it("opens the connection sheet with ping, jitter and packet loss, and tests again on request", async () => {
 		const api = await renderPill();
 		await waitFor(() => {

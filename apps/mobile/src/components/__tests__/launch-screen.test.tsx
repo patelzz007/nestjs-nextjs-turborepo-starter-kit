@@ -14,6 +14,12 @@ describe("LaunchScreen", () => {
 		expect(screen.getByText("Your account, wherever you are.", { includeHiddenElements: true })).toBeOnTheScreen();
 	});
 
+	it("needs no test id", async () => {
+		await render(<LaunchScreen title="Starter" tagline="Your account, wherever you are." />);
+
+		expect(screen.getByLabelText("Starter is starting")).toBeOnTheScreen();
+	});
+
 	it("starts as the native splash's still mark, then lifts it and brings the words up beneath", async () => {
 		jest.useFakeTimers();
 		await render(<LaunchScreen title="Starter" tagline="Your account, wherever you are." testID="launch" />);

@@ -424,7 +424,8 @@ export const AppCommandPaletteEmptyState = React.forwardRef<HTMLDivElement, AppC
 export interface AppCommandPaletteSuggestionProps {
 	readonly query: string;
 	readonly suggestion: PaletteSearchableItem;
-	readonly onSelectSuggestion: () => void;
+	/** The button carries the suggested page as `data-url`. */
+	readonly onSelectSuggestion: (event: React.MouseEvent<HTMLButtonElement>) => void;
 	readonly labels: Pick<AppCommandPaletteLabels, "noResultsForQuery" | "didYouMean">;
 }
 
@@ -439,7 +440,13 @@ export const AppCommandPaletteSuggestion = React.forwardRef<HTMLDivElement, AppC
 			</div>
 			<div className="max-w-64 text-center">
 				<p className="text-sm font-medium text-foreground">{labels.noResultsForQuery(query)}</p>
-				<Button type="button" variant="secondary" size="sm" onClick={onSelectSuggestion} className="mt-3 rounded-xl bg-primary/10 px-4 py-2 text-primary hover:bg-primary/15">
+				<Button
+					type="button"
+					variant="secondary"
+					size="sm"
+					data-url={suggestion.url}
+					onClick={onSelectSuggestion}
+					className="mt-3 rounded-xl bg-primary/10 px-4 py-2 text-primary hover:bg-primary/15">
 					<span>{labels.didYouMean(suggestion.title)}</span>
 				</Button>
 			</div>

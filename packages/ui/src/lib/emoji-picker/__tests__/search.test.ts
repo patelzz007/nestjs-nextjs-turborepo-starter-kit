@@ -51,6 +51,12 @@ describe("emoji values", () => {
 });
 
 describe("searchEmojis", () => {
+	it("finds a term inside a name when nothing else matches it", (): void => {
+		const bare: EmojiPickerEmoji = { id: "1F642", emoji: "🙂", label: "slightly smiling face", tags: [], shortcodes: [], category: "smileys", version: 1 };
+
+		expect(searchEmojis([bare], "ightly")).toStrictEqual([bare]);
+	});
+
 	it("folds accents and reads hiragana as katakana", (): void => {
 		expect(foldSearchText("Café")).toBe("cafe");
 		expect(foldSearchText("ねこ")).toBe("ネコ");

@@ -26,6 +26,7 @@ import {
 	pruneFilterQuery,
 	removeFilterNode,
 	reorderFilterNodes,
+	requireFilterChildLocation,
 	serializeFilterQuery,
 	setFilterCombinator,
 	toggleFilterCombinator,
@@ -100,6 +101,18 @@ describe("filters-query: construction and reading", () => {
 		expect(findFilterRule(QUERY, "r2")).toBe(NAME);
 		expect(findFilterNode(QUERY, "missing")).toBeNull();
 	});
+
+	it("requires a child's location, and throws for the root or an unknown id", (): void => {
+		const location = requireFilterChildLocation(QUERY, "r3");
+		expect(location.parent.id).toBe("g1");
+		expect(location.index).toBe(1);
+		expect((): void => {
+			requireFilterChildLocation(QUERY, "root");
+		}).toThrow(/not a child/u);
+		expect((): void => {
+			requireFilterChildLocation(QUERY, "missing");
+		}).toThrow(/not a child/u);
+	});
 });
 
 describe("filters-query: issues", () => {
@@ -130,6 +143,33 @@ describe("filters-query: issues", () => {
 			{ nodeId: "r1", column: "value", reason: "custom", message: "Too short" },
 			{ nodeId: "b", column: "value", reason: "missing-value" },
 		]);
+	});
+
+	it("accepts a rule a validator has nothing to say about, by null or by an empty message", (): void => {
+		expect(collectFilterIssues(createFilterQuery([STATUS]), arityOneOrRange, (): null => null)).toEqual([]);
+		expect(collectFilterIssues(createFilterQuery([STATUS]), arityOneOrRange, (): string => "")).toEqual([]);
+	});
+
+	it("gives up comparing a bound that is not a number", (): void => {
+		expect(compareFilterBounds(Number.NaN, 2)).toBeNull();
+	});
+
+	it("leaves the query as it is for a node or a target it cannot find, or a target that is not a group", (): void => {
+		expect(toggleFilterCombinator(QUERY, "nope")).toBe(QUERY);
+		expect(toggleFilterCombinator(QUERY, "r1")).toBe(QUERY);
+		expect(moveFilterNode(QUERY, "nope", 1)).toBe(QUERY);
+		expect(moveFilterNodeTo(QUERY, "r1", "nope", 0)).toBe(QUERY);
+		expect(moveFilterNodeTo(QUERY, "r1", "r2", 0)).toBe(QUERY);
+		expect(moveFilterNodeTo(QUERY, "g1", "g1", 0)).toBe(QUERY);
+		expect(copyFilterNodeTo(QUERY, "nope", "g1", 0, idFactory())).toBe(QUERY);
+		expect(copyFilterNodeTo(QUERY, "r1", "r2", 0, idFactory())).toBe(QUERY);
+		expect(wrapFilterNodeInGroup(QUERY, "nope", "new")).toBe(QUERY);
+	});
+
+	it("toggles a group's combinator both ways", (): void => {
+		const anded = toggleFilterCombinator(QUERY, "g1");
+		expect(groupAt(anded, "g1").combinator).toBe("and");
+		expect(groupAt(toggleFilterCombinator(anded, "g1"), "g1").combinator).toBe("or");
 	});
 
 	it("compares numeric and date bounds, and gives up on words", (): void => {

@@ -7,6 +7,7 @@ import type { CascaderProps } from "@workspace/ui/components/cascader/cascader";
 import { CascaderItems } from "@workspace/ui/components/cascader/cascader-item";
 import { CascaderBreadcrumb, CascaderInput, CascaderNav, CascaderValue } from "@workspace/ui/components/cascader/cascader-nav";
 import type { CascaderNode } from "@workspace/ui/components/cascader/cascader-types";
+import { ResizeObserverStub } from "@workspace/ui/testing/resize-observer-stub";
 import * as React from "react";
 import { vi } from "vitest";
 
@@ -34,18 +35,6 @@ export const PRODUCE: readonly CascaderNode<Produce>[] = [
 	},
 	{ value: "herbs", label: "Herbs", disabled: true, children: [{ value: "basil", label: "Basil" }] },
 ];
-
-class ResizeObserverStub {
-	public observe(): void {
-		return;
-	}
-	public unobserve(): void {
-		return;
-	}
-	public disconnect(): void {
-		return;
-	}
-}
 
 /** Gives jsdom the ResizeObserver base-ui's popup needs. Undo with `vi.unstubAllGlobals()`. */
 export function stubCascaderResizeObserver(): void {

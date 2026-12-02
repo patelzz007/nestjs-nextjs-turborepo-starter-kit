@@ -40,8 +40,9 @@ export function routeParam(name: string): string {
 
 /** The path part of an href, without query string or fragment. */
 function pathOf(href: string): string {
-	const [path] = href.split(PATH_TERMINATOR_PATTERN);
-	return path ?? href;
+	// `split` always returns at least one part: the text before the first `?` or `#`.
+	const [path = href] = href.split(PATH_TERMINATOR_PATTERN);
+	return path;
 }
 
 /**

@@ -16,7 +16,7 @@ import { BroadcastSendJobSchema } from "../../application/ports/notification-que
 @Processor(QUEUE_NAMES.broadcastsSend, MONITORED_WORKER_OPTIONS)
 @Injectable()
 export class BroadcastSendProcessor extends WorkerHost {
-	public constructor(private readonly commands: SystemCommandDispatcher) {
+	public constructor(@Inject(SystemCommandDispatcher) private readonly commands: Pick<SystemCommandDispatcher, "dispatch">) {
 		super();
 	}
 

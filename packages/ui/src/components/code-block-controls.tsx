@@ -4,7 +4,7 @@
 
 import { type CodeBlockLineActionsRender, stripNotationComments } from "@workspace/ui/components/code-block-highlight";
 import { Button } from "@workspace/ui/components/button";
-import { hasGlobalValue, isBrowserRuntime } from "@workspace/shared";
+import { hasGlobalValue, isBrowserRuntime, mapValue } from "@workspace/shared";
 import { useUiKitLabels } from "@workspace/ui/components/ui-kit-labels-provider";
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
@@ -373,8 +373,9 @@ export const LANGUAGE_EXTENSIONS: Record<string, string> = {
 };
 
 export function extensionFor(language: string | undefined): string {
-	if (language === undefined || !Object.hasOwn(LANGUAGE_EXTENSIONS, language)) return "txt";
-	return LANGUAGE_EXTENSIONS[language] ?? "txt";
+	/* Own entries only, read at call time so an entry added to the table counts: a bare index read would also find
+	   `Object.prototype` members. */
+	return language === undefined ? "txt" : mapValue(new Map(Object.entries(LANGUAGE_EXTENSIONS)), language, "txt");
 }
 
 export type CodeBlockDownloadButtonProps = {

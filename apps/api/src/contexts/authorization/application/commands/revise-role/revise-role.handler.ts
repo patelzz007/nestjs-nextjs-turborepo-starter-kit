@@ -26,8 +26,9 @@ export class ReviseRoleHandler implements ICommandHandler<ReviseRoleCommand, Rol
 		const actor = requireUserActor(command.actor);
 		return this.rbac.run({ kind: "user", actor }, async (scope: AuthorizationScope): Promise<RbacMutationOutcome<RoleResponse>> => {
 			const role: RoleAggregate = await this.guard.requireMutableRole(scope, rbacActorOf(actor), roleId);
-			if (role.isRenamedBy(revision) && revision.name !== undefined && (await scope.roles.isNameTaken(revision.name))) {
-				throw new RoleNameTakenError(revision.name, false);
+			const newName: string | null = role.newNameIn(revision);
+			if (newName !== null && (await scope.roles.isNameTaken(newName))) {
+				throw new RoleNameTakenError(newName, false);
 			}
 			const affectedUserIds: string[] = await scope.rbacGraph.holdersOfRole(roleId);
 			role.revise(revision, this.clock.now());

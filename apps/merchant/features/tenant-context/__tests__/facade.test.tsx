@@ -15,6 +15,8 @@ import { MerchantErrorCodes, type Envelope, type TenantContextResponse } from "@
 
 import {
 	TenantContextProvider,
+	TenantRequestScope,
+	useActiveMembership,
 	useActiveLocationFilter,
 	useActiveTenantId,
 	useActiveTenantName,
@@ -258,5 +260,31 @@ describe("tenant-context facade", () => {
 
 	it("fails loudly outside its provider", () => {
 		expect(() => renderHook(useActiveLocationFilter)).toThrow(/Tenant Context store is missing/u);
+		expect(() => renderHook(useActiveMembership)).toThrow(/Tenant Context store is missing/u);
+	});
+
+	it("re-reads the tenant context when the API refuses an action for the member's capabilities", async () => {
+		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+		renderHook(useTenantProbe, { wrapper });
+		const refusal = new ApiError({ message: "Not allowed", error: "TENANT_ROLE_CAPABILITY_REQUIRED", statusCode: 403 });
+
+		await act(async (): Promise<void> => {
+			await queryClient.query({ queryKey: ["refused"], queryFn: (): Promise<string> => Promise.reject(refusal) }).catch((): void => undefined);
+		});
+
+		expect(invalidate).toHaveBeenCalledWith({ queryKey: apiRouter.tenants.context.scopeKey({ tenantSlug: TEST_ORG_SLUG }) });
+	});
+
+	it("names the request scope, and reads a membership that is still loading", () => {
+		contextQuery.mockReturnValue({ data: undefined, isLoading: true, isPending: true, fetchStatus: "fetching" });
+		const { result } = renderHook(
+			() => {
+				TenantRequestScope();
+				return useActiveMembership();
+			},
+			{ wrapper },
+		);
+
+		expect(result.current).toEqual({ membership: undefined, isLoading: true });
 	});
 });

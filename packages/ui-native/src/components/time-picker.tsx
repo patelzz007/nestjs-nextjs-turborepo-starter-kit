@@ -344,10 +344,9 @@ export const TimePicker = React.memo(
 			}
 			setOpen(false);
 		}, [confirm, draft, onChange]);
+		// The Now button shows only when the caller gives the time now.
 		const pickNow = React.useCallback((): void => {
-			if (now !== undefined) {
-				pick(now);
-			}
+			[now].filter((time): time is NonNullable<typeof now> => time !== undefined).forEach(pick);
 		}, [now, pick]);
 		const clear = React.useCallback((): void => {
 			pick(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import type { MerchantKybDocumentRecord, MerchantOnboardingDocumentStatusResponse } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, type MerchantKybDocumentRecord, type MerchantOnboardingDocumentStatusResponse } from "@workspace/shared";
 import { useEffect, useState } from "react";
 
 import { ApiError } from "../../../api/use-api";
@@ -73,7 +73,7 @@ export async function pollOnboardingDocumentStatus(
 			onUpdate({ kind: "closed" });
 			return;
 		}
-		onUpdate({ kind: "failed", message: error instanceof Error ? error.message : "The document status could not be loaded." });
+		onUpdate({ kind: "failed", message: caughtValueMessage(CaughtValueSchema.safeParse(error).data) });
 	}
 }
 

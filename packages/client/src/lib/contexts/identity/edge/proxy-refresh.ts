@@ -9,7 +9,15 @@
 
 import { z } from "zod";
 
-import { AuthClientTypeSchema, clientTypeHeader, MUTATION_INTENT_HEADER, MUTATION_INTENT_VALUE, NodeEnvSchema } from "@workspace/shared";
+import {
+	AuthClientTypeSchema,
+	CaughtValueSchema,
+	caughtValueMessage,
+	clientTypeHeader,
+	MUTATION_INTENT_HEADER,
+	MUTATION_INTENT_VALUE,
+	NodeEnvSchema,
+} from "@workspace/shared";
 
 import { API_URL_PREFIX, RUNTIME_NODE_ENV } from "../../../api/config";
 import { apiRouter } from "../../../api/endpoints";
@@ -185,17 +193,17 @@ export async function resolveProxySessionRefresh(input: ProxySessionRefreshInput
 	};
 
 	if (result.ok) {
-		const hasBothCookies = hasRotatedAuthCookies(result.setCookies, input.accessTokenCookieName, input.refreshTokenCookieName);
-		if (!hasBothCookies) {
+		// Only a response carrying both rotated cookies counts; its access cookie is then the token to serve with.
+		const newAccessToken: string | undefined = hasRotatedAuthCookies(result.setCookies, input.accessTokenCookieName, input.refreshTokenCookieName)
+			? extractRotatedAccessToken(result.setCookies, input.accessTokenCookieName)
+			: undefined;
+		if (newAccessToken === undefined) {
 			log("transient-failure", result.setCookies.length, "refresh response missing rotated auth cookies");
 			return { rotatedCookies, effectiveAccessToken, sessionDead };
 		}
 
 		rotatedCookies = [...result.setCookies];
-		const newAccessToken: string | undefined = extractRotatedAccessToken(result.setCookies, input.accessTokenCookieName);
-		if (newAccessToken !== undefined) {
-			effectiveAccessToken = newAccessToken;
-		}
+		effectiveAccessToken = newAccessToken;
 		log("refreshed", result.setCookies.length);
 	} else if (result.status === 401 || result.status === 403) {
 		sessionDead = true;
@@ -368,7 +376,7 @@ export async function refreshSessionFromProxy(config: ProxyRefreshConfig): Promi
 		// Surface the underlying cause (e.g. `connect ECONNREFUSED 127.0.0.1:8080`
 		// when the API is down) so the proxy log line is actually diagnosable.
 		const withCause = ErrorCauseMessageSchema.safeParse(error);
-		const errorDetail: string = withCause.success ? withCause.data.cause.message : error instanceof Error ? error.message : String(error);
+		const errorDetail: string = withCause.success ? withCause.data.cause.message : caughtValueMessage(CaughtValueSchema.safeParse(error).data);
 		return { ok: false, status: 0, setCookies: [], errorDetail };
 	} finally {
 		clearTimeout(timeoutId);

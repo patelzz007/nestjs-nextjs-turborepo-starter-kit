@@ -2,16 +2,7 @@
 // native kit) and downloaded here as files, or printed (PDF).
 
 import type { ColumnDef, RowData } from "@tanstack/react-table";
-import {
-	buildCsvText,
-	buildJsonText,
-	buildPrintHtml,
-	buildSpreadsheetXml,
-	DATA_TABLE_UTILITY_COLUMN_IDS,
-	exportColumnIds,
-	resolveDataTableColumnId,
-	sanitizeExportFilename,
-} from "@workspace/ui-kit-logic";
+import { buildCsvText, buildJsonText, buildPrintHtml, buildSpreadsheetXml, exportColumnIds, sanitizeExportFilename } from "@workspace/ui-kit-logic";
 
 export { sanitizeExportCell } from "@workspace/ui-kit-logic";
 
@@ -30,17 +21,6 @@ function downloadBlob(blob: Blob, filename: string): void {
 	window.setTimeout((): void => {
 		URL.revokeObjectURL(url);
 	}, RELEASE_DELAY_MS);
-}
-
-/** Builds export column list, excluding utility columns (select/drag/actions). */
-export function buildExportColumns<TFeatures extends object, TData extends RowData>(
-	columns: ColumnDef<TFeatures, TData>[],
-	extra: readonly string[] = DATA_TABLE_UTILITY_COLUMN_IDS,
-): ColumnDef<TFeatures, TData>[] {
-	return columns.filter((col) => {
-		const key = resolveDataTableColumnId(col);
-		return key !== undefined && !extra.includes(key);
-	});
 }
 
 /** Downloads rows as a CSV file, cells sanitised against spreadsheet formula injection. */

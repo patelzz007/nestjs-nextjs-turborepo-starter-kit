@@ -82,7 +82,7 @@ const taskIndicators: StepIndicators = { completed, inactive: pending, loading: 
 const phaseIndicators: StepIndicators = { completed };
 
 /** How many tasks the (1-based) phase `step` holds; none past either end. */
-function taskCountOf(step: number): number {
+export function taskCountOf(step: number): number {
 	return phases[step - FIRST_STEP]?.tasks.length ?? NO_TASKS;
 }
 

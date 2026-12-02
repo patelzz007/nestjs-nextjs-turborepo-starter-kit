@@ -14,6 +14,7 @@ import { RadioGroup, RadioGroupItem } from "@workspace/ui/components/radio-group
 import { Select, SelectContent, SelectItem, type SelectOption, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
 import { Textarea } from "@workspace/ui/components/textarea";
 import * as React from "react";
+import { z } from "zod";
 
 /** The per-customer claim limits as `{ value, label }` — the select's `items` and its rendered options. */
 const MAX_CLAIMS_SELECT_OPTIONS: readonly SelectOption<string>[] = MAX_CLAIMS_OPTIONS.map((option): SelectOption<string> => ({
@@ -100,30 +101,30 @@ export function MerchantRewardFormFields({
 
 	const handleTypeChange = React.useCallback(
 		(value: string): void => {
-			const parsed = RewardTypeSchema.safeParse(value);
-			if (parsed.success) {
-				setField("rewardType", parsed.data);
-			}
+			// The cards offer only the schema's types; anything else keeps the current type.
+			setField("rewardType", RewardTypeSchema.catch(values.rewardType).parse(value));
 		},
-		[setField],
+		[setField, values.rewardType],
 	);
 
 	const handleMaxClaimsChange = React.useCallback(
 		(value: string | null): void => {
-			if (value !== null) {
-				setField("maxClaimsPerUser", Number(value));
-			}
+			// A cleared select (null) keeps the current limit.
+			setField("maxClaimsPerUser", z.string().transform(Number).catch(values.maxClaimsPerUser).parse(value));
 		},
-		[setField],
+		[setField, values.maxClaimsPerUser],
 	);
 
-	// Every text box names its field (`name`), so one handler keeps them all in the editor's state.
+	// Every text box names its field (`name`), so one handler keeps them all in the editor's state: the box's
+	// value goes to the text field of that name.
 	const handleTextChange = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
-			const field = RewardEditorTextFieldSchema.safeParse(event.currentTarget.name);
-			if (field.success) {
-				setField(field.data, event.currentTarget.value);
-			}
+			const { name, value } = event.currentTarget;
+			RewardEditorTextFieldSchema.options
+				.filter((field) => field === name)
+				.forEach((field) => {
+					setField(field, value);
+				});
 		},
 		[setField],
 	);
@@ -185,8 +186,7 @@ export function MerchantRewardFormFields({
 
 				<div className="grid gap-5 sm:grid-cols-2">
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="rewardValue">{valueField.label}</Label>
-						<InputGroup>
+						<InputGroup label={valueField.label} htmlFor="rewardValue">
 							<InputGroupInput
 								id="rewardValue"
 								type="number"
@@ -214,10 +214,7 @@ export function MerchantRewardFormFields({
 					</div>
 
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="minPurchase">
-							Minimum spend <span className="font-normal text-muted-foreground">(optional)</span>
-						</Label>
-						<InputGroup>
+						<InputGroup label="Minimum spend (optional)" htmlFor="minPurchase">
 							<InputGroupInput
 								id="minPurchase"
 								type="number"
@@ -241,9 +238,9 @@ export function MerchantRewardFormFields({
 				{rewardTypeGivesFreeItem(values.rewardType) ? (
 					<div data-slot="reward-free-item" className="grid gap-5 sm:grid-cols-2">
 						<div className="flex flex-col gap-2">
-							<Label htmlFor="freeItemName">Free item</Label>
 							<Input
 								id="freeItemName"
+								label="Free item"
 								name="freeItemName"
 								value={values.freeItemName}
 								onChange={handleTextChange}
@@ -256,9 +253,9 @@ export function MerchantRewardFormFields({
 							<FieldMessage field="freeItemName" message={errors.freeItemName} />
 						</div>
 						<div className="flex flex-col gap-2">
-							<Label htmlFor="freeItemSku">SKU</Label>
 							<Input
 								id="freeItemSku"
+								label="SKU"
 								name="freeItemSku"
 								value={values.freeItemSku}
 								onChange={handleTextChange}
@@ -276,9 +273,9 @@ export function MerchantRewardFormFields({
 				) : null}
 
 				<div className="flex flex-col gap-2">
-					<Label htmlFor="title">Title</Label>
 					<Input
 						id="title"
+						label="Title"
 						name="title"
 						value={values.title}
 						onChange={handleTextChange}
@@ -290,9 +287,9 @@ export function MerchantRewardFormFields({
 				</div>
 
 				<div className="flex flex-col gap-2">
-					<Label htmlFor="description">Description</Label>
 					<Textarea
 						id="description"
+						label="Description"
 						placeholder="What customers get, and anything they should know before they come in."
 						rows={3}
 						disabled={disabled}
@@ -318,15 +315,14 @@ export function MerchantRewardFormFields({
 			<RewardEditorSection id="reward-schedule" title="When and how many" description="When customers can claim it, and how many there are to go around.">
 				<div className="grid gap-5 sm:grid-cols-2">
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="startDate">Starts</Label>
-						<DatePicker id="startDate" value={values.startDate} onValueChange={handleStartDateChange} disabled={disabled} placeholder="Select start date" />
+						<DatePicker id="startDate" label="Starts" value={values.startDate} onValueChange={handleStartDateChange} disabled={disabled} placeholder="Select start date" />
 						<FieldMessage field="startDate" message={errors.startDate} />
 					</div>
 
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="expiryDate">Ends</Label>
 						<DatePicker
 							id="expiryDate"
+							label="Ends"
 							value={values.expiryDate}
 							onValueChange={handleExpiryDateChange}
 							disabled={disabled}
@@ -337,9 +333,9 @@ export function MerchantRewardFormFields({
 					</div>
 
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="quantityTotal">Available in total</Label>
 						<Input
 							id="quantityTotal"
+							label="Available in total"
 							type="number"
 							inputMode="numeric"
 							min={1}
@@ -353,9 +349,8 @@ export function MerchantRewardFormFields({
 					</div>
 
 					<div className="flex flex-col gap-2">
-						<Label htmlFor="maxClaimsPerUser">Each customer can claim it</Label>
 						<Select<string> items={MAX_CLAIMS_SELECT_OPTIONS} value={String(values.maxClaimsPerUser)} onValueChange={handleMaxClaimsChange} disabled={disabled}>
-							<SelectTrigger id="maxClaimsPerUser" {...invalidProps("maxClaimsPerUser", errors.maxClaimsPerUser)}>
+							<SelectTrigger id="maxClaimsPerUser" label="Each customer can claim it" {...invalidProps("maxClaimsPerUser", errors.maxClaimsPerUser)}>
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>

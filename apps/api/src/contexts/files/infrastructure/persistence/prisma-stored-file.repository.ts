@@ -1,7 +1,5 @@
 import type { Prisma } from "@prisma/client";
 
-import { assertNever } from "@workspace/shared";
-
 import { legacyBucketFieldsFromLocator } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
 import { sanitizePostgresText } from "../../../../platform/infrastructure/storage/utils/sanitize-postgres-text.util";
 import type { FileRenditionRecord, StoredFileAggregate, VerdictRecord, VerifiedUpload } from "../../domain/aggregates/stored-file.aggregate";
@@ -108,8 +106,6 @@ export class PrismaStoredFileRepository implements StoredFileRepository {
 				}
 				return outcome;
 			}
-			default:
-				return assertNever(change, "stored file change");
 		}
 	}
 

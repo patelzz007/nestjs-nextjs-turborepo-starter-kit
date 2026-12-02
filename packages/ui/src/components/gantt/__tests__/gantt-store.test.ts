@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
 import { getRangeKey } from "../gantt-lib";
-import { createGanttStore, resolveScheduleMode, resolveSettings, resolveVisibleRange, type GanttStoreOptions } from "../gantt-store";
+import { createGanttStore, NOW_TICK_MS, resolveScheduleMode, resolveSettings, resolveVisibleRange, type GanttStoreOptions } from "../gantt-store";
 import type { GanttClock, GanttEvent, GanttProposedUpdate, GanttRangeInfo, GanttUpdateResult } from "../gantt-types";
 
 const UTC = "UTC";
@@ -91,6 +91,45 @@ describe("navigation", (): void => {
 		expect(store.instance.internals.extendRange("after")).toBe(true);
 		expect(store.instance.internals.didAnchorSlide()).toBe(true);
 		expect(createGanttStore(options({ rangeBounds: { min: at(2030, 0, 1) } })).instance.internals.extendRange("before")).toBe(false);
+	});
+
+	it("ignores a move to where it already is, proposes a controlled date, and clamps to the earliest bound", (): void => {
+		const onDateChange = vi.fn();
+		const onScaleChange = vi.fn();
+		const store = createGanttStore(options({ onDateChange, onScaleChange, rangeBounds: { min: at(2026, 2, 5) } }));
+		store.instance.api.goTo(at(2026, 2, 10));
+		store.instance.api.setScale("week");
+		expect(onDateChange).not.toHaveBeenCalled();
+		expect(onScaleChange).not.toHaveBeenCalled();
+		store.instance.api.goTo(at(2026, 0, 1));
+		expect(store.instance.getState().date.getTime()).toBe(at(2026, 2, 5).getTime());
+
+		const controlled = createGanttStore(options({ date: at(2026, 2, 10), onDateChange }));
+		controlled.instance.api.goTo(at(2026, 2, 20));
+		expect(onDateChange).toHaveBeenLastCalledWith(at(2026, 2, 20));
+		expect(controlled.instance.getState().date.getTime()).toBe(at(2026, 2, 10).getTime());
+	});
+
+	it("reads its ranges and zoned dates, and refuses to grow past the latest bound", (): void => {
+		const store = createGanttStore(options({ rangeBounds: { max: at(2026, 2, 10) } }));
+		expect(store.instance.api.getVisibleRange().start.getTime()).toBeLessThan(store.instance.api.getVisibleRange().end.getTime());
+		expect(store.instance.api.getActiveRange()).toBeDefined();
+		expect(store.instance.api.toZoned(at(2026, 2, 10)).getTime()).toBe(at(2026, 2, 10).getTime());
+		expect(store.instance.internals.extendRange("after")).toBe(false);
+	});
+
+	it("proposes a controlled slide without moving, and keeps growth for an equal controlled date", (): void => {
+		const onDateChange = vi.fn();
+		const store = createGanttStore(options({ maxRangeWindow: 1, date: at(2026, 2, 10), onDateChange }));
+		expect(store.instance.internals.extendRange("before")).toBe(true);
+		expect(store.instance.internals.extendRange("before")).toBe(false);
+		expect(onDateChange).toHaveBeenCalledTimes(1);
+
+		const grown = store.instance.getState().visibleRange.start.getTime();
+		store.setOptions(options({ maxRangeWindow: 1, date: new Date(at(2026, 2, 10).getTime()), onDateChange }));
+		expect(store.instance.getState().visibleRange.start.getTime()).toBe(grown);
+		store.setOptions(options({ maxRangeWindow: 1, date: at(2026, 2, 17), onDateChange, clock: { nowEpochMs: (): number => 0 } }));
+		expect(store.instance.getState().visibleRange.start.getTime()).not.toBe(grown);
 	});
 
 	it("widens a range by whole periods", (): void => {
@@ -196,5 +235,83 @@ describe("options and subscriptions", (): void => {
 		expect(store.instance.getState().viewportCenter?.getTime()).toBe(at(2026, 2, 12).getTime());
 		internals.setDrag(null);
 		expect(store.instance.getState().drag).toBeNull();
+	});
+});
+
+describe("controlled state", (): void => {
+	it("proposes scale, events, selection and interactions without adopting them", (): void => {
+		const onScaleChange = vi.fn();
+		const onEventsChange = vi.fn();
+		const onSelectionChange = vi.fn();
+		const onInteractionsChange = vi.fn();
+		const listener = vi.fn();
+		const store = createGanttStore(
+			options({
+				scale: "week",
+				events: EVENTS,
+				selection: { eventKeys: [], slot: null },
+				interactions: { drag: true },
+				onScaleChange,
+				onEventsChange,
+				onSelectionChange,
+				onInteractionsChange,
+			}),
+		);
+		store.instance.subscribe(listener);
+		const { api } = store.instance;
+		api.setScale("month");
+		api.setEvents([]);
+		api.selectEvent("a");
+		api.setInteractions({ drag: false });
+		expect(onScaleChange).toHaveBeenCalledWith("month");
+		expect(onEventsChange).toHaveBeenCalledWith([]);
+		expect(onSelectionChange).toHaveBeenCalledWith({ eventKeys: ["a"], slot: null });
+		expect(onInteractionsChange).toHaveBeenCalledWith(expect.objectContaining({ drag: false }));
+		const state = store.instance.getState();
+		expect(state.scale).toBe("week");
+		expect(state.events).toBe(EVENTS);
+		expect(state.selection.eventKeys).toEqual([]);
+		expect(state.interactions.drag).toBe(true);
+		expect(listener).not.toHaveBeenCalled();
+	});
+});
+
+describe("uncontrolled api edges", (): void => {
+	it("replaces events, keeps the slot when a selection omits it, and ignores a repeated viewport centre", (): void => {
+		const store = createGanttStore(options());
+		const { api, internals } = store.instance;
+		api.setEvents(EVENTS.filter((event: GanttEvent): boolean => event.id === "a"));
+		expect(api.getEvents().map((event: GanttEvent): string => event.id)).toEqual(["a"]);
+		const slot = { start: at(2026, 2, 10), end: at(2026, 2, 11), allDay: true };
+		api.select({ slot });
+		api.select({ eventKeys: ["a"] });
+		expect(store.instance.getState().selection).toEqual({ eventKeys: ["a"], slot });
+		const listener = vi.fn();
+		store.instance.subscribe(listener);
+		internals.setViewportCenter(at(2026, 2, 12));
+		internals.setViewportCenter(at(2026, 2, 12));
+		expect(listener).toHaveBeenCalledTimes(1);
+	});
+
+	it("skips a clock tick that did not move, and a second unsubscribe is harmless", (): void => {
+		vi.useFakeTimers();
+		const store = createGanttStore(options());
+		const { internals } = store.instance;
+		const listener = vi.fn();
+		const unsubscribe = internals.subscribeNow(listener);
+		expect(internals.getNowMs()).toBe(CLOCK.nowEpochMs());
+		vi.advanceTimersByTime(NOW_TICK_MS);
+		expect(listener).not.toHaveBeenCalled();
+		unsubscribe();
+		unsubscribe();
+		vi.advanceTimersByTime(NOW_TICK_MS);
+		expect(listener).not.toHaveBeenCalled();
+	});
+
+	it("rebuilds the i18n config when the labels change", (): void => {
+		const store = createGanttStore(options());
+		const labels = { ...UI_KIT_LABELS_EN.gantt, today: "Now" };
+		store.setOptions(options({ labels }));
+		expect(store.instance.settings.i18n.labels.today).toBe("Now");
 	});
 });

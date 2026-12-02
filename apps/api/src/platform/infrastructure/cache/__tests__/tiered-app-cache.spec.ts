@@ -9,7 +9,7 @@ import { RedisNamespace } from "../../redis/redis-namespace";
 import { GcmCacheCipher } from "../cache-cipher";
 import { CacheInvalidationBus } from "../cache-invalidation-bus";
 import { cacheIndexKey, cacheLeaseKey, cacheValueKey } from "../cache-keys";
-import { CACHE_CIRCUIT_FAILURE_THRESHOLD, CACHE_CIRCUIT_OPEN_MS, TieredAppCache } from "../tiered-app-cache";
+import { CACHE_CIRCUIT_FAILURE_THRESHOLD, CACHE_CIRCUIT_OPEN_MS, CACHE_LEASE_POLL_MS, TieredAppCache } from "../tiered-app-cache";
 
 const TTL_MS = 1_000;
 const STALE_MS = 500;
@@ -415,6 +415,226 @@ describe("TieredAppCache — Redis failures", () => {
 		clock.advance(CACHE_CIRCUIT_OPEN_MS);
 		expect(cache.isCircuitOpen()).toBe(false);
 		expect(await cache.memory()).toMatchObject({ policy: "noeviction" });
+	});
+});
+
+describe("TieredAppCache — edges", () => {
+	const BETA: Settings = { tenantId: "tenant-beta", currency: "SGD" };
+
+	function uniqueName(prefix: string): string {
+		cacheCounter += 1;
+		return `${prefix}-${String(cacheCounter)}`;
+	}
+
+	function warnings(logger: Logger): readonly string[] {
+		return vi.spyOn(logger, "warn").mock.calls.map(([message]): string => String(message));
+	}
+
+	it("keeps a value set directly, and lists every cache's stats in name order, an encrypted one marked so", async () => {
+		const clock = new ManualClock();
+		const { cache } = instance(new InMemoryCacheStore(clock.now), clock, KEYS_V1);
+		const settings = settingsCache("local");
+		const people = defineCache({
+			name: `a.${uniqueName("people")}`,
+			version: 1,
+			schema: z.object({ email: z.string() }),
+			scope: "platform",
+			tier: "shared",
+			ttlMs: TTL_MS,
+			staleMs: 0,
+			containsPersonalData: true,
+			localMaxEntries: MAX_ENTRIES,
+			sharedMaxKeys: MAX_ENTRIES,
+		});
+
+		await cache.set(settings, tenantScope("tenant-acme"), "settings", ACME);
+		cache.register(people);
+
+		expect(await cache.peek(settings, tenantScope("tenant-acme"), "settings")).toStrictEqual(ACME);
+		const stats = await cache.stats();
+		expect(stats.map((each) => each.name)).toStrictEqual([people.name, settings.name]);
+		expect(stats.map((each) => each.encrypted)).toStrictEqual([true, false]);
+	});
+
+	it("applies another instance's tag invalidation to its memory, and ignores one for a cache it never declared", async () => {
+		const clock = new ManualClock();
+		const store = new InMemoryCacheStore(clock.now);
+		const definition = settingsCache("two-tier");
+		const first = instance(store, clock);
+		const second = instance(store, clock);
+		await second.cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+
+		await first.cache.invalidateTag(definition, "currency:MYR");
+		second.cache.applyLocally({ origin: "elsewhere", name: "test.never-declared", all: true });
+		// Redis no longer answers, so what is left can only come from the second instance's memory.
+		store.failing = true;
+
+		expect(await second.cache.peek(definition, tenantScope("tenant-acme"), "settings")).toBeNull();
+	});
+
+	it("answers from its own memory what a two-tier read brought from Redis, once Redis is gone", async () => {
+		const clock = new ManualClock();
+		const store = new InMemoryCacheStore(clock.now);
+		const definition = settingsCache("two-tier");
+		await instance(store, clock).cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+		// Instances in one test share the definition's memory: empty it, as another process's would be.
+		definition.clearLocal();
+		const reader = instance(store, clock);
+		const source = loader(BETA);
+
+		expect(await reader.cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", source.load)).toStrictEqual(ACME);
+		store.failing = true;
+		expect(await reader.cache.peek(definition, tenantScope("tenant-acme"), "settings")).toStrictEqual(ACME);
+		expect(source.calls()).toBe(0);
+	});
+
+	it("treats a Redis entry that is not even JSON as a miss, and says so", async () => {
+		const clock = new ManualClock();
+		const store = new InMemoryCacheStore(clock.now);
+		const definition = settingsCache("shared");
+		await instance(store, clock).cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+		for (const [key, stored] of store.values) {
+			store.values.set(key, { ...stored, payload: "not json" });
+		}
+		const reader = instance(store, clock);
+		const source = loader(ACME);
+
+		expect(await reader.cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", source.load)).toStrictEqual(ACME);
+		expect(source.calls()).toBe(1);
+		expect(warnings(reader.logger)).toContain(`cache.unreadable_entry cache=${definition.name}: treated as a miss`);
+	});
+
+	it("loads under a lease it took itself and gives the lease back", async () => {
+		const clock = new ManualClock();
+		const store = new InMemoryCacheStore(clock.now);
+		const definition = settingsCache("shared", { leaseMs: TTL_MS });
+		const valueKey = cacheValueKey(NAMESPACE, { name: definition.name, version: definition.version, keyVersion: null }, tenantScope("tenant-acme"), "settings");
+
+		await instance(store, clock).cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+
+		await expect(store.client().takeLease(cacheLeaseKey(valueKey), TTL_MS)).resolves.toBe(true);
+	});
+
+	it("loads after all when what arrived under another instance's lease cannot be read", async () => {
+		const clock = new ManualClock();
+		const store = new InMemoryCacheStore(clock.now);
+		const definition = settingsCache("shared", { leaseMs: TTL_MS });
+		const parts = { name: definition.name, version: definition.version, keyVersion: null };
+		const valueKey = cacheValueKey(NAMESPACE, parts, tenantScope("tenant-acme"), "settings");
+		const other = store.client();
+		await other.takeLease(cacheLeaseKey(valueKey), TTL_MS);
+		await other.write(valueKey, cacheIndexKey(NAMESPACE, parts), [], "garbage", TTL_MS, MAX_ENTRIES);
+		const waiter = instance(store, clock);
+		const source = loader(ACME);
+
+		expect(await waiter.cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", source.load)).toStrictEqual(ACME);
+		expect(source.calls()).toBe(1);
+	});
+
+	it("gives up waiting on a lease whose holder never stores a value, on the real clock, and loads itself", async () => {
+		const store = new InMemoryCacheStore(Date.now);
+		const leaseMs = 2 * CACHE_LEASE_POLL_MS;
+		const definition = settingsCache("shared", { leaseMs });
+		const valueKey = cacheValueKey(NAMESPACE, { name: definition.name, version: definition.version, keyVersion: null }, tenantScope("tenant-acme"), "settings");
+		await store.client().takeLease(cacheLeaseKey(valueKey), leaseMs);
+		const cache = new TieredAppCache({ namespace: NAMESPACE, client: store.client(), cipher: null, logger: silentLogger() });
+		const source = loader(ACME);
+
+		expect(await cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", source.load)).toStrictEqual(ACME);
+		expect(source.calls()).toBe(1);
+	});
+
+	it("runs one background refresh per stale key, and logs a refresh that could not keep its value", async () => {
+		const clock = new ManualClock();
+		const { cache, logger } = instance(null, clock);
+		const definition = defineCache({
+			name: uniqueName("test.refresh"),
+			version: 1,
+			schema: SettingsSchema,
+			scope: "tenant",
+			tier: "local",
+			ttlMs: TTL_MS,
+			staleMs: STALE_MS,
+			containsPersonalData: false,
+			localMaxEntries: MAX_ENTRIES,
+			sharedMaxKeys: MAX_ENTRIES,
+			tags: (value: Settings): readonly string[] => {
+				if (value.currency === "BAD") {
+					throw new Error("no tag for this currency");
+				}
+				return [];
+			},
+		});
+		await cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+		clock.advance(TTL_MS);
+		let finish: (value: Settings) => void = (): void => undefined;
+		let refreshes = 0;
+		const slowRefresh = async (): Promise<Settings> => {
+			refreshes += 1;
+			return new Promise<Settings>((resolve): void => {
+				finish = resolve;
+			});
+		};
+
+		expect(await cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", slowRefresh)).toStrictEqual(ACME);
+		expect(await cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", slowRefresh)).toStrictEqual(ACME);
+		finish({ tenantId: "tenant-acme", currency: "BAD" });
+
+		await vi.waitFor((): void => {
+			expect(warnings(logger)).toContain(`cache.refresh_failed cache=${definition.name}`);
+		});
+		expect(refreshes).toBe(1);
+	});
+
+	it("bounds its local tag index to the keys it still holds, judged by its own clock", async () => {
+		// The cache's clock runs far behind the real one: an entry it still holds is long expired by wall-clock time.
+		const { cache } = instance(null, new ManualClock());
+		const definition = defineCache({
+			name: uniqueName("test.small"),
+			version: 1,
+			schema: SettingsSchema,
+			scope: "tenant",
+			tier: "local",
+			ttlMs: TTL_MS,
+			staleMs: 0,
+			containsPersonalData: false,
+			localMaxEntries: 1,
+			sharedMaxKeys: 1,
+			tags: (value: Settings): readonly string[] => [`currency:${value.currency}`, "currency:any"],
+		});
+
+		await cache.getOrLoad(definition, tenantScope("tenant-acme"), "settings", loader(ACME).load);
+		await cache.getOrLoad(definition, tenantScope("tenant-beta"), "settings", loader(BETA).load);
+		await cache.invalidateTag(definition, "currency:MYR");
+		expect(await cache.peek(definition, tenantScope("tenant-beta"), "settings")).toStrictEqual(BETA);
+
+		// The pruning kept the held key under its tags, so its tag still reaches it.
+		await cache.invalidateTag(definition, "currency:SGD");
+		expect(await cache.peek(definition, tenantScope("tenant-beta"), "settings")).toBeNull();
+	});
+
+	it("files nothing for a value without tags, in a cache that is not per tenant", async () => {
+		const { cache } = instance(null, new ManualClock());
+		const definition = defineCache({
+			name: uniqueName("test.flags"),
+			version: 1,
+			schema: z.boolean(),
+			scope: "platform",
+			tier: "local",
+			ttlMs: TTL_MS,
+			staleMs: 0,
+			containsPersonalData: false,
+			localMaxEntries: MAX_ENTRIES,
+			sharedMaxKeys: MAX_ENTRIES,
+		});
+
+		expect(await cache.getOrLoad(definition, PLATFORM_SCOPE, "maintenance", async (): Promise<boolean> => Promise.resolve(true))).toBe(true);
+		await cache.invalidateTag(definition, "anything");
+		await cache.flushTenant("tenant-acme");
+		expect(await cache.peek(definition, PLATFORM_SCOPE, "maintenance")).toBe(true);
+
+		await cache.flushNamespace(definition.name);
+		expect(await cache.peek(definition, PLATFORM_SCOPE, "maintenance")).toBeNull();
 	});
 });
 

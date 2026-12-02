@@ -42,7 +42,7 @@ export const SHOWCASE_COMPONENT_CONTENT: ShowcaseContent = {
 		],
 	},
 	docs: {
-		body: '## Installation\n\n`Input` ships with the kit in `packages/ui/src/components/input.tsx`; there is nothing to install. It is built on Base UI\'s input.\n\n```showcase-example\nc-input-1\n```\n\n## Usage\n\n```tsx\nimport { Input } from "@workspace/ui/components/input";\n```\n\n```tsx\n<Label htmlFor="email">Email</Label>\n<Input id="email" type="email" autoComplete="email" aria-invalid={isInvalid} />\n```\n\n`inputVariants`, also exported from `@workspace/ui/components/input`, gives the same look to a field that cannot be an `Input`.\n\n## Examples\n\n### With a description\n\n```showcase-example\nc-input-3\n```\n\n### Error message\n\n```showcase-example\nc-input-5\n```\n\n### Character counter\n\n```showcase-example\nc-input-6\n```\n\n### Native types\n\n```showcase-example\nc-input-12\n```\n\n## API Reference\n\n```showcase-api\n\n```\n\n## Accessibility\n\n- `Input` is a native `input`, named by a `Label` tied with `htmlFor`.\n- `aria-invalid` both styles the error and announces it; link the message with `aria-describedby`.\n- `disabled` removes the field from the tab order; `readOnly` keeps it focusable and readable.',
+		body: '## Installation\n\n`Input` ships with the kit in `packages/ui/src/components/input.tsx`; there is nothing to install. It is built on Base UI\'s input.\n\n```showcase-example\nc-input-1\n```\n\n## Usage\n\n```tsx\nimport { Input } from "@workspace/ui/components/input";\n```\n\n```tsx\n<Input id="email" label="Email" type="email" autoComplete="email" aria-invalid={isInvalid} />\n```\n\nA form field takes its name through `label`: the label rests inside the empty box and rises onto the border, through a gap cut to its width, on focus or once the field holds a value. The placeholder shows only while the field has focus. With a `label`, `className` styles the outlined box (its width and height) and `controlClassName` the typed text. `Textarea`, `PasswordInput`, `SelectTrigger`, `DatePicker`, `NativeSelect`, `InputGroup` (with `htmlFor`) and `ComboboxInput` take the same `label`, so every field of a form looks alike.\n\nA box with no visible label (a search box, a table filter) leaves `label` out and is named with `aria-label` or a screen-reader-only `Label`.\n\n`inputVariants`, also exported from `@workspace/ui/components/input`, gives the same look to a field that cannot be an `Input`.\n\n## Examples\n\n### Floating label\n\n```showcase-example\nc-input-32\n```\n\n### With a description\n\n```showcase-example\nc-input-3\n```\n\n### Error message\n\n```showcase-example\nc-input-5\n```\n\n### Character counter\n\n```showcase-example\nc-input-6\n```\n\n### Native types\n\n```showcase-example\nc-input-12\n```\n\n## API Reference\n\n```showcase-api\n\n```\n\n## Accessibility\n\n- `Input` is a native `input`, named by a `Label` tied with `htmlFor`.\n- `aria-invalid` both styles the error and announces it; link the message with `aria-describedby`.\n- `disabled` removes the field from the tab order; `readOnly` keeps it focusable and readable.',
 		examples: [
 			{
 				id: "c-input-1",
@@ -52,6 +52,15 @@ export const SHOWCASE_COMPONENT_CONTENT: ShowcaseContent = {
 				file: "input-1",
 				source:
 					'import * as React from "react";\nimport { Field } from "@workspace/ui/components/field";\nimport { Input } from "@workspace/ui/components/input";\n\nexport function Input1Example(): React.JSX.Element {\n\treturn (\n\t\t<Field className="max-w-xs">\n\t\t\t<Input id="basic-input" type="text" placeholder="Basic Input" />\n\t\t</Field>\n\t);\n}\n',
+			},
+			{
+				id: "c-input-32",
+				label: "Floating Label",
+				anchor: "floating-label",
+				part: null,
+				file: "input-32",
+				source:
+					'import * as React from "react";\nimport { Field, FieldDescription, FieldError } from "@workspace/ui/components/field";\nimport { Input } from "@workspace/ui/components/input";\n\nexport function Input32Example(): React.JSX.Element {\n\treturn (\n\t\t<div className="flex w-full max-w-xs flex-col gap-6">\n\t\t\t<Field>\n\t\t\t\t<Input id="floating-label-name" label="Full name" placeholder="Ada Lovelace" autoComplete="name" />\n\t\t\t\t<FieldDescription>The label rests in the box, and rises onto the border when you type.</FieldDescription>\n\t\t\t</Field>\n\t\t\t<Field>\n\t\t\t\t<Input id="floating-label-company" label="Company" defaultValue="Analytical Engines Ltd" />\n\t\t\t</Field>\n\t\t\t<Field data-invalid="true">\n\t\t\t\t<Input id="floating-label-email" label="Email" type="email" defaultValue="ada@" aria-invalid="true" aria-describedby="floating-label-email-error" />\n\t\t\t\t<FieldError id="floating-label-email-error">Please enter a valid email address.</FieldError>\n\t\t\t</Field>\n\t\t\t<Field>\n\t\t\t\t<Input id="floating-label-disabled" label="Workspace" defaultValue="Engines" disabled />\n\t\t\t</Field>\n\t\t</div>\n\t);\n}\n',
 			},
 			{
 				id: "c-input-3",

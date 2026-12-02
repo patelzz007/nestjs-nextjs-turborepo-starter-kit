@@ -72,7 +72,7 @@ interface Answers {
 // The engine hands that name to whichever control currently holds the answer
 // and detaches the other with an empty form attribute, so typing clears the
 // selected radio and one question never submits two values.
-function answerLabel(options: readonly Option[], value: FormDataEntryValue | null): string {
+export function answerLabel(options: readonly Option[], value: FormDataEntryValue | null): string {
 	if (!isStringPrimitive(value) || value.trim() === "") {
 		return NOT_ANSWERED;
 	}

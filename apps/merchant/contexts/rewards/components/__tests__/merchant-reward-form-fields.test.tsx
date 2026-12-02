@@ -7,7 +7,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { MerchantRewardFormFields } from "@/contexts/rewards/components/merchant-reward-form-fields";
 import { REWARD_TYPE_OPTIONS } from "@/contexts/rewards/components/merchant-reward-form.constants";
+import { formatClaimLimitCount } from "@/contexts/rewards/lib/reward-detail";
 import { useRewardEditorForm, type RewardEditorInput } from "@/contexts/rewards/lib/reward-editor-form";
+import { chooseOption } from "@/testing/select";
 
 vi.mock("@/contexts/rewards/components/merchant-reward-images-field", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/contexts/rewards/components/merchant-reward-images-field")>();
@@ -210,6 +212,28 @@ describe("MerchantRewardFormFields values", () => {
 		expect(screen.getByRole("spinbutton", { name: "Discount" })).toHaveProperty("value", "20");
 		expect(screen.getByLabelText(/Minimum spend/u)).toHaveProperty("value", "12.5");
 		expect(onValid).not.toHaveBeenCalled();
+	});
+
+	it("takes how many times each customer may claim it from the list", async () => {
+		renderFields();
+
+		await chooseOption("Each customer can claim it", formatClaimLimitCount(3));
+
+		expect(screen.getByLabelText("Each customer can claim it").textContent).toContain(formatClaimLimitCount(3));
+	});
+
+	it("takes the first and last day from their calendars", async () => {
+		renderFields();
+
+		fireEvent.click(screen.getByLabelText("Starts"));
+		fireEvent.click(await screen.findByRole("button", { name: /November 14(th)?, 2026/u }));
+		fireEvent.click(screen.getByLabelText("Ends"));
+		fireEvent.click(await screen.findByRole("button", { name: /November 28(th)?, 2026/u }));
+
+		await waitFor((): void => {
+			expect(screen.getByLabelText("Ends").textContent).toContain("28");
+		});
+		expect(screen.getByLabelText("Starts").textContent).toContain("14");
 	});
 
 	it("reports a cleared required number as missing, never as 0", async () => {

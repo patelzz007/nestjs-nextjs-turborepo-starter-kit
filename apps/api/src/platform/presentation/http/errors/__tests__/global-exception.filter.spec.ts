@@ -1,10 +1,11 @@
 import "reflect-metadata";
 import { Body, Controller, Get, HttpStatus, Logger, Module, Post, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
+import { ExecutionContextHost } from "@nestjs/core/helpers/execution-context-host";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
 import { Prisma } from "@prisma/client";
-import { LIST_SLOT_INDEX, ApiErrorResponseSchema, type JsonValue } from "@workspace/shared";
+import { LIST_SLOT_INDEX, ApiErrorResponseSchema, type AccessTokenPayload, type JsonValue } from "@workspace/shared";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
@@ -17,6 +18,8 @@ import { ConflictError, DependencyUnavailableError, RateLimitError } from "../..
 import { DomainError } from "../../../../domain/errors/domain-error";
 import { GlobalExceptionFilter } from "../global-exception.filter";
 import { createAuditTrailDouble } from "../../../../../../e2e/support/audit-trail-double";
+import { captureFastifyRequest } from "../../../../../../e2e/support/fastify-request";
+import { accessToken } from "../../../../../../e2e/support/http-execution-context";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
 
@@ -302,6 +305,50 @@ describe("GlobalExceptionFilter (Fastify integration)", () => {
 		expect(envelope.error.code).toBe("RATE_LIMITED");
 		expect(envelope.error.details).toEqual({ retryAfterSeconds: PROBE_RETRY_AFTER_SECONDS });
 		expect(refused.headers["retry-after"]).toBe(String(PROBE_RETRY_AFTER_SECONDS));
+	});
+});
+
+describe("GlobalExceptionFilter after a stream has started", () => {
+	const logService = new LogService(new RequestContextService());
+	const warnLog = vi.spyOn(logService, "warn");
+	const errorLog = vi.spyOn(logService, "error");
+	vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);
+	vi.spyOn(Logger.prototype, "warn").mockImplementation((): void => undefined);
+
+	function filter(): GlobalExceptionFilter {
+		const adapterHost = new HttpAdapterHost();
+		adapterHost.httpAdapter = new FastifyAdapter();
+		return new GlobalExceptionFilter(adapterHost, logService, new RequestContextService(), createAuditTrailDouble().auditTrail, createTestTypedConfig());
+	}
+
+	/** A real request whose response (an event stream) already sent its headers: the failure can only be logged. */
+	async function streamingHost(user: AccessTokenPayload | undefined): Promise<ExecutionContextHost> {
+		const request = await captureFastifyRequest({ headers: {} });
+		Object.assign(request, { user });
+		// The raw response of a stream that has flushed its headers.
+		return new ExecutionContextHost([request, { headersSent: true }, (): void => {}]);
+	}
+
+	afterEach(() => {
+		warnLog.mockClear();
+		errorLog.mockClear();
+	});
+
+	it("logs the failure with the signed-in user, sending nothing", async () => {
+		await filter().catch(new ConflictError({ code: "EMAIL_TAKEN", message: "Email already in use" }), await streamingHost(accessToken({ sub: "user-9" })));
+
+		expect(warnLog.mock.calls[LIST_SLOT_INDEX.first]?.[LIST_SLOT_INDEX.second]).toMatchObject({ userId: "user-9" });
+	});
+
+	it("names a thrown non-Error and an Error without a stack as such, with no trace", async () => {
+		await filter().catch("plain text thrown", await streamingHost(undefined));
+		await filter().catch(Object.assign(new Error("no trace kept"), { stack: undefined }), await streamingHost(undefined));
+
+		const [nonError, traceless] = errorLog.mock.calls.map((call) => call[LIST_SLOT_INDEX.second]);
+		expect(nonError).toMatchObject({ metadata: { errorName: "NonErrorThrown", errorMessage: "plain text thrown" } });
+		expect(nonError).not.toHaveProperty("trace");
+		expect(traceless).toMatchObject({ metadata: { errorName: "Error" } });
+		expect(traceless).not.toHaveProperty("trace");
 	});
 });
 

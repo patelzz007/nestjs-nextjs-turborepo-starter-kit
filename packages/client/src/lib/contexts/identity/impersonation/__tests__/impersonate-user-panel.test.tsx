@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AdminUserDetailSchema, ApiPaginatedMetaSchema, PERMISSION, type AdminUserDetail, type ApiPaginatedMeta, type CapabilitySlug } from "@workspace/shared";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 import type { JSX, ReactNode } from "react";
@@ -33,22 +33,28 @@ interface UsersQueryInput {
 	readonly search?: string;
 }
 
+/** What a stubbed identity change answers: a profile and its meta (the stubbed `login` ignores both). */
+interface IdentityAnswer {
+	readonly data: { readonly user: object };
+	readonly meta: object;
+}
+
 interface MutationStub {
 	readonly isPending: boolean;
-	readonly mutateAsync: () => Promise<void>;
+	readonly mutateAsync: () => Promise<IdentityAnswer>;
 }
 
 const mocks = vi.hoisted(() => {
 	const signedIn: { current: SignedInUser | null } = { current: null };
-	return { signedIn, usersQuery: vi.fn<(input: UsersQueryInput) => UsersQueryState>() };
+	return { signedIn, usersQuery: vi.fn<(input: UsersQueryInput) => UsersQueryState>(), refresh: vi.fn<() => void>() };
 });
 
 function mutationStub(): MutationStub {
-	return { isPending: false, mutateAsync: (): Promise<void> => Promise.resolve() };
+	return { isPending: false, mutateAsync: (): Promise<IdentityAnswer> => Promise.resolve({ data: { user: {} }, meta: {} }) };
 }
 
 // The panel refreshes the route after an identity change; the router is the boundary here.
-vi.mock("next/navigation", () => ({ useRouter: (): { readonly refresh: () => void } => ({ refresh: (): void => undefined }) }));
+vi.mock("next/navigation", () => ({ useRouter: (): { readonly refresh: () => void } => ({ refresh: mocks.refresh }) }));
 
 vi.mock("../../index", () => ({
 	useAuth: (): {
@@ -194,5 +200,41 @@ describe("ImpersonateUserPanel", () => {
 
 		fireEvent.change(screen.getByRole("textbox", { name: IMPERSONATE_USER_PANEL_LABELS.searchLabel }), { target: { value: "jane" } });
 		expect(mocks.usersQuery).toHaveBeenLastCalledWith({ page: 1, limit: 10, search: "jane" });
+	});
+
+	it("goes back a page to the cursor it came from", () => {
+		mocks.usersQuery.mockReturnValue(page([user("u-1")], "cursor-2"));
+		renderPanel();
+
+		fireEvent.click(screen.getByRole("button", { name: IMPERSONATE_USER_PANEL_LABELS.next }));
+		fireEvent.click(screen.getByRole("button", { name: IMPERSONATE_USER_PANEL_LABELS.previous }));
+
+		expect(mocks.usersQuery).toHaveBeenLastCalledWith({ page: 1, limit: 10 });
+	});
+
+	it("asks to confirm before acting as the chosen user", () => {
+		mocks.usersQuery.mockReturnValue(page([user("u-1")], null));
+		renderPanel();
+
+		fireEvent.click(screen.getByRole("button", { name: IMPERSONATE_USER_PANEL_LABELS.impersonate }));
+
+		expect(screen.getByText("Impersonate u-1@example.com?")).toBeDefined();
+	});
+
+	it("refreshes the route once the tab is signed in as the chosen user", async () => {
+		mocks.usersQuery.mockReturnValue(page([user("u-1")], null));
+		renderPanel();
+
+		fireEvent.click(screen.getByRole("button", { name: IMPERSONATE_USER_PANEL_LABELS.impersonate }));
+		const dialog = await screen.findByRole("alertdialog");
+		const [confirm] = within(dialog).getAllByRole("button").reverse();
+		if (confirm === undefined) {
+			throw new Error("no confirm button");
+		}
+		fireEvent.click(confirm);
+
+		await waitFor(() => {
+			expect(mocks.refresh).toHaveBeenCalledTimes(1);
+		});
 	});
 });

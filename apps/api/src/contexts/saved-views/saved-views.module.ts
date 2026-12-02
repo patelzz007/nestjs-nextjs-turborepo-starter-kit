@@ -1,7 +1,8 @@
-import { Module, type OnModuleInit } from "@nestjs/common";
+import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 
 import { CLOCK, type Clock } from "../../platform/application/clock.port";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
+import type { ErasureSystemTransactions } from "../../platform/infrastructure/personal-data/erasure-helpers";
 import { TenantTransactionService } from "../../prisma/tenant-transaction.service";
 import { SAVED_LIST_VIEW_STORE, SAVED_VIEWS_SERVICE, type SavedListViewStore } from "./application/ports/saved-list-view.store";
 import { SavedViewsService } from "./application/services/saved-views.service";
@@ -27,8 +28,8 @@ import { SavedViewsController } from "./presentation/http/saved-views.controller
 })
 export class SavedViewsModule implements OnModuleInit {
 	public constructor(
-		private readonly erasure: PersonalDataErasureRegistry,
-		private readonly erasureTransactions: TenantTransactionService,
+		@Inject(PersonalDataErasureRegistry) private readonly erasure: Pick<PersonalDataErasureRegistry, "registerEraser">,
+		@Inject(TenantTransactionService) private readonly erasureTransactions: ErasureSystemTransactions,
 	) {}
 
 	/** Registers this context's part of account erasure (ADR 077). */

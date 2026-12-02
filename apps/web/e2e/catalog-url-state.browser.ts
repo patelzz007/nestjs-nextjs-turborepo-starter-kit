@@ -3,7 +3,7 @@
 // `pushState` that re-renders the catalog, and that Back/Forward restore the
 // filters from the URL — without a document load.
 
-import { BrowserHistoryProbe } from "@workspace/client/lib/url-state/browser-history-probe";
+import { BrowserHistoryProbe } from "@workspace/client/testing/browser-history-probe";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const CITY_PARAM = "filter[city]";

@@ -240,20 +240,21 @@ const KanbanBase = React.forwardRef<ViewInstance, KanbanProps<KanbanEntry>>(func
 	);
 	const drag = React.useCallback(
 		(gesture: PanResponderGestureState): void => {
-			const active = activeRef.current;
-			if (active === null) {
-				return;
-			}
-			translateX.set(gesture.dx);
-			translateY.set(gesture.dy);
-			const point = { x: gesture.moveX, y: gesture.moveY };
-			const over =
-				active.kind === "item"
-					? kanbanDropTargetAt(itemBoxes.current, columnBoxes.current, active.id, point)
-					: kanbanDropTargetAt(new Map(), columnBoxes.current, active.id, point);
-			if (over !== targetRef.current) {
-				aim(over === active.id ? null : over);
-			}
+			// A move comes only between a drag's grant (which sets the active part) and its release.
+			[activeRef.current]
+				.filter((active): active is { readonly id: string; readonly kind: DragKind } => active !== null)
+				.forEach((active): void => {
+					translateX.set(gesture.dx);
+					translateY.set(gesture.dy);
+					const point = { x: gesture.moveX, y: gesture.moveY };
+					const over =
+						active.kind === "item"
+							? kanbanDropTargetAt(itemBoxes.current, columnBoxes.current, active.id, point)
+							: kanbanDropTargetAt(new Map(), columnBoxes.current, active.id, point);
+					if (over !== targetRef.current) {
+						aim(over === active.id ? null : over);
+					}
+				});
 		},
 		[aim, translateX, translateY],
 	);
@@ -269,18 +270,26 @@ const KanbanBase = React.forwardRef<ViewInstance, KanbanProps<KanbanEntry>>(func
 	}, [reset]);
 
 	const columnOf = React.useCallback(
-		(itemId: string): string | undefined =>
-			columnIds.find((column: string): boolean => (value[column] ?? []).some((item: KanbanEntry): boolean => getItemValue(item) === itemId)),
-		[columnIds, getItemValue, value],
+		(itemId: string): string | undefined => {
+			const [home] = Object.entries(value)
+				.filter(([, items]): boolean => items.some((item: KanbanEntry): boolean => getItemValue(item) === itemId))
+				.map(([column]): string => column);
+			return home;
+		},
+		[getItemValue, value],
 	);
 	const neighbours = React.useCallback(
 		(itemId: string): { readonly above: string | undefined; readonly below: string | undefined } => {
-			const column = columnOf(itemId);
-			const ids = (column === undefined ? [] : (value[column] ?? [])).map(getItemValue);
+			// The ids of the column that holds the card, in order (a card sits in exactly one column).
+			const ids = Object.values(value)
+				.filter((items): boolean => items.some((item: KanbanEntry): boolean => getItemValue(item) === itemId))
+				.flat()
+				// The caller's getter hears the card alone, never map's index and list.
+				.map((item: KanbanEntry): string => getItemValue(item));
 			const index = ids.indexOf(itemId);
 			return { above: index > 0 ? ids.at(index - 1) : undefined, below: ids.at(index + 1) };
 		},
-		[columnOf, getItemValue, value],
+		[getItemValue, value],
 	);
 	const columnLabel = React.useCallback((id: string): string => columnLabels.current.get(id) ?? id, []);
 	const moveItem = React.useCallback(
@@ -301,9 +310,9 @@ const KanbanBase = React.forwardRef<ViewInstance, KanbanProps<KanbanEntry>>(func
 			if (overId === undefined || index + by < 0) {
 				return;
 			}
-			if (apply(reorderKanbanColumns(value, id, overId), { kind: "column", id, overId })) {
-				AccessibilityInfo.announceForAccessibility(labels.movedColumn(label, index + by + 1, columnIds.length));
-			}
+			// The neighbour is another column on the board, so the reorder always moves this one.
+			apply(reorderKanbanColumns(value, id, overId), { kind: "column", id, overId });
+			AccessibilityInfo.announceForAccessibility(labels.movedColumn(label, index + by + 1, columnIds.length));
 		},
 		[apply, columnIds, labels, value],
 	);

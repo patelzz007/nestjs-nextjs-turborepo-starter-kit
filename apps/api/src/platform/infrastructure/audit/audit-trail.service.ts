@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import { Injectable, Logger } from "@nestjs/common";
-import { nowEpochMs, type CaughtValue, type JsonValue, CaughtValueSchema } from "@workspace/shared";
+import { caughtValueError, nowEpochMs, type CaughtValue, type JsonValue, CaughtValueSchema } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
 import { RequestContextService, type RequestContext } from "../context/request-context";
@@ -122,7 +122,7 @@ export class AuditTrailService {
 		try {
 			await this.repository.append(entry);
 		} catch (error) {
-			const cause: Error = error instanceof Error ? error : new Error(String(error));
+			const cause: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			this.logger.error({ event: "audit.write_failed", phase: "success", entry, ...caughtErrorLogFields(cause) });
 			throw new AuditLogWriteError(cause);
 		}
@@ -143,7 +143,7 @@ export class AuditTrailService {
 		try {
 			await this.repository.append(entry);
 		} catch (error) {
-			const cause: Error = error instanceof Error ? error : new Error(String(error));
+			const cause: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			this.logger.error({ event: "audit.write_failed", phase: "sensitive_read", entry, ...caughtErrorLogFields(cause) });
 			throw new AuditLogWriteError(cause);
 		}
@@ -161,7 +161,7 @@ export class AuditTrailService {
 		try {
 			await this.repository.append(row);
 		} catch (error) {
-			const cause: Error = error instanceof Error ? error : new Error(String(error));
+			const cause: Error = caughtValueError(CaughtValueSchema.safeParse(error).data);
 			this.logger.error({ event: "audit.write_failed", phase: "system_command", entry, ...caughtErrorLogFields(cause) });
 			throw new AuditLogWriteError(cause);
 		}

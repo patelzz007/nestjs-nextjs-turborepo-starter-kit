@@ -17,8 +17,13 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { ScrollView, Text, View, type ViewInstance } from "react-native";
+import { z } from "zod";
 
 import { cn } from "../lib/cn";
+
+// A row's `cells` holds a text for every column (its type says so); the generic key reads as possibly missing, so a
+// caught schema names the stand-in without a branch a typed row can take.
+const CELL_TEXT = z.string().catch("");
 
 export type TableAlign = "start" | "end";
 /** A column's width after the first: `sm` (the default) fits a number; the first column takes the room left. */
@@ -186,7 +191,7 @@ const Row = React.memo(function Row({ columns, row, banded, fixedFirst, tone, si
 			{columns.map((column: TableColumn<string>, index: number): React.JSX.Element => {
 				const node = row.content?.[column.key];
 				return node === undefined ? (
-					<Cell key={column.key} text={row.cells[column.key] ?? ""} first={index === 0} fixedFirst={fixedFirst} column={column} tone={tone} size={size} />
+					<Cell key={column.key} text={CELL_TEXT.parse(row.cells[column.key])} first={index === 0} fixedFirst={fixedFirst} column={column} tone={tone} size={size} />
 				) : (
 					<View key={column.key} className={tableCellVariants({ tone, size, position: cellPositionOf(index === 0, fixedFirst), align: column.align, width: column.width })}>
 						{node}

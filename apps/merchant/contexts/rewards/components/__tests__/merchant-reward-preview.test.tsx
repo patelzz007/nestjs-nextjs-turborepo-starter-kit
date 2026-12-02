@@ -91,6 +91,13 @@ describe("MerchantRewardPreview", () => {
 		expect(preview().querySelector("img")?.getAttribute("src")).toBe(REWARD_FIXTURE_COVER_URL);
 	});
 
+	it("counts a cleared or non-numeric value and stock as zero", () => {
+		render(<PreviewHarness defaults={{ ...COMPLETE_DRAFT, rewardValue: "", quantityTotal: "lots" }} withCover />);
+
+		expect(within(preview()).getByText("0% off")).toBeTruthy();
+		expect(within(preview()).queryByText("40 of 40 left")).toBeNull();
+	});
+
 	it("redraws the voucher as the merchant types", () => {
 		render(<PreviewHarness defaults={COMPLETE_DRAFT} withCover />);
 

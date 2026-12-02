@@ -1,11 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { LIST_SLOT_INDEX, startOfWeekInTimeZone } from "@workspace/shared";
 
-import { averageBillMinor, buildWeeklyActivitySeries, buildWeeklySalesSeries, resolveAnalyticsPeriod } from "../weekly-analytics.policy";
+import { averageBillMinor, buildWeeklyActivitySeries, buildWeeklySalesSeries, percentChange, resolveAnalyticsPeriod } from "../weekly-analytics.policy";
 
 const DAY_MS = 86_400_000;
 /** Monday 2026-09-07 00:00 UTC. */
 const MONDAY = Date.UTC(2026, 8, 7);
+
+describe("percentChange", () => {
+	it("is the rounded change against the previous period, and has no ratio when that period was empty", () => {
+		expect(percentChange(150, 100)).toBe(50);
+		expect(percentChange(2, 3)).toBe(-33);
+		expect(percentChange(5, 0)).toBe(100);
+		expect(percentChange(0, 0)).toBeNull();
+	});
+});
 
 describe("averageBillMinor", () => {
 	it("rounds the mean bill to whole minor units and is 0 without bills", () => {

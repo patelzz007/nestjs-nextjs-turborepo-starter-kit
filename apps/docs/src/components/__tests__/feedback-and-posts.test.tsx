@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Feedback, FEEDBACK_STORAGE_PREFIX, readVote } from "../feedback";
@@ -11,6 +12,12 @@ afterEach(() => {
 	cleanup();
 	vi.restoreAllMocks();
 	window.localStorage.clear();
+});
+
+describe("Feedback on the server", () => {
+	it("should render with no vote, since the server cannot read the reader's storage", () => {
+		expect(renderToString(<Feedback path="docs/messaging.md" />)).toContain("Yes");
+	});
 });
 
 describe("Feedback", () => {

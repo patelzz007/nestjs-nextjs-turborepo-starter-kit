@@ -121,4 +121,31 @@ describe("UserErasurePanel", () => {
 		expect(screen.queryByRole("button", { name: "Erase account" })).toBeNull();
 		expect(screen.getByText("Erase your own account from your own security settings.")).toBeTruthy();
 	});
+
+	it("tells a platform admin only a super admin can erase someone, and names an erasure the holder asked for, with no reason", () => {
+		viewer.current = { id: ADMIN_ID, isSuperAdmin: false };
+		status.mockReturnValue({ data: { data: { erasure: { ...PENDING, requestedBy: "self", reason: null } } } });
+		renderPanel();
+
+		expect(screen.getByText("Only a super admin can erase another person's account.")).toBeTruthy();
+		expect(screen.getByText("The account holder")).toBeTruthy();
+		expect(screen.queryByText("Reason")).toBeNull();
+	});
+
+	it("says why an erasure or a cancellation failed", async () => {
+		request.mockRejectedValue(new Error("The erasure could not be scheduled"));
+		renderPanel();
+		fireEvent.change(screen.getByLabelText("Reason"), { target: { value: REASON } });
+		fireEvent.click(screen.getByRole("button", { name: "Erase account" }));
+		expect(await screen.findByRole("alert")).toBeTruthy();
+		cleanup();
+
+		status.mockReturnValue({ data: { data: { erasure: PENDING } } });
+		cancel.mockRejectedValue("not an error");
+		renderPanel();
+		fireEvent.click(screen.getByRole("button", { name: "Cancel the erasure" }));
+		await waitFor((): void => {
+			expect(screen.getByRole("alert").textContent).not.toBe("");
+		});
+	});
 });

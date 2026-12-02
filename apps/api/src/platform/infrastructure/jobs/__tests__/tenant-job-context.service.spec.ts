@@ -1,7 +1,9 @@
 import type { TenantJobContext } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
+import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
+import { TenantEnumeratorService } from "../tenant-enumerator.service";
 import { TenantJobContextService, TenantJobSigningNotConfiguredError } from "../tenant-job-context.service";
 
 /** TEST-ONLY job signing secret (≥ 32 characters, never a real value). */
@@ -42,6 +44,28 @@ describe("TenantJobContextService", () => {
 		const signed = serviceWithSecret("test-only-other-tenant-job-secret-not-for-real-06").sign(unsignedContext(Date.now() + ONE_MINUTE_MS));
 
 		expect(serviceWithSecret().verify(signed)).toBe(false);
+	});
+
+	it("rejects a signature of the wrong length without comparing it", () => {
+		const service = serviceWithSecret();
+		const signed = service.sign(unsignedContext(Date.now() + ONE_MINUTE_MS));
+
+		expect(service.verify({ ...signed, signature: signed.signature.slice(1) })).toBe(false);
+	});
+
+	it("lists the active and restricted tenants, and signs a short-lived job context for one", async () => {
+		const prisma = new RecordingPrisma();
+		prisma.answer("tenant.findMany", [{ id: "tenant-1" }, { id: "tenant-2" }]);
+		const service = serviceWithSecret();
+		const enumerator = new TenantEnumeratorService(prisma.transactions(), service);
+
+		await expect(enumerator.listActiveTenantIds()).resolves.toStrictEqual(["tenant-1", "tenant-2"]);
+		const context = enumerator.buildTenantJobContext("tenant-1", "rewards.auto_publish");
+
+		expect(prisma.argsOf("tenant.findMany")).toStrictEqual([{ where: { lifecycleState: { in: ["ACTIVE", "RESTRICTED"] }, isDeleted: false }, select: { id: true } }]);
+		expect(service.verify(context)).toBe(true);
+		expect(context.expiresAt - context.issuedAt).toBe(5 * ONE_MINUTE_MS);
+		expect(context.correlationId).toBe(`rewards.auto_publish:tenant-1:${String(context.issuedAt)}`);
 	});
 
 	it("rejects a tampered context", () => {

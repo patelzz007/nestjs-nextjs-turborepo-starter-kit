@@ -1,7 +1,7 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { EmailSendJobSchema, QUEUE_JOB_OPTIONS, QUEUE_NAMES, type EmailSendJob } from "@workspace/shared";
-import { Queue } from "bullmq";
+import type { Queue } from "bullmq";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 
@@ -9,8 +9,8 @@ import { TypedConfigService } from "../../../../config/typed-config.service";
 @Injectable()
 export class EmailQueueService {
 	public constructor(
-		private readonly config: TypedConfigService,
-		@InjectQueue(QUEUE_NAMES.emailSend) private readonly queue: Queue<EmailSendJob>,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useBullMq">,
+		@InjectQueue(QUEUE_NAMES.emailSend) private readonly queue: Pick<Queue<EmailSendJob>, "add">,
 	) {}
 
 	public isEnabled(): boolean {

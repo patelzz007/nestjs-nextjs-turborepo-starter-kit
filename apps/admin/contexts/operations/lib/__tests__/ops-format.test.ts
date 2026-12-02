@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAgo, formatByteRate, formatBytes, formatCount, formatMs, formatPercent, formatUptime, gaugeTone, percentOf } from "../ops-format";
+import { formatAgo, formatByteRate, formatBytes, formatClock, formatCount, formatMs, formatPercent, formatUptime, gaugeTone, percentOf } from "../ops-format";
+
+describe("formatClock", () => {
+	it("writes a chart tick's time of day on a 24-hour clock", () => {
+		expect(formatClock(new Date(2026, 9, 28, 14, 5).getTime())).toBe("14:05");
+	});
+});
 
 describe("operations number formats", () => {
 	it("formats bytes with the right unit", () => {

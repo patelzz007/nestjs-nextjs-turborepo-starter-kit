@@ -90,16 +90,9 @@ export function ToastShowcase(): React.JSX.Element {
 		}, 2500);
 	}, []);
 
-	const mountedRef = useRef<boolean>(true);
-
-	useEffect((): (() => void) => {
-		return (): void => {
-			mountedRef.current = false;
-		};
-	}, []);
-
 	const progressIntervalRef = useRef<number | null>(null);
 
+	// Leaving the page stops a running progress toast's ticks, so a tick never runs after the showcase has gone.
 	useEffect((): (() => void) => {
 		return (): void => {
 			if (progressIntervalRef.current !== null) {
@@ -123,11 +116,6 @@ export function ToastShowcase(): React.JSX.Element {
 		});
 		let step = 0;
 		const interval = window.setInterval(() => {
-			if (!mountedRef.current) {
-				window.clearInterval(interval);
-				progressIntervalRef.current = null;
-				return;
-			}
 			step += 10;
 			toastMessage.update(id, {
 				description: `Verifying 1,248 rows… ${String(step)}%`,

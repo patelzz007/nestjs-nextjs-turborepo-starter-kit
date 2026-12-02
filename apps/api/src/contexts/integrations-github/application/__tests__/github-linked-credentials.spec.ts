@@ -71,6 +71,18 @@ describe("GithubLinkedCredentials", () => {
 		expect(harness.unitOfWork.committed).toEqual([{ actor: userActor(), operation: null }]);
 	});
 
+	it("passes any other decryption failure through, keeping the link as it was", async () => {
+		const harness = githubHarness();
+		await linkToken(harness);
+		const keyRingDown = new Error("key ring unreachable");
+		harness.cipher.decrypt = (): string => {
+			throw keyRingDown;
+		};
+
+		await expect(harness.credentials.credentialFor(userActor())).rejects.toBe(keyRingDown);
+		expect(harness.links.rows.get(USER_ID)?.status).toBe("ACTIVE");
+	});
+
 	it("records a token GitHub refuses mid-use as rejected, drops the user's cached reads, and refuses it from then on", async () => {
 		const harness = githubHarness();
 		await linkToken(harness);

@@ -1,5 +1,6 @@
 import type { JsonObject } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import {
 	COUNTRY_CODE_MAX_LENGTH,
@@ -7,6 +8,8 @@ import {
 	geoImportNaturalKey,
 	geoImportParentIds,
 	geoNaturalKey,
+	geoRowIssueMessage,
+	geoRowIssuesOf,
 	missingGeoImportParents,
 	naturalKeyParentId,
 	parseGeoImportRow,
@@ -196,6 +199,32 @@ describe("import parents", () => {
 		]);
 		const states = numbered("state", [{ name: "A", countryId: 5 }]);
 		expect(missingGeoImportParents(states, { regions: new Set(), countries: new Set([5]), states: new Set() }).size).toBe(0);
+		expect([...missingGeoImportParents(states, { regions: new Set(), countries: new Set(), states: new Set() }).values()]).toEqual([
+			"countryId 5 does not reference an existing country",
+		]);
+	});
+});
+
+describe("row issues", () => {
+	it("names the top-level field of each issue, and no field for an issue about the whole row", () => {
+		const whole = z.looseObject({ name: z.string() }).safeParse("not a row");
+		const field = z.looseObject({ name: z.string() }).safeParse({ name: 1 });
+
+		const wholeIssues = whole.success ? [] : geoRowIssuesOf(whole.error);
+		const fieldIssues = field.success ? [] : geoRowIssuesOf(field.error);
+
+		expect(wholeIssues.map((issue) => issue.field)).toStrictEqual([null]);
+		expect(fieldIssues.map((issue) => issue.field)).toStrictEqual(["name"]);
+		expect([...wholeIssues, ...fieldIssues].every((issue) => issue.message.length > 0)).toBe(true);
+	});
+
+	it("joins a row's issues into one message, prefixing each with its field when it has one", () => {
+		expect(
+			geoRowIssueMessage([
+				{ field: null, message: "Expected an object" },
+				{ field: "name", message: "Too long" },
+			]),
+		).toBe("Expected an object; name: Too long");
 	});
 });
 

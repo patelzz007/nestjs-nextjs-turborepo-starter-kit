@@ -39,19 +39,6 @@ minimumReleaseAge: 1440
 # (docs/technical/operations/ci.md → "Toolchain versions").
 engineStrict: true
 
-# @darraghor/eslint-plugin-nestjs-typed (an oxlint JS plugin, see
-# packages/oxlint-config) does `import ts from "typescript"` directly
-# (undisclosed in its manifest) and runs on @typescript-eslint/utils, which peers
-# `typescript <6.1.0`. Both need the TypeScript JS API, which TypeScript 7 no
-# longer ships, so Node would resolve the workspace's TS 7 and the rules would
-# crash. Give the plugin TS 6 as an explicit dependency so it, and the
-# @typescript-eslint packages whose peer it satisfies, resolve TS 6 locally.
-# Remove once the plugin and typescript-eslint support TypeScript 7.
-packageExtensions:
-  "@darraghor/eslint-plugin-nestjs-typed":
-    dependencies:
-      typescript: "6.0.3"
-
 # ── Dependency overrides ──────────────────────────────────────────────────
 # Force ONE version of @types/pg for the whole tree. @prisma/adapter-pg ships
 # its own `@types/pg` (a runtime dep of the adapter) and apps/api declares it as
@@ -77,20 +64,26 @@ overrides:
   # dependency-overrides.test.mjs exercises through Firestore's own install. Remove once a firebase release
   # depends on @grpc/grpc-js >=1.13.6.
   "@firebase/firestore>@grpc/grpc-js": "1.14.7" # GHSA-m9gg-hp2v-232j: @grpc/grpc-js <1.13.6
-
-# ── Versions held back (re-checked 2026-11-12; re-check on every dependency sweep) ──
+  # cross-spawn 7.0.x (104 paths, mostly through shadcn → execa and the dotenvx CLI, all build/dev tooling) is
+  # affected by GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files). 7.1.2 is the patched
+  # release of the same major (published 2026-11-29). Remove once every parent's range resolves to >=7.1.0 itself.
+  "cross-spawn@>=7.0.0 <7.1.0": "7.1.2" # GHSA-ghv9-86vm-4v8m: cross-spawn >=7.0.0 <7.1.0
+# ── Versions held back (re-checked 2026-12-02; re-check on every dependency sweep) ──
 # prisma 8: npm's `latest` tag points at a release candidate (8.0.0-rc.x) while
 # @prisma/client latest is 7.10.x. Stay on 7.10.x until 8.0.0 ships as a stable release.
 # Expo SDK 58 pins (apps/mobile's bundledNativeModules; `expo install --check` enforces them):
 # react / react-dom 19.3.0 (React Native's renderer must match React exactly, and syncpack keeps
 # one React everywhere), react-native 0.88.1, react-native-worklets 0.13.0, react-native-svg 15.16.0,
 # react-native-keyboard-controller 1.22.7, react-native-view-shot 6.1.1. Move them only with the SDK.
-# metro 0.88: @expo/metro 58 bundles metro 0.87.1 (.syncpackrc.json pins apps/mobile + ui-native to it).
+# metro 0.88: expo 58.1.0's CLI still resolves @expo/metro 58.0.0, which bundles metro 0.87.1 (.syncpackrc.json
+# pins apps/mobile + ui-native to it); @expo/metro 58.1.0 (metro 0.88.1) is out but not what Expo runs yet.
 # @babel/plugin-transform-dynamic-import 8: a Babel 8 plugin; babel-preset-expo 58 runs on Babel 7.
-# Expo 58.0.26 still pins react-native-reanimated 4.7.1 (4.7.2 is out) next to the pins above.
-# fontkit 3 (re-checked 2026-11-19): PDFKit 0.20.2 (latest) renders with fontkit ^2.0.4, and apps/api's
-# report-font registry validates the bundled fonts with fontkit before PDFKit draws them, so both must be the
-# same engine. Move fontkit with PDFKit.
+# Expo 58.1.0 (latest, 2026-12-02) still pins react-native-reanimated 4.7.1 (4.8.0 is out) next to the pins above;
+# react 19.3.1, react-native-svg 15.16.2, keyboard-controller 1.24.0, worklets 0.14.1 and view-shot 6.4.0 are
+# out but not yet in its bundledNativeModules.
+# @fastify/static 11: @nestjs/platform-fastify 12.6.3 (latest) peers @fastify/static ^10.1.10; it follows Nest.
+# fontkit and PDFKit move together: apps/api's report-font registry validates the bundled fonts with fontkit
+# before PDFKit draws them, so both must be the same engine (PDFKit 0.21 → fontkit ^3, moved 2026-11-26).
 # eslint 10: only the peer of the oxlint JS plugins (eslint-plugin-react 7.37, jsx-a11y 6.10, …), whose peer
 # ranges stop at ^9. It follows them.
 
@@ -107,6 +100,13 @@ peerDependencyRules:
     # runtime never loads TypeScript (checked: importing it leaves `typescript`
     # out of the module cache). Remove once @nestjs/swagger peers TypeScript 7.
     "@nestjs/swagger>typescript": "7"
+    # @rspack/binding-wasm32-wasi 2.3.5 (rspack's WebAssembly fallback, `cpu: wasm32`, never installed on the
+    # darwin / linux x64 + arm64 machines and CI this repository runs on) pins @emnapi/core + runtime
+    # 2.0.0-beta.4 beside @napi-rs/wasm-runtime 1.2.7 (latest), whose peer list stops at 2.0.0-beta.3. The
+    # mismatch is inside rspack's own release (2.3.4 pinned beta.3). Remove once @napi-rs/wasm-runtime lists
+    # beta.4 or rspack pins a matching pair.
+    "@napi-rs/wasm-runtime>@emnapi/core": "2.0.0-beta.4"
+    "@napi-rs/wasm-runtime>@emnapi/runtime": "2.0.0-beta.4"
 
 # ── Accepted audit advisories ─────────────────────────────────────────────
 # ONLY for an advisory with NO patched version, after checking it cannot be

@@ -152,6 +152,18 @@ export interface OpsBackupRecord extends OpsBackup {
 	readonly storagePath: string | null;
 }
 
+/** How a backup ended: stored (where, how big, its checksum) or failed (why). */
+export type OpsBackupOutcome =
+	| {
+			readonly status: Extract<OpsBackupStatus, "SUCCEEDED">;
+			readonly at: EpochMs;
+			readonly sizeBytes: number;
+			readonly checksum: string;
+			readonly storageContainer: string;
+			readonly storagePath: string;
+	  }
+	| { readonly status: Extract<OpsBackupStatus, "FAILED">; readonly at: EpochMs; readonly error: string };
+
 export interface OpsBackupRepository {
 	list(): Promise<readonly OpsBackupRecord[]>;
 	/** The newest backup that finished well (what a restore drill restores), or null. */
@@ -163,19 +175,7 @@ export interface OpsBackupRepository {
 	lastScheduledAt(): Promise<EpochMs | null>;
 	create(backup: { readonly trigger: OpsBackupTrigger; readonly requestedById: string | null }): Promise<OpsBackupRecord>;
 	markRunning(backupId: string, now: EpochMs, versions: { readonly pgDumpVersion: string; readonly serverVersion: string }): Promise<void>;
-	markFinished(
-		backupId: string,
-		outcome:
-			| {
-					readonly status: Extract<OpsBackupStatus, "SUCCEEDED">;
-					readonly at: EpochMs;
-					readonly sizeBytes: number;
-					readonly checksum: string;
-					readonly storageContainer: string;
-					readonly storagePath: string;
-			  }
-			| { readonly status: Extract<OpsBackupStatus, "FAILED">; readonly at: EpochMs; readonly error: string },
-	): Promise<void>;
+	markFinished(backupId: string, outcome: OpsBackupOutcome): Promise<void>;
 	setPinned(backupId: string, pinned: boolean): Promise<OpsBackupRecord>;
 	/** Soft-deletes the row (its stored file is deleted by the caller). */
 	remove(backupId: string, now: EpochMs, actorUserId: string | null): Promise<void>;
@@ -203,6 +203,22 @@ export interface NewLoadTestRun {
 	readonly requestedById: string;
 }
 
+/** How a run ended, with its verdict and its totals. */
+export interface LoadTestRunOutcome {
+	readonly status: Extract<LoadTestStatus, "PASSED" | "FAILED" | "ABORTED" | "ERROR">;
+	readonly at: EpochMs;
+	readonly abortReason: string | null;
+	readonly error: string | null;
+	readonly totals: {
+		readonly requests: number;
+		readonly failures: number;
+		readonly p50Ms: number | null;
+		readonly p95Ms: number | null;
+		readonly p99Ms: number | null;
+		readonly peakRps: number | null;
+	};
+}
+
 export interface LoadTestRepository {
 	list(): Promise<readonly LoadTestRunRecord[]>;
 	find(runId: string): Promise<LoadTestRunRecord | null>;
@@ -213,23 +229,7 @@ export interface LoadTestRepository {
 	requestAbort(runId: string, reason: string, now: EpochMs): Promise<LoadTestRunRecord>;
 	/** Writes (or overwrites) seconds and step totals as the runner reports them. */
 	recordProgress(runId: string, points: readonly LoadTestPoint[], steps: readonly LoadTestStepStat[]): Promise<void>;
-	finish(
-		runId: string,
-		outcome: {
-			readonly status: Extract<LoadTestStatus, "PASSED" | "FAILED" | "ABORTED" | "ERROR">;
-			readonly at: EpochMs;
-			readonly abortReason: string | null;
-			readonly error: string | null;
-			readonly totals: {
-				readonly requests: number;
-				readonly failures: number;
-				readonly p50Ms: number | null;
-				readonly p95Ms: number | null;
-				readonly p99Ms: number | null;
-				readonly peakRps: number | null;
-			};
-		},
-	): Promise<void>;
+	finish(runId: string, outcome: LoadTestRunOutcome): Promise<void>;
 	points(runId: string): Promise<readonly LoadTestPoint[]>;
 	steps(runId: string): Promise<readonly LoadTestStepStat[]>;
 }

@@ -1,8 +1,12 @@
 import { type CreateFileUploadUrlResponse, type FileUploadRequest, newRowId, parseFileUploadRequest, type StorageObjectLocator } from "@workspace/shared";
+import { z } from "zod";
 
 import { StoredFileAggregate } from "../../../domain/aggregates/stored-file.aggregate";
 import { assertAvatarIsUploadersOwn, assertUploadWithinCategoryPolicy, resolveUploadOwnerId } from "../../../domain/policies/file-upload.policy";
 import type { FileObjectStoragePort } from "../../ports/file-object-storage.port";
+
+/** A product image names the product it belongs to; no other category is bound to a product. */
+const ProductImageUploadSchema = z.object({ category: z.literal("PRODUCT_IMAGE"), productId: z.uuid() });
 
 /** A checked upload request: the new PENDING file, where its bytes go, and the category's size limit. */
 export interface PreparedFileUpload {
@@ -30,7 +34,7 @@ export function prepareFileUpload(storage: FileObjectStoragePort, uploaderId: st
 		visibility: policy.visibility,
 		uploadedById: uploaderId,
 		tenantId: parsed.tenantId ?? null,
-		productId: parsed.category === "PRODUCT_IMAGE" ? (parsed.productId ?? null) : null,
+		productId: ProductImageUploadSchema.safeParse(parsed).data?.productId ?? null,
 		expectedChecksum: parsed.checksumSha256,
 		original: { slot: "ORIGINAL", locator, publicPath: null },
 		upload: { originalName: parsed.fileName, mimeType: parsed.mimeType, sizeBytes: parsed.sizeBytes, expectedChecksum: parsed.checksumSha256 },

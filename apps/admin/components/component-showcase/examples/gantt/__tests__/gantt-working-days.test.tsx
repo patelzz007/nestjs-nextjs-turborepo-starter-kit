@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { toZoned } from "@workspace/ui/components/gantt/gantt-lib";
-import { addWorkdays, countWorkdays, Gantt8Example, nextWorkday, OFF_DAYS, shiftDays } from "@/components/component-showcase/examples/gantt/gantt-8";
+import { addWorkdays, countWorkdays, Gantt8Example, nextWorkday, OFF_DAYS, shiftDays, workingDaysMove } from "@/components/component-showcase/examples/gantt/gantt-8";
 import { installJsdomUiShims } from "@/testing/jsdom-ui-shims";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
 
@@ -26,6 +26,21 @@ describe("the working-days example", () => {
 		expect(dayOfMonth(addWorkdays(WEDNESDAY, 4, OFF_DAYS))).toBe(24);
 		expect(dayOfMonth(nextWorkday(shiftDays(WEDNESDAY, 2), OFF_DAYS))).toBe(22);
 		expect(nextWorkday(WEDNESDAY, OFF_DAYS).getTime()).toBe(WEDNESDAY.getTime());
+	});
+
+	it("re-dates a dragged bar onto working days and says so, but leaves a milestone or a keyboard move alone", () => {
+		const bar = { id: "bar-a", title: "Review", start: WEDNESDAY, end: shiftDays(WEDNESDAY, 1) };
+		const drop = { event: bar, occurrence: null, start: shiftDays(WEDNESDAY, 2), end: shiftDays(WEDNESDAY, 3), allDay: true };
+
+		const oneDay = workingDaysMove({ ...drop, source: "drag" });
+		expect(oneDay?.message).toMatch(/^Review: .+, 1 working day$/u);
+		expect(oneDay === undefined ? null : dayOfMonth(oneDay.start)).toBe(22);
+
+		const longer = workingDaysMove({ ...drop, event: { ...bar, end: shiftDays(WEDNESDAY, 7) }, source: "drag" });
+		expect(longer?.message).toMatch(/4 working days$/u);
+
+		expect(workingDaysMove({ ...drop, event: { ...bar, end: WEDNESDAY }, source: "drag" })).toBeUndefined();
+		expect(workingDaysMove({ ...drop, source: "keyboard" })).toBeUndefined();
 	});
 
 	it("explains the rule before anything moves", () => {

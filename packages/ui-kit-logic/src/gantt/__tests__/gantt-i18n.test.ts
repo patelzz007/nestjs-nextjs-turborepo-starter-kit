@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { enGB } from "date-fns/locale";
 import { describe, expect, it } from "vitest";
 
 import { GANTT_LABELS_EN, localeOptions, makeDefaultGanttFunctions, mergeGanttI18n } from "../gantt-i18n";
@@ -80,7 +81,27 @@ describe("default formatters", (): void => {
 		expect(custom.formatDayRange({ start: at(2026, 2, 1), end: at(2026, 2, 8) })).toBe("Mar 1 to Mar 7");
 	});
 
-	it("omits an absent locale for date-fns", (): void => {
+	it("omits an absent locale for date-fns, and passes a given one on", (): void => {
 		expect(localeOptions(undefined)).toEqual({});
+		expect(localeOptions(enGB)).toEqual({ locale: enGB });
+	});
+
+	it("words every English label that takes values", (): void => {
+		expect([EN.events(1), EN.events(3), EN.week(7), EN.jumpToBar("Launch"), EN.progress(40), EN.summaryProgress(40)]).toEqual([
+			"1 event",
+			"3 events",
+			"W7",
+			'Scroll to "Launch"',
+			"40% complete",
+			"40%",
+		]);
+		expect([EN.durationDays(1), EN.durationDays(5), EN.planned("Mar 1 – Mar 7"), EN.announceUpdate("Launch", "Mar 2"), EN.announceReorder("Launch")]).toEqual([
+			"1 day",
+			"5 days",
+			"Planned Mar 1 – Mar 7",
+			"Launch, Mar 2",
+			"Launch moved",
+		]);
+		expect(EN.weekGroup("W7", "Feb 9 – 15")).toBe("W7 Feb 9 – 15");
 	});
 });

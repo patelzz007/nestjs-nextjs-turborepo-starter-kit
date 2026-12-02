@@ -68,7 +68,7 @@ export async function runLoadBaseline({
 	fetchImpl = fetch,
 	sleep = delay,
 	now = Date.now,
-	log = () => undefined,
+	log = (): undefined => undefined,
 }: {
 	target: LoadRunTarget;
 	baselines: LoadBaselines;

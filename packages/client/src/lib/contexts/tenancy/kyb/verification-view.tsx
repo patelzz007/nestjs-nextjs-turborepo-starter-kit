@@ -1,13 +1,7 @@
 "use client";
 
 import type { FileDownloadDisposition, MerchantKybDocumentRecord, MerchantKybProfileResponse } from "@workspace/shared";
-import {
-	LIST_SLOT_INDEX,
-	MERCHANT_KYB_MAX_DOCUMENT_COUNT,
-	MerchantKybBusinessFieldsSchema,
-	MerchantKybRegistrationFieldsSchema,
-	MerchantKybSubmissionFormSchema,
-} from "@workspace/shared";
+import { firstIssueMessage, MerchantKybBusinessFieldsSchema, MerchantKybRegistrationFieldsSchema, MerchantKybSubmissionFormSchema } from "@workspace/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import * as React from "react";
@@ -200,7 +194,7 @@ function MerchantKybVerificationContent({ tenantSlug, profile, canEdit }: Mercha
 				contactPhone: values.contactPhone,
 			});
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Check your business details and try again.");
+				setError(firstIssueMessage(parsed.error, "Check your business details and try again."));
 				return;
 			}
 
@@ -220,7 +214,7 @@ function MerchantKybVerificationContent({ tenantSlug, profile, canEdit }: Mercha
 				documentType: values.documentType,
 			});
 			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Check your registration details and try again.");
+				setError(firstIssueMessage(parsed.error, "Check your registration details and try again."));
 				return;
 			}
 
@@ -239,12 +233,10 @@ function MerchantKybVerificationContent({ tenantSlug, profile, canEdit }: Mercha
 				setError("Upload at least one business registration document.");
 				return;
 			}
-			if (values.documents.length > MERCHANT_KYB_MAX_DOCUMENT_COUNT) {
-				setError(`You can upload up to ${String(MERCHANT_KYB_MAX_DOCUMENT_COUNT)} documents.`);
-				return;
-			}
-
-			const parsed = MerchantKybSubmissionFormSchema.safeParse({
+			// The uploader stops adding files at MERCHANT_KYB_MAX_DOCUMENT_COUNT (and the API checks it again).
+			// The business and registration steps already validated every one of these fields (their schemas are
+			// picks of this one), and the documents step edits none of them: this parse narrows, it never refuses.
+			const submission = MerchantKybSubmissionFormSchema.parse({
 				businessName: values.businessName,
 				legalName: values.legalName,
 				addressText: values.addressText,
@@ -253,16 +245,12 @@ function MerchantKybVerificationContent({ tenantSlug, profile, canEdit }: Mercha
 				taxId: values.taxId,
 				documentType: values.documentType,
 			});
-			if (!parsed.success) {
-				setError(parsed.error.issues[LIST_SLOT_INDEX.first]?.message ?? "Check your business details and try again.");
-				return;
-			}
 
 			setIsSubmitting(true);
 			const uploadController = new AbortController();
 			uploadAbortRef.current = uploadController;
 			void catchCaught(
-				submitMerchantKyb(api, tenantSlug, parsed.data, values.documents, uploadController.signal).then((response): void => {
+				submitMerchantKyb(api, tenantSlug, submission, values.documents, uploadController.signal).then((response): void => {
 					setValues(profileToFieldValues(response));
 					setStep("business");
 					setSuccessMessage(
@@ -291,13 +279,8 @@ function MerchantKybVerificationContent({ tenantSlug, profile, canEdit }: Mercha
 
 	const handleBack = React.useCallback((): void => {
 		setError(null);
-		if (step === "registration") {
-			setStep("business");
-			return;
-		}
-		if (step === "documents") {
-			setStep("registration");
-		}
+		// Back is offered only on the registration and documents steps.
+		setStep(step === "registration" ? "business" : "registration");
 	}, [step]);
 
 	const rejectionReasonValue = readKybStringField(profile, "rejectionReason");

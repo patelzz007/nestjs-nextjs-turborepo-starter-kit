@@ -10,6 +10,7 @@ import { contextQueryState, tenantContextFixture, type ContextQueryState } from 
 import { buildPairing, buildTerminal, STORE_A, STORE_B, TERMINAL_FIXTURE_NOW } from "@/testing/terminals";
 import {
 	LIST_SLOT_INDEX,
+	MERCHANT_CAPABILITY,
 	ApiPaginatedMetaSchema,
 	MERCHANT_TERMINALS_PAGE_SIZE,
 	MerchantErrorCodes,
@@ -28,6 +29,8 @@ import { ApiError } from "@workspace/client/lib/api/use-api";
 import { QueryClient } from "@tanstack/react-query";
 import { TERMINAL_LIST_LOADING_LABELS } from "@/contexts/pos/components/terminals/terminal-list";
 import { busyRegionAnnouncements } from "@/testing/skeleton";
+import { resolveAuthErrorMessage } from "@workspace/client/lib/api/error-messages";
+import { toastMessage } from "@workspace/ui/components/toast";
 
 const {
 	terminalsListQuery,
@@ -287,6 +290,31 @@ describe("TerminalsPageView authorization", () => {
 		expect(settingsQuery).not.toHaveBeenCalled();
 	});
 
+	it("lists the tills read-only to a member who may only view them, without the registered-tills policy", () => {
+		renderWithAuthorization(<TerminalsPageView tenantSlug={TEST_ORG_SLUG} />, {
+			role: "MANAGER",
+			capabilities: [MERCHANT_CAPABILITY.viewTerminals],
+			tenantContext: tenantSeed,
+		});
+
+		expect(screen.getByText("Front counter")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Add terminal" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Remove Front counter" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "New pairing code for Front counter" })).toBeNull();
+		expect(screen.queryByRole("switch")).toBeNull();
+	});
+
+	it("shows the registered-tills policy without a switch to a member who may see but not change it", () => {
+		renderWithAuthorization(<TerminalsPageView tenantSlug={TEST_ORG_SLUG} />, {
+			role: "MANAGER",
+			capabilities: [MERCHANT_CAPABILITY.viewTerminals, MERCHANT_CAPABILITY.viewApiKeys],
+			tenantContext: tenantSeed,
+		});
+
+		expect(settingsQuery).toHaveBeenCalledWith({ tenantSlug: TEST_ORG_SLUG }, expect.objectContaining({ enabled: true }));
+		expect(screen.getByRole("switch").hasAttribute("disabled") || screen.getByRole("switch").getAttribute("aria-disabled") === "true").toBe(true);
+	});
+
 	it("requests one bounded page of terminals through the list grammar", () => {
 		renderAsAdmin();
 
@@ -422,6 +450,17 @@ describe("TerminalsPageView add and pair", () => {
 		fireEvent.change(within(dialog).getByLabelText("Terminal name"), { target: { value: "Back office" } });
 
 		expect(within(dialog).getByRole("button", { name: "Add terminal" }).hasAttribute("disabled")).toBe(true);
+	});
+
+	it("closes the add dialog on Escape without adding anything", async () => {
+		renderAsAdmin();
+
+		fireEvent.keyDown(openAddDialog(), { key: "Escape" });
+
+		await waitFor(() => {
+			expect(screen.queryByRole("dialog", { name: "Add a terminal" })).toBeNull();
+		});
+		expect(createMutate).not.toHaveBeenCalled();
 	});
 
 	it("preselects the only store", () => {
@@ -601,5 +640,128 @@ describe("TerminalsPageView server prefetch (no double fetch)", () => {
 		seedTenant(TWO_STORES, STORE_B.id);
 
 		expect(renderWithPrefetch(undefined)?.initialData).toBeUndefined();
+	});
+});
+
+describe("TerminalsPageView when things go wrong", () => {
+	const REFUSED = new ApiError({ message: "Terminal not found", error: "NOT_FOUND", statusCode: 404 });
+
+	it("says why a new pairing code could not be issued, and frees the row again", async () => {
+		const toastError = vi.spyOn(toastMessage, "error");
+		pairingCodeMutation.mockImplementation((options?: MutationCallbacks<MerchantTerminalPairing> & { readonly onError?: (error: Error) => void }) => ({
+			mutate: pairingCodeMutate.mockImplementation(() => {
+				options?.onError?.(REFUSED);
+				options?.onSettled?.();
+			}),
+			isPending: false,
+		}));
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "New pairing code for Front counter" }));
+
+		expect(toastError).toHaveBeenCalledWith({ title: resolveAuthErrorMessage(REFUSED) });
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "New pairing code for Front counter" }).hasAttribute("disabled")).toBe(false);
+		});
+	});
+
+	it("keeps the remove dialog open with the reason so the merchant can retry, and closes it on cancel", async () => {
+		const toastError = vi.spyOn(toastMessage, "error");
+		removeMutation.mockImplementation(() => ({
+			mutate: removeMutate.mockImplementation((_input: object, callbacks?: MutationCallbacks<object> & { readonly onError?: (error: Error) => void }) => {
+				callbacks?.onError?.(REFUSED);
+				callbacks?.onSettled?.();
+			}),
+			isPending: false,
+		}));
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove Front counter" }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove terminal" }));
+
+		expect(toastError).toHaveBeenCalledWith({ title: resolveAuthErrorMessage(REFUSED) });
+		expect(screen.getByRole("alertdialog")).toBeTruthy();
+		fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+	});
+
+	it("leaves an active till alone when re-pairing is cancelled", async () => {
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Re-pair for Drive-through" }));
+		fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => {
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+		expect(pairingCodeMutate).not.toHaveBeenCalled();
+	});
+
+	it("refreshes the list once the pairing dialog closes, as the till may have paired meanwhile", async () => {
+		renderAsAdmin();
+		fireEvent.click(screen.getByRole("button", { name: "New pairing code for Front counter" }));
+		const dialog = await screen.findByRole("dialog");
+
+		fireEvent.keyDown(dialog, { key: "Escape" });
+
+		await waitFor(() => {
+			expect(screen.queryByRole("dialog")).toBeNull();
+		});
+	});
+
+	it("draws the settings row's bones while the settings load", () => {
+		settingsQuery.mockImplementation(() => ({ data: undefined, isPending: true, isError: false, refetch: settingsRefetch }));
+		renderAsAdmin();
+
+		expect(screen.queryByRole("switch")).toBeNull();
+		expect(screen.queryByText("Couldn't load the terminal settings.")).toBeNull();
+	});
+
+	it("says why saving the policy failed beside the switch", () => {
+		updateSettingsMutation.mockImplementation(() => ({ mutate: updateSettingsMutate, isPending: false, error: REFUSED }));
+		renderAsAdmin();
+
+		expect(screen.getByRole("switch")).toBeTruthy();
+		expect(screen.getByText(resolveAuthErrorMessage(REFUSED))).toBeTruthy();
+	});
+
+	it("offers no first terminal to a member who may only look, when there are none", () => {
+		listState = { terminals: [] };
+		renderWithAuthorization(<TerminalsPageView tenantSlug={TEST_ORG_SLUG} />, {
+			role: "MANAGER",
+			capabilities: [MERCHANT_CAPABILITY.viewTerminals],
+			tenantContext: tenantSeed,
+		});
+
+		expect(screen.getByText("No terminals yet")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Add your first terminal" })).toBeNull();
+	});
+
+	it("keeps the remove dialog open while the removal is on its way", async () => {
+		// Its own mutate, never answered: the shared one keeps the instant-success implementation other tests give it.
+		const pendingRemove = vi.fn<(input: object) => void>();
+		removeMutation.mockImplementation(() => ({ mutate: pendingRemove, isPending: false }));
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove Front counter" }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove terminal" }));
+		fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+
+		expect(pendingRemove).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole("alertdialog")).toBeTruthy();
+	});
+
+	it("reloads the terminal settings on request, and says why saving the policy failed", () => {
+		settingsQuery.mockImplementation(() => ({ data: undefined, isPending: false, isError: true, refetch: settingsRefetch }));
+		updateSettingsMutation.mockImplementation(() => ({ mutate: updateSettingsMutate, isPending: false, error: REFUSED }));
+		renderAsAdmin();
+
+		fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+		expect(settingsRefetch).toHaveBeenCalledTimes(1);
 	});
 });

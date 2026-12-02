@@ -370,13 +370,12 @@ const ColorPicker = React.forwardRef<HTMLElement, ColorPickerProps>(function Col
 	/* Listens on the field's own root and asks for its form at reset time, so
 	   a `form` attribute is honoured. The restore waits a task, like a native
 	   reset's default action, because any listener may still cancel it. */
-	const resetRef = React.useRef((): void => {
-		return;
-	});
+	const reset = (): void => {
+		change(parseColor(initialValue));
+	};
+	const resetRef = React.useRef(reset);
 	React.useEffect((): void => {
-		resetRef.current = (): void => {
-			change(parseColor(initialValue));
-		};
+		resetRef.current = reset;
 	});
 	const hasField = name !== undefined || required;
 	React.useEffect((): (() => void) | undefined => {

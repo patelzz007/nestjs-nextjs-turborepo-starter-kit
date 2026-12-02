@@ -11,7 +11,7 @@ import {
 import { ApproveSupportAccessCommand } from "../commands/approve-support-access/approve-support-access.command";
 import { ApproveSupportAccessHandler } from "../commands/approve-support-access/approve-support-access.handler";
 import { ExpireSupportAccessGrantsCommand } from "../commands/expire-support-access-grants/expire-support-access-grants.command";
-import { ExpireSupportAccessGrantsHandler } from "../commands/expire-support-access-grants/expire-support-access-grants.handler";
+import { ExpireSupportAccessGrantsHandler, SUPPORT_ACCESS_EXPIRY_BATCH } from "../commands/expire-support-access-grants/expire-support-access-grants.handler";
 import { SUPPORT_ACCESS_EXPIRY_OPERATION } from "../ports/authorization.tokens";
 import { authorizationSystemActor } from "../services/rbac-actor";
 import { RequestSupportAccessCommand } from "../commands/request-support-access/request-support-access.command";
@@ -26,6 +26,13 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 const SUPPORT = "support-1";
 const OWNER = "owner-1";
 const MINUTE_MS = 60_000;
+
+/** A locator that already found the grant in the tenant (the grant may vanish before the decision's own read). */
+class FixedTenantLocator extends SupportAccessGrantLocator {
+	public override tenantOf(): Promise<string> {
+		return Promise.resolve(ORG);
+	}
+}
 
 let store: InMemoryAuthorizationStore;
 
@@ -109,6 +116,31 @@ describe("Support access", () => {
 		await expect(revoke("ghost")).rejects.toBeInstanceOf(SupportAccessGrantNotFoundError);
 	});
 
+	it("answers not found when the grant vanished after it was located, and refuses a decision another request won", async () => {
+		const locator = new FixedTenantLocator(store.uow);
+		const support = adminActor(SUPPORT, { isSuperAdmin: true });
+		await expect(new ApproveSupportAccessHandler(store.uow, locator, store.clock).execute(new ApproveSupportAccessCommand(adminActor(OWNER), "ghost"))).rejects.toBeInstanceOf(
+			SupportAccessGrantNotFoundError,
+		);
+		await expect(new RevokeSupportAccessHandler(store.uow, locator, store.clock).execute(new RevokeSupportAccessCommand(support, "ghost"))).rejects.toBeInstanceOf(
+			SupportAccessGrantNotFoundError,
+		);
+
+		const grantId = await request();
+		store.supportGrants.save = (): Promise<"saved" | "lost"> => Promise.resolve("lost");
+		await expect(approve(OWNER, grantId)).rejects.toBeInstanceOf(SupportAccessGrantNotPendingError);
+		await expect(revoke(grantId)).rejects.toBeInstanceOf(SupportAccessGrantNotRevocableError);
+	});
+
+	it("requests a grant without a ticket reference", async () => {
+		const grant = await new RequestSupportAccessHandler(store.uow, store.clock).execute(
+			new RequestSupportAccessCommand(adminActor(SUPPORT, { isSuperAdmin: true }), { tenantId: ORG, reason: "investigating", mode: "READ_ONLY", durationMinutes: 30 }),
+		);
+
+		expect(store.supportGrants.rows.get(grant.id)?.ticketRef).toBeNull();
+		expect(store.tenants.audits.at(-1)?.metadata).toMatchObject({ ticketRef: null });
+	});
+
 	describe("expiry job", () => {
 		function expire(): ReturnType<ExpireSupportAccessGrantsHandler["execute"]> {
 			return new ExpireSupportAccessGrantsHandler(store.uow, store.clock).execute(
@@ -132,6 +164,20 @@ describe("Support access", () => {
 			expect(store.supportGrants.rows.get(active)?.status).toBe("EXPIRED");
 			expect(store.supportGrants.rows.get(revoked)?.status).toBe("REVOKED");
 			await expect(revoke(active)).rejects.toBeInstanceOf(SupportAccessGrantNotRevocableError);
+		});
+
+		it("expires each grant once when two jobs race, and works through a backlog larger than one batch", async () => {
+			const first = await request();
+			store.clock.advance(30 * MINUTE_MS);
+
+			const [left, right] = await Promise.all([expire(), expire()]);
+			expect([...left.grantIds, ...right.grantIds]).toEqual([first]);
+
+			for (let index = 0; index < SUPPORT_ACCESS_EXPIRY_BATCH; index += 1) {
+				await request();
+			}
+			store.clock.advance(30 * MINUTE_MS);
+			await expect(expire()).resolves.toMatchObject({ expired: SUPPORT_ACCESS_EXPIRY_BATCH });
 		});
 
 		it("leaves a grant whose time has not run out, and is idempotent", async () => {

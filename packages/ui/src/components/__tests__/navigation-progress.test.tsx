@@ -119,16 +119,25 @@ describe("navigation progress helpers", () => {
 			event.preventDefault();
 		});
 		document.body.append(anchor);
-		const click = new MouseEvent("click", { bubbles: true, button: 0 });
+		// Cancelable, as a real click is: otherwise the anchor's `preventDefault` is ignored and jsdom tries to navigate.
+		const click = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
 		label.dispatchEvent(click);
 		expect(navigationTargetOfClick(click, new URL(HERE))?.pathname).toBe("/settings");
-		const modified = new MouseEvent("click", { bubbles: true, button: 0, metaKey: true });
+		const modified = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true });
 		label.dispatchEvent(modified);
 		expect(navigationTargetOfClick(modified, new URL(HERE))).toBeNull();
-		const middle = new MouseEvent("click", { bubbles: true, button: 1 });
+		const middle = new MouseEvent("click", { bubbles: true, cancelable: true, button: 1 });
 		label.dispatchEvent(middle);
 		expect(navigationTargetOfClick(middle, new URL(HERE))).toBeNull();
 		anchor.remove();
+	});
+
+	it("reads no target from a click that reached no element", (): void => {
+		// Never dispatched, the click has no target; dispatched at the window, its target is the window itself.
+		expect(navigationTargetOfClick(new MouseEvent("click", { button: 0 }), new URL(HERE))).toBeNull();
+		const atWindow = new MouseEvent("click", { button: 0 });
+		window.dispatchEvent(atWindow);
+		expect(navigationTargetOfClick(atWindow, new URL(HERE))).toBeNull();
 	});
 });
 
@@ -226,6 +235,35 @@ describe("NavigationProgressProvider", () => {
 		expect(bar().getAttribute("data-phase")).toBe("waiting");
 		advance(NAVIGATION_PROGRESS_FINISH_MS);
 		expect(bar().getAttribute("data-phase")).toBe("loading");
+	});
+
+	it("keeps one bar going when a second navigation starts before the first has shown", (): void => {
+		renderProvider();
+		fireEvent.click(screen.getByText("Settings"));
+		advance(NAVIGATION_PROGRESS_SHOW_DELAY_MS - 1);
+		// The second click neither restarts the show delay nor the bar.
+		fireEvent.click(screen.getByText("Next page"));
+		advance(1);
+		expect(bar().getAttribute("data-phase")).toBe("loading");
+		fireEvent.click(screen.getByText("Go in code"));
+		expect(bar().getAttribute("data-phase")).toBe("loading");
+		expect(bar().style.transform).toBe(`scaleX(${String(NAVIGATION_PROGRESS_START_PERCENT / PERCENT_SCALE)})`);
+	});
+
+	it("does nothing when a page arrives with no bar going, or while the bar is already finishing", (): void => {
+		renderProvider();
+		fireEvent.click(screen.getByText("Arrive"));
+		expect(bar().getAttribute("data-phase")).toBe("idle");
+
+		fireEvent.click(screen.getByText("Settings"));
+		advance(NAVIGATION_PROGRESS_SHOW_DELAY_MS);
+		fireEvent.click(screen.getByText("Arrive"));
+		advance(NAVIGATION_PROGRESS_FINISH_MS - 1);
+		// A second arrival does not restart the fade: the bar is idle when the first fade ends.
+		fireEvent.click(screen.getByText("Arrive"));
+		expect(bar().getAttribute("data-phase")).toBe("finishing");
+		advance(1);
+		expect(bar().getAttribute("data-phase")).toBe("idle");
 	});
 
 	it("removes its click and history listeners once unmounted", (): void => {

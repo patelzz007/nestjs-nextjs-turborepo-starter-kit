@@ -21,7 +21,8 @@ describe("countryName", () => {
 		expect(countryName("sg")).toBe("Singapore");
 	});
 
-	it("falls back to the code itself", () => {
+	it("falls back to the code itself, for a malformed code and for a well-formed one no country has", () => {
 		expect(countryName("T1")).toBe("T1");
+		expect(countryName("XX")).toBe("XX");
 	});
 });

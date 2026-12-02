@@ -283,14 +283,11 @@ export function buildEmailPreviewFromTemplate(
 }
 
 /**
- * Build the preview payload for one template key.
- * Throws when the key is unknown — controllers map that to a 404.
+ * Build the preview payload for one template key. The registry holds every key (its completeness test), and the
+ * controller validates the route's key against the same schema, so an unknown key never reaches here.
  */
 export function buildEmailPreview(key: EmailTemplateKey, context: EmailRenderContext): EmailPreview {
-	const entry: EmailTemplateEntry | undefined = Object.values(EMAIL_TEMPLATE_REGISTRY).find((candidate: EmailTemplateEntry): boolean => candidate.key === key);
-	if (entry === undefined) {
-		throw new Error(`Unknown email template key: ${key}`);
-	}
+	const entry: EmailTemplateEntry = EMAIL_TEMPLATE_REGISTRY[key];
 	const template: BaseEmailTemplate<BaseEmailProps> = entry.build();
 	return buildEmailPreviewFromTemplate(entry, template, context, entry.sampleTo);
 }

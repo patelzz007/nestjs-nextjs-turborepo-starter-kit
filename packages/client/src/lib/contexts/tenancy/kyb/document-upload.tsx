@@ -1,6 +1,6 @@
 "use client";
 
-import { LIST_SLOT_INDEX, MERCHANT_KYB_MAX_DOCUMENT_COUNT } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage, MERCHANT_KYB_MAX_DOCUMENT_COUNT } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
 import { cn } from "@workspace/ui/lib/core/utils";
 import * as React from "react";
@@ -42,15 +42,9 @@ interface CollectValidatedDocumentsResult {
 	readonly error: string | null;
 }
 
+/** Validates the picked files that still fit; only called while there is room for at least one more. */
 function collectValidatedDocuments(files: readonly File[], existingCount: number): CollectValidatedDocumentsResult {
 	const remainingSlots = MERCHANT_KYB_MAX_DOCUMENT_COUNT - existingCount;
-	if (remainingSlots <= 0) {
-		return {
-			added: [],
-			error: `You can upload up to ${String(MERCHANT_KYB_MAX_DOCUMENT_COUNT)} documents.`,
-		};
-	}
-
 	const selectedFiles = files.slice(0, remainingSlots);
 	const added: MerchantKybPendingDocument[] = [];
 	const errors: string[] = [];
@@ -59,7 +53,7 @@ function collectValidatedDocuments(files: readonly File[], existingCount: number
 		try {
 			added.push(validateMerchantKybFile(file));
 		} catch (err) {
-			const message = err instanceof Error ? err.message : "Unable to upload document.";
+			const message = caughtValueMessage(CaughtValueSchema.safeParse(err).data);
 			if (!errors.includes(message)) {
 				errors.push(message);
 			}
@@ -70,14 +64,9 @@ function collectValidatedDocuments(files: readonly File[], existingCount: number
 		errors.push(`Only ${String(remainingSlots)} more document${remainingSlots === 1 ? "" : "s"} can be added.`);
 	}
 
-	if (added.length === 0 && errors.length > 0) {
-		return { added: [], error: errors[LIST_SLOT_INDEX.first] ?? "Unable to upload documents." };
-	}
-
-	return {
-		added,
-		error: errors.length > 0 ? (errors[LIST_SLOT_INDEX.first] ?? null) : null,
-	};
+	// The first problem is the one shown; the files that passed are still added.
+	const [firstError] = errors;
+	return { added, error: firstError ?? null };
 }
 
 interface MerchantKybDocumentListItemProps {
@@ -167,12 +156,10 @@ export const MerchantKybDocumentUpload = React.memo(
 			[canAddMore, documents, onChange],
 		);
 
+		// The drop zone (and its browse button) only shows while there is room for another document.
 		const handlePickFiles = React.useCallback((): void => {
-			if (!canAddMore) {
-				return;
-			}
 			inputRef.current?.click();
-		}, [canAddMore]);
+		}, []);
 
 		const handleFilesSelected = React.useCallback(
 			(event: React.ChangeEvent<HTMLInputElement>): void => {
@@ -194,18 +181,12 @@ export const MerchantKybDocumentUpload = React.memo(
 			[documents, onChange],
 		);
 
-		const handleDragEnter = React.useCallback(
-			(event: React.DragEvent<HTMLDivElement>): void => {
-				event.preventDefault();
-				event.stopPropagation();
-				if (!canAddMore) {
-					return;
-				}
-				dragDepthRef.current += 1;
-				setIsDragging(true);
-			},
-			[canAddMore],
-		);
+		const handleDragEnter = React.useCallback((event: React.DragEvent<HTMLDivElement>): void => {
+			event.preventDefault();
+			event.stopPropagation();
+			dragDepthRef.current += 1;
+			setIsDragging(true);
+		}, []);
 
 		const handleDragLeave = React.useCallback((event: React.DragEvent<HTMLDivElement>): void => {
 			event.preventDefault();

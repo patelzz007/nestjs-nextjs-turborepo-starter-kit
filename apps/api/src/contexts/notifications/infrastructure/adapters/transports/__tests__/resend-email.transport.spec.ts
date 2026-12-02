@@ -59,6 +59,12 @@ describe("ResendEmailTransport", () => {
 		);
 	});
 
+	it("passes extra headers when the email has them", async () => {
+		await new ResendEmailTransport("re_test_only").deliver({ ...EMAIL, headers: { "List-Unsubscribe": "<https://example.com/u>" } });
+
+		expect(mocks.resendSend).toHaveBeenCalledWith(expect.objectContaining({ headers: { "List-Unsubscribe": "<https://example.com/u>" } }), expect.anything());
+	});
+
 	it("passes cc, bcc and reply-to only when present", async () => {
 		await new ResendEmailTransport("re_test_only").deliver({ ...EMAIL, cc: ["cc@example.com"], bcc: ["bcc@example.com"], replyTo: "support@example.com" });
 

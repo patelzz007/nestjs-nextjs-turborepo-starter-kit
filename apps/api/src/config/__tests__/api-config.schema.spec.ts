@@ -4,7 +4,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SINGLE_TENANT_SEED_TENANT_ID } from "../../../prisma/seed/tenant-seed-ids";
 import { TEST_API_ENV, type TestEnv } from "../../../e2e/support/test-api-env";
 import { API_ENV_SCOPE, parseApiConfig } from "../api-config";
-import { isLoopbackUrl, resolveApiDocsPolicy, resolveLogLevel, resolveRedisNamespace, type ApiConfig } from "../api-config.schema";
+import {
+	androidApkKeyHashOrigin,
+	githubRepositoriesOf,
+	isLoopbackUrl,
+	resolveApiDocsPolicy,
+	resolveLogLevel,
+	resolveRedisNamespace,
+	resolveTenancy,
+	type ApiConfig,
+} from "../api-config.schema";
 
 /** Parse the fixture with `overrides`; `undefined` removes a variable. */
 function parse(overrides: Readonly<Record<string, string | undefined>> = {}): ApiConfig {
@@ -807,5 +816,89 @@ describe("payments config (ADR 020)", () => {
 	it("keeps the fake gateway out of production", () => {
 		expect(parse({ PAYMENTS_FAKE_SECRET: "fake-secret-0000000000000000000000" }).payments.fakeSecret).toBe("fake-secret-0000000000000000000000");
 		expect(captureEnvError({ ...PRODUCTION, PAYMENTS_FAKE_SECRET: "fake-secret-0000000000000000000000" }).variables).toContain("PAYMENTS_FAKE_SECRET");
+	});
+});
+
+/** Bytes in a SHA-256 digest: the hex pairs of a signing-certificate fingerprint. */
+const SHA256_BYTES = 32;
+const ANDROID_FINGERPRINT = Array.from({ length: SHA256_BYTES }, (): string => "AB").join(":");
+const DOCS_SYNC = { DOCS_SYNC_GITHUB_TOKEN: "ghp_docs_sync_token", DOCS_SYNC_GITHUB_REPOSITORY: "octo-org/docs", DOCS_SYNC_GITHUB_REF: "main" };
+
+describe("docs sync dispatch (ADR 084)", () => {
+	it("starts the docs sync only with the credential, the repository and the branch together", () => {
+		expect(parse(DOCS_SYNC).docsPublishing.dispatch).toEqual({ token: "ghp_docs_sync_token", repository: "octo-org/docs", ref: "main" });
+		expect(parse().docsPublishing.dispatch).toBeNull();
+		expect(captureEnvError({ DOCS_SYNC_GITHUB_TOKEN: "ghp_docs_sync_token" }).variables).toEqual(["DOCS_SYNC_GITHUB_REPOSITORY", "DOCS_SYNC_GITHUB_REF"]);
+	});
+});
+
+describe("passkey relying party (ADR 080)", () => {
+	it("lets a configured Android app use this site's passkeys, by package and signing certificate", () => {
+		const passkeys = parse({ WEBAUTHN_ANDROID_PACKAGE_NAME: "com.example.starter", WEBAUTHN_ANDROID_CERT_FINGERPRINTS: ANDROID_FINGERPRINT }).passkeys;
+
+		expect(passkeys.androidApp).toEqual({ packageName: "com.example.starter", certFingerprints: [ANDROID_FINGERPRINT] });
+		expect(passkeys.origins).toContain(androidApkKeyHashOrigin(ANDROID_FINGERPRINT));
+	});
+
+	it("refuses an Android app configured by halves", () => {
+		expect(captureEnvError({ WEBAUTHN_ANDROID_PACKAGE_NAME: "com.example.starter" }).variables).toEqual(["WEBAUTHN_ANDROID_CERT_FINGERPRINTS"]);
+		expect(captureEnvError({ WEBAUTHN_ANDROID_CERT_FINGERPRINTS: ANDROID_FINGERPRINT }).variables).toEqual(["WEBAUTHN_ANDROID_PACKAGE_NAME"]);
+	});
+
+	it("refuses a client app outside the RP ID, naming where the RP ID came from", () => {
+		const configured = captureEnvError({
+			...hostedApps("example.com"),
+			WEBAUTHN_RP_ID: "example.com",
+			ADMIN_APP_URL: "https://admin.other.test",
+			CORS_ORIGINS: "https://example.com",
+		});
+		const derived = captureEnvError({
+			...hostedApps("example.com"),
+			WEBAUTHN_RP_ID: undefined,
+			MERCHANT_APP_URL: "https://merchant.other.test",
+			CORS_ORIGINS: "https://example.com",
+		});
+
+		expect(configured.issues.find((issue) => issue.variable === "ADMIN_APP_URL")?.problem).toContain("(WEBAUTHN_RP_ID)");
+		expect(derived.issues.find((issue) => issue.variable === "MERCHANT_APP_URL")?.problem).toContain("derived from COOKIE_DOMAIN or APP_URL");
+	});
+});
+
+describe("notification providers (ADR 070)", () => {
+	it("refuses a provider chosen before it is configured", () => {
+		expect(captureEnvError({ PUSH_PROVIDER: "native" }).variables).toEqual(["PUSH_PROVIDER"]);
+		expect(captureEnvError({ PUSH_PROVIDER: "none", APNS_KEY_ID: "key-id" }).variables).toEqual(["APNS_KEY_ID"]);
+		expect(captureEnvError({ SMS_PROVIDER: "twilio", TWILIO_ACCOUNT_SID: "AC1" }).variables).toEqual(["SMS_PROVIDER"]);
+	});
+
+	it("keeps the local sinks off a deployed production environment, and device tokens encrypted there", () => {
+		expect(captureEnvError({ ...DEPLOYED_PRODUCTION, PUSH_PROVIDER: "mailpit", SMS_PROVIDER: "mailpit" }).variables).toEqual(["PUSH_PROVIDER", "SMS_PROVIDER"]);
+		expect(captureEnvError({ ...DEPLOYED_PRODUCTION, PUSH_PROVIDER: "native", FCM_SERVICE_ACCOUNT_JSON: "{}" }).variables).toEqual(["NOTIFICATIONS_ENCRYPTION_KEYS"]);
+	});
+});
+
+describe("production-only refusals", () => {
+	it("refuses loopback webhook endpoints in production", () => {
+		expect(captureEnvError({ ...PRODUCTION, WEBHOOK_ALLOW_LOOPBACK_URLS: "true" }).variables).toEqual(["WEBHOOK_ALLOW_LOOPBACK_URLS"]);
+	});
+
+	it("names the missing Observe key when only the secret is set", () => {
+		expect(captureEnvError({ OBSERVE_ENABLED: "1", OBSERVE_APP_SECRET: "secret" }).variables).toEqual(["OBSERVE_APP_KEY"]);
+	});
+});
+
+describe("resolveTenancy", () => {
+	it("refuses single-tenant mode without its tenant id (the env rules refuse it first)", () => {
+		expect(() => resolveTenancy({ TENANCY_ENABLED: false, DEFAULT_TENANT_ID: undefined })).toThrow("DEFAULT_TENANT_ID is required in single-tenant mode");
+		expect(resolveTenancy({ TENANCY_ENABLED: false, DEFAULT_TENANT_ID: SINGLE_TENANT_SEED_TENANT_ID })).toEqual({
+			mode: "single",
+			defaultTenantId: SINGLE_TENANT_SEED_TENANT_ID,
+		});
+	});
+});
+
+describe("githubRepositoriesOf", () => {
+	it("keeps the owner/repository entries in order and drops anything else", () => {
+		expect(githubRepositoriesOf(["octo-org/hello-world", "not a repository"])).toEqual([{ owner: "octo-org", repository: "hello-world" }]);
 	});
 });

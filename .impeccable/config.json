@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "apps/mobile/src/lib/markdown.ts"
+        ],
+        "createdAt": "2026-11-23T01:26:08.690Z",
+        "reason": "Claude: the match is the regex /<img\\b…/ that parses <img> tags in GitHub markdown, not a rendered image"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "apps/api/src/contexts/integrations-github/infrastructure/github-api/github-body-images.ts"
+        ],
+        "createdAt": "2026-12-02T03:47:20.384Z",
+        "reason": "Claude: the match is IMAGE_TAG_PATTERN, a server-side regex that parses GitHub's bodyHTML; no markup is rendered"
+      }
+    ]
+  }
+}

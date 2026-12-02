@@ -63,6 +63,14 @@ describe("rehypeTableWrapper", () => {
 		expect(wrapper).toMatchObject({ tagName: "div", properties: { className: ["table-wrapper"] } });
 	});
 
+	it("leaves an element inside cell code (raw HTML) as it is", () => {
+		const bold = element("b", {});
+		const code = element("code", {}, [bold]);
+		const root = rootOf([element("table", {}, [element("td", {}, [code])])]);
+		rehypeTableWrapper()(root);
+		expect(code.children).toEqual([bold]);
+	});
+
 	it("offers a break after each / and . of a path in a table cell", () => {
 		const { root, code } = tableWithCode("src/config/api-config.ts");
 		rehypeTableWrapper()(root);

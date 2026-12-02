@@ -34,7 +34,7 @@ const mocks = vi.hoisted(() => ({
 	liveState: vi.fn<() => LiveState>(),
 	listState: vi.fn<() => ListQueryState>(),
 	listInputs: vi.fn<(input: InAppNotificationListQuery) => void>(),
-	unread: vi.fn<() => number>(),
+	unread: vi.fn<() => number | undefined>(),
 	markRead: vi.fn<(input: MarkNotificationsReadInput) => Promise<Envelope<OkResponse>>>(),
 	archive: vi.fn<(input: ArchiveNotificationsInput) => Promise<Envelope<OkResponse>>>(),
 	report: vi.fn<(input: ReportBroadcastInput & { readonly broadcastId: string }) => Promise<Envelope<OkResponse>>>(),
@@ -57,7 +57,13 @@ vi.mock("../../../contexts/identity", () => {
 					return mocks.listState();
 				},
 			},
-			unreadCount: { useQuery: (): { readonly data: Envelope<NotificationUnreadCountResponse> } => ({ data: envelopeFixture({ unread: mocks.unread() }) }) },
+			// `undefined` stands for a count that hasn't loaded yet.
+			unreadCount: {
+				useQuery: (): { readonly data: Envelope<NotificationUnreadCountResponse> | undefined } => {
+					const unread = mocks.unread();
+					return { data: unread === undefined ? undefined : envelopeFixture({ unread }) };
+				},
+			},
 			read: {
 				useMutation: (): UseMutationResult<Envelope<OkResponse>, Error, MarkNotificationsReadInput> =>
 					useMutation({ mutationFn: (input: MarkNotificationsReadInput): Promise<Envelope<OkResponse>> => mocks.markRead(input) }),
@@ -236,6 +242,13 @@ describe("NotificationRow attachments", () => {
 		expect(link.querySelector("img")?.getAttribute("src")).toBe(PHOTO.previewUrl);
 	});
 
+	it("shows the full photo when there is no smaller copy, at its natural size", () => {
+		renderRow({ ...PHOTO, previewUrl: null, width: null, height: null });
+		const image = screen.getByRole("link", { name: "Open cake.webp" }).querySelector("img");
+		expect(image?.getAttribute("src")).toBe(PHOTO.url);
+		expect(image?.hasAttribute("width")).toBe(false);
+	});
+
 	it("links a PDF by its name, with no picture", () => {
 		renderRow(STATEMENT);
 		const link = screen.getByRole("link", { name: "Open statement.pdf" });
@@ -319,9 +332,31 @@ describe("NotificationsInbox", () => {
 		});
 	});
 
+	it("goes back a page, and narrows the list to one kind through the URL", async () => {
+		render(<NotificationsInbox />, { wrapper: Providers });
+		fireEvent.click(screen.getByRole("button", { name: /Next/u }));
+		await waitFor(() => {
+			expect(mocks.listInputs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: /Previous/u }));
+		await waitFor(() => {
+			expect(mocks.listInputs).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+		});
+
+		fireEvent.click(screen.getByRole("combobox", { name: NOTIFICATIONS_INBOX_LABELS.kindFilter }));
+		const marketing = await screen.findByRole("option", { name: NOTIFICATIONS_INBOX_LABELS.kindOptions.MARKETING });
+		fireEvent.pointerDown(marketing, { pointerType: "mouse" });
+		fireEvent.click(marketing);
+		await waitFor(() => {
+			expect(window.location.search).toContain("kind=MARKETING");
+		});
+	});
+
 	it("shows the view's empty message, and a retry when the inbox could not be loaded", () => {
 		mocks.listState.mockReturnValue({ data: pageOf([]), isPending: false, isError: false, isFetching: false });
-		mocks.unread.mockReturnValue(0);
+		// The unread count hasn't loaded yet: nothing to mark read.
+		mocks.unread.mockReturnValue(undefined);
 		const { unmount } = render(<NotificationsInbox />, { wrapper: Providers });
 		expect(screen.getByText(NOTIFICATIONS_INBOX_LABELS.empty.all)).toBeDefined();
 		expect(screen.getByRole("button", { name: NOTIFICATIONS_INBOX_LABELS.markAllRead }).hasAttribute("disabled")).toBe(true);
@@ -375,6 +410,25 @@ describe("NotificationsInbox rows in full", () => {
 		expect(mocks.markRead).toHaveBeenCalledWith({ surface: "CUSTOMER", notificationIds: [ALERT_ID] });
 	});
 
+	it("opens a link to another site in a new tab, never in place", async () => {
+		const open = vi.spyOn(window, "open").mockReturnValue(null);
+		mocks.listState.mockReturnValue({
+			data: pageOf([notice(UNREAD_ID, "Partner offer", { link: "https://partner.example/offer" })]),
+			isPending: false,
+			isError: false,
+			isFetching: false,
+		});
+		render(<NotificationsInbox />, { wrapper: Providers });
+
+		fireEvent.click(screen.getByRole("button", { name: NOTIFICATIONS_INBOX_LABELS.open }));
+
+		await waitFor(() => {
+			expect(open).toHaveBeenCalledWith("https://partner.example/offer", "_blank", "noopener,noreferrer");
+		});
+		expect(mocks.push).not.toHaveBeenCalled();
+		open.mockRestore();
+	});
+
 	it("offers no Open button for a notice that leads nowhere, and shows a store's initials", () => {
 		mocks.listState.mockReturnValue({
 			data: pageOf([notice(UNREAD_ID, "Weekend specials", { senderName: "Sunrise Cafe", category: "MARKETING" })]),
@@ -386,6 +440,26 @@ describe("NotificationsInbox rows in full", () => {
 
 		expect(screen.queryByRole("button", { name: NOTIFICATIONS_INBOX_LABELS.open })).toBeNull();
 		expect(screen.getByText("SC")).toBeDefined();
+	});
+
+	it("shows a store's logo, and offers neither read nor archive on a notice already read and archived", () => {
+		mocks.listState.mockReturnValue({
+			data: pageOf([
+				notice(UNREAD_ID, "Weekend specials", {
+					senderName: "Sunrise Cafe",
+					senderLogoUrl: "https://cdn.example.test/sunrise.png",
+					readAt: CREATED_AT,
+					archivedAt: CREATED_AT,
+				}),
+			]),
+			isPending: false,
+			isError: false,
+			isFetching: false,
+		});
+		render(<NotificationsInbox />, { wrapper: Providers });
+
+		expect(screen.queryByRole("button", { name: NOTIFICATIONS_INBOX_LABELS.markRead })).toBeNull();
+		expect(screen.queryByRole("button", { name: NOTIFICATIONS_INBOX_LABELS.archive })).toBeNull();
 	});
 
 	it("lists one kind through the URL, and says when none of that kind is here", async () => {

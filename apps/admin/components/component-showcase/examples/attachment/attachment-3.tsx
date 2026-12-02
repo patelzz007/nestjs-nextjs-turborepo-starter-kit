@@ -58,9 +58,9 @@ const SHOTS: readonly Shot[] = [
 ];
 
 export function Attachment3Example(): React.JSX.Element {
-	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
 	const handleSelect = useCallback((event: React.MouseEvent<HTMLButtonElement>): void => {
-		setSelectedId(event.currentTarget.dataset.shotId ?? null);
+		setSelectedId(event.currentTarget.dataset.shotId);
 	}, []);
 
 	// Boots with nothing chosen so the first click is the thing on show, and

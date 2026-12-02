@@ -50,6 +50,8 @@ describe("parseColor", () => {
 		expect(parseColor("")).toBeNull();
 		expect(parseColor("var(--primary)")).toBeNull();
 		expect(parseColor("currentColor")).toBeNull();
+		// Values each finite, but so large the conversion overflows: no colour comes of them.
+		expect(parseColor("lab(50 1e300 1e300)")).toBeNull();
 		expect(parseColor("rgb(1 2)")).toBeNull();
 		expect(parseColor("rgb(1 2 3 / 4 / 5)")).toBeNull();
 		expect(parseColor("hsl(10% 50% 50%)")).toBeNull();
@@ -68,5 +70,38 @@ describe("readCssNumber", () => {
 		expect(readCssNumber("none", 1)).toBe(0);
 		expect(readCssNumber(undefined, 1)).toBeNull();
 		expect(readCssNumber("abc", 1)).toBeNull();
+		expect(readCssNumber("1e999", 1)).toBeNull();
+		expect(readCssNumber("90deg", 1, true)).toBe(90);
+	});
+});
+
+describe("parseColor's wide-gamut and edge inputs", () => {
+	it.each([
+		["color(a98-rgb 0.5 0.2 0.1)"],
+		["color(prophoto-rgb 0.001 0.5 0.9)"],
+		["color(rec2020 0.01 0.5 1)"],
+		["color(display-p3 0.2 0.4 0.6)"],
+		["color(srgb 1.2 0.5 0.1)"],
+		["lab(5 -100 100)"],
+		["lab(95 -10 10)"],
+		["lch(50 40 90deg)"],
+		["oklab(0.6 0.1 -0.1)"],
+		["hwb(120 60% 60%)"],
+		["hsb(200 50% 50%)"],
+	])("reads %s as a colour", (input: string): void => {
+		expect(parseColor(input)).not.toBeNull();
+	});
+
+	it.each([
+		["shimmer(1 2 3)"],
+		["rgb(red 0 0)"],
+		["hsl(10% 50% 50%)"],
+		["oklch(x 0.1 20)"],
+		["lab(x 1 2)"],
+		["color(unknown-space 0.1 0.2 0.3)"],
+		["color(display-p3 x 0.2 0.3)"],
+		["rgb(1 2 3 / nope)"],
+	])("refuses %s", (input: string): void => {
+		expect(parseColor(input)).toBeNull();
 	});
 });

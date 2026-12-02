@@ -162,6 +162,14 @@ describe("server lifecycle handlers", () => {
 		expect((await uow.servers.findByTokenHash(hashAgentToken(rotated.agentToken)))?.id).toBe(serverRecord().id);
 	});
 
+	it("refuses to rotate the token of an unknown server", async () => {
+		const { uow, clock } = setup();
+
+		await expect(new RotateOpsServerTokenHandler(uow, clock, config()).execute(new RotateOpsServerTokenCommand(superAdminActor(), serverRecord().id))).rejects.toBeInstanceOf(
+			OpsServerNotFoundError,
+		);
+	});
+
 	it("removes a server, and refuses an unknown one", async () => {
 		const { uow, clock } = setup();
 		uow.servers.seed(serverRecord(), hashAgentToken(TOKEN));

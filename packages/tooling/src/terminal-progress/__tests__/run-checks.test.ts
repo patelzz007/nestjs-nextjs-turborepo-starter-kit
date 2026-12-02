@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ChangeSummary } from "../change-summary.ts";
 import type { KeyboardOpener, KeyName } from "../keyboard.ts";
-import { failureLog, runChecks, terminalStream, toLogLine, type LiveCheck } from "../run-checks.ts";
+import { COLOUR_TINT, failureLog, runChecks, terminalStream, toLogLine, type LiveCheck } from "../run-checks.ts";
 import { TERMINAL_BELL, type ProgressStream } from "../screen.ts";
 
 const CHANGES: ChangeSummary = { headline: "main → origin/main · 1 commit", commits: [], files: [] };
@@ -195,6 +195,21 @@ describe("runChecks", () => {
 		await run([nodeCheck("one", "")], plain);
 		expect(colours.text()).toContain("\u001B[32m✓\u001B[39m");
 		expect(plain.text()).not.toContain("\u001B[32m");
+		// Warnings (a cancel, a paused screen) are yellow.
+		expect(COLOUR_TINT.warn("careful")).toBe("\u001B[33mcareful\u001B[39m");
+	});
+
+	it("draws at the default width on a terminal that doesn't say how wide it is", async () => {
+		const measured = recording(true);
+		const unmeasured: ProgressStream & { readonly text: () => string } = {
+			isTTY: true,
+			hasColors: () => false,
+			write: (text: string): boolean => measured.write(text),
+			text: () => measured.text(),
+		};
+
+		await expect(run([nodeCheck("one", "")], unmeasured)).resolves.toBe(true);
+		expect(unmeasured.text()).toContain("one");
 	});
 
 	it("cancels on q pressed twice: the checks stop, the rest never run, and the hook fails", async () => {
@@ -256,8 +271,24 @@ describe("runChecks", () => {
 });
 
 describe("terminalStream", () => {
-	it("is a stream the display can write to", () => {
-		expect(terminalStream()).toHaveProperty("write");
+	const tty = { stdout: process.stdout.isTTY, stderr: process.stderr.isTTY };
+
+	function terminals(stdout: boolean, stderr: boolean): void {
+		Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: stdout });
+		Object.defineProperty(process.stderr, "isTTY", { configurable: true, value: stderr });
+	}
+
+	afterEach(() => {
+		terminals(tty.stdout, tty.stderr);
+	});
+
+	it("is standard output on a terminal, standard error when only that is one, and standard output otherwise", () => {
+		terminals(true, true);
+		expect(terminalStream()).toBe(process.stdout);
+		terminals(false, true);
+		expect(terminalStream()).toBe(process.stderr);
+		terminals(false, false);
+		expect(terminalStream()).toBe(process.stdout);
 	});
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { requireMapValue } from "@workspace/shared";
 import { PlusIcon, Settings2Icon } from "lucide-react";
 import * as React from "react";
 import { EventCalendar, type EventCalendarRenderEventProps } from "@workspace/ui/components/event-calendar/event-calendar";
@@ -119,7 +120,7 @@ interface DemoLocale {
 
 const ENGLISH: DemoLocale = { id: "en", label: "English", locale: enUS, dir: "ltr", i18n: {} };
 
-const LOCALES: readonly DemoLocale[] = [
+export const LOCALES: readonly DemoLocale[] = [
 	ENGLISH,
 	{
 		id: "de",
@@ -251,6 +252,10 @@ const TIME_ZONES: readonly DemoTimeZone[] = [
 	{ id: "kolkata", label: "Kolkata", value: "Asia/Kolkata" },
 ];
 
+/** The languages and zones by id: the settings selects only ever hold ids from these lists. */
+const LOCALE_BY_ID: ReadonlyMap<string, DemoLocale> = new Map(LOCALES.map((entry: DemoLocale): [string, DemoLocale] => [entry.id, entry]));
+const TIME_ZONE_BY_ID: ReadonlyMap<string, DemoTimeZone> = new Map(TIME_ZONES.map((entry: DemoTimeZone): [string, DemoTimeZone] => [entry.id, entry]));
+
 const LOCALE_OPTIONS: readonly SelectOption<string>[] = LOCALES.map((entry: DemoLocale): SelectOption<string> => ({ value: entry.id, label: entry.label }));
 const TIME_ZONE_OPTIONS: readonly SelectOption<string>[] = TIME_ZONES.map((entry: DemoTimeZone): SelectOption<string> => ({ value: entry.id, label: entry.label }));
 
@@ -285,7 +290,8 @@ type TextSettingKey = "localeId" | "timeZoneId";
 
 /** Everything the settings panel drives, as one resettable object. */
 interface DemoSettings {
-	readonly viewSettings: EventCalendarViewSettings;
+	/** Every view setting has a value here: the settings panel shows each one as a switch. */
+	readonly viewSettings: Required<EventCalendarViewSettings>;
 	readonly interactions: EventCalendarInteractions;
 	readonly weekStartsOn: WeekStartsOn;
 	readonly dayStartHour: number;
@@ -351,11 +357,14 @@ interface SettingsSelectProps<Name extends string, Value> {
 function SettingsSelect<Name extends string, Value>({ id, label, name, value, options, onSelect, wide = false }: SettingsSelectProps<Name, Value>): React.JSX.Element {
 	const handleChange = React.useCallback(
 		(next: Value | null): void => {
-			if (next !== null) {
-				onSelect(name, next);
+			// Hand on the option that was picked (the select always holds one of them).
+			for (const option of options) {
+				if (option.value === next) {
+					onSelect(name, option.value);
+				}
 			}
 		},
-		[name, onSelect],
+		[name, onSelect, options],
 	);
 	return (
 		<div className="flex items-center justify-between gap-4">
@@ -389,15 +398,9 @@ export function EventCalendar1Example(): React.JSX.Element {
 	const [view, setView] = React.useState<CalendarView>("month");
 	const isTimeGridView = view !== "month" && view !== "agenda";
 
-	const activeLocale = LOCALES.find((entry: DemoLocale): boolean => entry.id === settings.localeId) ?? ENGLISH;
-	const activeTimeZone = TIME_ZONES.find((entry: DemoTimeZone): boolean => entry.id === settings.timeZoneId) ?? BROWSER_TIME_ZONE;
+	const activeLocale = requireMapValue(LOCALE_BY_ID, settings.localeId, "language");
+	const activeTimeZone = requireMapValue(TIME_ZONE_BY_ID, settings.timeZoneId, "time zone");
 
-	const handleViewSettings = React.useCallback((viewSettings: EventCalendarViewSettings): void => {
-		setSettings((current: DemoSettings): DemoSettings => ({ ...current, viewSettings }));
-	}, []);
-	const handleInteractions = React.useCallback((interactions: EventCalendarInteractions): void => {
-		setSettings((current: DemoSettings): DemoSettings => ({ ...current, interactions }));
-	}, []);
 	const toggleViewSetting = React.useCallback((name: ViewSettingKey, checked: boolean): void => {
 		setSettings((current: DemoSettings): DemoSettings => ({ ...current, viewSettings: { ...current.viewSettings, [name]: checked } }));
 	}, []);
@@ -456,9 +459,7 @@ export function EventCalendar1Example(): React.JSX.Element {
 						i18n={activeLocale.i18n}
 						timeZone={activeTimeZone.value}
 						viewSettings={settings.viewSettings}
-						onViewSettingsChange={handleViewSettings}
 						interactions={settings.interactions}
-						onInteractionsChange={handleInteractions}
 						weekStartsOn={settings.weekStartsOn}
 						dayStartHour={settings.dayStartHour}
 						dayEndHour={settings.dayEndHour}
@@ -499,28 +500,28 @@ export function EventCalendar1Example(): React.JSX.Element {
 													id="ec-set-weekends"
 													label="Weekends"
 													name="weekends"
-													checked={settings.viewSettings.weekends ?? true}
+													checked={settings.viewSettings.weekends}
 													onToggle={toggleViewSetting}
 												/>
 												<SettingsSwitch<ViewSettingKey>
 													id="ec-set-week-numbers"
 													label="Week numbers"
 													name="weekNumbers"
-													checked={settings.viewSettings.weekNumbers ?? false}
+													checked={settings.viewSettings.weekNumbers}
 													onToggle={toggleViewSetting}
 												/>
 												<SettingsSwitch<ViewSettingKey>
 													id="ec-set-now"
 													label="Now indicator"
 													name="nowIndicator"
-													checked={settings.viewSettings.nowIndicator ?? true}
+													checked={settings.viewSettings.nowIndicator}
 													onToggle={toggleViewSetting}
 												/>
 												<SettingsSwitch<ViewSettingKey>
 													id="ec-set-off-days"
 													label="Mark off days"
 													name="offDays"
-													checked={settings.viewSettings.offDays ?? false}
+													checked={settings.viewSettings.offDays}
 													onToggle={toggleViewSetting}
 												/>
 												<SettingsSwitch id="ec-set-day-add" label="Day add button" name="showDayAddButton" checked={settings.showDayAddButton} onToggle={toggleDayAddButton} />

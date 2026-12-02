@@ -4,6 +4,7 @@ import { epochMs } from "@workspace/shared";
 import {
 	AccountNotFoundError,
 	MfaRecoveryAlreadyOpenError,
+	MfaRecoveryNotFoundError,
 	MfaRecoveryNotPendingError,
 	MfaRecoveryRequiresTwoFactorError,
 	MfaRecoveryReviewerNotEligibleError,
@@ -117,5 +118,40 @@ describe("CompleteDueMfaRecoveriesHandler", () => {
 		expect(store.mfaRecoveries.rows.get("recovery-1")).toMatchObject({ status: "COMPLETED", completedAt: epochMs(NOW + TEST_SETTINGS.mfaRecoveryDelayMs) });
 		expect(store.emails.kinds()).toEqual(["two_factor_disabled"]);
 		expect(store.eventNames()).toContain("identity.UserCredentialsChanged");
+	});
+
+	it("skips a due request that vanished, completes once when two workers race, and mails nobody for a deleted account", async () => {
+		await request();
+		await review(ADMIN_ID, "approve");
+		store.emails.sent.length = 0;
+		clock.advance(TEST_SETTINGS.mfaRecoveryDelayMs);
+		store.accounts.rows.delete(USER_ID);
+
+		await expect(Promise.all([completeDue(), completeDue()])).resolves.toEqual([1, 0]);
+		expect(store.emails.kinds()).toEqual([]);
+
+		store.mfaRecoveries.findDueApprovedIds = (): Promise<readonly string[]> => Promise.resolve(["vanished"]);
+		await expect(completeDue()).resolves.toBe(0);
+	});
+});
+
+describe("MFA recovery edge cases", () => {
+	it("opens a request without a reason, telling the administrators none was given", async () => {
+		await new RequestMfaRecoveryHandler(store.uow, new SequentialIds("recovery"), clock).execute(
+			new RequestMfaRecoveryCommand(userActor(USER_ID), { userId: USER_ID, reason: undefined }),
+		);
+
+		expect(store.mfaRecoveries.rows.get("recovery-1")?.notes).toBeNull();
+		expect(store.emails.sent.find((email) => email.kind === "mfa_recovery_admin")).toBeDefined();
+	});
+
+	it("answers not found for an unknown request, and reviews without mailing a requester whose account is gone", async () => {
+		await expect(review(ADMIN_ID, "approve", "missing")).rejects.toBeInstanceOf(MfaRecoveryNotFoundError);
+
+		await request();
+		store.emails.sent.length = 0;
+		store.accounts.rows.delete(USER_ID);
+		await expect(review(ADMIN_ID, "deny")).resolves.toMatchObject({ status: "DENIED" });
+		expect(store.emails.sent).toEqual([]);
 	});
 });

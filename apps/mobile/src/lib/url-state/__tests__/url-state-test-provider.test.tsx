@@ -3,7 +3,7 @@ import { defineUrlState, pageUrlParam } from "@workspace/shared";
 import * as React from "react";
 import { Text } from "react-native";
 
-import { UrlStateTestProvider } from "../url-state-test-provider";
+import { UrlStateTestProvider, useMemoryUrlAdapter } from "../url-state-test-provider";
 import { useUrlState } from "../use-url-state";
 
 const PAGE_URL_STATE = defineUrlState({ page: pageUrlParam() });
@@ -34,6 +34,7 @@ describe("UrlStateTestProvider", () => {
 		const quiet = jest.spyOn(console, "error").mockImplementation((): void => undefined);
 
 		await expect(renderHook(() => useUrlState(PAGE_URL_STATE))).rejects.toThrow();
+		await expect(renderHook(() => useMemoryUrlAdapter())).rejects.toThrow("useUrlState under test needs a UrlStateTestProvider around it.");
 
 		quiet.mockRestore();
 	});

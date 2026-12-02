@@ -2,7 +2,16 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { JsonValueNode } from "../../schemas/runtime/json";
 
-import { isArrayValue, isBigIntPrimitive, isBooleanPrimitive, isFunctionValue, isJsonPrimitive, isNumberPrimitive, isStringPrimitive } from "../runtime-narrowing";
+import {
+	isArrayValue,
+	isBigIntPrimitive,
+	isBooleanPrimitive,
+	isFunctionValue,
+	isJsonPrimitive,
+	isNumberPrimitive,
+	isStringPrimitive,
+	toValueList,
+} from "../runtime-narrowing";
 
 describe("runtime-narrowing (zod-backed guards for in-process unions)", () => {
 	it("isStringPrimitive accepts strings only", () => {
@@ -50,6 +59,13 @@ describe("runtime-narrowing (zod-backed guards for in-process unions)", () => {
 		expect(isArrayValue("x")).toBe(false);
 		expect(isArrayValue({ length: 1 })).toBe(false);
 		expect(isArrayValue(null)).toBe(false);
+	});
+
+	it("toValueList keeps a list and wraps a single value in one", () => {
+		const many: readonly number[] = [20, 80];
+		expect(toValueList(many)).toBe(many);
+		expect(toValueList(40)).toEqual([40]);
+		expect(toValueList<number>([])).toEqual([]);
 	});
 
 	it("isFunctionValue accepts plain, async, generator and class callables", () => {

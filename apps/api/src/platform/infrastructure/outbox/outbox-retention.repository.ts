@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
 import { OUTBOX_RETENTION_OPERATION } from "./outbox-retention.constants";
@@ -13,7 +13,7 @@ export type SettledOutboxStatus = "PUBLISHED" | "FAILED";
  */
 @Injectable()
 export class OutboxRetentionRepository {
-	public constructor(private readonly tenantTx: TenantTransactionService) {}
+	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	/**
 	 * Delete up to `batchSize` rows in `status` that settled before

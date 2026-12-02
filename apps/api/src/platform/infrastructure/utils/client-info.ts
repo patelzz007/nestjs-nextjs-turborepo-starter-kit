@@ -5,7 +5,8 @@ import { readUserAgentHeader } from "../http/user-agent-header";
 /** The calling device and client IP, as stored on sessions, impersonation logs and invitations. */
 export interface ClientInfo {
 	readonly deviceInfo: string | undefined;
-	readonly ipAddress: string | undefined;
+	/** Fastify's `request.ip`: always set (the socket address when no trusted proxy forwarded one). */
+	readonly ipAddress: string;
 }
 
 /**

@@ -6,6 +6,7 @@ import PlusIcon from "lucide-react-native/icons/plus";
 import * as React from "react";
 import { Text, View } from "react-native";
 
+import { itemAt, type NonEmpty } from "../example-support";
 import { SAMPLE_CLOCK, sampleBar, sampleDay } from "./gantt-sample";
 
 /** Teammates grouped by squad. */
@@ -37,10 +38,10 @@ const AVATARS: ReadonlyMap<string, string> = new Map([
 	["linus", `https://images.unsplash.com/photo-1535713875002-d1d0cf377fde${PORTRAIT}`],
 ]);
 
-const PEOPLE: readonly string[] = ["ada", "alan", "grace", "linus"];
+const PEOPLE: NonEmpty<string> = ["ada", "alan", "grace", "linus"];
 
 /** Assignments the toolbar hands out in turn, each two days long. */
-const ASSIGNMENTS: readonly { readonly title: string; readonly color: string }[] = [
+const ASSIGNMENTS: NonEmpty<{ readonly title: string; readonly color: string }> = [
 	{ title: "Bug triage", color: "yellow" },
 	{ title: "Code review", color: "red" },
 	{ title: "Spec draft", color: "teal" },
@@ -76,8 +77,8 @@ export function Gantt4Example(): React.JSX.Element {
 	const [events, setEvents] = React.useState<readonly GanttEvent[]>(BARS);
 	const [added, setAdded] = React.useState(0);
 	const assign = React.useCallback((): void => {
-		const person = PEOPLE.at(added % PEOPLE.length) ?? "ada";
-		const assignment = ASSIGNMENTS.at(added % ASSIGNMENTS.length) ?? { title: "Task", color: "blue" };
+		const person = itemAt(PEOPLE, added % PEOPLE.length);
+		const assignment = itemAt(ASSIGNMENTS, added % ASSIGNMENTS.length);
 		setEvents((current): readonly GanttEvent[] => [
 			...current,
 			{

@@ -2,7 +2,6 @@
 
 import { Button } from "@workspace/ui/components/button";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Select, SelectContent, SelectItem, type SelectOption, SelectTrigger, SelectValue } from "@workspace/ui/components/select";
 import {
 	API_KEY_SCOPE_OPTIONS,
@@ -15,6 +14,7 @@ import { fieldErrorMessage, formErrorMessage, type FormSubmissionError } from "@
 import { MERCHANT_API_KEY_NAME_MAX_LENGTH } from "@workspace/shared";
 import { EyeOff, KeyRound, MapPin, Plus, ShieldOff } from "lucide-react";
 import * as React from "react";
+import { z } from "zod";
 
 const KEY_FACTS: readonly { readonly icon: React.ReactNode; readonly text: string }[] = [
 	{ icon: <MapPin className="size-3.5" aria-hidden="true" />, text: "Limited to the store you choose" },
@@ -87,19 +87,17 @@ export function CreateApiKeyCard({
 	);
 	const handleStoreChoiceChange = React.useCallback(
 		(choice: string | null): void => {
-			if (choice !== null) {
-				onStoreChoiceChange(choice);
-			}
+			// A cleared select (null) keeps the store already chosen.
+			onStoreChoiceChange(z.string().catch(storeChoice).parse(choice));
 		},
-		[onStoreChoiceChange],
+		[onStoreChoiceChange, storeChoice],
 	);
 	const handleScopeChange = React.useCallback(
 		(value: string | null): void => {
-			if (value !== null) {
-				onScopeChange(value);
-			}
+			// A cleared select (null) keeps the scope already chosen.
+			onScopeChange(z.string().catch(scope).parse(value));
 		},
-		[onScopeChange],
+		[onScopeChange, scope],
 	);
 
 	return (
@@ -130,11 +128,17 @@ export function CreateApiKeyCard({
 
 				<form className="space-y-3 rounded-lg border border-border bg-background/80 p-4" onSubmit={onSubmit} noValidate>
 					<div className="grid gap-2">
-						<Label htmlFor="key-name">Terminal name</Label>
-						<Input id="key-name" value={name} onChange={onNameChange} placeholder="Front counter POS" maxLength={MERCHANT_API_KEY_NAME_MAX_LENGTH} required />
+						<Input
+							id="key-name"
+							label="Terminal name"
+							value={name}
+							onChange={onNameChange}
+							placeholder="Front counter POS"
+							maxLength={MERCHANT_API_KEY_NAME_MAX_LENGTH}
+							required
+						/>
 					</div>
 					<div className="grid gap-2">
-						<Label htmlFor="key-store">Store</Label>
 						<Select<string>
 							value={storeChoice === "" ? null : storeChoice}
 							onValueChange={handleStoreChoiceChange}
@@ -142,7 +146,7 @@ export function CreateApiKeyCard({
 							required
 							disabled={hasNoStore}
 							invalid={storeError !== undefined}>
-							<SelectTrigger id="key-store" aria-describedby={storeError === undefined ? "key-store-hint" : "key-store-hint key-store-error"}>
+							<SelectTrigger id="key-store" label="Store" aria-describedby={storeError === undefined ? "key-store-hint" : "key-store-hint key-store-error"}>
 								<SelectValue placeholder="Choose a store" />
 							</SelectTrigger>
 							<SelectContent>
@@ -160,9 +164,8 @@ export function CreateApiKeyCard({
 						<FieldError id="key-store-error" message={storeError} />
 					</div>
 					<div className="grid gap-2">
-						<Label htmlFor="key-scope">Access</Label>
 						<Select<string> items={API_KEY_SCOPE_SELECT_OPTIONS} value={scope} onValueChange={handleScopeChange}>
-							<SelectTrigger id="key-scope" aria-describedby="key-scope-hint">
+							<SelectTrigger id="key-scope" label="Access" aria-describedby="key-scope-hint">
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>

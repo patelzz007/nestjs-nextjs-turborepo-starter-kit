@@ -34,9 +34,9 @@ function nonNegative(value: number | null | undefined): number {
 }
 
 /** Percent of inodes in use on a mount (`statfs`), or `null` when the file system does not count them. */
-async function inodesPercent(mount: string): Promise<number | null> {
+async function inodesPercent(readings: Pick<MachineReadings, "statfs">, mount: string): Promise<number | null> {
 	try {
-		const stats = await statfs(mount);
+		const stats = await readings.statfs(mount);
 		return stats.files > 0 ? clampPercent(((stats.files - stats.ffree) / stats.files) * HUNDRED) : null;
 	} catch {
 		return null;
@@ -50,7 +50,13 @@ export class IowaitMeter {
 	public constructor(private readonly _readStat: () => Promise<string> = (): Promise<string> => readFile("/proc/stat", "utf8")) {}
 
 	public async percent(): Promise<number | null> {
-		const line: string | undefined = (await this._readStat()).split("\n").find((entry) => entry.startsWith("cpu "));
+		// An unreadable /proc/stat (a container without /proc, a hardened host) is an unknown figure, not a failed
+		// sample: before 2026-11-22 the read's rejection failed the whole report, and the agent sent nothing.
+		const stat: string | null = await this._readStat().catch((): null => null);
+		if (stat === null) {
+			return null;
+		}
+		const line: string | undefined = stat.split("\n").find((entry) => entry.startsWith("cpu "));
 		const fields: number[] = (line ?? "").trim().split(/\s+/).slice(1).map(Number);
 		const iowaitIndex = 4;
 		const iowait: number | undefined = fields.at(iowaitIndex);
@@ -67,10 +73,70 @@ export class IowaitMeter {
 	}
 }
 
+/**
+ * The machine readings the adapter uses: the parts of `systeminformation`, `node:os` and `node:fs` it reads, each
+ * narrowed to the fields it takes. The real libraries are one (`SYSTEM_READINGS`); a test passes a fake machine.
+ */
+export interface MachineReadings {
+	osInfo(): Promise<{ readonly hostname: string; readonly distro: string; readonly release: string; readonly platform: string; readonly kernel: string }>;
+	cpu(): Promise<{ readonly manufacturer: string; readonly brand: string; readonly cores: number }>;
+	mem(): Promise<{ readonly total: number; readonly active: number; readonly swapused: number; readonly swaptotal: number }>;
+	time(): { readonly uptime: number };
+	currentLoad(): Promise<{ readonly currentLoad: number; readonly currentLoadSteal: number; readonly cpus: readonly { readonly load: number }[] }>;
+	fsSize(): Promise<readonly { readonly type: string; readonly size: number; readonly used: number; readonly mount: string }[]>;
+	/** Bytes read and written per second, across the file systems. */
+	fsStats(): Promise<{ readonly readPerSec: number | null; readonly writePerSec: number | null }>;
+	/** Read and write operations per second; null where the platform does not count them. */
+	disksIO(): Promise<{ readonly readsPerSec: number | null; readonly writesPerSec: number | null }>;
+	/** Bytes received and sent per second, per network interface. */
+	networkStats(): Promise<readonly { readonly receivedPerSec: number; readonly sentPerSec: number }[]>;
+	processes(): Promise<{ readonly all: number; readonly list: readonly { readonly pid: number; readonly name: string; readonly cpu: number; readonly memRss: number }[] }>;
+	networkConnections(): Promise<readonly { readonly protocol: string; readonly state: string }[]>;
+	fsOpenFiles(): Promise<{ readonly allocated: number | null }>;
+	loadavg(): readonly number[];
+	statfs(mount: string): Promise<{ readonly files: number; readonly ffree: number }>;
+	readonly platform: string;
+	now(): number;
+}
+
+/** This machine, read through `systeminformation`, `node:os` and `node:fs`. */
+export const SYSTEM_READINGS: MachineReadings = {
+	osInfo: () => si.osInfo(),
+	cpu: () => si.cpu(),
+	mem: () => si.mem(),
+	time: () => si.time(),
+	currentLoad: () => si.currentLoad(),
+	fsSize: () => si.fsSize(),
+	// systeminformation's own field names (`rx_sec`, `rIO_sec`) end here; the agent reads camelCase.
+	fsStats: async () => {
+		const stats = await si.fsStats();
+		return { readPerSec: stats.rx_sec, writePerSec: stats.wx_sec };
+	},
+	disksIO: async () => {
+		const io = await si.disksIO();
+		return { readsPerSec: io.rIO_sec, writesPerSec: io.wIO_sec };
+	},
+	networkStats: async () => (await si.networkStats()).map((nic) => ({ receivedPerSec: nic.rx_sec, sentPerSec: nic.tx_sec })),
+	processes: () => si.processes(),
+	networkConnections: () => si.networkConnections(),
+	fsOpenFiles: () => si.fsOpenFiles(),
+	loadavg: () => loadavg(),
+	statfs: (mount: string) => statfs(mount),
+	platform: process.platform,
+	now: () => Date.now(),
+};
+
 export class SystemInformationMachine implements Machine {
-	private readonly _iowait = new IowaitMeter();
+	private readonly _iowait: IowaitMeter;
+	private readonly _readings: MachineReadings;
+
+	public constructor(readings: MachineReadings = SYSTEM_READINGS, iowait: IowaitMeter = new IowaitMeter()) {
+		this._readings = readings;
+		this._iowait = iowait;
+	}
 
 	public async facts(): Promise<OpsHostFacts> {
+		const si = this._readings;
 		const [os, cpu, memory] = await Promise.all([si.osInfo(), si.cpu(), si.mem()]);
 		const time = si.time();
 		return {
@@ -85,7 +151,8 @@ export class SystemInformationMachine implements Machine {
 	}
 
 	public async sample(): Promise<OpsServerLive> {
-		const linux: boolean = process.platform === LINUX;
+		const si = this._readings;
+		const linux: boolean = si.platform === LINUX;
 		const [load, memory, disks, fsStats, diskIo, network, processes, connections, openFiles] = await Promise.all([
 			si.currentLoad(),
 			si.mem(),
@@ -97,10 +164,10 @@ export class SystemInformationMachine implements Machine {
 			si.networkConnections(),
 			linux ? si.fsOpenFiles() : Promise.resolve(null),
 		]);
-		const [load1 = 0, load5 = 0, load15 = 0] = loadavg();
+		const [load1 = 0, load5 = 0, load15 = 0] = si.loadavg();
 		const realDisks = disks.filter((disk) => !IGNORED_FS.has(disk.type) && disk.size > 0).slice(0, OPS_MAX_DISKS);
 		return {
-			sampledAt: epochMs(Date.now()),
+			sampledAt: epochMs(si.now()),
 			cpuPercent: clampPercent(load.currentLoad),
 			perCorePercent: load.cpus.map((core) => clampPercent(core.load)),
 			stealPercent: linux ? clampPercent(load.currentLoadSteal) : null,
@@ -117,15 +184,15 @@ export class SystemInformationMachine implements Machine {
 					mount: disk.mount,
 					usedBytes: Math.round(nonNegative(disk.used)),
 					totalBytes: Math.round(nonNegative(disk.size)),
-					inodesPercent: await inodesPercent(disk.mount),
+					inodesPercent: await inodesPercent(si, disk.mount),
 				})),
 			),
-			diskReadBytesPerSec: nonNegative(fsStats.rx_sec),
-			diskWriteBytesPerSec: nonNegative(fsStats.wx_sec),
-			diskReadIops: diskIo.rIO_sec === null ? null : nonNegative(diskIo.rIO_sec),
-			diskWriteIops: diskIo.wIO_sec === null ? null : nonNegative(diskIo.wIO_sec),
-			netRxBytesPerSec: network.reduce((sum, nic) => sum + nonNegative(nic.rx_sec), 0),
-			netTxBytesPerSec: network.reduce((sum, nic) => sum + nonNegative(nic.tx_sec), 0),
+			diskReadBytesPerSec: nonNegative(fsStats.readPerSec),
+			diskWriteBytesPerSec: nonNegative(fsStats.writePerSec),
+			diskReadIops: diskIo.readsPerSec === null ? null : nonNegative(diskIo.readsPerSec),
+			diskWriteIops: diskIo.writesPerSec === null ? null : nonNegative(diskIo.writesPerSec),
+			netRxBytesPerSec: network.reduce((sum, nic) => sum + nonNegative(nic.receivedPerSec), 0),
+			netTxBytesPerSec: network.reduce((sum, nic) => sum + nonNegative(nic.sentPerSec), 0),
 			tcpConnections: connections.filter((connection) => connection.protocol.startsWith("tcp") && connection.state === "ESTABLISHED").length,
 			openFiles: openFiles === null ? null : Math.round(nonNegative(openFiles.allocated)),
 			processCount: processes.all,

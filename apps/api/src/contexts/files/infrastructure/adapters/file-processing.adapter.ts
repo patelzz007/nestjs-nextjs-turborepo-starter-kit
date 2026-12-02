@@ -1,6 +1,6 @@
 import { HttpStatus, Logger } from "@nestjs/common";
 import type { StoredFile } from "@prisma/client";
-import { assertNever, DocumentMimeTypeSchema, FileProcessingResultSchema, type FileProcessingResult, type StorageObjectLocator, CaughtValueSchema } from "@workspace/shared";
+import { DocumentMimeTypeSchema, FileProcessingResultSchema, type FileProcessingResult, type StorageObjectLocator, CaughtValueSchema } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { Clock } from "../../../../platform/application/clock.port";
@@ -15,7 +15,7 @@ import { toStorageObjectLocator } from "../../../../platform/infrastructure/stor
 import { AWAITING_VERDICT_STATUSES, type FileRenditionRecord, type VerdictRecord } from "../../domain/aggregates/stored-file.aggregate";
 import { FileBindingTargetMissingError, FileOwnerUnresolvedError, FileStateConflictError } from "../../domain/errors/files.errors";
 import type { FileVerdictOutcome } from "../../domain/events/file-verdict-reached.event";
-import { resolveFileOwnerId } from "../../domain/policies/file-upload.policy";
+import { fileOwnerIdOf, resolveFileOwnerId, type FileOwnerFields } from "../../domain/policies/file-upload.policy";
 import type { FilesScope } from "../../application/files-scope";
 import type { FileProcessingPort, VerdictOutcome } from "../../application/ports/file-processing.port";
 import { FILES_SCAN_VERDICT_OPERATION } from "../../application/ports/files.tokens";
@@ -125,8 +125,6 @@ export class FileProcessingAdapter implements FileProcessingPort {
 			case "PENDING_EXTERNAL":
 				// An asynchronous scanner owns the file now; its verdict arrives through the processing callback.
 				return "AWAITING_EXTERNAL";
-			default:
-				return assertNever(result, "malware scan result");
 		}
 	}
 
@@ -146,8 +144,6 @@ export class FileProcessingAdapter implements FileProcessingPort {
 				}
 				return this.promoteToReady(actor, file, { scanStatus: "CLEAN", scanResult: parsed.scanResult ?? "clean (processing worker)" }, parsed.finalStoragePath !== undefined);
 			}
-			default:
-				return assertNever(parsed.status, "processing result status");
 		}
 	}
 
@@ -253,15 +249,11 @@ export class FileProcessingAdapter implements FileProcessingPort {
 
 	/** The resource a READY file's keys are namespaced under must be on the row; otherwise the upload fails, never READY. */
 	private unbindableReason(file: StoredFile): string | null {
-		try {
-			resolveFileOwnerId({ category: file.category, productId: file.productId, tenantId: file.tenantId, userId: file.uploadedById });
-			return null;
-		} catch (error) {
-			if (error instanceof FileOwnerUnresolvedError) {
-				return error.message;
-			}
-			throw error;
-		}
+		return fileOwnerIdOf(this.ownerFields(file)) === null ? new FileOwnerUnresolvedError(file.category).message : null;
+	}
+
+	private ownerFields(file: StoredFile): FileOwnerFields {
+		return { category: file.category, productId: file.productId, tenantId: file.tenantId, userId: file.uploadedById };
 	}
 
 	/**
@@ -329,7 +321,7 @@ export class FileProcessingAdapter implements FileProcessingPort {
 	private pathInput(file: StoredFile): BuildFileObjectPathInput {
 		return {
 			category: file.category,
-			ownerId: resolveFileOwnerId({ category: file.category, productId: file.productId, tenantId: file.tenantId, userId: file.uploadedById }),
+			ownerId: resolveFileOwnerId(this.ownerFields(file)),
 			fileId: file.id,
 			fileName: file.originalName,
 			mimeType: file.mimeType,

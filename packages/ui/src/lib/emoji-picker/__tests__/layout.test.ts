@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EmojiPickerEmoji } from "../data";
-import { buildLayout, cellKey, EMOJI_PICKER_SIZES, indexAt, moveActiveCell, type EmojiPickerLayout, type EmojiPickerSection, type MoveInput } from "../layout";
+import { buildLayout, cellKey, EMOJI_PICKER_SIZES, indexAt, layoutCellAt, moveActiveCell, type EmojiPickerLayout, type EmojiPickerSection, type MoveInput } from "../layout";
 
 function emoji(id: string): EmojiPickerEmoji {
 	return { id, emoji: id, label: id, tags: [], shortcodes: [], category: "smileys", version: 1 };
@@ -17,6 +17,28 @@ const LAYOUT: EmojiPickerLayout = buildLayout(SECTIONS, 3, SIZE);
 function moveInput(overrides: Partial<MoveInput>): MoveInput {
 	return { layout: LAYOUT, at: { row: 0, col: 0 }, to: "next", scrollTop: 0, headerPx: SIZE.header, pageRows: 2, goalColumn: null, searching: false, ...overrides };
 }
+
+describe("layoutCellAt", () => {
+	it("reads the row and emoji at a position, and nothing off the layout", (): void => {
+		expect(layoutCellAt(LAYOUT, { row: 1, col: 1 })?.emoji.id).toBe("a5");
+		expect(layoutCellAt(LAYOUT, { row: 1, col: 2 })).toBeNull();
+		expect(layoutCellAt(LAYOUT, { row: 9, col: 0 })).toBeNull();
+	});
+});
+
+describe("moveActiveCell on input it did not produce", () => {
+	it("lands nowhere on a row with no cells, or a row whose section is missing", (): void => {
+		const emptyRow: EmojiPickerLayout = { ...LAYOUT, rows: [{ section: 0, top: SIZE.header, cells: [] }] };
+		const orphanRow: EmojiPickerLayout = { ...LAYOUT, sections: [], rows: [{ section: 0, top: SIZE.header, cells: [emoji("x")] }] };
+
+		expect(moveActiveCell(moveInput({ layout: emptyRow, to: "first" }))).toBeNull();
+		expect(moveActiveCell(moveInput({ layout: orphanRow, to: "first" }))).toBeNull();
+	});
+
+	it("lands nowhere from a highlight off the layout", (): void => {
+		expect(moveActiveCell(moveInput({ at: { row: 99, col: 0 }, to: "next" }))).toBeNull();
+	});
+});
 
 describe("EMOJI_PICKER_SIZES", () => {
 	it("derives the gutter from the padding and the cell's slack", (): void => {
@@ -52,6 +74,8 @@ describe("moveActiveCell", () => {
 	it("wraps next and prev across rows", (): void => {
 		expect(moveActiveCell(moveInput({ at: { row: 0, col: 2 }, to: "next" }))).toMatchObject({ kind: "cell", position: { row: 1, col: 0 }, emojiId: "a4" });
 		expect(moveActiveCell(moveInput({ at: { row: 1, col: 0 }, to: "prev" }))).toMatchObject({ position: { row: 0, col: 2 } });
+		expect(moveActiveCell(moveInput({ at: { row: 0, col: 1 }, to: "prev" }))).toMatchObject({ position: { row: 0, col: 0 } });
+		expect(moveActiveCell(moveInput({ at: { row: 0, col: 0 }, to: "prev" }))).toMatchObject({ position: { row: 0, col: 0 } });
 		expect(moveActiveCell(moveInput({ at: { row: 2, col: 1 }, to: "next" }))).toMatchObject({ position: { row: 2, col: 1 }, sectionId: "b" });
 	});
 

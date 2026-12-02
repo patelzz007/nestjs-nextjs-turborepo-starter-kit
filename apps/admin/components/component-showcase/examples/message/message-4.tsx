@@ -4,6 +4,7 @@ import * as React from "react";
 import { CheckIcon, CopyIcon, RefreshCwIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { useCopyToClipboard } from "@workspace/ui/hooks/use-copy-to-clipboard";
 import { useCallback, useState } from "react";
+import { itemAt } from "@workspace/shared";
 
 import { Bubble, BubbleContent } from "@workspace/ui/components/bubble";
 import { Button } from "@workspace/ui/components/button";
@@ -41,7 +42,7 @@ export function Message4Example(): React.JSX.Element {
 	const [vote, setVote] = useState<Vote>(null);
 	const { isCopied: copied, copyToClipboard } = useCopyToClipboard({ timeout: COPIED_FEEDBACK_MS });
 
-	const draft = DRAFTS.at(draftIndex) ?? FIRST_DRAFT;
+	const draft = itemAt(DRAFTS, draftIndex, FIRST_DRAFT);
 
 	const handleCopy = useCallback((): void => {
 		copyToClipboard(draft.join("\n\n"));

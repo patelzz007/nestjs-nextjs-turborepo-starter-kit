@@ -59,7 +59,8 @@ export interface NotificationRowProps {
 	readonly onMarkRead: (notification: InAppNotificationResponse) => void;
 	readonly onArchive: (notification: InAppNotificationResponse) => void;
 	/** Report a broadcast (only rows that came from one offer it). */
-	readonly onReport?: ((notification: InAppNotificationResponse, reason: BroadcastReportReason) => void) | undefined;
+	/** Reports a broadcast row (only broadcasts offer it) by the broadcast's id. */
+	readonly onReport?: ((broadcastId: string, reason: BroadcastReportReason) => void) | undefined;
 	/** True while a mark-read or archive is in flight (the row's buttons wait for it). */
 	readonly busy: boolean;
 }
@@ -195,7 +196,7 @@ export function NotificationRow({ notification, region, labels, onOpen, onMarkRe
 					</Button>
 				)}
 				{notification.broadcastId === null || onReport === undefined ? null : (
-					<ReportBroadcastButton notification={notification} labels={labels} onReport={onReport} busy={busy} />
+					<ReportBroadcastButton broadcastId={notification.broadcastId} labels={labels} onReport={onReport} busy={busy} />
 				)}
 			</div>
 		</li>
@@ -203,14 +204,14 @@ export function NotificationRow({ notification, region, labels, onOpen, onMarkRe
 }
 
 interface ReportBroadcastButtonProps {
-	readonly notification: InAppNotificationResponse;
+	readonly broadcastId: string;
 	readonly labels: NotificationsInboxLabels;
-	readonly onReport: (notification: InAppNotificationResponse, reason: BroadcastReportReason) => void;
+	readonly onReport: (broadcastId: string, reason: BroadcastReportReason) => void;
 	readonly busy: boolean;
 }
 
 /** The report button of a broadcast row: pick why, and it goes to the platform's reviewers. */
-function ReportBroadcastButton({ notification, labels, onReport, busy }: ReportBroadcastButtonProps): JSX.Element {
+function ReportBroadcastButton({ broadcastId, labels, onReport, busy }: ReportBroadcastButtonProps): JSX.Element {
 	const [open, setOpen] = useState(false);
 	return (
 		<Popover open={open} onOpenChange={setOpen}>
@@ -221,7 +222,7 @@ function ReportBroadcastButton({ notification, labels, onReport, busy }: ReportB
 				<p className="mb-2 text-sm font-medium">{labels.reportTitle}</p>
 				<div className="flex flex-col gap-1">
 					{BroadcastReportReasonSchema.options.map((reason): JSX.Element => (
-						<ReportReasonButton key={reason} reason={reason} label={labels.reportReasons[reason]} notification={notification} onReport={onReport} onDone={setOpen} />
+						<ReportReasonButton key={reason} reason={reason} label={labels.reportReasons[reason]} broadcastId={broadcastId} onReport={onReport} onDone={setOpen} />
 					))}
 				</div>
 			</PopoverContent>
@@ -232,16 +233,16 @@ function ReportBroadcastButton({ notification, labels, onReport, busy }: ReportB
 interface ReportReasonButtonProps {
 	readonly reason: BroadcastReportReason;
 	readonly label: string;
-	readonly notification: InAppNotificationResponse;
-	readonly onReport: (notification: InAppNotificationResponse, reason: BroadcastReportReason) => void;
+	readonly broadcastId: string;
+	readonly onReport: (broadcastId: string, reason: BroadcastReportReason) => void;
 	readonly onDone: (open: boolean) => void;
 }
 
-function ReportReasonButton({ reason, label, notification, onReport, onDone }: ReportReasonButtonProps): JSX.Element {
+function ReportReasonButton({ reason, label, broadcastId, onReport, onDone }: ReportReasonButtonProps): JSX.Element {
 	const handleClick = useCallback((): void => {
-		onReport(notification, reason);
+		onReport(broadcastId, reason);
 		onDone(false);
-	}, [notification, onDone, onReport, reason]);
+	}, [broadcastId, onDone, onReport, reason]);
 	return (
 		<Button type="button" variant="ghost" className="justify-start" onClick={handleClick}>
 			{label}
@@ -286,23 +287,18 @@ export function NotificationsInbox({ region = PLATFORM_DISPLAY_REGION, labels = 
 	const refresh = useCallback((): void => {
 		void queryClient.invalidateQueries({ queryKey: INBOX_SCOPE });
 	}, [queryClient]);
+	// The tabs and the select only offer the schemas' values; anything else keeps the current one.
 	const handleView = useCallback(
 		(value: string | number | null): void => {
-			const view = NotificationInboxViewSchema.safeParse(value);
-			if (view.success) {
-				updateUrlState({ view: view.data, page: LIST_FIRST_PAGE });
-			}
+			updateUrlState({ view: NotificationInboxViewSchema.catch(urlState.view).parse(value), page: LIST_FIRST_PAGE });
 		},
-		[updateUrlState],
+		[updateUrlState, urlState.view],
 	);
 	const handleKind = useCallback(
 		(value: string | null): void => {
-			const kind = NotificationInboxKindSchema.safeParse(value);
-			if (kind.success) {
-				updateUrlState({ kind: kind.data, page: LIST_FIRST_PAGE });
-			}
+			updateUrlState({ kind: NotificationInboxKindSchema.catch(urlState.kind).parse(value), page: LIST_FIRST_PAGE });
 		},
-		[updateUrlState],
+		[updateUrlState, urlState.kind],
 	);
 	const kindOptions = useMemo((): readonly SelectOption<NotificationInboxKind>[] => kindOptionsOf(labels), [labels]);
 	const handleMarkRead = useCallback(
@@ -321,12 +317,9 @@ export function NotificationsInbox({ region = PLATFORM_DISPLAY_REGION, labels = 
 		[archive, refresh],
 	);
 	const handleReport = useCallback(
-		(notification: InAppNotificationResponse, reason: BroadcastReportReason): void => {
-			if (notification.broadcastId === null) {
-				return;
-			}
+		(broadcastId: string, reason: BroadcastReportReason): void => {
 			report.mutate(
-				{ broadcastId: notification.broadcastId, reason, note: null },
+				{ broadcastId, reason, note: null },
 				{
 					onSuccess: (): void => {
 						toastMessage.success({ title: labels.reported });

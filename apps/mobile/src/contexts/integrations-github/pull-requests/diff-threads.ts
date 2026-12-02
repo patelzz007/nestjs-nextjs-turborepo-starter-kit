@@ -63,9 +63,9 @@ export function threadDiff(lines: readonly DiffLine[], threads: readonly GithubR
 			run = [];
 		}
 	}
+	// The lines after the last thread: one run at most, so one fixed key.
 	if (run.length > 0) {
-		const [first] = run;
-		segments.push({ kind: "lines", key: `lines:${first?.key ?? "end"}`, lines: run });
+		segments.push({ kind: "lines", key: "lines:end", lines: run });
 	}
 	const unplaced = threads.filter((thread: GithubReviewThread): boolean => !outdated.includes(thread) && !placed.has(thread));
 	return { outdated, segments, unplaced };

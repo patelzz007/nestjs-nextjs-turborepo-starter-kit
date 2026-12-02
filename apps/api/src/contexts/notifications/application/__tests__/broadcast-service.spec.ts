@@ -1,7 +1,11 @@
 import {
+	BroadcastListQuerySchema,
+	BroadcastReportListQuerySchema,
 	epochMs,
 	TENANT_BROADCASTS_PER_WEEK,
+	TenantCustomerListQuerySchema,
 	type BroadcastDraftInput,
+	type BroadcastStatus,
 	type EpochMs,
 	type MerchantCapability,
 	type RateLimitAllowance,
@@ -24,9 +28,11 @@ import {
 	BROADCASTS_SEND_OPERATION,
 	BROADCASTS_WRITE_OPERATION,
 	needsSecondApproval,
+	toBroadcastResponse,
 	type BroadcastQueue,
 	type BroadcastSender,
 } from "../services/broadcast-service";
+import type { BroadcastMoveFields } from "../ports/broadcast-store.port";
 import { InMemoryBroadcastStore } from "./fakes/in-memory-broadcast.store";
 import { InMemoryBroadcastImages, InMemoryEmailLogs, notificationsScope, RecordingNotificationsUnitOfWork, RecordingNotify } from "./fakes/notifications.fakes";
 
@@ -125,6 +131,7 @@ let uow: RecordingNotificationsUnitOfWork;
 function service(
 	capabilities: readonly MerchantCapability[] = ["merchant:view_broadcasts", "merchant:create_broadcasts", "merchant:manage_broadcasts", "merchant:publish_broadcasts"],
 	allowance: RateLimitAllowance | null = null,
+	blockedLinkDomains: readonly string[] = ["evil.example"],
 ): BroadcastService {
 	return new BroadcastService({
 		uow,
@@ -132,7 +139,7 @@ function service(
 		queue,
 		merchantAccess: new FixedMerchantAccess(capabilities),
 		overrides: new FixedOverrides(allowance),
-		blockedLinkDomains: ["evil.example"],
+		blockedLinkDomains,
 		platformName: "Rewards",
 	});
 }
@@ -390,5 +397,273 @@ describe("reports", () => {
 
 		expect(store.broadcasts.get(id)?.status).toBe("SENDING");
 		expect(report?.status).toBe("DISMISSED");
+	});
+});
+
+const ALL_CAPABILITIES: readonly MerchantCapability[] = [
+	"merchant:view_broadcasts",
+	"merchant:create_broadcasts",
+	"merchant:manage_broadcasts",
+	"merchant:publish_broadcasts",
+];
+const PLATFORM: BroadcastSender = { kind: "platform" };
+const LINKED_BODY: RichTextDocument = {
+	type: "doc",
+	content: [{ type: "paragraph", content: [{ type: "text", text: "Menu", marks: [{ type: "link", attrs: { href: "https://later.example/menu" } }] }] }],
+};
+
+/** A store where another worker always wins the move to SENDING. */
+class RacedBroadcastStore extends InMemoryBroadcastStore {
+	public override move(broadcastId: string, from: readonly BroadcastStatus[], to: BroadcastStatus, fields: BroadcastMoveFields, now: number): Promise<boolean> {
+		return to === "SENDING" ? Promise.resolve(false) : super.move(broadcastId, from, to, fields, now);
+	}
+}
+
+describe("broadcast authoring edges", () => {
+	it("is written by signed-in people only", async () => {
+		const anonymous: ActorContext = { kind: "anonymous", tenantId: null, request: { requestId: "req-2", ip: null, userAgent: null, deviceLabel: null, endpoint: null } };
+
+		await expect(service().create(anonymous, TENANT_SENDER, tenantDraft())).rejects.toBeInstanceOf(AuthorizationError);
+	});
+
+	it("edits a draft, and refuses to edit one that has been scheduled", async () => {
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+
+		await expect(service().update(user(AUTHOR), TENANT_SENDER, created.id, tenantDraft({ title: "Weekend offer, now longer" }))).resolves.toMatchObject({
+			title: "Weekend offer, now longer",
+		});
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+		await expect(service().update(user(AUTHOR), TENANT_SENDER, created.id, tenantDraft())).rejects.toBeInstanceOf(ConflictError);
+	});
+
+	it("refuses a platform marketing notice and a platform notice to a business's customers", async () => {
+		await expect(service().create(user(AUTHOR), PLATFORM, { ...platformDraft(["CUSTOMER"]), category: "MARKETING" })).rejects.toBeInstanceOf(ValidationError);
+		await expect(service().create(user(AUTHOR), PLATFORM, { ...tenantDraft(), category: "PRODUCT" })).rejects.toMatchObject({ message: "A platform notice goes to users" });
+	});
+
+	it("refuses a business that no longer exists", async () => {
+		store.tenants.delete(TENANT);
+
+		await expect(service().create(user(AUTHOR), TENANT_SENDER, tenantDraft())).rejects.toBeInstanceOf(ConflictError);
+	});
+
+	it("shows staff only platform notices, and each broadcast's open reports", async () => {
+		const notice = await service().create(user(AUTHOR), PLATFORM, platformDraft(["MERCHANT"]));
+		const business = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		store.reports.push({ id: "report-x", broadcastId: notice.id, tenantId: null, reporterUserId: ALICE, reason: "SPAM", status: "OPEN" });
+
+		await expect(service().get(user(AUTHOR), PLATFORM, notice.id)).resolves.toMatchObject({ openReports: 1 });
+		await expect(service().get(user(AUTHOR), PLATFORM, business.id)).rejects.toBeInstanceOf(NotFoundError);
+		const listed = await service().list(user(AUTHOR), PLATFORM, BroadcastListQuerySchema.parse({}));
+		expect(listed.items.map((broadcast) => [broadcast.id, broadcast.openReports])).toEqual([
+			[notice.id, 1],
+			[business.id, 0],
+		]);
+	});
+
+	it("lists a business's customers and its weekly allowance, off once its broadcasting is", async () => {
+		await expect(service().customers(user(AUTHOR), TENANT, TenantCustomerListQuerySchema.parse({}))).resolves.toMatchObject({ items: [] });
+		await expect(service().allowance(user(AUTHOR), TENANT)).resolves.toEqual({ used: 0, limit: TENANT_BROADCASTS_PER_WEEK, broadcastingEnabled: true });
+
+		store.tenants.set(TENANT, { displayName: "Sunrise Cafe", active: false, broadcastsDisabledAt: null });
+		await expect(service().allowance(user(AUTHOR), TENANT)).resolves.toMatchObject({ broadcastingEnabled: false });
+		store.tenants.delete(TENANT);
+		await expect(service().allowance(user(AUTHOR), TENANT)).resolves.toMatchObject({ broadcastingEnabled: false });
+	});
+});
+
+describe("broadcast lifecycle edges", () => {
+	it("refuses to schedule twice, and to approve a notice that is not waiting for approval", async () => {
+		const created = await service().create(user(AUTHOR), PLATFORM, platformDraft(["MERCHANT"]));
+		await service().schedule(user(AUTHOR), PLATFORM, created.id);
+
+		await expect(service().schedule(user(AUTHOR), PLATFORM, created.id)).rejects.toMatchObject({ message: "Only a draft can be scheduled" });
+		await expect(service().approve(user(SECOND_STAFF), created.id)).rejects.toBeInstanceOf(ConflictError);
+	});
+
+	it("refuses to schedule or approve once a link in it became blocked", async () => {
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft({ body: LINKED_BODY }));
+		await expect(service(ALL_CAPABILITIES, null, ["later.example"]).schedule(user(AUTHOR), TENANT_SENDER, created.id)).rejects.toBeInstanceOf(ValidationError);
+
+		const notice = await service().create(user(AUTHOR), PLATFORM, { ...platformDraft(["CUSTOMER", "MERCHANT", "ADMIN"]), body: LINKED_BODY });
+		await service().schedule(user(AUTHOR), PLATFORM, notice.id);
+		await expect(service(ALL_CAPABILITIES, null, ["later.example"]).approve(user(SECOND_STAFF), notice.id)).rejects.toBeInstanceOf(ValidationError);
+	});
+
+	it("sends a platform notice to its users in the platform's name", async () => {
+		store.platformUsers.push({ userId: ALICE, timeZone: "UTC" });
+		const created = await service().create(user(AUTHOR), PLATFORM, platformDraft(["CUSTOMER"]));
+		await service().schedule(user(AUTHOR), PLATFORM, created.id);
+
+		await service().send(user(AUTHOR), created.id);
+
+		expect(notify.requests.map((request) => [request.recipientUserId, request.category])).toEqual([[ALICE, "PRODUCT"]]);
+		expect(store.broadcasts.get(created.id)?.status).toBe("SENT");
+	});
+
+	it.each([
+		["a link became blocked", (): void => undefined, ["later.example"], "FAILED"],
+		[
+			"the business closed",
+			(): void => {
+				store.tenants.set(TENANT, { displayName: "Sunrise Cafe", active: false, broadcastsDisabledAt: null });
+			},
+			[],
+			"FAILED",
+		],
+		[
+			"the business is gone",
+			(): void => {
+				store.tenants.delete(TENANT);
+			},
+			[],
+			"FAILED",
+		],
+	] satisfies [string, () => void, string[], string][])("fails instead of sending when %s", async (_label: string, change: () => void, blocked: string[], status: string) => {
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft({ body: LINKED_BODY }));
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+		change();
+
+		await service(ALL_CAPABILITIES, null, blocked).send(user(AUTHOR), created.id);
+
+		expect(notify.requests).toEqual([]);
+		expect(store.broadcasts.get(created.id)?.status).toBe(status);
+	});
+
+	it("pauses instead of sending once the week's allowance is used up", async () => {
+		const first = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		await service().schedule(user(AUTHOR), TENANT_SENDER, first.id);
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+		await service().send(user(AUTHOR), first.id);
+
+		await service(ALL_CAPABILITIES, { limit: 1, windowMs: 1 }).send(user(AUTHOR), created.id);
+
+		expect(store.broadcasts.get(created.id)).toMatchObject({ status: "PAUSED", pauseReason: "The weekly allowance is used up" });
+	});
+
+	it("leaves a broadcast another run started, and sends nothing for one that is no longer scheduled", async () => {
+		const raced = new RacedBroadcastStore();
+		raced.tenants.set(TENANT, { displayName: "Sunrise Cafe", active: true, broadcastsDisabledAt: null });
+		uow = new RecordingNotificationsUnitOfWork(notificationsScope(new InMemoryEmailLogs(), undefined, undefined, undefined, raced, notify));
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+
+		await service().send(user(AUTHOR), created.id);
+		await service().send(user(AUTHOR), "0193f2c4-0000-7000-8000-ffffffffffff");
+
+		expect(notify.requests).toEqual([]);
+	});
+
+	it("sends a local-time copy at once to a recipient whose local time has already passed, and every copy at once without a local time", async () => {
+		const pastWallClock = Date.UTC(2026, 9, 30, 5);
+		const local = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft({ sendMode: "RECIPIENT_LOCAL_TIME", localSendAt: epochMs(pastWallClock) }));
+		await service().schedule(user(AUTHOR), TENANT_SENDER, local.id);
+		await service().send(user(AUTHOR), local.id);
+
+		expect(notify.requests.map((request) => request.notBefore)).toEqual([null, null]);
+	});
+
+	it("refuses to send a stored broadcast whose audience belongs to another kind of sender", async () => {
+		const corrupt = await store.create(null, AUTHOR, tenantDraft(), NOW);
+		await store.move(corrupt.id, ["DRAFT"], "SCHEDULED", { startsAt: NOW }, NOW);
+
+		await expect(service().send(user(AUTHOR), corrupt.id)).rejects.toBeInstanceOf(ValidationError);
+	});
+});
+
+describe("broadcast report edges", () => {
+	async function sentTo(recipient: string): Promise<string> {
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+		await service().send(user(AUTHOR), created.id);
+		store.received.add(`${created.id}:${recipient}`);
+		return created.id;
+	}
+
+	it("keeps sending below the report threshold of a large audience", async () => {
+		const id = await sentTo(ALICE);
+		const current = store.broadcasts.get(id);
+		if (current !== undefined) {
+			store.broadcasts.set(id, { ...current, audienceCount: 10_000 });
+		}
+
+		await service().report(user(ALICE), id, { reason: "SPAM", note: null });
+
+		expect(store.broadcasts.get(id)?.status).toBe("SENT");
+	});
+
+	it("counts no open report when a reporter repeats one that was dismissed", async () => {
+		const id = await sentTo(ALICE);
+		await service().report(user(ALICE), id, { reason: "SPAM", note: null });
+		const [report] = store.reports;
+		await service().reviewReport(user(SECOND_STAFF), report?.id ?? "", { decision: "dismiss", note: null });
+
+		await service().report(user(ALICE), id, { reason: "SPAM", note: null });
+
+		expect(store.broadcasts.get(id)?.status).toBe("SENDING");
+	});
+
+	it("pauses a reported platform notice without touching any business", async () => {
+		store.platformUsers.push({ userId: ALICE, timeZone: "UTC" });
+		const created = await service().create(user(AUTHOR), PLATFORM, platformDraft(["CUSTOMER"]));
+		await service().schedule(user(AUTHOR), PLATFORM, created.id);
+		await service().send(user(AUTHOR), created.id);
+		store.received.add(`${created.id}:${ALICE}`);
+
+		await service().report(user(ALICE), created.id, { reason: "SCAM", note: null });
+		const [report] = store.reports;
+		await service().reviewReport(user(SECOND_STAFF), report?.id ?? "", { decision: "uphold", note: null });
+
+		expect(store.broadcasts.get(created.id)?.status).toBe("CANCELLED");
+		expect(store.strikes).toEqual([]);
+	});
+
+	it("strikes a business on an upheld report without turning broadcasting off before the third strike", async () => {
+		const id = await sentTo(ALICE);
+		await service().report(user(ALICE), id, { reason: "SCAM", note: null });
+		const [report] = store.reports;
+
+		await service().reviewReport(user(SECOND_STAFF), report?.id ?? "", { decision: "uphold", note: null });
+
+		expect(store.strikes).toHaveLength(1);
+		expect(store.tenants.get(TENANT)?.broadcastsDisabledAt).toBeNull();
+	});
+
+	it("resumes a paused broadcast that never started back to scheduled, leaving its reports open", async () => {
+		const created = await service().create(user(AUTHOR), TENANT_SENDER, tenantDraft());
+		await service().schedule(user(AUTHOR), TENANT_SENDER, created.id);
+		store.received.add(`${created.id}:${ALICE}`);
+		await service().report(user(ALICE), created.id, { reason: "SCAM", note: null });
+		const [report] = store.reports;
+
+		await service().reviewReport(user(SECOND_STAFF), report?.id ?? "", { decision: "resume", note: null });
+
+		expect(store.broadcasts.get(created.id)?.status).toBe("SCHEDULED");
+		expect(report?.status).toBe("OPEN");
+	});
+
+	it("answers not found for a report that does not exist, or whose broadcast is gone", async () => {
+		await expect(service().reviewReport(user(SECOND_STAFF), "report-missing", { decision: "dismiss", note: null })).rejects.toBeInstanceOf(NotFoundError);
+
+		store.reports.push({ id: "report-orphan", broadcastId: "0193f2c4-0000-7000-8000-ffffffffffff", tenantId: TENANT, reporterUserId: ALICE, reason: "SPAM", status: "OPEN" });
+		await expect(service().reviewReport(user(SECOND_STAFF), "report-orphan", { decision: "dismiss", note: null })).rejects.toBeInstanceOf(NotFoundError);
+	});
+
+	it("answers every recorded moment of a broadcast as an epoch", async () => {
+		const stored = await store.create(TENANT, AUTHOR, tenantDraft({ sendAt: epochMs(NOW + HOUR) }), NOW);
+		const lived = { ...stored, completedAt: NOW + 2 * HOUR, cancelledAt: NOW + 3 * HOUR, pausedAt: NOW + 4 * HOUR, sendingStartedAt: NOW + HOUR };
+
+		expect(toBroadcastResponse(lived, [], 0)).toMatchObject({
+			sendAt: NOW + HOUR,
+			sendingStartedAt: NOW + HOUR,
+			completedAt: NOW + 2 * HOUR,
+			cancelledAt: NOW + 3 * HOUR,
+			pausedAt: NOW + 4 * HOUR,
+		});
+	});
+
+	it("lists reports for staff", async () => {
+		await expect(service().listReports(user(SECOND_STAFF), BroadcastReportListQuerySchema.parse({}))).resolves.toMatchObject({ items: [] });
 	});
 });

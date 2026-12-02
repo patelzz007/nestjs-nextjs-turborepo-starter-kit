@@ -1,6 +1,6 @@
 import { epochMs, type FeatureFlagBundle } from "@workspace/shared";
 
-import { parseCachedBundle, readCachedBundle, writeCachedBundle, type BundleStorage } from "../cached-bundle";
+import { parseCachedBundle, readCachedBundle, SECURE_STORE_BUNDLE_STORAGE, writeCachedBundle, type BundleStorage } from "../cached-bundle";
 
 const NOW = 1_800_000_000_000;
 const OVERSIZED_RULE_COUNT = 200;
@@ -54,6 +54,11 @@ describe("cached bundle", () => {
 		}));
 		await writeCachedBundle(store, { ...BUNDLE, flags });
 		expect(store.value()).toBeNull();
+	});
+
+	it("keeps the bundle in Secure Store and reads it back from there", async () => {
+		await writeCachedBundle(SECURE_STORE_BUNDLE_STORAGE, BUNDLE);
+		await expect(readCachedBundle(SECURE_STORE_BUNDLE_STORAGE)).resolves.toStrictEqual(BUNDLE);
 	});
 
 	it("never throws when Secure Store can't be used", async () => {

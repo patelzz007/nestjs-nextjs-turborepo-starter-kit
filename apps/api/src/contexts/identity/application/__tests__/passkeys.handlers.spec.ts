@@ -17,6 +17,7 @@ import { TwoFactorEnrollment } from "../../domain/aggregates/two-factor-enrollme
 import {
 	AccountNotFoundError,
 	InvalidCredentialsError,
+	MfaChallengeNotFoundError,
 	NoPasskeyRegisteredError,
 	PasskeyAlreadyRegisteredError,
 	PasskeyChallengeInvalidError,
@@ -271,6 +272,24 @@ describe("Adding a passkey", () => {
 		clock.advance(WEB_AUTHN_CHALLENGE_TTL_MS + 1);
 		await expect(complete(second.challengeId, registration("late", "challenge2"))).rejects.toBeInstanceOf(PasskeyChallengeInvalidError);
 	});
+
+	it("refuses a challenge that was never issued, and an account that filled up during the ceremony", async () => {
+		await expect(complete("never-issued", registration("x", "challenge1"))).rejects.toBeInstanceOf(PasskeyChallengeInvalidError);
+
+		const { challengeId } = await start();
+		for (let index = 0; index < MAX_PASSKEYS_PER_ACCOUNT; index += 1) {
+			store.passkeys.seed(passkeyState({ id: `p-${String(index)}`, userId: USER_ID }));
+		}
+		await expect(complete(challengeId, registration("new-cred", "challenge1"))).rejects.toBeInstanceOf(PasskeyLimitReachedError);
+	});
+
+	it("stores the passkey without an email when the account vanished during the ceremony", async () => {
+		const { challengeId } = await start();
+		store.accounts.rows.delete(USER_ID);
+
+		await expect(complete(challengeId, registration("new-cred", "challenge1"))).resolves.toMatchObject({ name: "Work laptop" });
+		expect(store.emails.kinds()).toEqual([]);
+	});
 });
 
 describe("Managing passkeys", () => {
@@ -303,6 +322,21 @@ describe("Managing passkeys", () => {
 		expect(store.emails.sent.at(-1)).toEqual({ kind: "passkey_removed", to: EMAIL, detail: "Phone" });
 		await expect(handler.execute(new RemovePasskeyCommand(userActor(USER_ID), { userId: USER_ID, passkeyId: "mine" }))).rejects.toBeInstanceOf(PasskeyNotFoundError);
 		await expect(handler.execute(new RemovePasskeyCommand(userActor(USER_ID), { userId: USER_ID, passkeyId: "theirs" }))).rejects.toBeInstanceOf(PasskeyNotFoundError);
+	});
+
+	it("removes the passkey without an email when the account is gone", async () => {
+		store.accounts.rows.delete(USER_ID);
+
+		await new RemovePasskeyHandler(store.uow, clock).execute(new RemovePasskeyCommand(userActor(USER_ID), { userId: USER_ID, passkeyId: "mine" }));
+
+		expect(store.passkeys.rows.get("mine")?.isDeleted).toBe(true);
+		expect(store.emails.sent).toEqual([]);
+	});
+
+	it("retires nothing quietly when no challenge is stale", async () => {
+		await expect(
+			new PurgeStaleWebAuthnChallengesHandler(store.uow, clock).execute(new PurgeStaleWebAuthnChallengesCommand(anonymousActor(), { reason: "test" })),
+		).resolves.toBe(0);
 	});
 
 	it("lists the caller's passkeys from the read model", async () => {
@@ -385,6 +419,14 @@ describe("A passkey as the second factor of a password sign-in", () => {
 
 	it("refuses to ask the browser when the account has no passkey", async () => {
 		await expect(options()).rejects.toBeInstanceOf(NoPasskeyRegisteredError);
+	});
+
+	it("answers not found when the login challenge is gone, and refuses a passkey challenge that was never issued", async () => {
+		store.passkeys.seed(passkeyState({ id: "mine", userId: USER_ID }));
+		await expect(verify("never-issued", assertion("cred-mine", "challenge1"))).rejects.toBeInstanceOf(PasskeyChallengeInvalidError);
+
+		store.challenges.rows.delete(LOGIN_CHALLENGE_ID);
+		await expect(options()).rejects.toBeInstanceOf(MfaChallengeNotFoundError);
 	});
 
 	it("asks only for the account's own passkeys and issues the session with PASSWORD_PASSKEY", async () => {
@@ -506,6 +548,17 @@ describe("A passwordless passkey sign-in", () => {
 
 		expect(store.sessions.rows.size).toBe(0);
 		expect(store.accounts.rows.get(USER_ID)?.lockout.failedAttempts).toBe(5);
+	});
+
+	it("refuses a challenge that was never issued, and signs in on the web when no app is named", async () => {
+		await expect(signIn("never-issued", assertion("cred-mine", "challenge1"))).rejects.toBeInstanceOf(PasskeyChallengeInvalidError);
+
+		const { challengeId } = await options();
+		await expect(
+			new CompletePasswordlessPasskeyLoginHandler(store.uow, webAuthn, crypto, harness.grants, flowSubject, clock, harness.gate).execute(
+				new CompletePasswordlessPasskeyLoginCommand(anonymousActor(), { challengeId, response: assertion("cred-mine", "challenge1"), clientType: undefined, device: DEVICE }),
+			),
+		).resolves.toMatchObject({ accessToken: `access:${USER_ID}:session-1:full` });
 	});
 
 	it("applies the admin panel's gate after the passkey verified", async () => {

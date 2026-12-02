@@ -42,6 +42,7 @@ export function epochMsToDateInputString(epochMs: number): DateInputString {
 }
 
 /** A form's `yyyy-MM-dd` field, submitted as epoch milliseconds (UTC midnight of that day). */
-export const DateInputEpochMsSchema = DateInputStringSchema.refine((value) => dateInputStringToEpochMs(value) !== undefined, "Enter a valid date").transform(
-	(value): number => dateInputStringToEpochMs(value) ?? 0,
+// A day that does not exist converts to nothing, which the number schema refuses with the message.
+export const DateInputEpochMsSchema = DateInputStringSchema.transform((value): number | undefined => dateInputStringToEpochMs(value)).pipe(
+	z.number({ error: "Enter a valid date" }),
 );

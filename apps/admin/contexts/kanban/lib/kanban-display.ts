@@ -8,7 +8,7 @@
 // AA contrast.
 
 import {
-	KANBAN_CHILD_TYPE,
+	itemAt,
 	KanbanActivityFieldSchema,
 	KanbanLinkKindSchema,
 	KanbanTaskPrioritySchema,
@@ -118,7 +118,7 @@ export function toneForPerson(personId: string): KanbanTone {
 	for (const character of personId) {
 		sum += character.charCodeAt(LIST_SLOT_INDEX.first);
 	}
-	return KANBAN_TONES.at(sum % KANBAN_TONES.length) ?? "blue";
+	return itemAt(KANBAN_TONES, sum % KANBAN_TONES.length, "blue");
 }
 
 /** Up to two initials of a person's name (`"Admin User"` → `"AU"`). */
@@ -204,19 +204,25 @@ export interface KanbanChildCount {
 	readonly label: string;
 }
 
+/** What sits below each level, in words: the next level down, and a subtask's checklist steps. */
+const KANBAN_CHILD_NOUN: Readonly<Record<KanbanItemType, { readonly one: string; readonly many: string }>> = {
+	EPIC: { one: "feature", many: "features" },
+	FEATURE: { one: "story", many: "stories" },
+	STORY: { one: "task", many: "tasks" },
+	TASK: { one: "subtask", many: "subtasks" },
+	SUBTASK: { one: "step", many: "steps" },
+};
+
+/** "story" for one of a feature's children, "stories" for several. */
+export function kanbanChildNoun(type: KanbanItemType, count: number): string {
+	const noun = KANBAN_CHILD_NOUN[type];
+	return count === 1 ? noun.one : noun.many;
+}
+
 /** `{ 3, "3 tasks" }` for a story with three tasks, `{ 2, "2 steps" }` for a subtask; `null` when nothing sits below it. */
 export function childCountOf(task: Pick<KanbanTask, "type" | "rollup" | "steps">): KanbanChildCount | null {
-	if (task.type === "SUBTASK") {
-		const count = task.steps.total;
-		return count === 0 ? null : { count, label: `${String(count)} ${count === 1 ? "step" : "steps"}` };
-	}
-	const childType = KANBAN_CHILD_TYPE[task.type];
-	const count = task.rollup.children.total;
-	if (childType === null || count === 0) {
-		return null;
-	}
-	const display = KANBAN_TYPE_DISPLAY[childType];
-	return { count, label: `${String(count)} ${(count === 1 ? display.label : display.plural).toLowerCase()}` };
+	const count = task.type === "SUBTASK" ? task.steps.total : task.rollup.children.total;
+	return count === 0 ? null : { count, label: `${String(count)} ${kanbanChildNoun(task.type, count)}` };
 }
 
 export interface KanbanBoardDisplay {

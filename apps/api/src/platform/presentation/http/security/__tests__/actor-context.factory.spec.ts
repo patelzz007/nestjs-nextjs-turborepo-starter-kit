@@ -3,7 +3,7 @@ import { fastify, type FastifyRequest } from "fastify";
 import type { AccessTokenPayload } from "@workspace/shared";
 import { AuthenticationError } from "../../../../application/errors/app-error";
 import { RequestContextService, type RequestContextSeed } from "../../../../infrastructure/context/request-context";
-import { ActorContextFactory } from "../actor-context.factory";
+import { ActorContextFactory, actorFromResolution } from "../actor-context.factory";
 
 async function captureTestRequest(): Promise<FastifyRequest> {
 	const app = fastify({ logger: false });
@@ -190,5 +190,17 @@ describe("ActorContextFactory", () => {
 				factory.fromHttpRequest(request);
 			});
 		}).toThrow(AuthenticationError);
+	});
+
+	it("refuses to resolve outside a request context", async () => {
+		const request = await captureTestRequest();
+
+		expect(() => factory.fromHttpRequest(request)).toThrow("Request context is not available.");
+	});
+});
+
+describe("actorFromResolution", () => {
+	it("refuses when no actor was resolved at all", () => {
+		expect(() => actorFromResolution(undefined)).toThrow(AuthenticationError);
 	});
 });

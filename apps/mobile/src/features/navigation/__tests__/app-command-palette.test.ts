@@ -1,5 +1,6 @@
 import HouseIcon from "lucide-react-native/icons/house";
 import ShieldCheckIcon from "lucide-react-native/icons/shield-check";
+import { z } from "zod";
 
 import type { CommandPaletteGroup } from "@workspace/ui-native/components/command-palette";
 import { commandGroupsOf } from "../app-command-palette";
@@ -30,5 +31,24 @@ describe("commandGroupsOf", () => {
 	it("names the tabs' group in the language on screen", () => {
 		expect(commandGroupsOf(NAVIGATION_LABELS.ms, GROUPS, jest.fn()).at(0)?.title).toBe("Pergi ke");
 		expect(commandGroupsOf(NAVIGATION_LABELS.en, GROUPS, jest.fn()).at(0)?.items.at(0)?.icon).toBe(HouseIcon);
+	});
+
+	it("names a screen the headings do not know by its own title, with no description (a menu newer than the app)", () => {
+		const unknown = z
+			.custom<DrawerScreen>(() => true)
+			.parse({
+				kind: "screen",
+				id: "retired",
+				title: "Retired page",
+				labelKey: "retired",
+				icon: HouseIcon,
+				route: "/retired",
+				isTab: false,
+			});
+
+		const [item] = commandGroupsOf(NAVIGATION_LABELS.en, [{ key: "tabs", heading: null, nodes: [unknown] }], jest.fn()).at(0)?.items ?? [];
+
+		expect(item?.label).toBe("Retired page");
+		expect(item).not.toHaveProperty("description");
 	});
 });

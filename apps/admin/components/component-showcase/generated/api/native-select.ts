@@ -31,6 +31,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 				description: "Classes for the `<select>` element; `className` styles the wrapper.",
 				required: false,
 			},
+			{
+				name: "label",
+				type: "ReactNode",
+				defaultValue: null,
+				description:
+					"A floating label on the outline. A native select always shows one of its options, so the label never rests inside the box: it sits on the border, as a text field's does once it holds a value.",
+				required: false,
+			},
 		],
 		inherits: ["HTML attributes"],
 		signature: null,

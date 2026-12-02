@@ -6,7 +6,7 @@ function recording(): ProgressStream & { readonly chunks: string[] } {
 	const chunks: string[] = [];
 	return {
 		chunks,
-		write: (text) => {
+		write: (text): boolean => {
 			chunks.push(text);
 			return true;
 		},

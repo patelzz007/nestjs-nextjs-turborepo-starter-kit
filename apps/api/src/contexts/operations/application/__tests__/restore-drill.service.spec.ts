@@ -42,6 +42,12 @@ function backup(overrides: Partial<OpsBackupRecord> = {}): OpsBackupRecord {
 	};
 }
 
+/** The stored object breaks part-way through the read. */
+async function* bytesThenReadError(): AsyncGenerator<Buffer> {
+	yield await Promise.resolve(BYTES);
+	throw new Error("The storage connection was reset");
+}
+
 interface Harness {
 	readonly service: RestoreDrillService;
 	readonly recorded: NewOpsRestoreDrill[];
@@ -50,7 +56,13 @@ interface Harness {
 }
 
 function harness(
-	options: { readonly latest?: OpsBackupRecord | null; readonly stored?: Buffer | null; readonly ready?: boolean; readonly lastDrillAt?: number | null } = {},
+	options: {
+		readonly latest?: OpsBackupRecord | null;
+		readonly stored?: Buffer | null;
+		readonly ready?: boolean;
+		readonly lastDrillAt?: number | null;
+		readonly readFails?: boolean;
+	} = {},
 ): Harness {
 	const recorded: NewOpsRestoreDrill[] = [];
 	const queued: string[] = [];
@@ -91,14 +103,27 @@ function harness(
 	const storage: BackupStoragePort = {
 		store: (): Promise<StoredBackup> => Promise.reject(new Error("not used")),
 		open: (): Promise<Readable | null> =>
-			Promise.resolve(options.stored === undefined ? Readable.from([BYTES]) : options.stored === null ? null : Readable.from([options.stored])),
+			Promise.resolve(
+				options.readFails === true
+					? Readable.from(bytesThenReadError())
+					: options.stored === undefined
+						? Readable.from([BYTES])
+						: options.stored === null
+							? null
+							: Readable.from([options.stored]),
+			),
 		remove: (): Promise<void> => Promise.resolve(),
 	};
 	const drill: RestoreDrillPort = {
 		availability: () => (options.ready === false ? { ready: false, reason: "not set" } : { ready: true }),
 		restoreAndCheck: async (dump: Readable): Promise<RestoreDrillChecks> => {
-			for await (const chunk of dump) {
-				restoredBytes.push(z.instanceof(Buffer).parse(chunk));
+			try {
+				for await (const chunk of dump) {
+					restoredBytes.push(z.instanceof(Buffer).parse(chunk));
+				}
+			} catch (error) {
+				// The real drill reports a broken restore as a failure; this one does too, with the error it saw.
+				return { ...PASSING, failures: [z.instanceof(Error).parse(error).message] };
 			}
 			return PASSING;
 		},
@@ -143,6 +168,19 @@ describe("RestoreDrillService.run", () => {
 		await expect(unset.service.run(superAdminActor())).resolves.toBeNull();
 		expect(unset.recorded).toStrictEqual([]);
 	});
+
+	it("fails a drill of a backup that never stored an object", async () => {
+		const { service, recorded } = harness({ latest: backup({ storageContainer: null }) });
+		await service.run(superAdminActor());
+		expect(recorded.at(0)?.failures).toStrictEqual(["Backup backup-1 has no stored object."]);
+	});
+
+	it("hands a read error of the stored object to the drill, which fails", async () => {
+		const { service, recorded } = harness({ readFails: true });
+		await service.run(superAdminActor());
+		expect(recorded.at(0)?.outcome).toBe("FAILED");
+		expect(recorded.at(0)?.failures.at(0)).toBe("The storage connection was reset");
+	});
 });
 
 describe("RestoreDrillService.scheduleIfDue", () => {
@@ -157,6 +195,12 @@ describe("RestoreDrillService.scheduleIfDue", () => {
 
 		const first = harness({ lastDrillAt: null });
 		await expect(first.service.scheduleIfDue(superAdminActor())).resolves.toBe(true);
+	});
+
+	it("queues nothing where drills aren't set up", async () => {
+		const unset = harness({ ready: false, lastDrillAt: null });
+		await expect(unset.service.scheduleIfDue(superAdminActor())).resolves.toBe(false);
+		expect(unset.queued).toStrictEqual([]);
 	});
 
 	it("gives every instance the same slot within a week", () => {

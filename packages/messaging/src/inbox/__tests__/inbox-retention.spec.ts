@@ -43,6 +43,8 @@ class InMemoryRetentionStore implements RetentionStore {
 	public lockHeldElsewhereFromBatch: number | null = null;
 	public msPerBatch = 0;
 	public failWith: Error | undefined;
+	/** Called as each batch starts (to act while a run is in flight). */
+	public onBatch: (() => void) | null = null;
 
 	public constructor(
 		public readonly rows: Record<RetentionLedger, number[]>,
@@ -50,6 +52,7 @@ class InMemoryRetentionStore implements RetentionStore {
 	) {}
 
 	public purgeBatch(ledger: RetentionLedger, consumer: string, cutoffEpochMs: number, batchSize: number): Promise<LockedBatch> {
+		this.onBatch?.();
 		if (this.failWith !== undefined) {
 			return Promise.reject(this.failWith);
 		}
@@ -246,5 +249,25 @@ describe("RetentionScheduler", () => {
 		await vi.advanceTimersByTimeAsync(RETENTION_INITIAL_DELAY_MS + RETENTION_INTERVAL_MS * 2);
 
 		expect(store.calls).toHaveLength(0);
+	});
+
+	it("lets a run stopped mid-flight finish, then schedules nothing more; a second stop() is harmless", async () => {
+		const { store, deps } = harness({});
+		const scheduler = new RetentionScheduler(deps);
+		const stops: Promise<void>[] = [];
+		store.onBatch = (): void => {
+			if (stops.length === 0) {
+				stops.push(scheduler.stop());
+			}
+		};
+
+		scheduler.start();
+		await vi.advanceTimersByTimeAsync(RETENTION_INITIAL_DELAY_MS);
+		await Promise.all(stops);
+		expect(stops).toHaveLength(1);
+		await scheduler.stop();
+		await vi.advanceTimersByTimeAsync(RETENTION_INTERVAL_MS * 2);
+
+		expect(store.calls.map((call: PurgeCall) => call.ledger)).toEqual(["inbox_claims", "dead_letters"]);
 	});
 });

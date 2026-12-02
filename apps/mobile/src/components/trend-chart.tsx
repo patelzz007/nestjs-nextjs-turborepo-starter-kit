@@ -120,8 +120,9 @@ export function TrendChart({ title, series, bucketLabels, tickLabels, formatValu
 	const [width, setWidth] = React.useState(0);
 	const [picked, setPicked] = React.useState<number | null>(NO_SELECTION);
 	const count = bucketLabels.length;
-	// A pick from a longer range does not carry over to a shorter one.
-	const selected = picked !== null && picked < count ? picked : NO_SELECTION;
+	// A pick from a longer range does not carry over to a shorter one: it has no bucket there.
+	const pickedLabel = picked === null ? undefined : bucketLabels.at(picked);
+	const selected = pickedLabel === undefined ? NO_SELECTION : picked;
 
 	const measure = React.useCallback((event: LayoutChangeEvent): void => {
 		setWidth(event.nativeEvent.layout.width);
@@ -160,19 +161,13 @@ export function TrendChart({ title, series, bucketLabels, tickLabels, formatValu
 	const claimTouch = React.useCallback((): boolean => true, []);
 	const keepTouch = React.useCallback((): boolean => false, []);
 
-	const readout = selected === NO_SELECTION ? null : describeBucket(series, selected, bucketLabels.at(selected) ?? "", formatValue);
-	const seriesPoints = series.map((item: TrendSeries): readonly ChartPoint[] => framed(pointsOf(item.values, top, frame.size), frame));
+	const readout = picked === null || pickedLabel === undefined ? null : describeBucket(series, picked, pickedLabel, formatValue);
+	const plotted = series.map((item: TrendSeries): PlottedSeries => ({ item, points: framed(pointsOf(item.values, top, frame.size), frame) }));
 	const baselineY = frame.offsetY + frame.size.height;
 
 	return (
 		<View className="gap-3" testID={testID}>
-			<Readout
-				series={series}
-				selected={selected}
-				bucketLabel={selected === NO_SELECTION ? null : (bucketLabels.at(selected) ?? null)}
-				formatValue={formatValue}
-				hint={hint}
-			/>
+			<Readout series={series} selected={selected} bucketLabel={pickedLabel ?? null} formatValue={formatValue} hint={hint} />
 			<View className="flex-row gap-2">
 				<TickLabels labels={[...ticks].reverse().map(formatTick)} />
 				<View className="flex-1 gap-3">
@@ -185,21 +180,18 @@ export function TrendChart({ title, series, bucketLabels, tickLabels, formatValu
 										return <Line key={tick} x1={0} x2={width} y1={y} y2={y} stroke="currentColor" strokeWidth={GRID_WIDTH} />;
 									})}
 								</SvgLayer>
-								{series.map((item: TrendSeries, index: number): React.JSX.Element => {
-									const points = seriesPoints.at(index) ?? [];
-									return (
-										<SvgLayer
-											key={item.key}
-											width={width}
-											height={PLOT_HEIGHT}
-											colorClassName={CHART_COLOR_CLASSES[item.color].accent}
-											{...(testID === undefined ? {} : { testID: `${testID}-${item.key}` })}>
-											{series.length === 1 ? <Path d={areaPath(points, baselineY)} fill="currentColor" fillOpacity={AREA_OPACITY} /> : null}
-											<Path d={linePath(points)} fill="none" stroke="currentColor" strokeWidth={LINE_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
-										</SvgLayer>
-									);
-								})}
-								{selected === NO_SELECTION ? null : <Selection series={series} seriesPoints={seriesPoints} selected={selected} width={width} baselineY={baselineY} />}
+								{plotted.map(({ item, points }: PlottedSeries): React.JSX.Element => (
+									<SvgLayer
+										key={item.key}
+										width={width}
+										height={PLOT_HEIGHT}
+										colorClassName={CHART_COLOR_CLASSES[item.color].accent}
+										{...(testID === undefined ? {} : { testID: `${testID}-${item.key}` })}>
+										{series.length === 1 ? <Path d={areaPath(points, baselineY)} fill="currentColor" fillOpacity={AREA_OPACITY} /> : null}
+										<Path d={linePath(points)} fill="none" stroke="currentColor" strokeWidth={LINE_WIDTH} strokeLinecap="round" strokeLinejoin="round" />
+									</SvgLayer>
+								))}
+								{selected === NO_SELECTION ? null : <Selection plotted={plotted} selected={selected} width={width} baselineY={baselineY} />}
 							</>
 						) : null}
 						<View
@@ -260,25 +252,30 @@ function Readout({ series, selected, bucketLabel, formatValue, hint }: ReadoutPr
 	);
 }
 
+/** A series with its values as points on the plot. */
+interface PlottedSeries {
+	readonly item: TrendSeries;
+	readonly points: readonly ChartPoint[];
+}
+
 interface SelectionProps {
-	readonly series: readonly TrendSeries[];
-	readonly seriesPoints: readonly (readonly ChartPoint[])[];
+	readonly plotted: readonly PlottedSeries[];
 	readonly selected: number;
 	readonly width: number;
 	readonly baselineY: number;
 }
 
 /** The scrub line, and a ringed dot on every series at the picked bucket. */
-function Selection({ series, seriesPoints, selected, width, baselineY }: SelectionProps): React.JSX.Element {
-	const points = seriesPoints.map((points: readonly ChartPoint[]): ChartPoint | undefined => points.at(selected));
+function Selection({ plotted, selected, width, baselineY }: SelectionProps): React.JSX.Element {
+	const points = plotted.map(({ points }: PlottedSeries): ChartPoint | undefined => points.at(selected));
 	const x = points.find((point: ChartPoint | undefined): boolean => point !== undefined)?.x ?? 0;
 	return (
 		<>
 			<SvgLayer width={width} height={PLOT_HEIGHT} colorClassName="accent-muted-foreground">
 				<Line x1={x} x2={x} y1={PLOT_TOP_INSET} y2={baselineY} stroke="currentColor" strokeWidth={GRID_WIDTH} />
 			</SvgLayer>
-			{series.map((item: TrendSeries, index: number): React.JSX.Element | null => {
-				const point = points.at(index);
+			{plotted.map(({ item, points: seriesPoints }: PlottedSeries): React.JSX.Element | null => {
+				const point = seriesPoints.at(selected);
 				return point === undefined ? null : (
 					<React.Fragment key={item.key}>
 						<SvgLayer width={width} height={PLOT_HEIGHT} colorClassName="accent-card">
@@ -327,9 +324,9 @@ export function axisLabelsOf(tickLabels: readonly string[]): readonly string[] {
 	if (tickLabels.length <= AXIS_LABELS_SHOWN) {
 		return tickLabels;
 	}
-	return [tickLabels.at(0), tickLabels.at(Math.floor((tickLabels.length - 1) / 2)), tickLabels.at(-1)].flatMap((label: string | undefined): string[] =>
-		label === undefined ? [] : [label],
-	);
+	const middle = Math.floor((tickLabels.length - 1) / 2);
+	const last = tickLabels.length - 1;
+	return tickLabels.filter((_label: string, index: number): boolean => index === 0 || index === middle || index === last);
 }
 
 function AxisLabels({ tickLabels }: AxisLabelsProps): React.JSX.Element {

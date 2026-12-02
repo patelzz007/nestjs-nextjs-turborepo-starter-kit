@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ClientTestProviders } from "@workspace/client/testing/client-test-providers";
 import type { KybStatus } from "@workspace/shared";
 import * as React from "react";
@@ -40,6 +40,34 @@ describe("KybReviewDecisionForm", () => {
 		renderForm("APPROVED");
 		expect(isDisabled("Approve")).toBe(true);
 		expect(isDisabled("Reject")).toBe(false);
+	});
+
+	it("approves a pending review in one press, and saves the review as it stands", async () => {
+		const onSubmitReview = vi.fn();
+		render(<KybReviewDecisionForm kybStatus="PENDING" kybFields={null} isSaving={false} onSubmitReview={onSubmitReview} />, { wrapper: ClientTestProviders });
+
+		await act(async (): Promise<void> => {
+			fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+			await Promise.resolve();
+		});
+		await waitFor((): void => {
+			expect(onSubmitReview).toHaveBeenLastCalledWith(expect.objectContaining({ kybStatus: "APPROVED" }));
+		});
+
+		await act(async (): Promise<void> => {
+			fireEvent.click(screen.getByRole("button", { name: "Save review" }));
+			await Promise.resolve();
+		});
+		await waitFor((): void => {
+			expect(onSubmitReview).toHaveBeenCalledTimes(2);
+		});
+	});
+
+	it("says it is saving, and takes no other decision meanwhile", () => {
+		render(<KybReviewDecisionForm kybStatus="PENDING" kybFields={null} isSaving onSubmitReview={vi.fn()} />, { wrapper: ClientTestProviders });
+
+		expect(isDisabled("Saving…")).toBe(true);
+		expect(isDisabled("Approve")).toBe(true);
 	});
 
 	it("explains that a rejected review reopens only when the merchant resubmits", () => {

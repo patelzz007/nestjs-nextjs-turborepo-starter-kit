@@ -1,9 +1,9 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { QUEUE_NAMES, RewardsMaintenanceJobSchema } from "@workspace/shared";
-import type { Queue } from "bullmq";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
+import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
 import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
 
 const MS_PER_MINUTE = 60_000;
@@ -24,12 +24,12 @@ const REFERRER_CREDIT_EMAILS_SCHEDULER_ID = "rewards-referral-credit-notify";
 @Injectable()
 export class ClaimsExpiryScheduler implements OnModuleInit {
 	public constructor(
-		private readonly schedulers: MaintenanceSchedulerRegistry,
-		private readonly config: TypedConfigService,
-		@InjectQueue(QUEUE_NAMES.claimsExpirePending) private readonly expirePendingQueue: Queue,
-		@InjectQueue(QUEUE_NAMES.claimsExpireReferrer) private readonly expireReferrerQueue: Queue,
-		@InjectQueue(QUEUE_NAMES.claimsExpireHolds) private readonly expireHoldsQueue: Queue,
-		@InjectQueue(QUEUE_NAMES.rewardsReferralCreditNotify) private readonly referrerCreditEmailsQueue: Queue,
+		@Inject(MaintenanceSchedulerRegistry) private readonly schedulers: Pick<MaintenanceSchedulerRegistry, "add">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useBullMq">,
+		@InjectQueue(QUEUE_NAMES.claimsExpirePending) private readonly expirePendingQueue: MaintenanceSchedulerQueue,
+		@InjectQueue(QUEUE_NAMES.claimsExpireReferrer) private readonly expireReferrerQueue: MaintenanceSchedulerQueue,
+		@InjectQueue(QUEUE_NAMES.claimsExpireHolds) private readonly expireHoldsQueue: MaintenanceSchedulerQueue,
+		@InjectQueue(QUEUE_NAMES.rewardsReferralCreditNotify) private readonly referrerCreditEmailsQueue: MaintenanceSchedulerQueue,
 	) {}
 
 	public onModuleInit(): void {

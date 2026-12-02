@@ -4,7 +4,15 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { cancelActiveFilterDrags, isFilterDropNoop, resolveFilterDrop, useFilterRowDrag, type FilterDropBox, type FilterDropDetails } from "../filters-dnd";
+import {
+	cancelActiveFilterDrags,
+	FILTER_DND_ACTIVATION,
+	isFilterDropNoop,
+	resolveFilterDrop,
+	useFilterRowDrag,
+	type FilterDropBox,
+	type FilterDropDetails,
+} from "../filters-dnd";
 
 function box(top: number, bottom: number, parentId: string, index: number, depth: number): FilterDropBox {
 	return { top, bottom, left: 0, right: 100, parentId, index, depth };
@@ -118,5 +126,177 @@ describe("useFilterRowDrag", () => {
 		});
 		expect(onDrop).not.toHaveBeenCalled();
 		expect(document.querySelector('[data-slot="filters-drag-carry"]')).toBeNull();
+	});
+});
+
+/** The grip, rows A and B laid out 20px tall at 0 and 30, and their scroller 100px tall from the top. */
+function layOutRows(): { readonly grip: HTMLElement; readonly rowA: HTMLElement; readonly rowB: HTMLElement } {
+	const [rowA, rowB] = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="filter-row"]'));
+	if (rowA === undefined || rowB === undefined) {
+		throw new Error("rows missing");
+	}
+	vi.spyOn(rowA, "getBoundingClientRect").mockReturnValue(rect(0, 20));
+	vi.spyOn(rowB, "getBoundingClientRect").mockReturnValue(rect(30, 20));
+	return { grip: screen.getByRole("button", { name: "grip" }), rowA, rowB };
+}
+
+function pointer(type: string, pointerId: number, clientY: number, init: PointerEventInit = {}): void {
+	window.dispatchEvent(new PointerEvent(type, { pointerId, clientX: 10, clientY, ...init }));
+}
+
+function press(grip: HTMLElement, pointerId: number, pointerType = "mouse"): void {
+	fireEvent.pointerDown(grip, { pointerId, button: 0, clientX: 10, clientY: 10, pointerType });
+}
+
+/** The harness inside a 100px scroller holding 400px of rows, so a drag near its edges scrolls it. */
+function ScrollingHarness({ onDrop }: HarnessProps): React.JSX.Element {
+	const setScroller = React.useCallback((element: HTMLDivElement | null): void => {
+		if (element === null) {
+			return;
+		}
+		Object.defineProperty(element, "scrollHeight", { configurable: true, value: 400 });
+		Object.defineProperty(element, "clientHeight", { configurable: true, value: 100 });
+		element.getBoundingClientRect = (): DOMRect => rect(0, 100);
+	}, []);
+	return (
+		<div ref={setScroller} style={{ overflowY: "auto" }}>
+			<DragHarness onDrop={onDrop} />
+		</div>
+	);
+}
+
+describe("useFilterRowDrag gestures", () => {
+	afterEach((): void => {
+		cancelActiveFilterDrags();
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it("copies with Alt held, moves again once Alt is let go, and treats a drop back where it started as nothing", (): void => {
+		const onDrop = vi.fn<(nodeId: string, details: FilterDropDetails) => void>();
+		render(<DragHarness onDrop={onDrop} />);
+		const { grip, rowA } = layOutRows();
+
+		act((): void => {
+			press(grip, 1);
+			pointer("pointermove", 1, 45, { altKey: true });
+		});
+		expect(document.body.style.cursor).toBe("copy");
+		act((): void => {
+			window.dispatchEvent(new KeyboardEvent("keyup", { key: "Alt" }));
+			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt" }));
+			pointer("pointerup", 1, 45, { altKey: true });
+		});
+		expect(onDrop).toHaveBeenCalledWith("a", expect.objectContaining({ copy: true }));
+
+		// Back over its own row: a move there is no move at all.
+		onDrop.mockClear();
+		act((): void => {
+			press(grip, 2);
+			pointer("pointermove", 2, 5);
+		});
+		expect(rowA.dataset.dropNoop).toBe("");
+		act((): void => {
+			pointer("pointerup", 2, 5);
+		});
+		expect(onDrop).not.toHaveBeenCalled();
+	});
+
+	it("ignores another pointer, swallows the click that trails a drag, and lets a cancel or a lost window end it", (): void => {
+		const onDrop = vi.fn<(nodeId: string, details: FilterDropDetails) => void>();
+		render(<DragHarness onDrop={onDrop} />);
+		const { grip } = layOutRows();
+
+		act((): void => {
+			press(grip, 1);
+			pointer("pointermove", 1, 45);
+			pointer("pointermove", 9, 200);
+			pointer("pointerup", 9, 200);
+			pointer("pointerup", 1, 45);
+		});
+		expect(onDrop).toHaveBeenCalledTimes(1);
+		const trailing = new MouseEvent("click", { bubbles: true, cancelable: true });
+		act((): void => {
+			grip.dispatchEvent(trailing);
+		});
+		expect(trailing.defaultPrevented).toBe(true);
+
+		act((): void => {
+			press(grip, 2);
+			pointer("pointermove", 2, 45);
+			pointer("pointercancel", 9, 45);
+			pointer("pointercancel", 2, 45);
+		});
+		expect(document.querySelector('[data-slot="filters-drag-carry"]')).toBeNull();
+
+		act((): void => {
+			press(grip, 3);
+			pointer("pointermove", 3, 45);
+			window.dispatchEvent(new Event("blur"));
+		});
+		expect(document.querySelector('[data-slot="filters-drag-carry"]')).toBeNull();
+	});
+
+	it("starts a touch drag only after a still hold, and gives way to a scroll", (): void => {
+		vi.useFakeTimers();
+		const onDrop = vi.fn<(nodeId: string, details: FilterDropDetails) => void>();
+		render(<DragHarness onDrop={onDrop} />);
+		const { grip, rowA } = layOutRows();
+
+		// Moved past the tolerance before the hold ends: the finger is scrolling.
+		act((): void => {
+			press(grip, 1, "touch");
+			pointer("pointermove", 1, 40);
+			vi.advanceTimersByTime(FILTER_DND_ACTIVATION.touchDelayMs);
+		});
+		expect(rowA.dataset.dragging).toBeUndefined();
+
+		act((): void => {
+			press(grip, 2, "touch");
+			pointer("pointermove", 2, 11);
+			vi.advanceTimersByTime(FILTER_DND_ACTIVATION.touchDelayMs);
+		});
+		expect(rowA.dataset.dragging).toBe("");
+		act((): void => {
+			pointer("pointermove", 2, 45);
+			pointer("pointerup", 2, 45);
+		});
+		expect(onDrop).toHaveBeenCalledTimes(1);
+	});
+
+	it("scrolls its scroller while the pointer rests near either edge, and re-tests on a scroll", (): void => {
+		const frames: FrameRequestCallback[] = [];
+		vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback: FrameRequestCallback): number => {
+			frames.push(callback);
+			return frames.length;
+		});
+		vi.spyOn(window, "cancelAnimationFrame").mockImplementation((): void => undefined);
+		const onDrop = vi.fn<(nodeId: string, details: FilterDropDetails) => void>();
+		render(<ScrollingHarness onDrop={onDrop} />);
+		const { grip } = layOutRows();
+		const scroller = grip.closest<HTMLElement>("[style]");
+		if (scroller === null) {
+			throw new Error("no scroller");
+		}
+
+		act((): void => {
+			press(grip, 1);
+			// Near the bottom edge: the frame loop scrolls down.
+			pointer("pointermove", 1, 95);
+		});
+		act((): void => {
+			frames.shift()?.(0);
+		});
+		expect(scroller.scrollTop).toBeGreaterThan(0);
+
+		act((): void => {
+			fireEvent.scroll(scroller);
+			// Near the top edge: it scrolls back up; in the middle it stops.
+			pointer("pointermove", 1, 5);
+			frames.shift()?.(0);
+			pointer("pointermove", 1, 50);
+			pointer("pointerup", 1, 50);
+		});
+		expect(scroller.scrollTop).toBeLessThan(400);
 	});
 });

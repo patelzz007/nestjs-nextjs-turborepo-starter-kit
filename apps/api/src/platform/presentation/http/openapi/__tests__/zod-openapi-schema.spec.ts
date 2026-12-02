@@ -141,6 +141,45 @@ describe("zodToOpenApi", () => {
 		expect(conversion.schema).toMatchObject({ properties: { home: { $ref: "#/components/schemas/ProbeAddress" } } });
 	});
 
+	it("wraps a reference that carries annotations, so they survive OpenAPI 3.0 ignoring $ref siblings", () => {
+		// zod wraps its own references in `allOf`; a `$ref` with siblings only arrives as raw `.meta()` JSON Schema.
+		const conversion = zodToOpenApi(z.object({ home: z.string().meta({ $ref: "#/definitions/ProbeElsewhere", description: "Where the customer lives" }) }));
+
+		expect(conversion.schema).toMatchObject({
+			properties: { home: { allOf: [{ $ref: "#/components/schemas/ProbeElsewhere" }], description: "Where the customer lives" } },
+		});
+	});
+
+	it("carries the annotations and validation keywords OpenAPI 3.0 understands, set through .meta()", () => {
+		const schema = z.object({
+			code: z.string().meta({ title: "Code", deprecated: true, readOnly: true, writeOnly: true }),
+			step: z.number().multipleOf(5),
+			tags: z.array(z.string()).meta({ uniqueItems: true }),
+			labels: z.record(z.string(), z.string()).meta({ minProperties: 1, maxProperties: 3 }),
+			fixed: z.string().meta({ const: "only" }),
+			either: z.string().meta({ oneOf: [{ type: "string" }, { type: "number" }] }),
+			other: z.string().meta({ not: { type: "number" } }),
+			pair: z.array(z.string()).meta({ items: [{ type: "string" }, { type: "number" }] }),
+			ceiling: z.number().meta({ maximum: 10, exclusiveMaximum: false }),
+			floor: z.number().meta({ exclusiveMinimum: 5 }),
+		});
+
+		expect(zodToOpenApi(schema).schema).toMatchObject({
+			properties: {
+				code: { title: "Code", deprecated: true, readOnly: true, writeOnly: true },
+				step: { multipleOf: 5 },
+				tags: { uniqueItems: true },
+				labels: { minProperties: 1, maxProperties: 3 },
+				fixed: { enum: ["only"] },
+				either: { oneOf: [{ type: "string" }, { type: "number" }] },
+				other: { not: { type: "number" } },
+				pair: { items: { anyOf: [{ type: "string" }, { type: "number" }] } },
+				ceiling: { maximum: 10, exclusiveMaximum: false },
+				floor: { minimum: 5, exclusiveMinimum: true },
+			},
+		});
+	});
+
 	it("describes the OUTPUT side when asked (a defaulted key is always present in a response)", () => {
 		const schema = z.object({ page: z.number().default(1) });
 

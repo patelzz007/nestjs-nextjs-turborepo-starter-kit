@@ -6,7 +6,7 @@ import Trash2Icon from "lucide-react-native/icons/trash-2";
 import * as React from "react";
 import { Text, View } from "react-native";
 
-import { ignorePress } from "../example-support";
+import { ignorePress, lookupOr } from "../example-support";
 
 type Column = "name" | "key" | "permissions" | "status" | "actions";
 
@@ -65,8 +65,8 @@ const ROWS: readonly TableRow<Column>[] = API_KEYS.map((key: ApiKey): TableRow<C
 					<Badge
 						key={permission}
 						label={permission}
-						tone={(PERMISSION_LOOK[permission] ?? DEFAULT_LOOK).tone}
-						variant={(PERMISSION_LOOK[permission] ?? DEFAULT_LOOK).variant}
+						tone={lookupOr(PERMISSION_LOOK, permission, DEFAULT_LOOK).tone}
+						variant={lookupOr(PERMISSION_LOOK, permission, DEFAULT_LOOK).variant}
 						size="sm"
 					/>
 				))}

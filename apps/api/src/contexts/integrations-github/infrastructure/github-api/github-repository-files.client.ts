@@ -10,7 +10,7 @@
 // (`readImage`); an upload to a private repository is read through GitHub's
 // own signed link to it (`readSignedUpload`).
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { GITHUB_COMMENT_ASSETS_BRANCH, type DocumentMimeType, type GithubRepositoryParams } from "@workspace/shared";
 
 import { GITHUB_REST_API_URL } from "./github.constants";
@@ -71,7 +71,9 @@ function encodedFilePath(path: string): string {
 
 @Injectable()
 export class GithubRepositoryFilesClient {
-	public constructor(private readonly transport: GithubHttpTransport) {}
+	public constructor(
+		@Inject(GithubHttpTransport) private readonly transport: Pick<GithubHttpTransport, "downloadSigned" | "graphql" | "parseBody" | "post" | "put" | "sendRaw">,
+	) {}
 
 	/**
 	 * Commits `bytes` at `path` on the comment-assets branch. The first picture

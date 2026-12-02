@@ -52,7 +52,7 @@ import { RewardImageApplicationService } from "./application/services/reward-ima
 import type { RewardsScope } from "./application/rewards-scope";
 import { RewardImageDeliveryAdapter } from "./infrastructure/adapters/reward-image-delivery.adapter";
 import { UuidIdGenerator } from "./infrastructure/adapters/uuid-id-generator";
-import { RewardsQueueModule } from "./infrastructure/queue/rewards-queue.module";
+import { rewardsQueueImports } from "./infrastructure/queue/rewards-queue.wiring";
 import { RewardsIntegrationEventsMapper } from "./infrastructure/outbox/rewards-integration-events.mapper";
 import { TenantDisplayAdapter } from "./infrastructure/adapters/tenant-display.adapter";
 import { TenantMerchantDisplayAdapter } from "./infrastructure/adapters/tenant-merchant-display.adapter";
@@ -66,9 +66,6 @@ import { ConsumerRewardsController } from "./presentation/http/consumer-rewards.
 import { IntegrationRewardsController } from "./presentation/http/integration-rewards.controller";
 import { TenantRewardsController } from "./presentation/http/tenant-rewards.controller";
 import { RewardLegalController } from "./presentation/http/reward-legal.controller";
-
-// Queue workers run only when Redis is configured (decided at load time from the validated config).
-const rewardsQueueImports = getApiConfig().messaging.redisUrl !== undefined ? [RewardsQueueModule] : [];
 
 const COMMAND_HANDLERS: readonly Provider[] = [
 	CreateRewardHandler,
@@ -95,7 +92,15 @@ const QUERY_HANDLERS: readonly Provider[] = [
  * edits, admin review, auto-publish, marketplace reads and legal acceptance (plan §7.1).
  */
 @Module({
-	imports: [PrismaModule, UnitOfWorkModule, SystemCommandModule, TenantAccessModule, FilesModule, ...rewardsQueueImports],
+	imports: [
+		PrismaModule,
+		UnitOfWorkModule,
+		SystemCommandModule,
+		TenantAccessModule,
+		FilesModule,
+		// Queue workers run only when Redis is configured (decided at load time from the validated config).
+		...rewardsQueueImports(getApiConfig().messaging.redisUrl),
+	],
 	controllers: [TenantRewardsController, IntegrationRewardsController, RewardsAdminRewardsController, ConsumerRewardsController, RewardLegalController],
 	providers: [
 		PublicUrlResolver,

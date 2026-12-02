@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger } from "@nestjs/common";
 import { nowEpochMs, purgeInBatches, type BatchedPurgePolicy, type BatchedPurgeResult } from "@workspace/shared";
 
 import { IdempotencyRecordRepository } from "./idempotency-record.repository";
@@ -29,7 +29,7 @@ export interface IdempotencyRetentionSummary extends BatchedPurgeResult {
 export class IdempotencyRetentionService {
 	private readonly logger: Logger = new Logger(IdempotencyRetentionService.name);
 
-	public constructor(private readonly records: IdempotencyRecordRepository) {}
+	public constructor(@Inject(IdempotencyRecordRepository) private readonly records: Pick<IdempotencyRecordRepository, "deleteExpiredBefore">) {}
 
 	public async purgeExpired(): Promise<IdempotencyRetentionSummary> {
 		const cutoffEpochMs: number = nowEpochMs() - IDEMPOTENCY_PURGE_GRACE_MS;

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createBullMqConnection } from "@workspace/messaging";
-import { LoadTestJobSchema, QUEUE_NAMES, type LoadTestOutcome } from "@workspace/shared";
+import { itemAt, LoadTestJobSchema, QUEUE_NAMES, type LoadTestOutcome } from "@workspace/shared";
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
 
@@ -36,9 +36,10 @@ async function readNewLines(path: string): Promise<readonly string[]> {
 		await handle.read(buffer, 0, buffer.length, start);
 		offsets.set(path, size);
 		const text = (remainders.get(path) ?? "") + buffer.toString("utf8");
+		// The text after the last newline is a line k6 has not finished writing; the next read completes it.
 		const lines = text.split("\n");
-		remainders.set(path, lines.pop() ?? "");
-		return lines;
+		remainders.set(path, itemAt(lines, -1, ""));
+		return lines.slice(0, -1);
 	} finally {
 		await handle.close();
 	}

@@ -27,6 +27,7 @@ describe("decodeKeys", () => {
 
 	it("drops anything else, whole sequences included", () => {
 		expect(decodeKeys("x\u001B[1;5A7")).toStrictEqual([]);
+		expect(decodeKeys("")).toStrictEqual([]);
 	});
 });
 

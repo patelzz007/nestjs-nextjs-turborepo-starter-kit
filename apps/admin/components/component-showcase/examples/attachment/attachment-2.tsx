@@ -72,12 +72,16 @@ export function Attachment2Example(): React.JSX.Element {
 		const { fileId } = event.currentTarget.dataset;
 		setAttachedIds((current: readonly string[]): readonly string[] => current.filter((value: string): boolean => value !== fileId));
 	}, []);
-	const nextId = next?.id;
+	// The paperclip is disabled once every file is in, so a press always finds a next file; taking "the first one not
+	// yet attached" as a list keeps that rule in one place.
 	const handleAttach = useCallback((): void => {
-		if (nextId !== undefined) {
-			setAttachedIds((current: readonly string[]): readonly string[] => [...current, nextId]);
-		}
-	}, [nextId]);
+		setAttachedIds((current: readonly string[]): readonly string[] => [
+			...current,
+			...FILES.filter((file) => !current.includes(file.id))
+				.slice(0, 1)
+				.map((file) => file.id),
+		]);
+	}, []);
 
 	return (
 		<div className="mx-auto flex w-full max-w-2xl flex-col gap-2">

@@ -1,6 +1,6 @@
 "use client";
 
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { Label } from "@workspace/ui/components/label";
 import { Slider } from "@workspace/ui/components/slider";
 import * as React from "react";
@@ -18,7 +18,7 @@ export function Slider11Example(): React.JSX.Element {
 	const tooltipStyle = React.useMemo<React.CSSProperties>(() => ({ left: `${String(percentage)}%`, transform: "translateX(-50%)" }), [percentage]);
 
 	const handleValueChange = React.useCallback((next: number | readonly number[]): void => {
-		const [first = VOLUME_INITIAL] = isArrayValue(next) ? next : [next];
+		const [first = VOLUME_INITIAL] = toValueList(next);
 		setValue(first);
 	}, []);
 

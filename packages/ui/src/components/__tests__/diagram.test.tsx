@@ -133,6 +133,72 @@ describe("Diagram", () => {
 		expect(mounted.destroy).toHaveBeenCalled();
 	});
 
+	it("throws away a drawing that finishes loading after the diagram has gone", async () => {
+		const mounted = stubMounted();
+		let finishLoading: (result: Mounted) => void = (): void => undefined;
+		mountAsync.mockReturnValue(
+			new Promise<Mounted>((resolve): void => {
+				finishLoading = resolve;
+			}),
+		);
+		const { unmount } = render(<Diagram source={SOURCE} />, { wrapper: UiKitTestProviders });
+		unmount();
+
+		await act(async () => {
+			finishLoading(mounted);
+			await Promise.resolve();
+		});
+
+		expect(mounted.destroy).toHaveBeenCalledTimes(1);
+		expect(mounted.refresh).not.toHaveBeenCalled();
+	});
+
+	it("measures nothing again when the diagram goes before the web fonts load", async () => {
+		const mounted = stubMounted();
+		let fontsLoaded: () => void = (): void => undefined;
+		Object.defineProperty(document, "fonts", {
+			configurable: true,
+			value: {
+				ready: new Promise<void>((resolve): void => {
+					fontsLoaded = resolve;
+				}),
+			},
+		});
+		mountAsync.mockResolvedValue(mounted);
+		const { unmount } = render(<Diagram source={SOURCE} />, { wrapper: UiKitTestProviders });
+		await act(async () => {
+			await Promise.resolve();
+		});
+		unmount();
+
+		await act(async () => {
+			fontsLoaded();
+			await Promise.resolve();
+		});
+
+		expect(mounted.destroy).toHaveBeenCalledTimes(1);
+		expect(mounted.refresh).not.toHaveBeenCalled();
+	});
+
+	it("reports nothing when the renderer fails to load after the diagram has gone", async () => {
+		let failLoading: (reason: Error) => void = (): void => undefined;
+		mountAsync.mockReturnValue(
+			new Promise<Mounted>((_resolve, reject): void => {
+				failLoading = reject;
+			}),
+		);
+		const { container, unmount } = render(<Diagram source={SOURCE} />, { wrapper: UiKitTestProviders });
+		const figure = container.querySelector('[data-slot="diagram"]');
+		unmount();
+
+		await act(async () => {
+			failLoading(new Error("chunk failed"));
+			await Promise.resolve();
+		});
+
+		expect(figure?.getAttribute("data-status")).toBe("loading");
+	});
+
 	it("applies the token theme and renders a caption", () => {
 		mountAsync.mockResolvedValue(stubMounted());
 		const { container, getByText } = render(<Diagram source={SOURCE} caption="How it flows" />, { wrapper: UiKitTestProviders });

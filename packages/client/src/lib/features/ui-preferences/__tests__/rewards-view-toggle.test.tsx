@@ -29,4 +29,13 @@ describe("RewardsViewToggle", () => {
 
 		expect(onViewModeChange).toHaveBeenCalledWith("list");
 	});
+
+	it("keeps the current mode when the pressed button is pressed again (no mode is not a mode)", () => {
+		const onViewModeChange = vi.fn<(mode: RewardsViewMode) => void>();
+		render(<RewardsViewToggle viewMode="grid" onViewModeChange={onViewModeChange} labels={LABELS} />);
+
+		fireEvent.click(screen.getByRole("button", { name: "Grid view" }));
+
+		expect(onViewModeChange).not.toHaveBeenCalled();
+	});
 });

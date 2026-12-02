@@ -111,7 +111,8 @@ export function flattenFilterConditions(query: FilterQuery): FilterCondition[] {
 		.filter(isFilterRuleComplete)
 		.map((rule: FilterRule): FilterCondition => ({
 			path: rule.path,
-			field: rule.path.at(0) ?? "",
+			// A complete rule always names its field.
+			field: [rule.path.at(0)].join(""),
 			operator: rule.operator,
 			values: filterValueItems(rule.value),
 			negated: rule.negated === true,
@@ -236,7 +237,7 @@ export interface FilterNodeLocation {
 	readonly index: number;
 }
 
-interface FilterChildLocation {
+export interface FilterChildLocation {
 	readonly node: FilterNode;
 	readonly parent: FilterGroupNode;
 	readonly index: number;
@@ -270,6 +271,20 @@ function findChildLocation(query: FilterQuery, id: string): FilterChildLocation 
 		return null;
 	}
 	return { node: found.node, parent: found.parent, index: found.index };
+}
+
+/**
+ * Where a node the caller KNOWS is a child now sits: the landing spot of a move that
+ * just produced `query`. A move only returns a new query after placing the node in
+ * a group, so a missing node is a broken invariant, and it throws rather than
+ * reporting nothing.
+ */
+export function requireFilterChildLocation(query: FilterQuery, id: string): FilterChildLocation {
+	const found = findChildLocation(query, id);
+	if (found === null) {
+		throw new Error(`Filter node "${id}" is not a child of this query`);
+	}
+	return found;
 }
 
 /** The rule with this id, or null when the id names a group or is unknown. */
@@ -423,12 +438,9 @@ export function reorderFilterNodes<T>(items: readonly T[], from: number, to: num
 	if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) {
 		return items;
 	}
+	// Both positions are inside the list (checked above), so exactly one item moves.
 	const next = [...items];
-	const [moved] = next.splice(from, 1);
-	if (moved === undefined) {
-		return items;
-	}
-	next.splice(to, 0, moved);
+	next.splice(to, 0, ...next.splice(from, 1));
 	return next;
 }
 

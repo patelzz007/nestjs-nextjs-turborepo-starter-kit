@@ -83,7 +83,7 @@ export class Location extends AggregateRoot<TenantsDomainEvent> {
 	public static rehydrate(state: LocationState): Location {
 		const status = LocationStatusSchema.safeParse(state.status);
 		if (!status.success) {
-			throw new CorruptAggregateStateError("tenant", state.id);
+			throw new CorruptAggregateStateError("location", state.id);
 		}
 		return new Location(state.id, state.tenantId, state.isPrimary, status.data, {
 			name: state.name,

@@ -1,4 +1,4 @@
-import { CanActivate, type ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
+import { CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { FastifyRequest } from "fastify";
 
@@ -51,7 +51,7 @@ const RESTRICTED_SESSION_ALLOWLIST: readonly RestrictedRouteRule[] = [
  */
 @Injectable()
 export class RestrictedSessionGuard implements CanActivate {
-	public constructor(private readonly reflector: Reflector) {}
+	public constructor(@Inject(Reflector) private readonly reflector: Pick<Reflector, "getAllAndOverride">) {}
 
 	public canActivate(context: ExecutionContext): boolean {
 		const isPublic: boolean = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [context.getHandler(), context.getClass()]);

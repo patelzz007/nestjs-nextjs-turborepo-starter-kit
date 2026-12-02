@@ -32,6 +32,12 @@ describe("buildKybUpdate", () => {
 		});
 	});
 
+	it("writes only the form's fields for a merchant with nothing stored yet", () => {
+		const decision = KybReviewFormSchema.parse({ ...toKybReviewFormValues("APPROVED", null), taxId: "C123", rejectionReason: "" });
+
+		expect(buildKybUpdate(null, decision, REVIEWED_AT_MS)).toEqual({ kybStatus: "APPROVED", kybFields: { taxId: "C123", reviewedAt: REVIEWED_AT_MS } });
+	});
+
 	it("pre-fills the form from the stored payload", () => {
 		expect(toKybReviewFormValues("PENDING", STORED)).toMatchObject({ registrationNo: "201901012345", rejectionReason: "Old reason", taxId: "" });
 	});

@@ -1,7 +1,7 @@
 import { HttpStatus } from "@nestjs/common";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test } from "@nestjs/testing";
-import { HealthResponseSchema, PingResponseSchema, type HealthResponse, type ReadinessResponse } from "@workspace/shared";
+import { HealthResponseSchema, PingResponseSchema, type DeepHealthResponse, type HealthResponse, type ReadinessResponse } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { PrismaService } from "../../../../../prisma/prisma.service";
@@ -80,6 +80,13 @@ describe("HealthController", () => {
 
 		await expect(getThroughRouter(service, "health")).resolves.toMatchObject({ status: "ok", db: "connected" });
 		expect(health).toHaveBeenCalledTimes(1);
+	});
+
+	it("delegates GET /health/deep to the deep probe", async () => {
+		const deep = { status: "ok", db: "connected", timestamp: service.liveness().timestamp, filesystem: "ok", checks: {}, modules: [] } satisfies DeepHealthResponse;
+		vi.spyOn(service, "deepHealthCheck").mockResolvedValue(deep);
+
+		await expect(controller.getDeepHealth()).resolves.toBe(deep);
 	});
 
 	it("answers GET /health/ping with a timestamp the apps can time, never cached", async () => {

@@ -96,7 +96,8 @@ const GUIDE_ID_PATTERN = /^\/docs\/(?<id>[^#?]+)/;
 
 /** A group's icon is its reference page's icon in the guide tree, so the filter and the sidebar agree. */
 export function groupIcon(row: EndpointRow): IconName {
-	return docIcon(GUIDE_ID_PATTERN.exec(row.href)?.groups?.id ?? "");
+	const [id = ""] = [GUIDE_ID_PATTERN.exec(row.href)?.groups?.id];
+	return docIcon(id);
 }
 
 const COLUMNS: ColumnDef<DataTableFeatures, EndpointRow>[] = [
@@ -172,7 +173,11 @@ export function EndpointsExplorer(): ReactElement {
 					rows,
 					(row) => row.group,
 					(value) => value,
-					(value) => groupIcons.get(value) ?? "fileText",
+					// Every group option comes from a row, so it has an icon; the default only satisfies the map's type.
+					(value) => {
+						const [icon = "fileText"] = [groupIcons.get(value)];
+						return icon;
+					},
 				),
 			},
 		],

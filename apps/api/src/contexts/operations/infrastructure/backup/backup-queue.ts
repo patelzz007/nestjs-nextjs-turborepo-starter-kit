@@ -39,11 +39,18 @@ export class InlineBackupQueue implements BackupQueuePort {
 
 	public enqueue(backupId: string): Promise<void> {
 		setImmediate((): void => {
-			this.run(backupId).catch((error: unknown): void => {
-				this.logger.error({ event: "operations.backup.inline_failed", backupId, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
-			});
+			void this.runLogged(backupId);
 		});
 		return Promise.resolve();
+	}
+
+	/** Runs the backup; a failure is logged (the backup row records it as failed). */
+	private async runLogged(backupId: string): Promise<void> {
+		try {
+			await this.run(backupId);
+		} catch (error) {
+			this.logger.error({ event: "operations.backup.inline_failed", backupId, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
+		}
 	}
 }
 
@@ -77,10 +84,17 @@ export class InlineRestoreDrillQueue implements RestoreDrillQueuePort {
 		}
 		this.started.add(slot);
 		setImmediate((): void => {
-			this.run().catch((error: unknown): void => {
-				this.logger.error({ event: "operations.restore_drill.inline_failed", slot, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
-			});
+			void this.runLogged(slot);
 		});
 		return Promise.resolve();
+	}
+
+	/** Runs the drill; a failure is logged (the drill records its own outcome). */
+	private async runLogged(slot: string): Promise<void> {
+		try {
+			await this.run();
+		} catch (error) {
+			this.logger.error({ event: "operations.restore_drill.inline_failed", slot, ...caughtErrorLogFields(CaughtValueSchema.safeParse(error).data) });
+		}
 	}
 }

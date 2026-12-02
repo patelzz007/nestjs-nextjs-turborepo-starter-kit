@@ -2,6 +2,7 @@ import type { BlockContent, Code, DefinitionContent, Heading, Link, List, ListIt
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { z } from "zod";
 
 import { withNotionStyle } from "../notion-diagram-style.ts";
 
@@ -124,6 +125,8 @@ const CALLOUT_ICONS: Readonly<Record<string, string>> = {
 	DANGER: "⛔",
 };
 const CALLOUT_MARKER_PATTERN = /^\[!(?<kind>[A-Z]+)\]\s*/u;
+/** The marker pattern's one group, which always takes part in a match. */
+const CalloutMarkerGroupsSchema = z.object({ kind: z.string() });
 
 const MAILTO_PREFIX = "mailto:";
 
@@ -198,7 +201,7 @@ class Conversion {
 	private paragraph(children: readonly PhrasingContent[]): readonly NotionBlockInput[] {
 		const images = children.flatMap((child) => (child.type === "image" ? [child] : []));
 		const words = children.filter((child) => child.type !== "image");
-		const blocks = images.map((image): NotionBlockInput => this.image(image.url, image.alt ?? ""));
+		const blocks = images.map((image): NotionBlockInput => this.image(image.url, [image.alt].join("")));
 		const hasWords = words.some((child) => child.type !== "text" || child.value.trim().length > 0);
 		return hasWords ? [this.textBlock("paragraph", this.richText(words)), ...blocks] : blocks;
 	}
@@ -237,7 +240,7 @@ class Conversion {
 		}
 		const [markerText = ""] = marker;
 		const remaining: PhrasingContent[] = [{ ...lead, value: lead.value.slice(markerText.length) }, ...first.children.slice(1)];
-		const emoji = CALLOUT_ICONS[marker.groups?.kind ?? ""] ?? DEFAULT_CALLOUT_ICON;
+		const emoji = CALLOUT_ICONS[CalloutMarkerGroupsSchema.parse(marker.groups).kind] ?? DEFAULT_CALLOUT_ICON;
 		return this.textBlock("callout", this.richText(remaining), { icon: { type: "emoji", emoji } }, this.blocks(rest));
 	}
 
@@ -260,8 +263,8 @@ class Conversion {
 	 * Notion's table what the repository's page shows; a cell dropped that way is listed for review.
 	 */
 	private table(node: Table): NotionBlockInput {
-		const [header] = node.children;
-		const width = header?.children.length ?? 0;
+		// The header row's width (GFM tables always have one; `slice` keeps this free of an impossible "no header" case).
+		const width = Math.max(0, ...node.children.slice(0, 1).map((header) => header.children.length));
 		const rows = node.children.map((row): NotionBlockInput => {
 			if (row.children.length > width) {
 				this.reviews.push(`A table row has ${String(row.children.length)} cells under a ${String(width)}-column header; the extra cells are not imported.`);

@@ -1,12 +1,14 @@
 "use client";
 
 // Ported from ReUI (https://reui.io/r/base-vega/timeline.json). Part names,
-// props (`value` / `defaultValue` / `onValueChange`, `orientation`, `step`,
-// `render`) and `data-slot` attributes match ReUI, so its examples apply, with
-// these deliberate deviations:
+// props (`value` / `defaultValue`, `orientation`, `step`, `render`) and
+// `data-slot` attributes match ReUI, so its examples apply, with these
+// deliberate deviations:
 // - Every part forwards its ref (through base-ui's `useRender`).
 // - The context value is memoised, so items do not re-render on every parent
 //   render.
+// - No `onValueChange`: no part of a timeline changes its step (ReUI's prop is
+//   never called either), so it is left out rather than accepted and ignored.
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cn } from "@workspace/ui/lib/core/utils";
@@ -16,7 +18,6 @@ export type TimelineOrientation = "horizontal" | "vertical";
 
 interface TimelineContextValue {
 	readonly activeStep: number;
-	readonly setActiveStep: (step: number) => void;
 }
 
 const TimelineContext = React.createContext<TimelineContextValue | null>(null);
@@ -33,35 +34,21 @@ function useTimeline(): TimelineContextValue {
 const DEFAULT_TIMELINE_STEP = 1;
 
 interface TimelineProps extends useRender.ComponentProps<"div"> {
-	/** The initially active step, uncontrolled (1-based, matching `TimelineItem step`). */
+	/** The active step when `value` is not given (1-based, matching `TimelineItem step`). */
 	readonly defaultValue?: number | undefined;
-	/** The active step, controlled. Items up to and including it render as completed. */
+	/** The active step. Items up to and including it render as completed. */
 	readonly value?: number | undefined;
-	/** Callback fired when the active step changes. */
-	readonly onValueChange?: ((value: number) => void) | undefined;
 	/** The layout orientation of the timeline. */
 	readonly orientation?: TimelineOrientation | undefined;
 }
 
 /** Events along a line, vertical or horizontal. Items up to `value` are marked completed. */
 const Timeline = React.forwardRef<HTMLDivElement, TimelineProps>(function Timeline(
-	{ defaultValue = DEFAULT_TIMELINE_STEP, value, onValueChange, orientation = "vertical", className, render, children, ...props },
+	{ defaultValue = DEFAULT_TIMELINE_STEP, value, orientation = "vertical", className, render, children, ...props },
 	ref,
 ): React.ReactElement {
-	const [internalStep, setInternalStep] = React.useState(defaultValue);
-
-	const setActiveStep = React.useCallback(
-		(step: number): void => {
-			if (value === undefined) {
-				setInternalStep(step);
-			}
-			onValueChange?.(step);
-		},
-		[value, onValueChange],
-	);
-
-	const activeStep = value ?? internalStep;
-	const contextValue = React.useMemo<TimelineContextValue>(() => ({ activeStep, setActiveStep }), [activeStep, setActiveStep]);
+	const activeStep = value ?? defaultValue;
+	const contextValue = React.useMemo<TimelineContextValue>(() => ({ activeStep }), [activeStep]);
 
 	const element = useRender({
 		ref,

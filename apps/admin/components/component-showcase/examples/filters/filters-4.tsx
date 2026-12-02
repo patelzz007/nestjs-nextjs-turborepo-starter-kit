@@ -88,7 +88,7 @@ function toOption(person: Person): FilterOption {
  * loaded value's label all come from the shared option service, so a field only
  * has to fetch.
  */
-function searchDirectory(query: string, { signal, cursor }: FilterLoadContext): Promise<FilterLoadResult> {
+export function searchDirectory(query: string, { signal, cursor }: FilterLoadContext): Promise<FilterLoadResult> {
 	const needle = query.trim().toLowerCase();
 	const matches = DIRECTORY.filter((person: Person): boolean => person.label.toLowerCase().includes(needle));
 	const start = cursor === undefined ? 0 : Number(cursor);

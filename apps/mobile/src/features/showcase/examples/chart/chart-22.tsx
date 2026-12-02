@@ -3,8 +3,10 @@ import * as React from "react";
 
 import { ChartCard, DonutCenter, formatCount } from "./chart-sample";
 
+const FREE_SLICE: ChartSliceDatum = { key: "free", label: "Free", value: 12800, color: "chart-5" };
+
 const SLICES: readonly ChartSliceDatum[] = [
-	{ key: "free", label: "Free", value: 12800, color: "chart-5" },
+	FREE_SLICE,
 	{ key: "starter", label: "Starter", value: 5400, color: "chart-3" },
 	{ key: "pro", label: "Pro", value: 3600, color: "chart-2" },
 	{ key: "enterprise", label: "Enterprise", value: 1200, color: "chart-1" },
@@ -12,7 +14,7 @@ const SLICES: readonly ChartSliceDatum[] = [
 
 const PERCENT = 100;
 const TOTAL_USERS = SLICES.reduce((sum, slice): number => sum + slice.value, 0);
-const PAID_USERS = TOTAL_USERS - (SLICES.find((slice): boolean => slice.key === "free")?.value ?? 0);
+const PAID_USERS = TOTAL_USERS - FREE_SLICE.value;
 const CONVERSION_RATE = ((PAID_USERS / TOTAL_USERS) * PERCENT).toFixed(1);
 const CENTER = <DonutCenter value={formatCount(PAID_USERS)} caption="Paid Users" />;
 

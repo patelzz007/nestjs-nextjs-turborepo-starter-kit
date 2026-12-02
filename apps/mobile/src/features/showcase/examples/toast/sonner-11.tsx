@@ -30,14 +30,9 @@ const DETAILS = (
 
 export function Sonner11Example(): React.JSX.Element {
 	const toast = useToast();
-	const shownId = React.useRef<number | null>(null);
-	const close = React.useCallback((): void => {
-		if (shownId.current !== null) {
-			toast.dismissed(shownId.current);
-		}
-	}, [toast]);
+	const close = toast.dismissCurrent;
 	const show = React.useCallback((): void => {
-		shownId.current = toast.success("Your changes are live.", {
+		toast.success("Your changes are live.", {
 			title: "Deployment Successful",
 			content: DETAILS,
 			actions: (

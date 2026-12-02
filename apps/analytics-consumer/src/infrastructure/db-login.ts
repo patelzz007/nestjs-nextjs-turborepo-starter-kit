@@ -1,6 +1,13 @@
-import type pg from "pg";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { z } from "zod";
+
+/**
+ * What provisioning needs from a Postgres connection: running one statement with its parameters and reading the
+ * rows it answers. A `pg` client is one; a unit test passes a small fake that answers as a database would.
+ */
+export interface SqlStatementRunner {
+	query(text: string, values?: readonly string[]): Promise<{ readonly rows: readonly object[]; readonly rowCount: number | null }>;
+}
 
 /**
  * Group role holding the consumer's privileges — created and granted in
@@ -51,7 +58,7 @@ const SqlRowSchema = z.object({ sql: z.string() });
 /** Attributes forced on every provisioning: a plain login that can do nothing beyond its group's grants. */
 const LOGIN_ATTRIBUTES = "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT";
 
-async function buildStatement(admin: pg.ClientBase, template: string, values: readonly string[]): Promise<string> {
+async function buildStatement(admin: SqlStatementRunner, template: string, values: readonly string[]): Promise<string> {
 	// format(%I / %L) quotes identifiers and literals server-side — DDL cannot take bind parameters.
 	const result = await admin.query(`SELECT format('${template}', ${values.map((_: string, index: number): string => `$${String(index + 1)}::text`).join(", ")}) AS sql`, [
 		...values,
@@ -65,7 +72,7 @@ async function buildStatement(admin: pg.ClientBase, template: string, values: re
  * Idempotent. Refuses to touch a superuser or the admin's own role, and
  * requires the group role to exist (apply the RLS bundle first).
  */
-export async function provisionConsumerLogin(admin: pg.ClientBase, login: ConsumerLogin): Promise<"created" | "updated"> {
+export async function provisionConsumerLogin(admin: SqlStatementRunner, login: ConsumerLogin): Promise<"created" | "updated"> {
 	const group = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [ANALYTICS_CONSUMER_GROUP_ROLE]);
 	if (group.rowCount !== 1) {
 		throw new ConsumerLoginProvisioningError(`role ${ANALYTICS_CONSUMER_GROUP_ROLE} does not exist — run pnpm --filter @workspace/api db:apply-security first`);

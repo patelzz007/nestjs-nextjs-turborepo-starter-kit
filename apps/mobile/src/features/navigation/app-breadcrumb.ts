@@ -22,6 +22,7 @@ import HouseIcon from "lucide-react-native/icons/house";
 import { z } from "zod";
 
 import type { LucideIcon } from "@workspace/ui-native/components/icon";
+import { mapValue } from "@workspace/ui-native/lib/map";
 import { ROUTES } from "../../runtime/routes";
 import { SHOWCASE_ROUTES } from "../showcase/showcase-routes";
 import { componentNameOfSlug, screenHeadingOf, SHOWCASE_DOCS_LABEL, showcasePageOf, type ScreenParams } from "./app-screens";
@@ -97,7 +98,8 @@ export function resolveAppTrail(pathname: string, params: ScreenParams, groups: 
 	const trail = resolveMenuTrail<LucideIcon>({
 		menu,
 		pathname,
-		resolveIcon: (id: string | undefined): LucideIcon => (id === undefined ? FileIcon : (icons.get(id) ?? FileIcon)),
+		// Every drawer entry names an icon it has; a page without one (or with one it lacks) draws the page glyph.
+		resolveIcon: (id: string | undefined): LucideIcon => mapValue<string | undefined, LucideIcon>(icons, id, FileIcon),
 		rootCurrentLabel: labels.headings.index.title,
 		rootIcon: HouseIcon,
 		pageIcon: FileIcon,

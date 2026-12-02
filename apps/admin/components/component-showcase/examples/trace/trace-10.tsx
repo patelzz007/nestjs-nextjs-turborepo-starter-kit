@@ -4,16 +4,27 @@ import type * as React from "react";
 import { Badge } from "@workspace/ui/components/badge";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from "@workspace/ui/components/trace";
 
-interface Span {
+interface SpanBase {
 	readonly id: string;
 	readonly name: string;
 	// Picks the row's glyph only; the OpenTelemetry span kind is not shown.
 	readonly icon: "server" | "database" | "http" | "code";
 	readonly ms: number;
 	readonly error?: boolean;
-	readonly attributes?: Readonly<Record<string, string>>;
-	readonly children?: readonly Span[];
 }
+
+/** A leaf span opens to its attributes. */
+interface LeafSpan extends SpanBase {
+	readonly attributes: Readonly<Record<string, string>>;
+	readonly children?: undefined;
+}
+
+/** A parent span opens to its child spans instead. */
+interface ParentSpan extends SpanBase {
+	readonly children: readonly Span[];
+}
+
+type Span = LeafSpan | ParentSpan;
 
 interface SelfTime {
 	readonly span: Span;
@@ -141,7 +152,7 @@ function SpanRow({ span }: SpanRowProps): React.JSX.Element {
 			<TraceCollapsibleContent keepMounted>
 				{span.children === undefined ? (
 					<dl className="flex flex-col gap-1 font-mono text-xs">
-						{Object.entries(span.attributes ?? {}).map(([key, value]: [string, string]): React.JSX.Element => (
+						{Object.entries(span.attributes).map(([key, value]: [string, string]): React.JSX.Element => (
 							<div key={key} className="flex gap-3">
 								<dt className="min-w-0 truncate">{key}</dt>
 								<dd className="ml-auto shrink-0 text-foreground">{value}</dd>

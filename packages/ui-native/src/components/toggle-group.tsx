@@ -90,16 +90,28 @@ interface ToggleGroupBaseProps<TValue extends string> {
 	readonly testID?: string;
 }
 
-/** One chip at most. */
-export interface ToggleGroupSingleProps<TValue extends string> extends ToggleGroupBaseProps<TValue> {
+interface ToggleGroupSingleBaseProps<TValue extends string> extends ToggleGroupBaseProps<TValue> {
 	readonly type: "single";
 	/** The pressed chip, or `null` while none is. (`TValue` is inferred from `options` only: see `ToggleGroupProps`.) */
 	readonly value: NoInfer<TValue> | null;
-	/** `null` only when `deselectable` and the pressed chip is pressed again. */
-	readonly onChange: ValueHandler<TValue | null>;
-	/** Pressing the pressed chip again releases it (as the web kit's single group does). Off: it stays, like a radio. */
-	readonly deselectable?: boolean;
 }
+
+/** One chip at most, kept like a radio: pressing the pressed chip again changes nothing, so a change is always a chip. */
+export interface ToggleGroupRadioProps<TValue extends string> extends ToggleGroupSingleBaseProps<TValue> {
+	/** The newly pressed chip. */
+	readonly onChange: ValueHandler<TValue>;
+	readonly deselectable?: false;
+}
+
+/** One chip at most, released by pressing it again (as the web kit's single group does). */
+export interface ToggleGroupDeselectableProps<TValue extends string> extends ToggleGroupSingleBaseProps<TValue> {
+	/** The newly pressed chip, or `null` when the pressed chip is pressed again. */
+	readonly onChange: ValueHandler<TValue | null>;
+	readonly deselectable: true;
+}
+
+/** One chip at most: a radio unless `deselectable`. */
+export type ToggleGroupSingleProps<TValue extends string> = ToggleGroupRadioProps<TValue> | ToggleGroupDeselectableProps<TValue>;
 
 /** Any number of chips. */
 export interface ToggleGroupMultipleProps<TValue extends string> extends ToggleGroupBaseProps<TValue> {
@@ -126,6 +138,17 @@ export interface ToggleGroupComponent {
 export function toggleGroupValues<TValue extends string>(options: readonly ToggleGroupOption<TValue>[], pressed: readonly TValue[], value: TValue): readonly TValue[] {
 	const next = pressed.includes(value) ? pressed.filter((item: TValue): boolean => item !== value) : [...pressed, value];
 	return options.map((option: ToggleGroupOption<TValue>): TValue => option.value).filter((item: TValue): boolean => next.includes(item));
+}
+
+/** Hands a press to the group's `onChange`, in its mode's shape: the new set, the new chip, or `null` for a released one. */
+function emitToggle(props: ToggleGroupProps<string>, pressedValue: string): void {
+	if (props.type === "multiple") {
+		props.onChange(toggleGroupValues(props.options, props.value, pressedValue));
+	} else if (pressedValue !== props.value) {
+		props.onChange(pressedValue);
+	} else if (props.deselectable === true) {
+		props.onChange(null);
+	}
 }
 
 interface ToggleGroupItemProps {
@@ -217,8 +240,7 @@ export const ToggleGroup: ToggleGroupComponent = React.memo(
 		const state = resolveControlState({ disabled, loading, invalid });
 		const isInactive = isInactiveState(state);
 		const accessibilityState = React.useMemo(() => ({ disabled: isInactive, busy: loading }), [isInactive, loading]);
-		const { type, value, onChange } = props;
-		const deselectable = props.type === "single" && props.deselectable === true;
+		const { type, value } = props;
 		const pressedValues = React.useMemo((): readonly string[] => {
 			if (type === "multiple") {
 				return value;
@@ -228,15 +250,9 @@ export const ToggleGroup: ToggleGroupComponent = React.memo(
 
 		const toggle = React.useCallback(
 			(pressedValue: string): void => {
-				if (type === "multiple") {
-					onChange(toggleGroupValues(options, value, pressedValue));
-				} else if (pressedValue !== value) {
-					onChange(pressedValue);
-				} else if (deselectable) {
-					onChange(null);
-				}
+				emitToggle(props, pressedValue);
 			},
-			[deselectable, onChange, options, type, value],
+			[props],
 		);
 
 		return (

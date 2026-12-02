@@ -118,7 +118,7 @@ function ServiceLine({ service }: { readonly service: ServiceInfo }): React.JSX.
 }
 
 /** Richer chip via `renderEvent`: an initials badge, the client name, and - when the block is tall enough - the service type on a second aligned line. */
-function renderChip({ occurrence, segment }: EventCalendarRenderEventProps<ApptData>): React.ReactNode {
+export function renderChip({ occurrence, segment }: EventCalendarRenderEventProps<ApptData>): React.ReactNode {
 	const data = occurrence.event.data;
 	if (data === undefined) {
 		return null;

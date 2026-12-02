@@ -20,7 +20,7 @@ import { formatDateTime } from "@/lib/format/dates";
 
 import { invalidateKanbanBoards } from "../lib/kanban-cache";
 import { formatRelativeTime } from "../lib/kanban-display";
-import { assertAttachmentAllowed, KANBAN_ATTACHMENT_ACCEPT, KanbanAttachmentRejectedError, useCommentWithFiles } from "../lib/use-attach-kanban-file";
+import { attachmentRejection, KANBAN_ATTACHMENT_ACCEPT, KanbanAttachmentRejectedError, useCommentWithFiles } from "../lib/use-attach-kanban-file";
 import { useKanbanAttachmentDownload } from "../lib/use-kanban-attachment-download";
 import { KanbanPageSection } from "./kanban-page-section";
 import { KanbanPersonAvatar } from "./kanban-person";
@@ -155,12 +155,12 @@ export function KanbanTaskComments({ taskId, canComment }: KanbanTaskCommentsPro
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
 			const picked = [...(event.target.files ?? [])];
 			event.target.value = "";
-			try {
-				for (const file of picked) {
-					assertAttachmentAllowed(file);
-				}
-			} catch (error) {
-				toastMessage.error({ title: "Could not add the file", description: error instanceof KanbanAttachmentRejectedError ? error.message : "Pick a PDF or an image." });
+			const [rejection] = picked.flatMap((file): string[] => {
+				const reason = attachmentRejection(file);
+				return reason === null ? [] : [reason];
+			});
+			if (rejection !== undefined) {
+				toastMessage.error({ title: "Could not add the file", description: rejection });
 				return;
 			}
 			const next = [...files, ...picked];

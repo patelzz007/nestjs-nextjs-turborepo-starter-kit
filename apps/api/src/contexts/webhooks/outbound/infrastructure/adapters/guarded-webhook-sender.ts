@@ -4,7 +4,7 @@
 // Every address the endpoint's host resolves to is checked at connection time (DNS rebinding), redirects are
 // not followed, the exchange has a deadline, and only a short excerpt of the answer is read (ADR 082).
 
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { WEBHOOK_DELIVERY_ERROR_MAX_LENGTH } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
@@ -36,7 +36,7 @@ export function sendOutcomeOf(result: OutboundPostResult): WebhookSendOutcome {
 export class GuardedWebhookSender implements WebhookSenderPort {
 	private readonly client: GuardedHttpClient;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "webhooks">) {
 		this.client = new GuardedHttpClient({ allowLoopback: config.webhooks.allowLoopbackUrls });
 	}
 

@@ -23,27 +23,22 @@ export default function AppearanceScreen(): React.JSX.Element {
 	const toast = useToast();
 	const labels = useLabels(PREFERENCES_LABELS);
 	const options = React.useMemo((): ReturnType<typeof themeOptionsOf> => themeOptionsOf(labels), [labels]);
+	// A radio group reports only a new choice (pressing the chosen one changes nothing), so each change is a real one.
 	const changeTheme = React.useCallback(
 		(next: ThemePreference): void => {
-			if (next === theme) {
-				return;
-			}
 			// Applied at once (the store applies the theme as it records it): the dot and the colours move together.
 			themeChanged(next);
 			toast.success(labels.messages.themeChanged(labels.themes[next]));
 		},
-		[labels, theme, themeChanged, toast],
+		[labels, themeChanged, toast],
 	);
 	const drawerStyles = React.useMemo((): ReturnType<typeof drawerStyleOptionsOf> => drawerStyleOptionsOf(labels), [labels]);
 	const changeDrawerStyle = React.useCallback(
 		(next: DrawerStyle): void => {
-			if (next === drawerStyle) {
-				return;
-			}
 			drawerStyleChanged(next);
 			toast.success(labels.messages.drawerStyleChanged(labels.drawerStyles[next]));
 		},
-		[drawerStyle, drawerStyleChanged, labels, toast],
+		[drawerStyleChanged, labels, toast],
 	);
 	return (
 		<Screen description={labels.appearance.description}>

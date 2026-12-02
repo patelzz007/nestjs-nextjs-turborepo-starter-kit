@@ -39,6 +39,13 @@ describe("UnsubscribeView", () => {
 		expect(mutate).toHaveBeenCalledWith({ token: "signed-token" });
 	});
 
+	it("disables the button while it unsubscribes", () => {
+		state.mockReturnValue({ isPending: true, isError: false, isSuccess: false, data: undefined });
+		render(<UnsubscribeView token="signed-token" settingsHref="/s" />);
+
+		expect(screen.getByRole("button", { name: "Unsubscribing…" }).hasAttribute("disabled")).toBe(true);
+	});
+
 	it("says what stopped once it is done", () => {
 		state.mockReturnValue({ isPending: false, isError: false, isSuccess: true, data: { data: { category: "MARKETING", channel: "EMAIL", tenantName: "Sunrise Cafe" } } });
 		render(<UnsubscribeView token="signed-token" settingsHref="/s" />);

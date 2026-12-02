@@ -1,6 +1,6 @@
 "use client";
 
-import { isArrayValue } from "@workspace/shared";
+import { toValueList } from "@workspace/shared";
 import { Label } from "@workspace/ui/components/label";
 import { Slider } from "@workspace/ui/components/slider";
 import * as React from "react";
@@ -34,7 +34,7 @@ export function Slider8Example(): React.JSX.Element {
 	const [temperature, setTemperature] = React.useState(TEMPERATURE_INITIAL_K);
 
 	const handleValueChange = React.useCallback((next: number | readonly number[]): void => {
-		const [first = TEMPERATURE_INITIAL_K] = isArrayValue(next) ? next : [next];
+		const [first = TEMPERATURE_INITIAL_K] = toValueList(next);
 		setTemperature(first);
 	}, []);
 

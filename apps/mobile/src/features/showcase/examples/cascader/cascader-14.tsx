@@ -41,14 +41,16 @@ export function Cascader14Example(): React.JSX.Element {
 	const [recent, setRecent] = React.useState<readonly CascaderNode[]>([]);
 	const items = React.useMemo(() => withRecent(recent), [recent]);
 	const move = React.useCallback((next: string, details: CascaderChangeDetails): void => {
-		const picked = details.node;
 		setValue(next);
-		if (picked !== null) {
-			const clean = { value: picked.value.replace("recent:", ""), label: picked.label };
-			setRecent((current: readonly CascaderNode[]): readonly CascaderNode[] =>
-				[clean, ...current.filter((node: CascaderNode): boolean => node.value !== clean.value)].slice(0, RECENT_COUNT),
-			);
-		}
+		// The picked folder joins the recent ones (a cleared pick has none; this cascader has no clear).
+		[details.node]
+			.filter((picked) => picked !== null)
+			.forEach((picked: CascaderNode): void => {
+				const clean = { value: picked.value.replace("recent:", ""), label: picked.label };
+				setRecent((current: readonly CascaderNode[]): readonly CascaderNode[] =>
+					[clean, ...current.filter((node: CascaderNode): boolean => node.value !== clean.value)].slice(0, RECENT_COUNT),
+				);
+			});
 	}, []);
 	return <Cascader label="Move to" items={items} value={value} onChange={move} mode="tree" selectable="any" display="leaf" placeholder="Pick a folder" />;
 }

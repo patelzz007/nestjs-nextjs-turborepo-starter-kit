@@ -59,6 +59,12 @@ describe("readSecureValue", () => {
 
 		await expect(readSecureValue(SECURE_STORE_ENTRIES.accessToken)).rejects.toBeInstanceOf(SecureStoreUnavailableError);
 	});
+
+	it("names an unknown cause when the store fails with something that is neither an Error nor a message", async () => {
+		memorySecureStore.getItemAsync.mockRejectedValueOnce({ code: 7 });
+
+		await expect(readSecureValue(SECURE_STORE_ENTRIES.accessToken)).rejects.toMatchObject({ cause: "unknown error" });
+	});
 });
 
 describe("readSecureValueOrDefault", () => {

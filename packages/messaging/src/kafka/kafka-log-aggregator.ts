@@ -86,8 +86,8 @@ export class AggregatingKafkaLogSink implements KafkaLogSink {
 
 	/** Emits every pending repeat count now and stops all timers. Idempotent. */
 	public dispose(): void {
-		for (const key of [...this._pending.keys()]) {
-			this.closeWindow(key);
+		for (const [key, open] of [...this._pending]) {
+			this.closeWindow(key, open);
 		}
 	}
 
@@ -102,18 +102,22 @@ export class AggregatingKafkaLogSink implements KafkaLogSink {
 		if (this._pending.size >= this._maxTrackedKeys) {
 			return;
 		}
-		const timer = setTimeout((): void => {
-			this.closeWindow(key);
-		}, this._windowMs);
-		timer.unref();
-		this._pending.set(key, { level, message, context, count: 0, timer });
+		const pending: PendingRepeats = {
+			level,
+			message,
+			context,
+			count: 0,
+			// A window that dispose() already closed has had this timer cleared, so it only ever fires on an open one.
+			timer: setTimeout((): void => {
+				this.closeWindow(key, pending);
+			}, this._windowMs),
+		};
+		pending.timer.unref();
+		this._pending.set(key, pending);
 	}
 
-	private closeWindow(key: string): void {
-		const open = this._pending.get(key);
-		if (open === undefined) {
-			return;
-		}
+	/** Closes `open`, the window filed under `key`: both callers hold it (dispose from the map, the timer from its own record). */
+	private closeWindow(key: string, open: PendingRepeats): void {
 		clearTimeout(open.timer);
 		this._pending.delete(key);
 		if (open.count > 0) {

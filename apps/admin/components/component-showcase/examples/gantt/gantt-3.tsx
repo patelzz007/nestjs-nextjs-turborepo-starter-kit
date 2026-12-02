@@ -6,6 +6,7 @@ import { Gantt, type GanttApi, type GanttTreePanelConfig } from "@workspace/ui/c
 import { GanttNav, GanttToolbar } from "@workspace/ui/components/gantt/gantt-nav";
 import type { GanttClock, GanttEvent, GanttResource } from "@workspace/ui/components/gantt/gantt-types";
 import { GanttView } from "@workspace/ui/components/gantt/gantt-view";
+import { requireCurrent } from "@workspace/ui/lib/core/ref-current";
 import { addDays, parseISO, startOfDay, startOfWeek } from "date-fns";
 import { PlusIcon } from "lucide-react";
 import type * as React from "react";
@@ -110,14 +111,22 @@ function buildBars(anchor: Date): readonly GanttEvent[] {
 
 const BARS: readonly GanttEvent[] = buildBars(SAMPLE_NOW);
 
-/** The first backlog initiative not yet on the timeline, with its position in the backlog. */
-function nextUnscheduled(scheduledIds: ReadonlySet<string>): { readonly item: BacklogItem; readonly position: number } | undefined {
-	for (const [position, item] of BACKLOG.entries()) {
-		if (!scheduledIds.has(`bar-${item.id}`)) {
-			return { item, position };
-		}
-	}
-	return undefined;
+/**
+ * Puts one backlog initiative on its (empty) row, in the near-future part of the current quarter so it is visible the
+ * moment it drops; each later initiative starts a little further out.
+ */
+function scheduleInitiative(api: GanttApi, item: BacklogItem, position: number): void {
+	const week = startOfWeek(startOfDay(SAMPLE_NOW), { weekStartsOn: 0 });
+	const start = addDays(week, BACKLOG_FIRST_OFFSET_DAYS + position * BACKLOG_STAGGER_DAYS);
+	api.addEvent({
+		id: `bar-${item.id}`,
+		title: item.title,
+		start,
+		end: addDays(start, BACKLOG_BAR_DAYS),
+		allDay: true,
+		color: item.color,
+		resourceId: item.id,
+	});
 }
 
 export function Gantt3Example(): React.JSX.Element {
@@ -129,28 +138,16 @@ export function Gantt3Example(): React.JSX.Element {
 	// The "next" one is derived from the live events, not a captured counter,
 	// so it stays correct even if the button is clicked in quick succession.
 	const addInitiative = useCallback((): void => {
-		const api = apiRef.current;
-		if (api === null) {
-			return;
+		const api = requireCurrent(apiRef, "roadmap");
+		const scheduledIds = new Set(api.getEvents().map((event: GanttEvent): string => event.id));
+		// The first backlog initiative not yet on the timeline; the button is disabled once there is none.
+		for (const [position, item] of BACKLOG.entries()) {
+			if (!scheduledIds.has(`bar-${item.id}`)) {
+				scheduleInitiative(api, item, position);
+				setScheduled((count: number): number => count + 1);
+				return;
+			}
 		}
-		const next = nextUnscheduled(new Set(api.getEvents().map((event: GanttEvent): string => event.id)));
-		if (next === undefined) {
-			return;
-		}
-		const week = startOfWeek(startOfDay(SAMPLE_NOW), { weekStartsOn: 0 });
-		// Land the scheduled bars in the near-future part of the current quarter so
-		// each one is visible the moment it drops onto its row.
-		const start = addDays(week, BACKLOG_FIRST_OFFSET_DAYS + next.position * BACKLOG_STAGGER_DAYS);
-		api.addEvent({
-			id: `bar-${next.item.id}`,
-			title: next.item.title,
-			start,
-			end: addDays(start, BACKLOG_BAR_DAYS),
-			allDay: true,
-			color: next.item.color,
-			resourceId: next.item.id,
-		});
-		setScheduled((count: number): number => count + 1);
 	}, []);
 
 	return (

@@ -1,10 +1,11 @@
 import { router } from "expo-router";
 import { act, fireEvent, screen, waitFor, within } from "expo-router/testing-library";
 
-import { dynamic, fail, ok, okPage, stubApi } from "../../../../../test/api-stub";
+import { dynamic, fail, held, ok, okPage, stubApi } from "../../../../../test/api-stub";
 import { createTestRuntime, markerScreen, type RenderedApp, renderInApp } from "../../../../../test/app-harness";
 import { sessionJson, twoFactorSetupJson, userJson } from "../../../../../test/fixtures";
 import { testAccessToken } from "../../../../../test/jwt";
+import { pullToRefresh } from "../../../../../test/pull-to-refresh";
 import * as fakePasskey from "../../../../../test/react-native-passkey-fake";
 import { memorySecureStore } from "../../../../../test/secure-store-memory";
 import DevicesScreen from "../../../../app/(app)/settings/devices";
@@ -34,6 +35,17 @@ const SECURITY_SCREENS = {
 	"settings/two-factor": markerScreen("two-factor setup screen"),
 	"settings/devices": markerScreen("devices screen"),
 };
+
+type Element = ReturnType<typeof screen.getByText>;
+
+/** The Modal host `element` is drawn in: the one that hears Android's back button (`onRequestClose`). */
+function modalAround(element: Element): Element {
+	let node = element;
+	while (node.parent !== null && !Object.hasOwn(node.props, "onRequestClose")) {
+		node = node.parent;
+	}
+	return node;
+}
 
 function refreshAnswer(nonce: string): ReturnType<typeof ok> {
 	return ok({ message: "Tokens refreshed successfully", tokenTransport: "body", accessToken: testAccessToken({}, nonce), refreshToken: `refresh-${nonce}` });
@@ -84,6 +96,14 @@ describe("Security (§10.10)", () => {
 		expect(app.pathnameWithParams()).toBe("/settings/two-factor?mode=setup");
 	});
 
+	it("counts several remaining backup codes in the plural, with no warning", async () => {
+		stubApi({ "GET /auth/me": ok(userJson({ twoFactorEnabled: true })), "GET /auth/2fa/backup-codes/remaining": ok({ remaining: 8 }) });
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		expect(await screen.findByText("8 unused backup codes remaining.")).toBeOnTheScreen();
+		expect(screen.queryByText(/backup codes? (is|are) left/u)).toBeNull();
+	});
+
 	it("shows 2FA on, the remaining backup codes, and generates new ones", async () => {
 		stubApi({ "GET /auth/me": ok(userJson({ twoFactorEnabled: true })), "GET /auth/2fa/backup-codes/remaining": ok({ remaining: 1 }) });
 		const { app } = await renderSignedIn(SECURITY_SCREENS, "/settings/security");
@@ -103,10 +123,18 @@ describe("Security (§10.10)", () => {
 		expect(await screen.findByText("devices screen")).toBeOnTheScreen();
 	});
 
-	it("shows a load error for the 2FA status", async () => {
-		stubApi({ "GET /auth/me": fail(403, "FORBIDDEN", "Status unavailable") });
+	it("shows a load error for the 2FA status, and reads it again on Try again", async () => {
+		const api = stubApi({ "GET /auth/me": fail(403, "FORBIDDEN", "Status unavailable") });
 		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
 		expect(await screen.findByText("Status unavailable")).toBeOnTheScreen();
+		const reads = api.callsTo("GET /auth/me").length;
+
+		// The 2FA card's own retry (the passkeys card below offers one too).
+		await fireEvent.press(screen.getAllByRole("button", { name: "Try again" }).at(0) ?? screen.getByText("Status unavailable"));
+
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/me").length).toBeGreaterThan(reads);
+		});
 	});
 });
 
@@ -141,6 +169,23 @@ describe("Signed-in devices (§10.11)", () => {
 		expect(await screen.findByText("Chrome 141 · macOS 16")).toBeOnTheScreen();
 		expect(screen.queryByRole("button", { name: "Load more devices" })).toBeNull();
 		expect(api.callsTo("GET /auth/sessions").map((call) => call.path)).toEqual(["/auth/sessions?page=1&limit=20", "/auth/sessions?page=1&limit=20&cursor=cursor-2"]);
+	});
+
+	it("reads the list again from its first page when pulled to refresh", async () => {
+		const api = stubApi({
+			"GET /auth/sessions?page=1&limit=20": okPage([PHONE_SESSION], { limit: 1, total: 2, nextCursor: "cursor-2" }),
+			"GET /auth/sessions?page=1&limit=20&cursor=cursor-2": okPage([BROWSER_SESSION], { limit: 1, total: 2, page: 2 }),
+		});
+		await renderSignedIn({ "settings/devices": DevicesScreen }, "/settings/devices");
+		await fireEvent.press(await screen.findByRole("button", { name: "Load more devices" }));
+		await screen.findByText("Chrome 141 · macOS 16");
+
+		await pullToRefresh("devices");
+
+		await waitFor(() => {
+			expect(screen.queryByText("Chrome 141 · macOS 16")).toBeNull();
+		});
+		expect(api.callsTo("GET /auth/sessions").length).toBeGreaterThan(2);
 	});
 
 	it("revokes another device after a confirmation naming it, then refreshes the list", async () => {
@@ -210,6 +255,29 @@ describe("Signed-in devices (§10.11)", () => {
 		});
 	});
 
+	it("keeps the dialog while a revoke is in flight, even on the back button, and closes it once the device is signed out", async () => {
+		const revoke = held();
+		stubApi({ "GET /auth/sessions": okPage(SESSIONS), "POST /auth/sessions/0b1c3b8e-6a64-4b4e-9b7a-2f1f0a6f8d22/revoke": revoke.route });
+		await renderSignedIn({ "settings/devices": DevicesScreen }, "/settings/devices");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Revoke Chrome 141 on macOS" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Sign out device" }));
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+		});
+		// Android's back button asks the dialog to close; a sign-out in flight keeps it.
+		await fireEvent(modalAround(screen.getByText("Sign out “Chrome 141 on macOS”?")), "requestClose");
+		expect(screen.getByText("Sign out “Chrome 141 on macOS”?")).toBeOnTheScreen();
+
+		await act((): void => {
+			revoke.answer(ok({ message: "Session revoked", revokedCurrentSession: false }, 201));
+		});
+		expect(await screen.findByText("Chrome 141 on macOS has been signed out.")).toBeOnTheScreen();
+		await waitFor(() => {
+			expect(screen.queryByText("Sign out “Chrome 141 on macOS”?")).toBeNull();
+		});
+	});
+
 	it("shows the empty and the error states", async () => {
 		stubApi({ "GET /auth/sessions": okPage([]) });
 		await renderSignedIn({ "settings/devices": DevicesScreen }, "/settings/devices");
@@ -257,6 +325,23 @@ describe("Signed-in devices (§10.11)", () => {
 		expect(await screen.findByText("Your devices are still signed in. Please try again.")).toBeOnTheScreen();
 		expect(runtime.sessionStore.getState().status).toBe("signedIn");
 		expect(memorySecureStore.peek("auth.refreshToken")).not.toBeNull();
+	});
+
+	it("closes the sign out everywhere question on Cancel, and says it failed when this phone could not put its session away", async () => {
+		stubApi({ "GET /auth/sessions": okPage(SESSIONS), "POST /auth/logout-all": ok({ message: "Logged out from all devices" }, 201) });
+		await renderSignedIn({ "settings/devices": DevicesScreen }, "/settings/devices");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Sign out everywhere" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText("Sign out of every device?")).not.toBeOnTheScreen();
+		});
+
+		memorySecureStore.deleteItemAsync.mockRejectedValue(new Error("Keychain unavailable"));
+		await fireEvent.press(screen.getByRole("button", { name: "Sign out everywhere" }));
+		await fireEvent.press(screen.getAllByRole("button", { name: "Sign out everywhere" }).at(-1) ?? screen.getByRole("button", { name: "Cancel" }));
+
+		expect(await screen.findByText("Your devices are still signed in. Please try again.")).toBeOnTheScreen();
 	});
 
 	it("switches to the update screen when sign out everywhere answers 426", async () => {
@@ -337,6 +422,11 @@ describe("Turn on 2FA / new backup codes from Security", () => {
 		expect(api.callsTo("POST /auth/2fa/rotate").at(0)?.body).toBe(JSON.stringify({ password: "Secret@123", backupCode: "ABCDEFGHJKMNPQRS" }));
 		// Rotating and enabling each bump the token version: one refresh after each.
 		expect(api.callsTo("POST /auth/refresh")).toHaveLength(2);
+
+		// Opened straight from a link, with nothing to go back to: "Done" goes to Security.
+		await fireEvent.press(screen.getByRole("checkbox", { name: "I saved my backup codes" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Done" }));
+		expect(await screen.findByText("security screen")).toBeOnTheScreen();
 	});
 
 	it("rotates with an authenticator code too", async () => {
@@ -434,6 +524,113 @@ describe("Security — passkeys (ADR 080)", () => {
 		await waitFor(() => {
 			expect(screen.queryByText("Pixel 9")).toBeNull();
 		});
+	});
+
+	it("keeps the removal dialog while it is in flight, even on the back button, and can be cancelled before", async () => {
+		const removal = held();
+		stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/passkeys": ok({ passkeys: [PIXEL_PASSKEY] }),
+			"DELETE /auth/passkeys/019b76da-a810-7000-8000-0000000000a1": removal.route,
+		});
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Remove Pixel 9" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText('Remove the passkey "Pixel 9"?')).toBeNull();
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Remove Pixel 9" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Remove passkey" }));
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+		});
+		await fireEvent(modalAround(screen.getByText('Remove the passkey "Pixel 9"?')), "requestClose");
+		expect(screen.getByText('Remove the passkey "Pixel 9"?')).toBeOnTheScreen();
+
+		await act((): void => {
+			removal.answer(ok({ message: "Passkey removed" }));
+		});
+		expect(await screen.findByText("Passkey removed.")).toBeOnTheScreen();
+	});
+
+	it("offers no Add while the passkey has no name", async () => {
+		fakePasskey.supportPasskeys();
+		stubApi({ "GET /auth/me": ok(userJson()), "GET /auth/passkeys": ok({ passkeys: [] }) });
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		await fireEvent.changeText(await screen.findByTestId("new-passkey-name"), "   ");
+		await fireEvent.changeText(screen.getByTestId("new-passkey-password"), "Secret@123");
+
+		expect(screen.getByRole("button", { name: "Add passkey" })).toBeDisabled();
+	});
+
+	it("says when a passkey lives on one device and when it was last used", async () => {
+		stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/passkeys": ok({ passkeys: [{ ...PIXEL_PASSKEY, backedUp: false, deviceType: "SINGLE_DEVICE", lastUsedAt: Date.now() - 60_000 }] }),
+		});
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		expect(await screen.findByText("This device only")).toBeOnTheScreen();
+		expect(screen.queryByText("Not used yet")).toBeNull();
+	});
+
+	it("says why when the phone's prompt is closed, and keeps what was typed", async () => {
+		fakePasskey.supportPasskeys();
+		fakePasskey.rejectNext({ error: "UserCancelled", message: "closed" });
+		const api = stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/passkeys": ok({ passkeys: [] }),
+			"POST /auth/passkeys/registration/options": ok(REGISTRATION_OPTIONS, 201),
+		});
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+		await fireEvent.changeText(await screen.findByTestId("new-passkey-password"), "Secret@123");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Add passkey" }));
+
+		expect(await screen.findByText("The passkey prompt was closed before it finished. Try again when you're ready.")).toBeOnTheScreen();
+		expect(screen.getByTestId("new-passkey-password")).toHaveProp("value", "Secret@123");
+		expect(api.callsTo("POST /auth/passkeys/registration")).toHaveLength(0);
+	});
+
+	it("offers a retry when the passkeys cannot be loaded", async () => {
+		let reads = 0;
+		stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/passkeys": dynamic(() => {
+				reads += 1;
+				return reads === 1 ? fail(403, "FORBIDDEN", "Not allowed") : ok({ passkeys: [PIXEL_PASSKEY] });
+			}),
+		});
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("Pixel 9")).toBeOnTheScreen();
+	});
+
+	it("keeps a passkey when removing it is cancelled, or refused", async () => {
+		const api = stubApi({
+			"GET /auth/me": ok(userJson()),
+			"GET /auth/passkeys": ok({ passkeys: [PIXEL_PASSKEY] }),
+			"DELETE /auth/passkeys/019b76da-a810-7000-8000-0000000000a1": fail(403, "FORBIDDEN", "You can't remove this passkey."),
+		});
+		await renderSignedIn(SECURITY_SCREENS, "/settings/security");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Remove Pixel 9" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+		await waitFor(() => {
+			expect(screen.queryByText('Remove the passkey "Pixel 9"?')).toBeNull();
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Remove Pixel 9" }));
+		await fireEvent.press(screen.getByRole("button", { name: "Remove passkey" }));
+
+		expect(await screen.findByText("You can't remove this passkey.")).toBeOnTheScreen();
+		expect(api.callsTo("DELETE /auth/passkeys/019b76da-a810-7000-8000-0000000000a1")).toHaveLength(1);
+		expect(screen.getByText("Pixel 9")).toBeOnTheScreen();
 	});
 
 	it("says this phone can't add one, and still lists them", async () => {

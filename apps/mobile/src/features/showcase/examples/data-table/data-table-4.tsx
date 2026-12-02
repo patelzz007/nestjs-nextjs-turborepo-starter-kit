@@ -10,7 +10,7 @@ import { type DocumentSection, DOCUMENT_SECTIONS, SECTION_COLUMNS, SECTION_PAGIN
 const PAGE_SIZE = 5;
 
 /** How many rows an action covers: the selected rows, or every matching row once "select all" spans the pages. */
-function selectedCount(rows: readonly DocumentSection[], context: DataTableBulkSelectionContext): number {
+export function selectedCount(rows: readonly DocumentSection[], context: DataTableBulkSelectionContext): number {
 	return context.selectAllPages ? context.totalMatchingRows : rows.length;
 }
 

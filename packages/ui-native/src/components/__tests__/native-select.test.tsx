@@ -7,6 +7,17 @@ import { NativeSelect, sheetOptionsOf, type NativeSelectOption } from "../native
 
 jest.mock("../../lib/system-picker", (): { readonly showSystemPicker: jest.Mock } => ({ showSystemPicker: jest.fn() }));
 
+/** The Modal holding an element: the system back is fired on it, as it does not bubble. */
+function modalAround<TElement extends { readonly parent: TElement | null; readonly type: string }>(element: TElement): TElement {
+	if (element.type === "Modal") {
+		return element;
+	}
+	if (element.parent === null) {
+		throw new Error("The element is not inside a Modal.");
+	}
+	return modalAround(element.parent);
+}
+
 const FRUITS: readonly NativeSelectOption<string>[] = [
 	{ value: "apple", label: "Apple", group: "Fruits" },
 	{ value: "grapes", label: "Grapes", group: "Fruits", disabled: true },
@@ -47,5 +58,17 @@ describe("NativeSelect", () => {
 		await fireEvent.press(screen.getByText("Carrot"));
 		expect(onChange).toHaveBeenCalledWith("carrot");
 		expect(ref.current).not.toBeNull();
+	});
+
+	it("closes the kit's sheet without a pick", async () => {
+		jest.mocked(showSystemPicker).mockReturnValue(false);
+		const onChange = jest.fn();
+		await render(<NativeSelect label="Food" options={FRUITS} value={null} onChange={onChange} testID="select" />);
+		await fireEvent.press(screen.getByRole("combobox", { name: /Food/u }));
+		// The sheet's layout pass measures it before it slides in.
+		await fireEvent(screen.getByTestId("select-sheet"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 400 } } });
+		await fireEvent(modalAround(screen.getByTestId("select-sheet")), "requestClose");
+		expect(screen.getByRole("combobox", { name: /Food/u })).toHaveProp("accessibilityState", expect.objectContaining({ expanded: false }));
+		expect(onChange).not.toHaveBeenCalled();
 	});
 });

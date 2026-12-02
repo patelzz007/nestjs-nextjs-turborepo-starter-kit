@@ -41,6 +41,12 @@ declare module "@tiptap/core" {
 
 const CtaAttributeSchema = z.string();
 
+/**
+ * ProseMirror tries parse rules by priority (50 by default). The Link mark's `a[href]` rule would otherwise claim the
+ * button's `<a>` first, so a copied-and-pasted call-to-action (the clipboard carries HTML) came back as a plain link.
+ */
+const CALL_TO_ACTION_PARSE_PRIORITY = 60;
+
 /** The call-to-action button: one labelled https link, rendered as a button in every channel. */
 export const CallToAction = Node.create({
 	name: "callToAction",
@@ -55,7 +61,7 @@ export const CallToAction = Node.create({
 		};
 	},
 	parseHTML() {
-		return [{ tag: "a[data-call-to-action]" }];
+		return [{ tag: "a[data-call-to-action]", priority: CALL_TO_ACTION_PARSE_PRIORITY }];
 	},
 	renderHTML({ node, HTMLAttributes }) {
 		const label = CtaAttributeSchema.catch("").parse(node.attrs.label);

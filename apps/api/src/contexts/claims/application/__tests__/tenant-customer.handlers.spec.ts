@@ -51,4 +51,20 @@ describe("tenant-customer links (ADR 073)", () => {
 		expect(store.tenantCustomers.rows.get("org-1:user-1")?.lastRedeemedAt).toBe(NOW + DAY_MS);
 		expect(store.tenantCustomers.rows.size).toBe(1);
 	});
+
+	it("stamps nothing for the redemption of a reward it does not know", async () => {
+		const store = new InMemoryClaimsStore();
+
+		await new RecordTenantCustomerOnClaimRedeemed().handle(new ClaimRedeemed(NOW, { ...FACTS, rewardId: "unknown-reward" }), store.scope);
+
+		expect(store.tenantCustomers.rows.size).toBe(0);
+	});
+
+	it("handles only claims and redemptions respectively", () => {
+		const claimed = new RewardClaimed(NOW, FACTS);
+		const redeemed = new ClaimRedeemed(NOW, FACTS);
+
+		expect([claimed, redeemed].map((event) => new RecordTenantCustomerOnRewardClaimed().accepts(event))).toEqual([true, false]);
+		expect([claimed, redeemed].map((event) => new RecordTenantCustomerOnClaimRedeemed().accepts(event))).toEqual([false, true]);
+	});
 });

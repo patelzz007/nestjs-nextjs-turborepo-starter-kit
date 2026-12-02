@@ -52,9 +52,9 @@ export function ProfileDemoDates(): React.JSX.Element {
 			</CardHeader>
 			<CardContent className="space-y-5">
 				<div className="space-y-1.5">
-					<Label htmlFor="profile-birth-date">Date of birth</Label>
 					<DatePicker
 						id="profile-birth-date"
+						label="Date of birth"
 						value={birthDate}
 						onValueChange={setBirthDate}
 						placeholder="Pick your date of birth"

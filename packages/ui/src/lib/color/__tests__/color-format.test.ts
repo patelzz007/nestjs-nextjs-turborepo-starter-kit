@@ -56,5 +56,7 @@ describe("contrast", () => {
 		expect(getForegroundColor("#fef3c7")).toBe("#0a0a0a");
 		expect(getForegroundColor(RED, { light: "white", dark: "black" })).toBe("white");
 		expect(getForegroundColor("nope")).toBeNull();
+		// A light colour that does not parse cannot be shown to contrast: the dark one is used.
+		expect(getForegroundColor("#1e3a8a", { light: "not-a-colour", dark: "black" })).toBe("black");
 	});
 });

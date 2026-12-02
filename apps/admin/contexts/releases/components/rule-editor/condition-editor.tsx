@@ -23,7 +23,6 @@ import {
 	type VersionOperator,
 } from "@workspace/shared";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import * as React from "react";
 import { z } from "zod";
 
@@ -186,8 +185,7 @@ function ListText({
 	);
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
-			<Input id={id} value={text} onChange={handleChange} placeholder="Separate with commas" />
+			<Input id={id} label={label} value={text} onChange={handleChange} placeholder="Separate with commas" />
 		</div>
 	);
 }
@@ -318,8 +316,7 @@ function VersionConditionEditor({
 				onChange={setOperator}
 			/>
 			<div className="space-y-1.5">
-				<Label htmlFor={`${id}-version`}>App version</Label>
-				<Input id={`${id}-version`} value={condition.version} onChange={setVersion} placeholder="e.g. 2.1.0" />
+				<Input id={`${id}-version`} label="App version" value={condition.version} onChange={setVersion} placeholder="e.g. 2.1.0" />
 			</div>
 		</div>
 	);
@@ -384,12 +381,10 @@ function TimeConditionEditor({
 	return (
 		<div className="grid gap-3 sm:grid-cols-2">
 			<div className="space-y-1.5">
-				<Label htmlFor={`${id}-from`}>From (empty: no start)</Label>
-				<Input id={`${id}-from`} type="datetime-local" value={localFromEpoch(condition.from)} onChange={setFrom} />
+				<Input id={`${id}-from`} label="From (empty: no start)" type="datetime-local" value={localFromEpoch(condition.from)} onChange={setFrom} />
 			</div>
 			<div className="space-y-1.5">
-				<Label htmlFor={`${id}-until`}>Until (empty: no end)</Label>
-				<Input id={`${id}-until`} type="datetime-local" value={localFromEpoch(condition.until)} onChange={setUntil} />
+				<Input id={`${id}-until`} label="Until (empty: no end)" type="datetime-local" value={localFromEpoch(condition.until)} onChange={setUntil} />
 			</div>
 		</div>
 	);

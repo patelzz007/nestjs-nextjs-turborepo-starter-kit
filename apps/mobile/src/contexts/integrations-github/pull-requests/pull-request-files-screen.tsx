@@ -12,9 +12,9 @@ import * as React from "react";
 import { Text, View } from "react-native";
 
 import { Alert } from "@workspace/ui-native/components/alert";
-import { Button } from "@workspace/ui-native/components/button";
 import { ChangedFile } from "../../../components/changed-file";
 import { DiffView } from "../../../components/diff-view";
+import { LoadMoreButton } from "../../../components/load-more-button";
 import { Screen } from "../../../components/screen";
 import { Skeleton, SkeletonGroup, SkeletonText } from "@workspace/ui-native/components/skeleton";
 import { EmptyState, ErrorState } from "@workspace/ui-native/components/empty";
@@ -58,7 +58,8 @@ export function PullRequestFilesScreen({ pullRequest }: PullRequestFilesScreenPr
 		});
 	}, [pullRequest, queryClient]);
 	const loadPage = React.useCallback((page: number): void => {
-		setPages((current: readonly number[]): readonly number[] => (current.includes(page) ? current : [...current, page]));
+		// A page asked for twice (a double tap) is read once.
+		setPages((current: readonly number[]): readonly number[] => [...new Set([...current, page])]);
 	}, []);
 	const showEdits = React.useCallback((nodeId: string): void => {
 		setEditsOf(nodeId);
@@ -117,11 +118,6 @@ function FilesPage({ pullRequest, page, isLast, threadsByPath, nowMs, onShowEdit
 		void files.refetch();
 	}, [files]);
 	const nextPage = files.data?.data.nextPage ?? null;
-	const loadNext = React.useCallback((): void => {
-		if (nextPage !== null) {
-			onLoadPage(nextPage);
-		}
-	}, [nextPage, onLoadPage]);
 	if (files.isPending) {
 		return (
 			<SkeletonGroup accessibilityLabel="Loading the changed files" testID="pull-request-files-skeleton" className="gap-3">
@@ -140,7 +136,7 @@ function FilesPage({ pullRequest, page, isLast, threadsByPath, nowMs, onShowEdit
 	}
 	return (
 		<FileList files={pageFiles} threadsByPath={threadsByPath} nowMs={nowMs} onShowEdits={onShowEdits}>
-			{isLast && nextPage !== null ? <Button label="Load more files" variant="outline" onPress={loadNext} testID="pull-request-files-more" /> : null}
+			{isLast && nextPage !== null ? <LoadMoreButton label="Load more files" cursor={nextPage} onLoadMore={onLoadPage} testID="pull-request-files-more" /> : null}
 		</FileList>
 	);
 }

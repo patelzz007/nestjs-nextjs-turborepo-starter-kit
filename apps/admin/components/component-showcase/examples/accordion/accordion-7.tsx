@@ -27,9 +27,8 @@ const items = [
 	},
 ];
 
-const [firstItem] = items;
 /** The first panel starts open. */
-const DEFAULT_OPEN: string[] = firstItem === undefined ? [] : [firstItem.value];
+const DEFAULT_OPEN: string[] = items.slice(0, 1).map(({ value }) => value);
 
 export function Accordion7Example(): React.JSX.Element {
 	return (

@@ -1,11 +1,11 @@
-import { Injectable, Logger, OnApplicationShutdown } from "@nestjs/common";
+import { Inject, Injectable, Logger, OnApplicationShutdown } from "@nestjs/common";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { Pool, type PoolConfig } from "pg";
 
 import { TypedConfigService } from "../config/typed-config.service";
 import { DATABASE_APPLICATION_NAME, DATABASE_CONNECT_TIMEOUT_MS } from "./database-pool.constants";
-import { closePrismaConnections, databasePoolBudget, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "./prisma-client-setup";
+import { closePrismaConnections, databasePoolBudget, logPrismaError, logPrismaQuery, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "./prisma-client-setup";
 
 /**
  * Pool settings for the system client: its share of the replica's `DB_POOL_MAX`
@@ -14,7 +14,7 @@ import { closePrismaConnections, databasePoolBudget, PRISMA_TRANSACTION_DEFAULTS
  * timeout and exit-on-idle, plus a bounded connect timeout, so a dead database
  * fails a system operation fast instead of hanging it.
  */
-export function buildSystemPoolConfig(config: TypedConfigService): PoolConfig {
+export function buildSystemPoolConfig(config: Pick<TypedConfigService, "database">): PoolConfig {
 	return {
 		connectionString: config.database.url,
 		max: databasePoolBudget(config.database.poolMax).system,
@@ -47,20 +47,15 @@ export class SystemPrismaService extends PrismaClient<Prisma.PrismaClientOptions
 	private readonly logger: Logger = new Logger(SystemPrismaService.name);
 	private readonly pool: Pool;
 
-	public constructor(config: TypedConfigService) {
+	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "database" | "isDebugLogging">) {
 		const pool = new Pool(buildSystemPoolConfig(config));
 		const isDebug: boolean = config.isDebugLogging;
 		super({ adapter: new PrismaPg(pool), log: prismaLogSubscriptions(isDebug), transactionOptions: PRISMA_TRANSACTION_DEFAULTS });
 		this.pool = pool;
 
-		this.$on("error", (event: Prisma.LogEvent): void => {
-			this.logger.error(`Prisma error: ${event.message} (target: ${event.target})`);
-		});
-
+		this.$on("error", logPrismaError(this.logger));
 		if (isDebug) {
-			this.$on("query", (event: Prisma.QueryEvent): void => {
-				this.logger.debug(`Query: ${event.query} (${String(event.duration)}ms)`);
-			});
+			this.$on("query", logPrismaQuery(this.logger));
 		}
 	}
 

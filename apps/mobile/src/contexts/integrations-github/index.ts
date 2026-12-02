@@ -6,11 +6,11 @@
 // imports from here, never from a file inside it
 // (docs/architecture/ddd-cqrs-migration-plan.md §14.5).
 
-export { COMMIT_SHA_COPIED_MESSAGE, GithubCommitDetailScreen } from "./github/github-commit-detail";
+export { COMMIT_SHA_COPIED_MESSAGE, COMMIT_SHA_COPY_FAILED_MESSAGE, GithubCommitDetailScreen } from "./github/github-commit-detail";
 export { GithubContributionsSection } from "./github/github-contributions-section";
-export { commitScreenTitle, MORE_FILES_ON_GITHUB } from "./github/labels";
+export { commitScreenTitle, MORE_FILES_ON_GITHUB, OPEN_GITHUB_FAILED_MESSAGE } from "./github/labels";
 export { refreshGithubContributions } from "./github/refresh";
-export { EDIT_HISTORY_TITLE } from "./pull-requests/edit-history-sheet";
+export { EDIT_HISTORY_TITLE, REMOVED_VERSION_MESSAGE } from "./pull-requests/edit-history-sheet";
 export { GITHUB_NEW_TOKEN_URL } from "@workspace/shared";
 export { GithubAccountScreen } from "./pull-requests/github-account-screen";
 export { useGithubPullRequestAccess } from "./pull-requests/github-pull-request-access";
@@ -20,6 +20,7 @@ export {
 	COMMITS_TITLE,
 	FILES_CHANGED_TITLE,
 	GITHUB_ACCOUNT_TITLE,
+	INVALID_PULL_REQUEST_COMMIT_LINK_MESSAGE,
 	INVALID_PULL_REQUEST_LINK_MESSAGE,
 	NO_PULL_REQUESTS_MESSAGE,
 	OWN_PULL_REQUEST_REVIEW_NOTE,

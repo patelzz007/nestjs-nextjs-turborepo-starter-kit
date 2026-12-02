@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { formatGcmEnvelope, gcmDecrypt, gcmEncrypt, GcmEnvelopeError, parseGcmEnvelope } from "../aes-256-gcm";
+import { formatGcmEnvelope, gcmDecrypt, gcmEncrypt, type GcmEnvelope, GcmEnvelopeError, parseGcmEnvelope } from "../aes-256-gcm";
 import { TenantKekUnavailableError, type TenantKeyManagementPort, type WrappedDataKey } from "./tenant-key-management.port";
 
 /** Key ids issued by the local provider: `local-dev-kek/v<version>`. */
@@ -15,6 +15,15 @@ const LOCAL_KEK_ID_PATTERN = /^local-dev-kek\/v(?<version>[1-9]\d*)$/;
  */
 export const LEGACY_PILOT_KEK_ID = "local:pilot";
 const LEGACY_PILOT_KEK_VERSION = 1;
+
+/** The data key `envelope` holds under `key`, or null when it does not authenticate (the only way `gcmDecrypt` fails). */
+function decryptOrNull(key: Buffer, envelope: GcmEnvelope): Buffer | null {
+	try {
+		return gcmDecrypt(key, envelope);
+	} catch {
+		return null;
+	}
+}
 
 export function localKekId(version: number): string {
 	return `${LOCAL_KEK_ID_PREFIX}${String(version)}`;
@@ -68,16 +77,13 @@ export class LocalDevelopmentKeyManagementService implements TenantKeyManagement
 		return gcmDecrypt(this.requireKey(Number(version), wrapped.kmsKeyId), envelope);
 	}
 
-	private unwrapLegacyPilot(envelope: ReturnType<typeof parseGcmEnvelope>): Buffer {
+	private unwrapLegacyPilot(envelope: GcmEnvelope): Buffer {
 		const material: Buffer = this.requireKey(LEGACY_PILOT_KEK_VERSION, LEGACY_PILOT_KEK_ID);
 		const candidates: readonly Buffer[] = [material, createHash("sha256").update(material.toString("base64")).digest()];
 		for (const candidate of candidates) {
-			try {
-				return gcmDecrypt(candidate, envelope);
-			} catch (error) {
-				if (!(error instanceof GcmEnvelopeError)) {
-					throw error;
-				}
+			const dataKey: Buffer | null = decryptOrNull(candidate, envelope);
+			if (dataKey !== null) {
+				return dataKey;
 			}
 		}
 		throw new GcmEnvelopeError(`Wrapped key ${LEGACY_PILOT_KEK_ID} does not authenticate under KEK version ${String(LEGACY_PILOT_KEK_VERSION)}`);

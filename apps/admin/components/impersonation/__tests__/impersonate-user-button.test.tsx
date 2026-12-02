@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
 	login: vi.fn<(profile: UserResponse, answeredBy: ApiResponseMeta) => void>(),
 	routerRefresh: vi.fn<() => void>(),
 	session: { isSuperAdmin: true, isImpersonating: false },
+	/** Whether the impersonation request is on its way. */
+	starting: { isPending: false },
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: (): { readonly refresh: () => void } => ({ refresh: mocks.routerRefresh }) }));
@@ -29,7 +31,7 @@ vi.mock("@workspace/client/lib/contexts/identity", () => {
 	const mutation =
 		(mutateAsync: (input: { readonly userId: string }) => Promise<ImpersonateEnvelope>) => (): { readonly mutateAsync: typeof mutateAsync; readonly isPending: boolean } => ({
 			mutateAsync,
-			isPending: false,
+			isPending: mocks.starting.isPending,
 		});
 	return {
 		useAuth: (): object => ({
@@ -100,6 +102,7 @@ function renderButton(user: AdminUserDetail): void {
 afterEach(() => {
 	cleanup();
 	vi.clearAllMocks();
+	mocks.starting.isPending = false;
 });
 
 describe("ImpersonateUserButton (@SuperAdminOnly)", () => {
@@ -107,6 +110,14 @@ describe("ImpersonateUserButton (@SuperAdminOnly)", () => {
 		stubSession(true);
 		renderButton(targetUser());
 		expect(screen.getByRole("button", { name: "Impersonate user" })).toBeDefined();
+	});
+
+	it("says it is starting, and takes no second press, while the switch is on its way", () => {
+		stubSession(true);
+		mocks.starting.isPending = true;
+		renderButton(targetUser());
+
+		expect(screen.getByRole("button", { name: "Starting…" })).toHaveProperty("disabled", true);
 	});
 
 	it("is hidden for sessions without the super-admin flag", () => {

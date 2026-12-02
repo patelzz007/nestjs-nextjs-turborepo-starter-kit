@@ -5,6 +5,8 @@
  * The clock, sleep and fetch are injected so the logic is unit-tested.
  */
 
+import { CaughtErrorSchema, caughtMessage } from "../shared/caught-message.ts";
+
 /** Pause between polls of a URL that is not ready yet. */
 export const DEFAULT_POLL_INTERVAL_MS = 1_000;
 /** Per-request timeout, so a hung server cannot stall the loop past the deadline. */
@@ -46,14 +48,14 @@ export async function waitForHttp({
 					pending.delete(url);
 				}
 			} catch (error) {
-				lastState.set(url, error instanceof Error ? error.message : String(error));
+				lastState.set(url, caughtMessage(CaughtErrorSchema.safeParse(error), String(error)));
 			}
 		}
 		if (pending.size === 0) {
 			return { ready: true };
 		}
 		if (now() >= deadline) {
-			return { ready: false, pending: [...pending].map((url) => ({ url, lastState: lastState.get(url) ?? "unknown" })) };
+			return { ready: false, pending: [...lastState].filter(([url]) => pending.has(url)).map(([url, state]) => ({ url, lastState: state })) };
 		}
 		await sleep(pollIntervalMs);
 	}

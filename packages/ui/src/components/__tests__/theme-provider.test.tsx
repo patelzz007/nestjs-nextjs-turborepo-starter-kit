@@ -60,4 +60,29 @@ describe("ThemeProvider", () => {
 
 		expect(theme.setTheme.mock.calls).toEqual([["dark"]]);
 	});
+
+	it("ignores a held, handled or other key, and D typed into a textarea, a select or editable text", () => {
+		render(
+			<ThemeProvider>
+				<textarea aria-label="notes" />
+				<select aria-label="choice" />
+				<div contentEditable aria-label="editor" />
+			</ThemeProvider>,
+		);
+		const editor = document.querySelector<HTMLElement>("[contenteditable]");
+		if (editor !== null) {
+			Object.defineProperty(editor, "isContentEditable", { configurable: true, value: true });
+		}
+
+		fireEvent.keyDown(window, { key: "d", repeat: true });
+		const handled = new KeyboardEvent("keydown", { key: "d", cancelable: true });
+		handled.preventDefault();
+		window.dispatchEvent(handled);
+		fireEvent.keyDown(window, { key: "x" });
+		for (const field of document.querySelectorAll("textarea, select, [contenteditable]")) {
+			fireEvent.keyDown(field, { key: "d" });
+		}
+
+		expect(theme.setTheme).not.toHaveBeenCalled();
+	});
 });

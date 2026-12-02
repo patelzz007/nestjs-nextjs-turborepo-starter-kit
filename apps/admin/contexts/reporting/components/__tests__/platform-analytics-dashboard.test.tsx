@@ -208,6 +208,21 @@ describe("PlatformAnalyticsDashboard", () => {
 		expect(mocks.refetch).toHaveBeenCalledTimes(1);
 	});
 
+	it("draws loading placeholders before the first answer", () => {
+		mocks.dashboardQuery.mockReturnValue(queryResult({ isFetching: true }));
+		renderDashboard();
+
+		expect(screen.queryAllByRole("alert")).toHaveLength(0);
+		expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+	});
+
+	it("dims the last range's figures while the new range loads", () => {
+		mocks.dashboardQuery.mockReturnValue(queryResult({ data: envelope(buildAdminDashboard()), isPlaceholderData: true, isFetching: true }));
+		renderDashboard();
+
+		expect(document.querySelector(".opacity-60")).not.toBeNull();
+	});
+
 	it("shows empty states when the range has no activity", () => {
 		const quiet = buildAdminDashboard({ topMerchants: [], byCategory: [], byCity: [], series: [] });
 		mocks.dashboardQuery.mockReturnValue(queryResult({ data: envelope(quiet) }));

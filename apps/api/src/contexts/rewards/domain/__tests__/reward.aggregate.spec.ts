@@ -1,8 +1,10 @@
 import { epochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
+import { LegalAcceptance } from "../aggregates/legal-acceptance.aggregate";
 import { Reward, type RewardManager } from "../aggregates/reward.aggregate";
 import {
+	LegalVersionBlankError,
 	RewardExpiredError,
 	RewardJustSoldOutError,
 	RewardNotDraftError,
@@ -48,6 +50,33 @@ function storeManager(locationIds: readonly string[]): RewardManager {
 function withReferrer(status: string): Reward {
 	return Reward.rehydrate(rewardState(status, { referrer: referrerRow(status), referralsEnabled: true, referralPoolTotal: 3, referralPoolRemaining: 3 }));
 }
+
+describe("A reward created in this unit of work", () => {
+	it("has no inventory change to write, and stamps its own clock when submitted with its referrer child", () => {
+		const reward = Reward.create(newReward({ referralsEnabled: true, referralPoolTotal: 2 }), NOW);
+		const later = epochMs(NOW + WEEK_MS);
+
+		reward.submitForReview(ALL_STORES, later);
+
+		expect(reward.inventoryDelta()).toEqual({ quantityTotal: 0, quantityRemaining: 0, quantityReserved: 0, claimCount: 0, redemptionCount: 0 });
+		expect(reward.snapshot().updatedAt).toBe(later);
+		expect(reward.snapshot().referrer).toMatchObject({ review: { status: "PENDING_REVIEW" }, updatedAt: later });
+	});
+});
+
+describe("LegalAcceptance", () => {
+	it("records the versions accepted, and refuses an acceptance missing either", () => {
+		expect(LegalAcceptance.accept(CUSTOMER_ID, "terms-3", "privacy-2", NOW).snapshot()).toStrictEqual({
+			userId: CUSTOMER_ID,
+			termsVersion: "terms-3",
+			privacyVersion: "privacy-2",
+			acceptedAt: NOW,
+		});
+		expect(() => LegalAcceptance.accept(CUSTOMER_ID, "", "privacy-2", NOW)).toThrow(LegalVersionBlankError);
+		expect(() => LegalAcceptance.accept(CUSTOMER_ID, "terms-3", "", NOW)).toThrow(new LegalVersionBlankError());
+		expect(new LegalVersionBlankError().code).toBe("VALIDATION_ERROR");
+	});
+});
 
 describe("Reward.create", () => {
 	it("creates a draft with no review timestamps and records RewardCreated once", () => {

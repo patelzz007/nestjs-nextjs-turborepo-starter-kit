@@ -11,10 +11,11 @@ const HEADER = ["Phase", "Target", "Median ms", "Runs", "What"];
 export function formatSummaryTable(summary: readonly import("./timing.ts").MeasurementSummary[]): string {
 	const rows = summary.map(({ phase, target, medianMs, runs }) => [phase, target, String(medianMs), String(runs), PHASE_TITLES.get(phase) ?? ""]);
 	const table = [HEADER, ...rows];
-	const widths = HEADER.map((_, column) => Math.max(...table.map((row) => (row.at(column) ?? "").length)));
+	// Every row has the header's columns.
+	const widths = HEADER.map((_, column) => Math.max(...table.map((row) => [row.at(column)].join("").length)));
 	const format = (row: readonly string[]): string =>
 		row
-			.map((cell, column) => cell.padEnd(widths.at(column) ?? 0))
+			.map((cell, column) => cell.padEnd(Number(widths.at(column))))
 			.join("  ")
 			.trimEnd();
 	const rule = widths.map((width) => "-".repeat(width)).join("  ");

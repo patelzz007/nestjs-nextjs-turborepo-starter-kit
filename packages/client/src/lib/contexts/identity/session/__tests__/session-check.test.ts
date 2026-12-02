@@ -97,6 +97,11 @@ describe("classifySessionFailure", () => {
 			{ kind: "expired-access-token" },
 		],
 		["a 401 that already ended the session", { kind: "unauthorized", ok: false, status: 401, data: null, error: "Unauthorized" }, { kind: "expired-access-token" }],
+		[
+			"a 401 whose code says the session was revoked",
+			{ kind: "unauthorized", ok: false, status: 401, data: null, error: new ApiError({ error: "SESSION_REVOKED", message: "Revoked" }) },
+			{ kind: "no-session" },
+		],
 	];
 
 	it.each(cases)("classifies %s", (_label: string, input: ApiFailure, expected: SessionResponseClass) => {

@@ -138,6 +138,8 @@ describe("sort ⇄ table sorting", () => {
 			{ id: "name", desc: false },
 		]);
 		expect(listSortToTableSorting(undefined)).toEqual([]);
+		// Two columns sorting by the same field: the first one named wins.
+		expect(listSortToTableSorting("name", { label: "name", title: "name" })).toEqual([{ id: "label", desc: false }]);
 	});
 
 	it("maps table sorting to a normalized URL sort (default order → undefined)", () => {

@@ -121,8 +121,10 @@ export interface ForegroundColorOptions {
  * The text colour that reads better on a background: `light` on a dark one,
  * `dark` on a light one. Light text also has to reach 3:1 by WCAG 2. A
  * translucent background is laid over white. `null` when the background does
- * not parse.
+ * not parse, so a parsed colour always has an answer.
  */
+export function getForegroundColor(background: ColorPickerColor, options?: ForegroundColorOptions): string;
+export function getForegroundColor(background: string | ColorPickerColor, options?: ForegroundColorOptions): string | null;
 export function getForegroundColor(background: string | ColorPickerColor, options: ForegroundColorOptions = {}): string | null {
 	const { light = DEFAULT_LIGHT_FOREGROUND, dark = DEFAULT_DARK_FOREGROUND } = options;
 	const color = toColor(background);

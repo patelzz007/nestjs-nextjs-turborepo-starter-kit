@@ -47,8 +47,10 @@ import {
 	toggleCascaderCascade,
 	toggleCascaderValue,
 } from "../lib/cascader";
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
 import { playSelectionFeedback } from "../lib/haptics";
+import { mapValue } from "../lib/map";
 import { BottomSheet } from "./bottom-sheet";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -209,7 +211,7 @@ const MAX_INDENT: IndentDepth = 4;
 const INDENTS: readonly IndentDepth[] = [0, 1, 2, 3, 4];
 
 function indentOf(depth: number): IndentDepth {
-	return INDENTS.at(Math.min(depth, MAX_INDENT)) ?? MAX_INDENT;
+	return itemAt(INDENTS, Math.min(depth, MAX_INDENT), MAX_INDENT);
 }
 
 export const cascaderCheckboxVariants = cva("size-5 items-center justify-center rounded-md border", {
@@ -369,7 +371,7 @@ function levelRowsOf(nodes: readonly CascaderNode[], depth: number): readonly Li
 
 /** The tree mode's rows: every root, and the children of each open branch under it. */
 function treeRowsOf(index: CascaderIndex, expanded: ReadonlySet<string>, parent: string, depth: number): readonly ListRow[] {
-	return levelRowsOf(index.childrenOf.get(parent) ?? [], depth).flatMap((row: ListRow): readonly ListRow[] =>
+	return levelRowsOf(mapValue(index.childrenOf, parent, []), depth).flatMap((row: ListRow): readonly ListRow[] =>
 		row.kind === "node" && expanded.has(row.node.value) ? [row, ...treeRowsOf(index, expanded, row.node.value, depth + 1)] : [row],
 	);
 }
@@ -383,8 +385,21 @@ interface LoadState {
 const NO_LOADS: LoadState = { loaded: new Map(), loading: new Set(), failed: new Set() };
 const NO_PATH: readonly string[] = [];
 
+/** The branches loaded on demand, and how to load one. */
+interface CascaderLoads {
+	readonly state: LoadState;
+	readonly load: (node: CascaderNode) => void;
+}
+
+/**
+ * The loads a Cascader field shares with the panel in its sheet: the field names a value picked from a
+ * level that was loaded on demand, and a level once loaded stays loaded when the sheet opens again.
+ * A panel used on its own keeps its own.
+ */
+const CascaderLoadsContext = React.createContext<CascaderLoads | null>(null);
+
 /** Loads branches on demand: what has loaded, what is loading, what failed. */
-function useCascaderLoads(getChildren: CascaderPanelBaseProps["getChildren"]): { readonly state: LoadState; readonly load: (node: CascaderNode) => void } {
+function useCascaderLoads(getChildren: CascaderPanelBaseProps["getChildren"]): CascaderLoads {
 	const [state, setState] = React.useState<LoadState>(NO_LOADS);
 	const load = React.useCallback(
 		(node: CascaderNode): void => {
@@ -406,7 +421,7 @@ function useCascaderLoads(getChildren: CascaderPanelBaseProps["getChildren"]): {
 		},
 		[getChildren],
 	);
-	return { state, load };
+	return React.useMemo((): CascaderLoads => ({ state, load }), [load, state]);
 }
 
 function without(set: ReadonlySet<string>, value: string): ReadonlySet<string> {
@@ -463,7 +478,8 @@ export const CascaderPanel = React.memo(
 		const [ownQuery, setOwnQuery] = React.useState("");
 		const [ownPath, setOwnPath] = React.useState<readonly string[]>(NO_PATH);
 		const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(() => new Set<string>());
-		const { state: loads, load } = useCascaderLoads(getChildren);
+		const ownLoads = useCascaderLoads(getChildren);
+		const { state: loads, load } = React.useContext(CascaderLoadsContext) ?? ownLoads;
 		const query = shownQuery ?? ownQuery;
 		const path = shownPath ?? ownPath;
 		const index = React.useMemo(() => buildCascaderIndex(items, { getParent, loaded: loads.loaded }), [getParent, items, loads.loaded]);
@@ -536,10 +552,13 @@ export const CascaderPanel = React.memo(
 		const back = React.useCallback((): void => {
 			changePath(path.slice(0, -1));
 		}, [changePath, path]);
+		// Retry shows only on a level that failed to load, and such a level always has the node it loads.
 		const retry = React.useCallback((): void => {
-			if (parentNode !== undefined) {
-				load(parentNode);
-			}
+			[parentNode]
+				.filter((node): node is CascaderNode => node !== undefined)
+				.forEach((node): void => {
+					load(node);
+				});
 		}, [load, parentNode]);
 
 		const rows = React.useMemo((): readonly ListRow[] => {
@@ -690,7 +709,7 @@ interface CascaderBreadcrumbProps {
 
 /** The open level's way back, and where it is. */
 function CascaderBreadcrumb({ index, path, labels, onBack }: CascaderBreadcrumbProps): React.JSX.Element {
-	const names = [labels.rootLevel, ...path.map((value: string): string => index.byValue.get(value)?.label ?? value)];
+	const names = [labels.rootLevel, ...path.map((value: string): string => mapValue(index.byValue, value, { value, label: value }).label)];
 	return (
 		<View className="flex-row items-center gap-1">
 			<Pressable accessibilityRole="button" accessibilityLabel={labels.back} onPress={onBack} className="size-11 items-center justify-center rounded-full active:bg-muted">
@@ -725,7 +744,7 @@ function CascaderColumns({ index, path, props, selectable, action, labels, showC
 	return (
 		<ScrollView horizontal accessibilityLabel={labels.columns} contentContainerClassName="gap-2" className={cascaderListVariants({ size: listSize })}>
 			{levels.map((parent: string): React.JSX.Element => {
-				const nodes = index.childrenOf.get(parent) ?? [];
+				const nodes = mapValue(index.childrenOf, parent, []);
 				return (
 					<ScrollView key={parent === CASCADER_ROOT ? "root" : parent} className="w-60 rounded-lg border border-border">
 						{nodes.map((node: CascaderNode): React.JSX.Element => {
@@ -812,7 +831,15 @@ function fieldTextOf(
 		return labels.selectedCount(paths.length);
 	}
 	if (display === "leaf") {
-		return paths.map((path: readonly CascaderNode[]): string => path.at(-1)?.label ?? "").join(", ");
+		return paths
+			.map((path: readonly CascaderNode[]): string =>
+				itemAt(
+					path.map((node: CascaderNode): string => node.label),
+					-1,
+					"",
+				),
+			)
+			.join(", ");
 	}
 	return paths.length === 1 ? writePath(only, collapse, maxSegments, labels) : labels.selectedCount(paths.length);
 }
@@ -852,7 +879,8 @@ export const Cascader = React.memo(
 		} = props;
 		const labels = React.useMemo((): CascaderLabels => ({ ...DEFAULT_CASCADER_LABELS, ...labelOverrides }), [labelOverrides]);
 		const [open, setOpen] = React.useState(false);
-		const index = React.useMemo(() => buildCascaderIndex(items, { getParent }), [getParent, items]);
+		const loads = useCascaderLoads(props.getChildren);
+		const index = React.useMemo(() => buildCascaderIndex(items, { getParent, loaded: loads.state.loaded }), [getParent, items, loads.state.loaded]);
 		const values = props.multiple === true ? props.value : props.value === null ? [] : [props.value];
 		const paths = values.map((value: string): readonly CascaderNode[] => cascaderPathOf(index, value)).filter((path: readonly CascaderNode[]): boolean => path.length > 0);
 		const text = fieldTextOf(paths, display ?? (props.multiple === true ? "count" : "path"), collapse, maxSegments, labels);
@@ -907,11 +935,13 @@ export const Cascader = React.memo(
 					</ErrorText>
 				) : null}
 				<BottomSheet visible={open} title={label} onClose={hide} scrollsItself size="lg" testID={testID === undefined ? undefined : `${testID}-sheet`}>
-					{props.multiple === true ? (
-						<CascaderPanel {...props} footer={sheetFooter} className={undefined} testID={undefined} />
-					) : (
-						<CascaderPanel {...props} onChange={changeSingle} footer={sheetFooter} className={undefined} testID={undefined} />
-					)}
+					<CascaderLoadsContext.Provider value={loads}>
+						{props.multiple === true ? (
+							<CascaderPanel {...props} footer={sheetFooter} className={undefined} testID={undefined} />
+						) : (
+							<CascaderPanel {...props} onChange={changeSingle} footer={sheetFooter} className={undefined} testID={undefined} />
+						)}
+					</CascaderLoadsContext.Provider>
 				</BottomSheet>
 			</View>
 		);

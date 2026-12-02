@@ -1,4 +1,14 @@
-import { ProductListQuerySchema, type CreateProductInput, type Product, type ProductListQuery, type SampleCategory, type UpdateProductInput } from "@workspace/shared";
+import {
+	ProductListQuerySchema,
+	SampleCategoryListQuerySchema,
+	type CreateProductInput,
+	type CreateSampleCategoryInput,
+	type Product,
+	type ProductListQuery,
+	type SampleCategory,
+	type UpdateProductInput,
+	type UpdateSampleCategoryInput,
+} from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { ActorContextSchema, type ActorContext } from "../../../../platform/application/actor-context";
@@ -85,34 +95,50 @@ class FakeProducts implements ProductRepository {
 	}
 }
 
+const CATEGORY: SampleCategory = {
+	id: "5f2d1c4b-8a7e-4b6f-9c3d-2e1f0a9b8c7d",
+	description: null,
+	isActive: true,
+	name: "Mugs",
+	slug: "mugs",
+	sortOrder: 0,
+	version: 1,
+	deletedAt: null,
+	createdAt: 1_792_195_200_000,
+	updatedAt: 1_792_195_200_000,
+};
+
 class FakeCategories implements SampleCategoryRepository {
 	public deleteCalls = 0;
+	public constructor(private readonly row: SampleCategory | null = null) {}
 	public list(): Promise<CatalogList<SampleCategory>> {
-		return Promise.resolve({ items: [], total: 0, page: 1, totalPages: 0, nextCursor: null, hasNext: false, hasPrevious: false });
+		return Promise.resolve(this.row === null ? EMPTY_CATEGORIES : { ...EMPTY_CATEGORIES, items: [this.row], total: 1, totalPages: 1 });
 	}
 	public findById(): Promise<SampleCategory | null> {
-		return Promise.resolve(null);
+		return Promise.resolve(this.row);
 	}
-	public create(): Promise<SampleCategory> {
-		return Promise.reject(new Error("unused"));
+	public create(input: CreateSampleCategoryInput): Promise<SampleCategory> {
+		return Promise.resolve({ ...CATEGORY, name: input.name, slug: input.slug });
 	}
-	public update(): Promise<SampleCategory> {
-		return Promise.reject(new Error("unused"));
+	public update(_id: string, input: UpdateSampleCategoryInput): Promise<SampleCategory> {
+		return Promise.resolve({ ...CATEGORY, name: input.name ?? CATEGORY.name, version: CATEGORY.version + 1 });
 	}
 	public delete(): Promise<void> {
 		this.deleteCalls += 1;
 		return Promise.resolve();
 	}
-	public createMany(): Promise<readonly SampleCategory[]> {
-		return Promise.resolve([]);
+	public createMany(inputs: readonly CreateSampleCategoryInput[]): Promise<readonly SampleCategory[]> {
+		return Promise.resolve(inputs.map((input) => ({ ...CATEGORY, name: input.name, slug: input.slug })));
 	}
-	public deleteMany(): Promise<number> {
-		return Promise.resolve(0);
+	public deleteMany(ids: readonly string[]): Promise<number> {
+		return Promise.resolve(ids.length);
 	}
 	public restore(): Promise<SampleCategory> {
-		return Promise.reject(new Error("unused"));
+		return Promise.resolve(CATEGORY);
 	}
 }
+
+const EMPTY_CATEGORIES: CatalogList<SampleCategory> = { items: [], total: 0, page: 1, totalPages: 0, nextCursor: null, hasNext: false, hasPrevious: false };
 
 function scope(products: FakeProducts, sampleCategories: FakeCategories): CatalogScope {
 	return { products, sampleCategories, events: new TransactionalEventCollector() };
@@ -150,6 +176,23 @@ describe("ProductApplicationService", () => {
 		expect(read?.operation).toBe(CATALOG_READ_OPERATION);
 		expect(write?.operation).toBe(CATALOG_WRITE_OPERATION);
 	});
+
+	it("lists, creates, updates, bulk-creates, bulk-deletes and restores products", async () => {
+		const service = new ProductApplicationService(new InMemoryUnitOfWork(scope(new FakeProducts(PRODUCT), new FakeCategories())));
+
+		await expect(service.list(ACTOR, QUERY)).resolves.toMatchObject({ items: [PRODUCT], total: 1 });
+		await expect(service.create(ACTOR, { name: "Cup", sku: "cup-1", slug: "cup", categoryId: PRODUCT.categoryId, price: 5 })).resolves.toMatchObject({ name: "Cup" });
+		await expect(service.update(ACTOR, PRODUCT.id, { name: "Big mug", version: 1 })).resolves.toMatchObject({ name: "Big mug", version: 2 });
+		await expect(service.createMany(ACTOR, [])).resolves.toEqual([PRODUCT]);
+		await expect(service.deleteMany(ACTOR, [PRODUCT.id, "other"])).resolves.toMatchObject({ deletedCount: 2 });
+		await expect(service.restore(ACTOR, PRODUCT.id)).resolves.toBe(PRODUCT);
+	});
+
+	it("refuses to update a product that doesn't exist", async () => {
+		const service = new ProductApplicationService(new InMemoryUnitOfWork(scope(new FakeProducts(null), new FakeCategories())));
+
+		await expect(service.update(ACTOR, PRODUCT.id, { name: "Big mug", version: 1 })).rejects.toBeInstanceOf(NotFoundError);
+	});
 });
 
 describe("SampleCategoryApplicationService", () => {
@@ -162,5 +205,24 @@ describe("SampleCategoryApplicationService", () => {
 
 		expect(categories.deleteCalls).toBe(1);
 		expect(unitOfWork.committed).toEqual([{ actor: ACTOR, operation: CATALOG_WRITE_OPERATION }]);
+	});
+
+	it("lists, reads, creates, updates, bulk-creates, bulk-deletes and restores categories", async () => {
+		const service = new SampleCategoryApplicationService(new InMemoryUnitOfWork(scope(new FakeProducts(null), new FakeCategories(CATEGORY))));
+
+		await expect(service.list(ACTOR, SampleCategoryListQuerySchema.parse({}))).resolves.toMatchObject({ items: [CATEGORY], total: 1 });
+		await expect(service.getById(ACTOR, CATEGORY.id)).resolves.toBe(CATEGORY);
+		await expect(service.create(ACTOR, { name: "Plates", slug: "plates" })).resolves.toMatchObject({ name: "Plates" });
+		await expect(service.update(ACTOR, CATEGORY.id, { name: "Big mugs", version: 1 })).resolves.toMatchObject({ name: "Big mugs", version: 2 });
+		await expect(service.createMany(ACTOR, [{ name: "Bowls", slug: "bowls" }])).resolves.toMatchObject([{ name: "Bowls" }]);
+		await expect(service.deleteMany(ACTOR, [CATEGORY.id])).resolves.toMatchObject({ deletedCount: 1 });
+		await expect(service.restore(ACTOR, CATEGORY.id)).resolves.toBe(CATEGORY);
+	});
+
+	it("answers 404 for reading or updating a category that doesn't exist", async () => {
+		const service = new SampleCategoryApplicationService(new InMemoryUnitOfWork(scope(new FakeProducts(null), new FakeCategories())));
+
+		await expect(service.getById(ACTOR, CATEGORY.id)).rejects.toBeInstanceOf(NotFoundError);
+		await expect(service.update(ACTOR, CATEGORY.id, { name: "Big mugs", version: 1 })).rejects.toBeInstanceOf(NotFoundError);
 	});
 });

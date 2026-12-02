@@ -3,7 +3,6 @@
 import { useForm } from "@tanstack/react-form";
 import { SupportAccessGrantModeSchema, SupportAccessGrantRequestSchema, type SupportAccessGrantMode, type SupportAccessGrantRequestInput } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
-import { Label } from "@workspace/ui/components/label";
 import * as React from "react";
 import { z } from "zod";
 
@@ -69,8 +68,7 @@ export function SupportAccessRequestForm({ isPending, onRequest }: SupportAccess
 			<form.Field name="tenantId">
 				{(field) => (
 					<div className="space-y-2">
-						<Label htmlFor="support-access-tenant">Merchant</Label>
-						<MerchantPicker id="support-access-tenant" value={field.state.value} onChange={field.handleChange} selectedName={undefined} />
+						<MerchantPicker id="support-access-tenant" label="Merchant" value={field.state.value} onChange={field.handleChange} selectedName={undefined} />
 						{field.state.meta.errors.length > 0 ? (
 							<p role="alert" className="text-sm text-destructive">
 								Choose a merchant.

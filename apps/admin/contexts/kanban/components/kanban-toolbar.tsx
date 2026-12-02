@@ -41,6 +41,8 @@ import {
 import * as React from "react";
 import { z } from "zod";
 
+import { forwardParsed } from "@/lib/forward-parsed";
+
 import { KANBAN_BOARD_DISPLAY, KANBAN_PRIORITY_DISPLAY, KANBAN_TEAM_DISPLAY, KANBAN_TYPE_DISPLAY } from "../lib/kanban-display";
 import type { KanbanChoiceSource } from "../lib/kanban-board-preferences";
 import type { KanbanTaskTemplate } from "../lib/kanban-task-form";
@@ -156,28 +158,21 @@ export function KanbanToolbar({
 
 	const handleBoardChange = React.useCallback(
 		(next: string): void => {
-			const parsed = KanbanBoardParamSchema.safeParse(next);
-			if (parsed.success) {
-				onBoardChange(parsed.data);
-			}
+			forwardParsed(KanbanBoardParamSchema, next, onBoardChange);
 		},
 		[onBoardChange],
 	);
 	const handleBoardWarm = React.useCallback(
 		(event: React.SyntheticEvent<HTMLElement>): void => {
-			const parsed = KanbanBoardParamSchema.safeParse(event.currentTarget.dataset.board);
-			if (parsed.success) {
-				onBoardWarm?.(parsed.data);
+			if (onBoardWarm !== undefined) {
+				forwardParsed(KanbanBoardParamSchema, event.currentTarget.dataset.board, onBoardWarm);
 			}
 		},
 		[onBoardWarm],
 	);
 	const handleLanesChange = React.useCallback(
 		(next: string): void => {
-			const parsed = KanbanLanesSchema.safeParse(next);
-			if (parsed.success) {
-				onLanesChange(parsed.data);
-			}
+			forwardParsed(KanbanLanesSchema, next, onLanesChange);
 		},
 		[onLanesChange],
 	);
@@ -191,20 +186,16 @@ export function KanbanToolbar({
 	const isTree = view === "hierarchy";
 	const handleTypeChange = React.useCallback(
 		(next: string): void => {
-			const parsed = TypeChoiceSchema.safeParse(next);
-			if (parsed.success) {
-				onTypeChange(parsed.data === ALL ? undefined : parsed.data);
-			}
+			forwardParsed(TypeChoiceSchema, next, (choice): void => {
+				onTypeChange(choice === ALL ? undefined : choice);
+			});
 		},
 		[onTypeChange],
 	);
 
 	const handleViewChange = React.useCallback(
 		(next: string): void => {
-			const parsed = KanbanViewSchema.safeParse(next);
-			if (parsed.success) {
-				onViewChange(parsed.data);
-			}
+			forwardParsed(KanbanViewSchema, next, onViewChange);
 		},
 		[onViewChange],
 	);
@@ -216,28 +207,23 @@ export function KanbanToolbar({
 	);
 	const handlePriorityChange = React.useCallback(
 		(next: string): void => {
-			const parsed = PriorityChoiceSchema.safeParse(next);
-			if (parsed.success) {
-				onPriorityChange(parsed.data === ALL ? undefined : parsed.data);
-			}
+			forwardParsed(PriorityChoiceSchema, next, (choice): void => {
+				onPriorityChange(choice === ALL ? undefined : choice);
+			});
 		},
 		[onPriorityChange],
 	);
 	const handleTeamChange = React.useCallback(
 		(next: string): void => {
-			const parsed = TeamChoiceSchema.safeParse(next);
-			if (parsed.success) {
-				onTeamChange(parsed.data === ALL ? undefined : parsed.data);
-			}
+			forwardParsed(TeamChoiceSchema, next, (choice): void => {
+				onTeamChange(choice === ALL ? undefined : choice);
+			});
 		},
 		[onTeamChange],
 	);
 	const handleSortChange = React.useCallback(
 		(next: string): void => {
-			const parsed = KanbanSortSchema.safeParse(next);
-			if (parsed.success) {
-				onSortChange(parsed.data);
-			}
+			forwardParsed(KanbanSortSchema, next, onSortChange);
 		},
 		[onSortChange],
 	);

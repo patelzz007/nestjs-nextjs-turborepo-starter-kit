@@ -90,10 +90,6 @@ export class RoleAggregate {
 		return this.state.name;
 	}
 
-	public get isSystem(): boolean {
-		return this.state.isSystem;
-	}
-
 	public get isDeleted(): boolean {
 		return this.state.isDeleted;
 	}
@@ -110,9 +106,9 @@ export class RoleAggregate {
 		}
 	}
 
-	/** Whether `name` would rename the role (a rename must not collide with any role, deleted ones included). */
-	public isRenamedBy(revision: RoleRevision): boolean {
-		return revision.name !== undefined && revision.name !== this.state.name;
+	/** The new name when `revision` renames the role, otherwise null (a rename must not collide with any role, deleted ones included). */
+	public newNameIn(revision: RoleRevision): string | null {
+		return revision.name !== undefined && revision.name !== this.state.name ? revision.name : null;
 	}
 
 	public revise(revision: RoleRevision, now: EpochMs): void {

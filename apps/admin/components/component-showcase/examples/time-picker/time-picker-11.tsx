@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useState } from "react";
+import { itemAt } from "@workspace/shared";
 import { TimePicker, TimePickerPanel, type TimePickerHourCycle, type TimePickerI18nOverrides, type TimePickerPeriodPosition } from "@workspace/ui/components/time-picker";
 
 import { Card } from "@workspace/ui/components/card";
@@ -16,7 +17,7 @@ interface PickerLocale {
 	i18n?: TimePickerI18nOverrides;
 }
 
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const ARABIC_DIGITS: readonly string[] = ["٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩"];
 
 /* Module scope keeps each `i18n` object stable, so the picker merges it
    with the English defaults once, not on every render. English is the
@@ -94,7 +95,7 @@ const LOCALES: PickerLocale[] = [
 				formatSegment: (value) =>
 					String(value)
 						.padStart(2, "0")
-						.replace(/\d/g, (digit: string): string => ARABIC_DIGITS.at(Number(digit)) ?? digit),
+						.replace(/\d/g, (digit: string): string => itemAt(ARABIC_DIGITS, Number(digit), digit)),
 			},
 		},
 	},

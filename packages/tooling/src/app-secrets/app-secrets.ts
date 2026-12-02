@@ -184,7 +184,8 @@ export function mergeSecretsIntoEnv(
 	let emptyTenantMasterKeyIndex = -1;
 
 	for (let index = 0; index < lines.length; index += 1) {
-		const line = lines.at(index) ?? "";
+		// `index` stays inside the file's lines.
+		const line = [lines.at(index)].join("");
 		const [, key, rawValue = ""] = ENV_ASSIGNMENT_PATTERN.exec(line) ?? [];
 
 		if (key === TENANT_MASTER_KEY) {
@@ -209,15 +210,15 @@ export function mergeSecretsIntoEnv(
 
 		// Drop orphaned continuation lines of an old, line-wrapped openssl value.
 		let cursor = index + 1;
-		while (cursor < lines.length && !endsWrappedValue(lines.at(cursor) ?? "")) {
+		while (cursor < lines.length && !endsWrappedValue([lines.at(cursor)].join(""))) {
 			cursor += 1;
 		}
 		index = cursor - 1;
 	}
 
 	const keyRings: Record<string, { addedVersion: number; keptVersions: number[] }> = {};
-	for (const { variable } of KEY_RINGS) {
-		const existing = rings.get(variable) ?? { ring: new Map<number, string>(), lineIndex: -1 };
+	// Every ring variable has an entry (an empty ring when the file lacks it), in KEY_RINGS order.
+	for (const [variable, existing] of rings) {
 		const appended = appendKeyRingVersion(existing.ring, generatedKey(values.keyRingKeys, variable));
 		const ringLine = `${variable}='${appended.serialized}'`;
 		if (existing.lineIndex === -1) {

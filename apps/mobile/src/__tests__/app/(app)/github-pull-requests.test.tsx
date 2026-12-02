@@ -8,6 +8,7 @@ import type { DataValue } from "@workspace/shared";
 import { dynamic, fail, ok, stubApi, type StubResponse, type StubRoute } from "../../../../test/api-stub";
 import { createTestRuntime, type RenderedApp, renderInApp, TEST_API_URL } from "../../../../test/app-harness";
 import {
+	GITHUB_COMMIT_PATCH,
 	githubAccountLinkedJson,
 	githubCommentJson,
 	githubCommitDetailJson,
@@ -21,8 +22,10 @@ import {
 	userJson,
 } from "../../../../test/fixtures";
 import * as fileSystem from "../../../../test/expo-file-system-fake";
+import { GENERIC_ERROR_MESSAGE } from "../../../lib/error-messages";
 import * as imagePicker from "../../../../test/expo-image-picker-fake";
 import { testAccessToken } from "../../../../test/jwt";
+import { pullToRefresh } from "../../../../test/pull-to-refresh";
 import * as ProfileLayoutModule from "../../../app/(app)/profile/_layout";
 import GithubAccountRoute from "../../../app/(app)/profile/github-account";
 import ProfileScreen from "../../../app/(app)/profile/index";
@@ -35,11 +38,14 @@ import {
 	COMMENT_POSTED_MESSAGE,
 	EDIT_HISTORY_TITLE,
 	GITHUB_NEW_TOKEN_URL,
+	INVALID_PULL_REQUEST_COMMIT_LINK_MESSAGE,
 	INVALID_PULL_REQUEST_LINK_MESSAGE,
 	LIVE_UPDATES_ON_DETAIL,
 	MORE_THREADS_ON_GITHUB,
 	NO_PULL_REQUESTS_MESSAGE,
+	OPEN_GITHUB_FAILED_MESSAGE,
 	OWN_PULL_REQUEST_REVIEW_NOTE,
+	REMOVED_VERSION_MESSAGE,
 	REVIEW_SUBMITTED_MESSAGE,
 	TOKEN_LINKED_MESSAGE,
 	TOKEN_UNLINKED_MESSAGE,
@@ -139,6 +145,17 @@ describe("GitHub pull requests: the list", () => {
 
 		expect(await screen.findByTestId("github-token-field")).toBeOnTheScreen();
 	});
+
+	it("offers a retry when the list cannot be loaded for another reason", async () => {
+		const api = stubApi({ [LIST]: fail(403, "FORBIDDEN", "You can't list these pull requests.") });
+		await renderSignedIn("/profile/pull-requests");
+
+		expect(await screen.findByText("You can't list these pull requests.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+		await waitFor(() => {
+			expect(api.callsTo(LIST).length).toBeGreaterThan(1);
+		});
+	});
 });
 
 describe("GitHub pull requests: one pull request", () => {
@@ -180,6 +197,158 @@ describe("GitHub pull requests: one pull request", () => {
 		expect(await sheet.findByText("Adds a screen.")).toBeOnTheScreen();
 		expect(sheet.getByText(/\(original\)$/)).toBeOnTheScreen();
 		expect(api.callsTo("GET /github/content-edits/PR_kwDOtest42")).toHaveLength(1);
+	});
+
+	it("shows a review's line comments with their file and hunk, and no summary card for a review without one", async () => {
+		const lineComment = { ...githubCommentJson("RC_line", "Why two?"), path: "src/app.ts", line: 2, originalLine: 2, diffHunk: GITHUB_COMMIT_PATCH };
+		const review = { ...githubCommentJson("PRR_1", "  "), state: "commented", submittedAt: null, comments: [lineComment], commentCount: 1 };
+		stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson({ timeline: { items: [{ type: "review", review }], nextCursor: null } })) });
+		await renderSignedIn(PULL_URL);
+
+		const entry = within(await screen.findByTestId("review-PRR_1"));
+		expect(entry.getByText("src/app.ts")).toBeOnTheScreen();
+		expect(entry.getByText("Why two?")).toBeOnTheScreen();
+		expect(entry.queryByText("left a review")).toBeNull();
+	});
+
+	it("marks a removed version in the edit history, and offers a retry when the history cannot load", async () => {
+		let attempts = 0;
+		const api = stubApi({
+			[`GET ${PULL}`]: ok(githubPullRequestDetailJson()),
+			"GET /github/content-edits/PR_kwDOtest42": dynamic((): StubResponse => {
+				attempts += 1;
+				return attempts === 1
+					? fail(403, "FORBIDDEN", "This history is not yours to read.")
+					: ok({ edits: [{ editedAt: 1_791_500_000_000, editor: null, body: null }], totalCount: 3 });
+			}),
+		});
+		await renderSignedIn(PULL_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Edited: octocat's text" }));
+		const sheet = within(await screen.findByTestId("edit-history-sheet"));
+		expect(await sheet.findByText("This history is not yours to read.")).toBeOnTheScreen();
+
+		await fireEvent.press(sheet.getByRole("button", { name: "Try again" }));
+		expect(await sheet.findByText(REMOVED_VERSION_MESSAGE)).toBeOnTheScreen();
+		expect(sheet.queryByText(/\(original\)$/)).toBeNull();
+		expect(api.callsTo("GET /github/content-edits/PR_kwDOtest42")).toHaveLength(2);
+	});
+
+	it("offers a retry when the pull request cannot be loaded, and loads it again", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: fail(403, "FORBIDDEN", "You can't see this pull request.") });
+		await renderSignedIn(PULL_URL);
+
+		expect(await screen.findByText("You can't see this pull request.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		await waitFor(() => {
+			expect(api.callsTo(`GET ${PULL}`).length).toBeGreaterThan(1);
+		});
+	});
+
+	it("offers to link a token when the pull request needs one", async () => {
+		stubApi({ [`GET ${PULL}`]: fail(409, "GITHUB_ACCOUNT_NOT_LINKED", "Link your GitHub token first."), "GET /github/account": ok({ status: "unlinked" }) });
+		const app = await renderSignedIn(PULL_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Link a token" }));
+
+		expect(await screen.findByTestId("github-token-field")).toBeOnTheScreen();
+		expect(app.pathnameWithParams()).toBe("/profile/github-account");
+	});
+
+	it("opens the pull request on GitHub, and says so when the browser cannot", async () => {
+		stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson()) });
+		const openURL = jest.spyOn(Linking, "openURL").mockRejectedValueOnce(new Error("No browser")).mockResolvedValue(undefined);
+		await renderSignedIn(PULL_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: "View on GitHub" }));
+		expect(await screen.findByText(OPEN_GITHUB_FAILED_MESSAGE)).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "View on GitHub" }));
+
+		await waitFor(() => {
+			expect(screen.queryByText(OPEN_GITHUB_FAILED_MESSAGE)).toBeNull();
+		});
+		expect(openURL).toHaveBeenCalledTimes(2);
+	});
+
+	it("offers a retry for a page of the conversation that cannot be read", async () => {
+		const api = stubApi({
+			[`GET ${PULL}`]: ok(
+				githubPullRequestDetailJson({ timeline: { items: [{ type: "comment", comment: githubCommentJson("IC_first", "First comment.") }], nextCursor: "timeline-2" } }),
+			),
+			[`GET ${PULL}/timeline?cursor=timeline-2`]: fail(403, "FORBIDDEN", "This page is not yours to read."),
+		});
+		await renderSignedIn(PULL_URL);
+		await screen.findByText("First comment.");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+		expect(await screen.findByText("This page is not yours to read.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		await waitFor(() => {
+			expect(api.callsTo(`GET ${PULL}/timeline?cursor=timeline-2`).length).toBeGreaterThan(1);
+		});
+	});
+
+	it("leaves out the labels and reviewers when there are none, and names a deleted author as GitHub does", async () => {
+		stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson({ labels: [], requestedReviewers: [], author: null })) });
+		await renderSignedIn(PULL_URL);
+
+		expect(await screen.findByRole("header", { name: "Add the login screen" })).toBeOnTheScreen();
+		expect(screen.queryByLabelText("Label bug")).toBeNull();
+		expect(screen.queryByLabelText("Review requested from monalisa")).toBeNull();
+	});
+
+	it("shows the labels without requested reviewers, and an event GitHub gave no detail for", async () => {
+		stubApi({
+			[`GET ${PULL}`]: ok(
+				githubPullRequestDetailJson({
+					requestedReviewers: [],
+					timeline: {
+						items: [{ type: "event", kind: "reviewRequested", actor: { login: "octocat", avatarUrl: null }, createdAt: 1_791_500_000_000, detail: null }],
+						nextCursor: null,
+					},
+				}),
+			),
+		});
+		await renderSignedIn(PULL_URL);
+
+		expect(await screen.findByLabelText("Label bug")).toBeOnTheScreen();
+		expect(screen.queryByLabelText("Review requested from monalisa")).toBeNull();
+		expect(screen.getByLabelText(/^octocat requested a review \d+ days ago$/)).toBeOnTheScreen();
+	});
+
+	it("shows the requested reviewers without labels, and the linked account beside the comment box", async () => {
+		stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson({ labels: [] })), "GET /github/account": ok(githubAccountLinkedJson()) });
+		await renderSignedIn(PULL_URL);
+
+		expect(await screen.findByLabelText("Review requested from monalisa")).toBeOnTheScreen();
+		expect(screen.queryByLabelText("Label bug")).toBeNull();
+	});
+
+	it("reads page after page of the conversation, and closes an edit history", async () => {
+		stubApi({
+			[`GET ${PULL}`]: ok(
+				githubPullRequestDetailJson({ timeline: { items: [{ type: "comment", comment: githubCommentJson("IC_first", "First comment.") }], nextCursor: "timeline-2" } }),
+			),
+			[`GET ${PULL}/timeline?cursor=timeline-2`]: ok({ items: [{ type: "comment", comment: githubCommentJson("IC_second", "Second comment.") }], nextCursor: "timeline-3" }),
+			[`GET ${PULL}/timeline?cursor=timeline-3`]: ok({ items: [{ type: "comment", comment: githubCommentJson("IC_third", "Third comment.") }], nextCursor: null }),
+			"GET /github/content-edits/PR_kwDOtest42": ok({ edits: [], totalCount: 0 }),
+		});
+		await renderSignedIn(PULL_URL);
+		await screen.findByText("First comment.");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+		await screen.findByText("Second comment.");
+		await fireEvent.press(screen.getByRole("button", { name: "Load more" }));
+		expect(await screen.findByText("Third comment.")).toBeOnTheScreen();
+
+		await fireEvent.press(screen.getByRole("button", { name: "Edited: octocat's text" }));
+		await screen.findByTestId("edit-history-sheet");
+		await fireEvent.press(within(screen.getByTestId("edit-history-sheet")).getByRole("button", { name: /close/iu, includeHiddenElements: true }));
+		await waitFor(() => {
+			expect(screen.queryByTestId("edit-history-sheet")).toBeNull();
+		});
 	});
 
 	it("reads more of the conversation on request", async () => {
@@ -327,6 +496,31 @@ describe("GitHub pull requests: one pull request", () => {
 		expect(await sheet.findByText("GitHub refused this: Head branch was modified. Review and try the merge again.")).toBeOnTheScreen();
 	});
 
+	it("keeps a fork's branch, starts from the first method allowed, refuses a title GitHub would not take, and says when the branch could not be deleted", async () => {
+		const MERGE = `POST ${PULL}/merge`;
+		const api = stubApi({
+			[`GET ${PULL}`]: ok(githubPullRequestDetailJson()),
+			[`GET ${PULL}/status`]: ok(githubPullRequestStatusJson({}, { methods: ["merge"], defaultMethod: null, canDeleteHeadBranch: false })),
+			[MERGE]: ok({ sha: "f".repeat(40), branch: { outcome: "failed", reason: "it is protected" } }, 201),
+		});
+		await renderSignedIn(PULL_URL);
+		await fireEvent.press(await screen.findByRole("button", { name: "Merge pull request" }));
+		const sheet = within(screen.getByTestId("pull-request-merge-sheet"));
+
+		expect(sheet.getByRole("radio", { name: "Create a merge commit" })).toBeChecked();
+		expect(sheet.getByText("The branch feature/login is in a fork, so it stays.")).toBeOnTheScreen();
+		await fireEvent.changeText(sheet.getByTestId("pull-request-merge-title"), "x".repeat(300));
+		await fireEvent.press(sheet.getByRole("button", { name: "Confirm merge" }));
+		expect(await sheet.findByRole("alert")).toBeOnTheScreen();
+		expect(api.callsTo(MERGE)).toHaveLength(0);
+
+		await fireEvent.changeText(sheet.getByTestId("pull-request-merge-title"), "Merge the login screen");
+		await fireEvent.press(sheet.getByRole("button", { name: "Confirm merge" }));
+
+		expect(await screen.findByText("The branch was kept: it is protected")).toBeOnTheScreen();
+		expect(JSON.parse(api.callsTo(MERGE).at(0)?.body ?? "{}")).toMatchObject({ method: "merge", deleteBranch: false });
+	});
+
 	it("shows no merge box once the pull request is merged", async () => {
 		stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson({ state: "merged", mergedAt: 1_791_504_000_000, closedAt: 1_791_504_000_000 })) });
 		await renderSignedIn(PULL_URL);
@@ -387,6 +581,13 @@ describe("GitHub pull requests: one pull request", () => {
 
 		expect(await screen.findByText(INVALID_PULL_REQUEST_LINK_MESSAGE)).toBeOnTheScreen();
 	});
+
+	it("says so when the link names no commit of the pull request", async () => {
+		stubApi({});
+		await renderSignedIn("/profile/pull-request-commit?owner=octo-org&repository=hello-world&number=42&sha=not-a-sha");
+
+		expect(await screen.findByText(INVALID_PULL_REQUEST_COMMIT_LINK_MESSAGE)).toBeOnTheScreen();
+	});
 });
 
 describe("GitHub pull requests: changed files", () => {
@@ -412,6 +613,60 @@ describe("GitHub pull requests: changed files", () => {
 		expect(order).toEqual(["const b = 2;", "Why two? (T_current)", "const c = 3;"]);
 	});
 
+	it("lists the comments of a file GitHub shows no diff for under its note, and opens and closes their edit history", async () => {
+		stubApi({
+			[`GET ${PULL}/files?page=1`]: ok({
+				files: [{ path: "src/app.ts", previousPath: null, status: "modified", additions: 2, deletions: 1, diff: { kind: "unavailable" } }],
+				nextPage: null,
+				headSha: "a".repeat(40),
+			}),
+			[`GET ${PULL}/review-threads`]: ok({
+				threads: [
+					githubReviewThreadJson("T_edited", {
+						comments: [
+							{ ...githubCommentJson("RC_T_edited", "Why two? (T_edited)", { lastEditedAt: 1_791_500_000_000 }), path: "src/app.ts", line: 2, originalLine: 2, diffHunk: "" },
+						],
+					}),
+				],
+				truncated: false,
+			}),
+			"GET /github/content-edits/RC_T_edited": ok({ edits: [], totalCount: 0 }),
+		});
+		await renderSignedIn(FILES_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: /^src\/app\.ts\. Modified/ }));
+		expect(await screen.findByText("Why two? (T_edited)")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Edited: hubot's text" }));
+		expect(await screen.findByTestId("edit-history-sheet")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: `Close ${EDIT_HISTORY_TITLE.toLowerCase()}` }));
+		await waitFor(() => {
+			expect(screen.queryByTestId("edit-history-sheet")).not.toBeOnTheScreen();
+		});
+	});
+
+	it("lists a comment on a line the diff no longer shows after the diff", async () => {
+		stubApi({
+			[`GET ${PULL}/files?page=1`]: ok(githubPullRequestFilesJson()),
+			[`GET ${PULL}/review-threads`]: ok({ threads: [githubReviewThreadJson("T_far", { line: 90 })], truncated: false }),
+		});
+		await renderSignedIn(FILES_URL);
+
+		expect(await screen.findByText("Why two? (T_far)")).toBeOnTheScreen();
+		const order = screen.getAllByText(/^(export default a;|Why two\? \(T_far\))$/).map((node): string => z.string().parse(node.props.children));
+		expect(order).toEqual(["export default a;", "Why two? (T_far)"]);
+	});
+
+	it("still shows the files when their line comments cannot be loaded", async () => {
+		stubApi({
+			[`GET ${PULL}/files?page=1`]: ok(githubPullRequestFilesJson()),
+			[`GET ${PULL}/review-threads`]: fail(403, "FORBIDDEN", "These comments are not yours to read."),
+		});
+		await renderSignedIn(FILES_URL);
+
+		expect(await screen.findByText("These comments are not yours to read.")).toBeOnTheScreen();
+		expect(screen.getByRole("button", { name: /^src\/app\.ts\. Modified/u })).toBeOnTheScreen();
+	});
+
 	it("says when the pull request has more line comments than shown", async () => {
 		stubApi({ [`GET ${PULL}/files?page=1`]: ok(githubPullRequestFilesJson()), [`GET ${PULL}/review-threads`]: ok({ threads: [], truncated: true }) });
 		await renderSignedIn(FILES_URL);
@@ -430,6 +685,135 @@ describe("GitHub pull requests: changed files", () => {
 		await fireEvent.press(await screen.findByRole("button", { name: "Load more files" }));
 
 		expect(await screen.findByRole("button", { name: /^src\/b\.ts\./ })).toBeOnTheScreen();
+	});
+});
+
+describe("GitHub pull requests: changed files at their edges", () => {
+	const FILES_URL = "/profile/pull-request-files?owner=octo-org&repository=hello-world&number=42";
+
+	it("offers a retry when the files cannot be read, and says when there are none", async () => {
+		let attempts = 0;
+		const api = stubApi({
+			[`GET ${PULL}/files?page=1`]: dynamic((): StubResponse => {
+				attempts += 1;
+				return attempts === 1 ? fail(403, "FORBIDDEN", "These files are not yours to read.") : ok({ files: [], nextPage: null, headSha: "a".repeat(40) });
+			}),
+			[`GET ${PULL}/review-threads`]: ok({ threads: [], truncated: false }),
+		});
+		await renderSignedIn(FILES_URL);
+
+		expect(await screen.findByText("These files are not yours to read.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("This pull request doesn't change any files.")).toBeOnTheScreen();
+		expect(api.callsTo(`GET ${PULL}/files?page=1`)).toHaveLength(2);
+	});
+
+	it("folds a file away and back", async () => {
+		stubApi({ [`GET ${PULL}/files?page=1`]: ok(githubPullRequestFilesJson()), [`GET ${PULL}/review-threads`]: ok({ threads: [], truncated: false }) });
+		await renderSignedIn(FILES_URL);
+		const file = await screen.findByRole("button", { name: /^src\/app\.ts\./ });
+		expect(file).toBeExpanded();
+
+		await fireEvent.press(file);
+		expect(screen.getByRole("button", { name: /^src\/app\.ts\./ })).not.toBeExpanded();
+		await fireEvent.press(screen.getByRole("button", { name: /^src\/app\.ts\./ }));
+		expect(screen.getByRole("button", { name: /^src\/app\.ts\./ })).toBeExpanded();
+	});
+});
+
+describe("GitHub pull requests: commits at their edges", () => {
+	const COMMITS_URL = "/profile/pull-request-commits?owner=octo-org&repository=hello-world&number=42";
+
+	it("offers a retry when the commits cannot be read, and says when there are none", async () => {
+		let attempts = 0;
+		const api = stubApi({
+			[`GET ${PULL}/commits`]: dynamic((): StubResponse => {
+				attempts += 1;
+				return attempts === 1 ? fail(403, "FORBIDDEN", "These commits are not yours to read.") : ok({ items: [], nextCursor: null, totalCount: 0 });
+			}),
+		});
+		await renderSignedIn(COMMITS_URL);
+
+		expect(await screen.findByText("These commits are not yours to read.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("This pull request has no commits.")).toBeOnTheScreen();
+		expect(api.callsTo(`GET ${PULL}/commits`)).toHaveLength(2);
+	});
+
+	it("reads the next page of commits on request", async () => {
+		stubApi({
+			[`GET ${PULL}/commits`]: ok({ items: [githubCommitJson({ index: 1, headline: "feat: login form" })], nextCursor: "commits-2", totalCount: 2 }),
+			[`GET ${PULL}/commits?cursor=commits-2`]: ok({ items: [githubCommitJson({ index: 2, headline: "fix: typo" })], nextCursor: null, totalCount: 2 }),
+		});
+		await renderSignedIn(COMMITS_URL);
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Load more" }));
+
+		expect(await screen.findByText("fix: typo")).toBeOnTheScreen();
+		expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+	});
+
+	it("starts over from the first page when pulled to refresh", async () => {
+		const api = stubApi({
+			[`GET ${PULL}/commits`]: ok({ items: [githubCommitJson({ index: 1, headline: "feat: login form" })], nextCursor: "commits-2", totalCount: 2 }),
+			[`GET ${PULL}/commits?cursor=commits-2`]: ok({ items: [githubCommitJson({ index: 2, headline: "fix: typo" })], nextCursor: null, totalCount: 2 }),
+		});
+		await renderSignedIn(COMMITS_URL);
+		await fireEvent.press(await screen.findByRole("button", { name: "Load more" }));
+		await screen.findByText("fix: typo");
+
+		await pullToRefresh("pull-request-commits");
+
+		await waitFor(() => {
+			expect(screen.queryByText("fix: typo")).toBeNull();
+		});
+		expect(api.callsTo(`GET ${PULL}/commits`).length).toBeGreaterThan(1);
+	});
+});
+
+describe("GitHub pull requests: pulled to refresh", () => {
+	it("reads the list again", async () => {
+		const api = stubApi({ [LIST]: ok(githubPullRequestPageJson([githubPullRequestJson(42)])) });
+		await renderSignedIn("/profile/pull-requests");
+		await screen.findByRole("button", { name: /#42/ });
+
+		await pullToRefresh("pull-requests");
+
+		await waitFor(() => {
+			expect(api.callsTo(LIST).length).toBeGreaterThan(1);
+		});
+	});
+
+	it("reads the pull request again", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: ok(githubPullRequestDetailJson()) });
+		await renderSignedIn(PULL_URL);
+		await screen.findByRole("header", { name: "Add the login screen" });
+
+		await pullToRefresh("pull-request");
+
+		await waitFor(() => {
+			expect(api.callsTo(`GET ${PULL}`).length).toBeGreaterThan(1);
+		});
+	});
+
+	it("reads the changed files again from their first page", async () => {
+		const api = stubApi({
+			[`GET ${PULL}/files?page=1`]: ok(githubPullRequestFilesJson(2)),
+			[`GET ${PULL}/files?page=2`]: ok(githubPullRequestFilesJson(null, "src/b.ts")),
+			[`GET ${PULL}/review-threads`]: ok({ threads: [], truncated: false }),
+		});
+		await renderSignedIn("/profile/pull-request-files?owner=octo-org&repository=hello-world&number=42");
+		await fireEvent.press(await screen.findByRole("button", { name: "Load more files" }));
+		await screen.findByRole("button", { name: /^src\/b\.ts\./ });
+
+		await pullToRefresh("pull-request-files");
+
+		await waitFor(() => {
+			expect(screen.queryByRole("button", { name: /^src\/b\.ts\./ })).toBeNull();
+		});
+		expect(api.callsTo(`GET ${PULL}/files?page=1`).length).toBeGreaterThan(1);
 	});
 });
 
@@ -753,6 +1137,25 @@ describe("GitHub pull requests: pictures in comments", () => {
 		expect(api.callsTo(`POST /files/${FILE_ID}/complete`)).toHaveLength(0);
 	});
 
+	it("says why storage refused a picture inside Review changes too, and keeps the summary written there", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes() });
+		fileSystem.putFile(PHOTO.uri, new Uint8Array([1, 2, 3, 4]));
+		fileSystem.answerUploadsWith(403);
+		imagePicker.pickNext(PHOTO);
+		await renderSignedIn(PULL_URL);
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/me").length).toBeGreaterThan(0);
+		});
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Review changes" }));
+		const sheet = within(await screen.findByTestId("pull-request-review-sheet"));
+		await fireEvent.changeText(sheet.getByLabelText("Summary"), "Looks good");
+		await fireEvent.press(sheet.getByRole("button", { name: "Add a picture" }));
+
+		expect(await sheet.findByText("Storage refused the upload (HTTP 403). Try again.")).toBeOnTheScreen();
+		expect(sheet.getByLabelText("Summary")).toHaveProp("value", "Looks good");
+	});
+
 	it("takes the placeholder out and names the missing permission when the token may not commit to the repository", async () => {
 		const message = 'Your GitHub token can\'t write to octo-org/hello-world. Give it "Contents: Read and write" access to that repository on GitHub, then try again.';
 		stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes(), [`POST ${PULL}/pictures`]: fail(409, "GITHUB_WRITE_REJECTED", message) });
@@ -770,6 +1173,22 @@ describe("GitHub pull requests: pictures in comments", () => {
 		expect(screen.getByTestId("pull-request-comment-field")).toHaveProp("value", "Here it is:");
 	});
 
+	it("says something went wrong when the photo library itself fails to open, and changes nothing in the comment", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes() });
+		imagePicker.failNext(new Error("photo library unavailable"));
+		await renderSignedIn(PULL_URL);
+		await fireEvent.changeText(await screen.findByTestId("pull-request-comment-field"), "Here it is:");
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/me").length).toBeGreaterThan(0);
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Add a picture" }));
+
+		expect(await screen.findByText(GENERIC_ERROR_MESSAGE)).toBeOnTheScreen();
+		expect(screen.getByTestId("pull-request-comment-field")).toHaveProp("value", "Here it is:");
+		expect(api.callsTo("POST /files/upload-url")).toHaveLength(0);
+	});
+
 	it("refuses a picture of another type before uploading anything", async () => {
 		const api = stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes() });
 		imagePicker.pickNext({ ...PHOTO, fileName: "shot.heic", mimeType: "image/heic" });
@@ -783,6 +1202,50 @@ describe("GitHub pull requests: pictures in comments", () => {
 
 		expect(await screen.findByText("Attach a JPEG, PNG or WebP picture.")).toBeOnTheScreen();
 		expect(api.callsTo("POST /files/upload-url")).toHaveLength(0);
+	});
+
+	it("refuses a picture the library describes with no name or type", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes() });
+		imagePicker.pickNext({ uri: PHOTO.uri, width: PHOTO.width, height: PHOTO.height });
+		await renderSignedIn(PULL_URL);
+		await screen.findByTestId("pull-request-comment-field");
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/me").length).toBeGreaterThan(0);
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Add a picture" }));
+
+		expect(await screen.findByText("Attach a JPEG, PNG or WebP picture.")).toBeOnTheScreen();
+		expect(api.callsTo("POST /files/upload-url")).toHaveLength(0);
+	});
+
+	it("does nothing when the library is closed without a choice", async () => {
+		const api = stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), ...uploadRoutes() });
+		await renderSignedIn(PULL_URL);
+		await fireEvent.changeText(await screen.findByTestId("pull-request-comment-field"), "Here it is:");
+		await waitFor(() => {
+			expect(api.callsTo("GET /auth/me").length).toBeGreaterThan(0);
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Add a picture" }));
+
+		await waitFor(() => {
+			expect(imagePicker.openings()).toHaveLength(1);
+		});
+		expect(screen.getByTestId("pull-request-comment-field")).toHaveProp("value", "Here it is:");
+		expect(api.callsTo("POST /files/upload-url")).toHaveLength(0);
+	});
+
+	it("asks to wait while the account is still loading", async () => {
+		stubApi({ [`GET ${PULL}`]: ok(REVIEWER_VIEW_FOR_PICTURES), "GET /auth/me": fail(403, "FORBIDDEN", "Not yet") });
+		imagePicker.pickNext(PHOTO);
+		await renderSignedIn(PULL_URL);
+		await screen.findByTestId("pull-request-comment-field");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Add a picture" }));
+
+		expect(await screen.findByText("Your account is still loading. Try again in a moment.")).toBeOnTheScreen();
+		expect(imagePicker.openings()).toHaveLength(0);
 	});
 });
 
@@ -946,6 +1409,29 @@ describe("GitHub pull requests: live updates", () => {
 			expect(api.callsTo(`GET ${PULL}`)).toHaveLength(2);
 		});
 	});
+
+	it("reloads after a resync, ignores a keep-alive, and says why the server refuses to turn updates off", async () => {
+		const api = stubApi({
+			[`GET ${PULL}`]: ok(githubPullRequestDetailJson()),
+			[LIVE]: ok({ status: "enabled", enabledAt: 1 }),
+			"DELETE /github/live-updates/octo-org/hello-world": fail(403, "FORBIDDEN", "Only the repository's admins can turn this off."),
+		});
+		const stream = openLiveStream();
+		await renderSignedIn(PULL_URL);
+		await screen.findByLabelText(`Live updates on. ${LIVE_UPDATES_ON_DETAIL}`);
+		await waitFor(() => {
+			expect(stream.urls()).toHaveLength(1);
+		});
+
+		stream.push("event: ping\ndata: \n\n");
+		stream.push("event: resync\ndata: {}\n\n");
+		await waitFor(() => {
+			expect(api.callsTo(`GET ${PULL}`)).toHaveLength(2);
+		});
+
+		await fireEvent.press(screen.getByRole("button", { name: "Turn live updates off" }));
+		expect(await screen.findByText("Only the repository's admins can turn this off.")).toBeOnTheScreen();
+	});
 });
 
 describe("GitHub pull requests: the token", () => {
@@ -995,6 +1481,50 @@ describe("GitHub pull requests: the token", () => {
 		await waitFor(() => {
 			expect(screen.queryByRole("button", { name: "Remove token" })).toBeNull();
 		});
+	});
+
+	it("keeps the token when removing it is cancelled, and says why when the server refuses", async () => {
+		const api = stubApi({ "GET /github/account": ok(githubAccountLinkedJson()), "DELETE /github/account": fail(403, "FORBIDDEN", "You can't remove this token.") });
+		await renderSignedIn("/profile/github-account");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Remove token" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Keep" }));
+		await waitFor(() => {
+			expect(screen.queryByText("Remove your GitHub token?")).toBeNull();
+		});
+		await fireEvent.press(screen.getByRole("button", { name: "Remove token" }));
+		await fireEvent.press(await screen.findByRole("button", { name: "Remove" }));
+
+		expect(await screen.findByText("You can't remove this token.")).toBeOnTheScreen();
+		expect(api.callsTo("DELETE /github/account")).toHaveLength(1);
+	});
+
+	it("says pull requests are off on this server, and offers a retry when the token cannot be read", async () => {
+		let reads = 0;
+		stubApi({
+			"GET /github/account": dynamic((): ReturnType<typeof ok> => {
+				reads += 1;
+				return reads === 1 ? fail(403, "FORBIDDEN", "Not allowed right now.") : ok({ status: "off" });
+			}),
+		});
+		await renderSignedIn("/profile/github-account");
+
+		expect(await screen.findByText("Not allowed right now.")).toBeOnTheScreen();
+		await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+
+		expect(await screen.findByText("Pull requests are not set up on this server.")).toBeOnTheScreen();
+		expect(screen.queryByTestId("github-token-field")).toBeNull();
+	});
+
+	it("says so when GitHub's token page cannot be opened", async () => {
+		jest.spyOn(Linking, "openURL").mockRejectedValueOnce(new Error("No browser"));
+		stubApi({ "GET /github/account": ok({ status: "unlinked" }) });
+		await renderSignedIn("/profile/github-account");
+
+		await fireEvent.press(await screen.findByRole("button", { name: "Create a token on GitHub" }));
+
+		expect(await screen.findByText("Couldn't open GitHub. Create the token on github.com and paste it here.")).toBeOnTheScreen();
+		expect(screen.getByText("Link a token")).toBeOnTheScreen();
 	});
 
 	it("says when GitHub stopped accepting the token, and opens GitHub's token page", async () => {

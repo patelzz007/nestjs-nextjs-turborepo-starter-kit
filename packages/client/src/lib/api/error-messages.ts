@@ -79,10 +79,6 @@ const GENERIC_MESSAGE = "Something went wrong. Please try again.";
 
 const NonEmptyStringSchema = z.string().min(1);
 
-const ErrorWithMessageSchema = z.object({
-	message: NonEmptyStringSchema,
-});
-
 /**
  * Normalize a thrown value into a `string | null` message:
  * - plain string → itself
@@ -99,17 +95,10 @@ export function extractAuthErrorMessage(error: CaughtValue): string | null {
 		return NonEmptyStringSchema.safeParse(error.message).data ?? null;
 	}
 
+	// The API error body's shape is just `{ message: string }` plus optional fields, so it also reads the message of
+	// any other value that carries one (a `TypeError`); a value without a string message has none.
 	const apiBody = ApiErrorBodySchema.safeParse(error);
-	if (apiBody.success) {
-		return apiBody.data.message;
-	}
-
-	const withMessage = ErrorWithMessageSchema.safeParse(error);
-	if (withMessage.success) {
-		return withMessage.data.message;
-	}
-
-	return null;
+	return apiBody.success ? apiBody.data.message : null;
 }
 
 /**

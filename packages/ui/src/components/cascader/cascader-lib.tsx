@@ -1,3 +1,4 @@
+import { mapValue } from "@workspace/shared";
 import type {
 	CascaderCollapse,
 	CascaderFlatNode,
@@ -154,7 +155,17 @@ export function getCascaderMoreParent(node: CascaderNodeBase): string | null {
 	if (!isCascaderMoreNode(node)) {
 		return null;
 	}
+	return cascaderMoreParentKey(node);
+}
+
+/** The level key of a node `isCascaderMoreNode` accepts: its value past the paging prefix. */
+export function cascaderMoreParentKey(node: CascaderNodeBase): string {
 	return node.value.slice(CASCADER_MORE_PREFIX.length);
+}
+
+/** How many rows a paging pseudo-node's level had loaded; 0 for a node that carries no count. */
+export function cascaderMoreLoadedCount(node: CascaderNodeBase): number {
+	return node.count ?? 0;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -310,16 +321,14 @@ export function mergeCascaderIndex<TNode extends CascaderTreeNode<TNode>>(
 		}
 	}
 
-	const roots = childrenOf.get(CASCADER_ROOT_KEY) ?? [];
+	const roots: readonly TNode[] = mapValue(childrenOf, CASCADER_ROOT_KEY, []);
 
-	// Depth first over the MERGED tree, so `all` keeps document order.
+	// Depth first over the MERGED tree, so `all` keeps document order. No revisit guard: both builders append a value to
+	// `childrenOf` only the first time `byValue` meets it, so every value sits in ONE bucket and the walk is a forest.
 	const all: TNode[] = [];
 	const visited = new Set<string>();
 	const walk = (nodes: readonly TNode[]): void => {
 		for (const node of nodes) {
-			if (visited.has(node.value)) {
-				continue;
-			}
 			visited.add(node.value);
 			all.push(node);
 			const children = childrenOf.get(node.value);
@@ -361,12 +370,10 @@ export function getCascaderListedValues(index: CascaderIndex): ReadonlySet<strin
 	if (cached !== undefined) {
 		return cached;
 	}
+	// No revisit guard: every value sits in one `childrenOf` bucket (see `mergeCascaderIndex`), so the walk is a forest.
 	const seen = new Set<string>();
 	const walk = (nodes: readonly CascaderNodeBase[]): void => {
 		for (const node of nodes) {
-			if (seen.has(node.value)) {
-				continue;
-			}
 			seen.add(node.value);
 			const children = index.childrenOf.get(node.value);
 			if (children !== undefined && children.length > 0) {
@@ -638,11 +645,8 @@ export function collapseCascaderPath<TNode extends CascaderNodeBase>(path: reado
 	const head = path.slice(0, 1);
 	const tailCount = maxSegments - 1;
 	const tail = path.slice(path.length - tailCount);
+	// The path is longer than `maxSegments` here, so at least one node between the root and the tail is hidden.
 	const hidden = path.slice(1, path.length - tailCount);
-
-	if (hidden.length === 0) {
-		return toNodeSegments(path);
-	}
 
 	return [...toNodeSegments(head), { type: "ellipsis", hidden }, ...toNodeSegments(tail)];
 }
@@ -678,14 +682,9 @@ function getSelectionChildren(index: CascaderIndex): ReadonlyMap<string, readonl
 
 /** The known child nodes of `value`, for the selection walks. */
 function getSelectionChildNodes<TNode extends CascaderNodeBase>(index: CascaderIndex<TNode>, value: string): TNode[] {
-	const children: TNode[] = [];
-	for (const childValue of getSelectionChildren(index).get(value) ?? []) {
-		const child = index.byValue.get(childValue);
-		if (child !== undefined) {
-			children.push(child);
-		}
-	}
-	return children;
+	// The child values come from `byValue` itself (see `getSelectionChildren`), so every one resolves.
+	const childValues: readonly string[] = mapValue(getSelectionChildren(index), value, []);
+	return childValues.map((childValue: string): TNode | undefined => index.byValue.get(childValue)).filter((child: TNode | undefined): child is TNode => child !== undefined);
 }
 
 /**
@@ -926,7 +925,7 @@ export function findCascaderDataIssues<TNode extends CascaderTreeNode<TNode>>(
 					break;
 				}
 				walked.add(cursor);
-				cursor = parentOf.get(cursor) ?? null;
+				cursor = mapValue(parentOf, cursor, null);
 			}
 		}
 	}

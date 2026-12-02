@@ -101,6 +101,13 @@ class CyclicCommand extends Command<string> {
 	public self: CyclicCommand | null = null;
 }
 
+/** A command whose `toJSON` answers nothing, so `JSON.stringify` returns `undefined` instead of text. */
+class VanishingCommand extends Command<string> {
+	public toJSON(): undefined {
+		return undefined;
+	}
+}
+
 interface Harness {
 	readonly dispatcher: SystemCommandDispatcher;
 	readonly audit: RecordingAudit;
@@ -212,5 +219,9 @@ describe("commandInput", () => {
 		command.self = command;
 
 		expect(commandInput(command)).toEqual(UNSERIALIZABLE_COMMAND_INPUT);
+	});
+
+	it("records a command that serializes to nothing as unserializable instead of throwing", () => {
+		expect(commandInput(new VanishingCommand())).toEqual(UNSERIALIZABLE_COMMAND_INPUT);
 	});
 });

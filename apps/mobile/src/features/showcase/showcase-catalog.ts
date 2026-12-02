@@ -1,3 +1,4 @@
+import { mapValue } from "@workspace/ui-native/lib/map";
 import { z } from "zod";
 
 /**
@@ -166,7 +167,7 @@ export const SHOWCASE_ENTRIES: Readonly<Record<ShowcaseComponentKey, ShowcaseEnt
 	kbd: entry("kbd", "Kbd", "Renders a key or a shortcut chord of a hardware keyboard, for tablets and phones with one attached."),
 	field: entry("field", "Field", "Lays out a label, its control, a hint and an error message, and the ready-made labelled text field.", ["field", "text-field"]),
 	label: entry("label", "Label", "The caption of a form control, in the kit's label type role.", ["text"]),
-	input: entry("input", "Input", "A single-line text input in three sizes, with loading, disabled and invalid states."),
+	input: entry("input", "Input", "A single-line text input in three sizes, with loading, disabled and invalid states, and a floating label.", ["input", "floating-label"]),
 	inputGroup: entry("input-group", "InputGroup", "An input with icons, text or buttons attached on either side."),
 	textarea: entry("textarea", "Textarea", "A multi-line text input in three sizes."),
 	passwordInput: entry("password-input", "PasswordInput", "A password input with a show/hide toggle."),
@@ -479,9 +480,18 @@ export interface ShowcaseNeighbours {
 	readonly next: ShowcaseCatalogItem | undefined;
 }
 
+/** Every component's neighbours, read off the catalog order once. */
+const NEIGHBOURS_BY_KEY: ReadonlyMap<ShowcaseComponentKey, ShowcaseNeighbours> = new Map<ShowcaseComponentKey, ShowcaseNeighbours>(
+	SHOWCASE_CATALOG_ORDER.map((item: ShowcaseCatalogItem, index: number): [ShowcaseComponentKey, ShowcaseNeighbours] => [
+		item.key,
+		// `.at(-1)` would wrap to the last item, so the first component has no previous one.
+		{ previous: index > 0 ? SHOWCASE_CATALOG_ORDER.at(index - 1) : undefined, next: SHOWCASE_CATALOG_ORDER.at(index + 1) },
+	]),
+);
+
+/** Neighbours of a component the catalog lacks (none: the catalog test keeps every component in it). */
+const NO_NEIGHBOURS: ShowcaseNeighbours = { previous: undefined, next: undefined };
+
 export function showcaseNeighbours(key: ShowcaseComponentKey): ShowcaseNeighbours {
-	const index = SHOWCASE_CATALOG_ORDER.findIndex((item: ShowcaseCatalogItem): boolean => item.key === key);
-	// `.at(-1)` would wrap to the last item, so the first component has no previous one.
-	const previous = index > 0 ? SHOWCASE_CATALOG_ORDER.at(index - 1) : undefined;
-	return { previous, next: index < 0 ? undefined : SHOWCASE_CATALOG_ORDER.at(index + 1) };
+	return mapValue(NEIGHBOURS_BY_KEY, key, NO_NEIGHBOURS);
 }

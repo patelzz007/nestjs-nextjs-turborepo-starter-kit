@@ -7,11 +7,14 @@ import type { Locale } from "date-fns";
 import { enUS, zhCN } from "date-fns/locale";
 import type * as React from "react";
 import { useCallback, useState } from "react";
+import { z } from "zod";
 
 /** react-day-picker's range value, read off the kit Calendar's own props. */
 type DateRange = NonNullable<Extract<React.ComponentProps<typeof Calendar>, { mode: "range" }>["selected"]>;
 
-type Language = "en" | "zh";
+/** The languages the picker offers; the select always holds one of them, so its value parses as one. */
+const LanguageSchema = z.enum(["en", "zh"]);
+type Language = z.infer<typeof LanguageSchema>;
 
 interface LocalizedCopy {
 	readonly title: string;
@@ -46,9 +49,7 @@ export function Calendar23Example(): React.JSX.Element {
 	const copy = LOCALIZED_COPY[language];
 
 	const handleLanguageChange = useCallback((value: Language | null): void => {
-		if (value !== null) {
-			setLanguage(value);
-		}
+		setLanguage(LanguageSchema.parse(value));
 	}, []);
 
 	return (

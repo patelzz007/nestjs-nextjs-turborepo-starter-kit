@@ -4,7 +4,7 @@ import { apiRouter } from "@workspace/client/lib/api/endpoints";
 import { initialDataOption, readPaginatedTotal } from "@workspace/client/lib/api/envelope";
 import { useAuth } from "@workspace/client/lib/contexts/identity";
 import { Can } from "@workspace/client/lib/contexts/authorization";
-import { AdminLocationRequestResponseSchema, type AdminLocationRequestResponse, type AdminLocationReviewInput, type Envelope } from "@workspace/shared";
+import type { AdminLocationRequestResponse, AdminLocationReviewInput, Envelope } from "@workspace/shared";
 import { useUrlState } from "@workspace/client/lib/url-state/use-url-state";
 import { AccessRestrictedNotice } from "@/components/common/access-restricted-notice";
 import { STORE_REQUEST_QUEUE_LOADING_LABELS } from "@/components/loading/loading-labels";
@@ -32,7 +32,24 @@ const NO_CITY_LABEL = "Not set";
 interface LocationRequestRowProps {
 	readonly request: AdminLocationRequestResponse;
 	readonly isSelected: boolean;
-	readonly onSelect: (requestId: string) => void;
+	readonly onSelect: (requestId: AdminLocationRequestResponse["id"]) => void;
+}
+
+interface RequestReviewProps {
+	readonly request: AdminLocationRequestResponse;
+	readonly isPending: boolean;
+	readonly onReview: (request: AdminLocationRequestResponse, review: AdminLocationReviewInput) => void;
+}
+
+/** The review form for the request open in the panel: its decision goes to that request. */
+function RequestReview({ request, isPending, onReview }: RequestReviewProps): React.JSX.Element {
+	const review = React.useCallback(
+		(input: AdminLocationReviewInput): void => {
+			onReview(request, input);
+		},
+		[onReview, request],
+	);
+	return <StoreRequestReviewForm isPending={isPending} onReview={review} />;
 }
 
 function LocationRequestRow({ request, isSelected, onSelect }: LocationRequestRowProps): React.JSX.Element {
@@ -99,13 +116,10 @@ export default function LocationRequestsPanel({ initialPendingRequests }: Locati
 	const isSelectionOutOfView: boolean = selection.requestId !== undefined && selectedRequest === undefined && !requestsQuery.isLoading;
 
 	const handleReview = React.useCallback(
-		(review: AdminLocationReviewInput): void => {
-			if (selectedRequest === undefined) {
-				return;
-			}
-			reviewMutation.mutate({ tenantId: selectedRequest.tenantId, locationId: selectedRequest.id, ...review });
+		(request: AdminLocationRequestResponse, review: AdminLocationReviewInput): void => {
+			reviewMutation.mutate({ tenantId: request.tenantId, locationId: request.id, ...review });
 		},
-		[reviewMutation, selectedRequest],
+		[reviewMutation],
 	);
 
 	const handleClearSelection = React.useCallback((): void => {
@@ -113,11 +127,8 @@ export default function LocationRequestsPanel({ initialPendingRequests }: Locati
 	}, [updateSelection]);
 
 	const handleSelectRequest = React.useCallback(
-		(requestId: string): void => {
-			const parsed = AdminLocationRequestResponseSchema.shape.id.safeParse(requestId);
-			if (parsed.success) {
-				updateSelection({ requestId: parsed.data });
-			}
+		(requestId: AdminLocationRequestResponse["id"]): void => {
+			updateSelection({ requestId });
 		},
 		[updateSelection],
 	);
@@ -191,7 +202,7 @@ export default function LocationRequestsPanel({ initialPendingRequests }: Locati
 								<Can I="APPROVE" a="MERCHANT_ORG" passThrough>
 									{({ isAllowed }): React.ReactNode =>
 										isAllowed ? (
-											<StoreRequestReviewForm key={selectedRequest.id} isPending={reviewMutation.isPending} onReview={handleReview} />
+											<RequestReview key={selectedRequest.id} request={selectedRequest} isPending={reviewMutation.isPending} onReview={handleReview} />
 										) : (
 											<AccessRestrictedNotice description="Approving or rejecting store requests requires the merchant tenant manage permission." />
 										)

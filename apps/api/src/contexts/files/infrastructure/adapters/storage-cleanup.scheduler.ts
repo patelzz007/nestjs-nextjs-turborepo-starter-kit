@@ -1,8 +1,8 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable, type OnModuleInit } from "@nestjs/common";
-import type { Queue } from "bullmq";
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { QUEUE_NAMES, StorageCleanupJobSchema } from "@workspace/shared";
 
+import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
 import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
 
 const MS_PER_MINUTE = 60_000;
@@ -14,8 +14,8 @@ const STORAGE_CLEANUP_SCHEDULER_ID = "storage-cleanup";
 @Injectable()
 export class StorageCleanupScheduler implements OnModuleInit {
 	public constructor(
-		@InjectQueue(QUEUE_NAMES.storageCleanup) private readonly cleanupQueue: Queue,
-		private readonly schedulers: MaintenanceSchedulerRegistry,
+		@InjectQueue(QUEUE_NAMES.storageCleanup) private readonly cleanupQueue: MaintenanceSchedulerQueue,
+		@Inject(MaintenanceSchedulerRegistry) private readonly schedulers: Pick<MaintenanceSchedulerRegistry, "add">,
 	) {}
 
 	public onModuleInit(): void {

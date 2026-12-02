@@ -175,9 +175,14 @@ export class InMemoryBroadcastStore implements BroadcastStore {
 		return Promise.resolve([]);
 	}
 
+	/** Like the Prisma `groupBy`: a broadcast with no open report has no entry (callers read a missing one as 0). */
 	public openReportCounts(broadcastIds: readonly string[]): Promise<ReadonlyMap<string, number>> {
 		return Promise.resolve(
-			new Map(broadcastIds.map((id): [string, number] => [id, this.reports.filter((report) => report.broadcastId === id && report.status === "OPEN").length])),
+			new Map(
+				broadcastIds
+					.map((id): [string, number] => [id, this.reports.filter((report) => report.broadcastId === id && report.status === "OPEN").length])
+					.filter(([, count]) => count > 0),
+			),
 		);
 	}
 

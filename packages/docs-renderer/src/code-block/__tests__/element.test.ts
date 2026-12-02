@@ -20,6 +20,14 @@ function rootClasses(html: string): readonly string[] {
 	return (match?.groups?.after ?? match?.groups?.before ?? "").split(" ");
 }
 
+describe("docsCodeBlockElement, a long block", () => {
+	it("collapses past its line limit and offers the expand button", () => {
+		const twoLines: DocsCodeBlockProps = { ...PROPS, lines: [...PROPS.lines, { tokens: [{ content: "b" }], number: 2, text: "b" }], maxLines: 1 };
+		const html = renderToStaticMarkup(docsCodeBlockElement(twoLines));
+		expect(html).toContain(UI_KIT_LABELS_EN.codeBlock.showMore);
+	});
+});
+
 describe("docsCodeBlockElement", () => {
 	it("sizes code from the docs type scale instead of the component's default", () => {
 		const classes = rootClasses(renderToStaticMarkup(docsCodeBlockElement(PROPS)));

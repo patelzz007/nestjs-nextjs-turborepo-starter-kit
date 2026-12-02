@@ -18,23 +18,26 @@ const IMAGE_TAG_PATTERN = /<img\b(?<attributes>[^>]*)>/giu;
 const ATTRIBUTE_PATTERN = /(?<name>[\w-]+)="(?<value>[^"]*)"/gu;
 const ENTITY_PATTERN = /&(?<entity>amp|quot|lt|gt|#39|#x27);/gu;
 
-const ENTITIES: Readonly<Record<string, string>> = { amp: "&", quot: '"', lt: "<", gt: ">", "#39": "'", "#x27": "'" };
+/** The entities `ENTITY_PATTERN` matches — no other — and the text each stands for. */
+const EntitySchema = z.enum(["amp", "quot", "lt", "gt", "#39", "#x27"]);
+const ENTITIES: Readonly<Record<z.output<typeof EntitySchema>, string>> = { amp: "&", quot: '"', lt: "<", gt: ">", "#39": "'", "#x27": "'" };
+/** `IMAGE_TAG_PATTERN` captures the tag's attributes (possibly none) on every match. */
+const ImageTagGroupsSchema = z.object({ attributes: z.string() });
+/** `ATTRIBUTE_PATTERN` captures both groups on every match. */
+const AttributeGroupsSchema = z.object({ name: z.string(), value: z.string() });
 
 /** Where GitHub's markdown names an upload — so a signed link can be paired with it. */
 const ATTACHMENT_ADDRESS_PREFIX = "https://github.com/user-attachments/assets/";
 
 function decodeEntities(value: string): string {
-	return value.replace(ENTITY_PATTERN, (match: string, entity: string): string => ENTITIES[entity] ?? match);
+	return value.replace(ENTITY_PATTERN, (_match: string, entity: string): string => ENTITIES[EntitySchema.parse(entity)]);
 }
 
 function attributesOf(tag: string): ReadonlyMap<string, string> {
 	const attributes = new Map<string, string>();
 	for (const match of tag.matchAll(ATTRIBUTE_PATTERN)) {
-		const name = match.groups?.name;
-		const value = match.groups?.value;
-		if (name !== undefined && value !== undefined) {
-			attributes.set(name.toLowerCase(), decodeEntities(value));
-		}
+		const { name, value } = AttributeGroupsSchema.parse(match.groups);
+		attributes.set(name.toLowerCase(), decodeEntities(value));
 	}
 	return attributes;
 }
@@ -67,7 +70,7 @@ export const GITHUB_SIGNED_UPLOAD_HOST = "private-user-images.githubusercontent.
 function imageSourcesOf(bodyHtml: string): { readonly src: string; readonly canonicalSource: string | undefined }[] {
 	const sources: { readonly src: string; readonly canonicalSource: string | undefined }[] = [];
 	for (const match of bodyHtml.matchAll(IMAGE_TAG_PATTERN)) {
-		const attributes = attributesOf(match.groups?.attributes ?? "");
+		const attributes = attributesOf(ImageTagGroupsSchema.parse(match.groups).attributes);
 		const src = attributes.get("src");
 		const isEmoji = (attributes.get("class") ?? "").split(/\s+/u).includes("emoji");
 		if (src !== undefined && !isEmoji) {

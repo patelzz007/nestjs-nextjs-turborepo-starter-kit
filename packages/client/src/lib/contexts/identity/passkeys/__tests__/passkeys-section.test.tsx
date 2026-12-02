@@ -17,16 +17,22 @@ import {
 import type { JSX, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { toastMessage } from "@workspace/ui/components/toast";
+
 import { envelopeFixture } from "../../../../../testing/auth-fixtures";
 import { ClientTestProviders } from "../../../../../testing/client-test-providers";
 import { PasskeysSection } from "../passkeys-section";
+import { PASSKEYS_LABELS } from "../passkeys-labels";
+import { z } from "zod";
 
 const mocks = vi.hoisted(() => ({
 	list: vi.fn<() => Envelope<PasskeyList> | undefined>(),
+	listError: vi.fn<() => Error | null>(),
 	registrationOptions: vi.fn<(input: StartPasskeyRegistrationInput) => Promise<Envelope<PasskeyRegistrationOptionsResponse>>>(),
 	registration: vi.fn<(input: CompletePasskeyRegistrationInput) => Promise<Envelope<Passkey>>>(),
 	rename: vi.fn<(input: RenamePasskeyInput) => Promise<Envelope<Passkey>>>(),
 	remove: vi.fn<(input: PasskeyPath) => Promise<Envelope<PasskeyMessageResponse>>>(),
+	removeError: vi.fn<() => Error | null>(),
 	browserSupportsWebAuthn: vi.fn<() => boolean>(),
 	startRegistration: vi.fn<() => Promise<PasskeyRegistrationResponse>>(),
 }));
@@ -40,23 +46,23 @@ vi.mock("@simplewebauthn/browser", async (importOriginal) => ({
 vi.mock("../../index", () => {
 	const mutation = <TMutate,>(
 		mutateAsync: TMutate,
-	): { readonly useMutation: () => { readonly mutateAsync: TMutate; readonly isPending: boolean; readonly error: null; readonly reset: () => void } } => ({
-		useMutation: () => ({ mutateAsync, isPending: false, error: null, reset: (): void => undefined }),
+		error: () => Error | null = (): null => null,
+	): { readonly useMutation: () => { readonly mutateAsync: TMutate; readonly isPending: boolean; readonly error: Error | null; readonly reset: () => void } } => ({
+		useMutation: () => ({ mutateAsync, isPending: false, error: error(), reset: (): void => undefined }),
 	});
 	const api = {
 		auth: {
 			passkeys: {
-				useQuery: (): { readonly data: Envelope<PasskeyList> | undefined; readonly isPending: boolean; readonly isError: boolean; readonly error: null } => ({
-					data: mocks.list(),
-					isPending: false,
-					isError: false,
-					error: null,
-				}),
+				useQuery: (): { readonly data: Envelope<PasskeyList> | undefined; readonly isPending: boolean; readonly isError: boolean; readonly error: Error | null } => {
+					const data = mocks.list();
+					const error = mocks.listError();
+					return { data, isPending: data === undefined && error === null, isError: error !== null, error };
+				},
 			},
 			passkeyRegistrationOptions: mutation(mocks.registrationOptions),
 			passkeyRegistration: mutation(mocks.registration),
 			renamePasskey: mutation(mocks.rename),
-			removePasskey: mutation(mocks.remove),
+			removePasskey: mutation(mocks.remove, mocks.removeError),
 		},
 	};
 	return { useAuth: (): { readonly api: typeof api } => ({ api }) };
@@ -96,6 +102,8 @@ beforeEach(() => {
 	queryClient = new QueryClient();
 	mocks.browserSupportsWebAuthn.mockReturnValue(true);
 	mocks.list.mockReturnValue(envelopeFixture({ passkeys: [PHONE, KEY] }));
+	mocks.listError.mockReturnValue(null);
+	mocks.removeError.mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -200,6 +208,63 @@ describe("PasskeysSection", () => {
 		});
 	});
 
+	it("says when a rename failed, and drops an edit that was cancelled", async () => {
+		const toastError = vi.spyOn(toastMessage, "error").mockReturnValue("toast");
+		mocks.rename.mockRejectedValue(new Error("Name taken"));
+		render(<PasskeysSection />, { wrapper: Providers });
+		const renameButton = (): HTMLElement => {
+			const [button] = screen.getAllByRole("button", { name: "Rename" });
+			if (button === undefined) {
+				throw new Error("no Rename button");
+			}
+			return button;
+		};
+
+		fireEvent.click(renameButton());
+		fireEvent.change(screen.getByDisplayValue("Pixel 9"), { target: { value: "Phone" } });
+		fireEvent.click(screen.getByRole("button", { name: "Save" }));
+		await waitFor((): void => {
+			expect(toastError).toHaveBeenCalledWith(expect.objectContaining({ description: "Name taken" }));
+		});
+
+		fireEvent.click(renameButton());
+		fireEvent.change(screen.getByDisplayValue("Pixel 9"), { target: { value: "Phone" } });
+		fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.queryByDisplayValue("Phone")).toBeNull();
+		toastError.mockRestore();
+	});
+
+	it("holds the list's place while it loads, and says why it could not load", () => {
+		mocks.list.mockReturnValue(undefined);
+		const { unmount } = render(<PasskeysSection />, { wrapper: Providers });
+		expect(screen.getByRole("status")).toBeDefined();
+		unmount();
+
+		mocks.listError.mockReturnValue(new Error("Service unavailable"));
+		render(<PasskeysSection />, { wrapper: Providers });
+		expect(screen.getByRole("alert").textContent).toBe("Service unavailable");
+	});
+
+	it("shows when a passkey was last used", () => {
+		mocks.list.mockReturnValue(envelopeFixture({ passkeys: [{ ...PHONE, lastUsedAt: epochMs(Date.now() - 60_000) }] }));
+		render(<PasskeysSection />, { wrapper: Providers });
+
+		expect(screen.queryByText("Not used yet")).toBeNull();
+	});
+
+	it("removes nothing when the confirmation is cancelled", async () => {
+		render(<PasskeysSection />, { wrapper: Providers });
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove passkey YubiKey" }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+		await waitFor((): void => {
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+		});
+		expect(mocks.remove).not.toHaveBeenCalled();
+	});
+
 	it("removes a passkey only after the person confirms", async () => {
 		mocks.remove.mockResolvedValue(envelopeFixture({ message: "Passkey removed" }));
 		render(<PasskeysSection />, { wrapper: Providers });
@@ -212,5 +277,32 @@ describe("PasskeysSection", () => {
 		await waitFor((): void => {
 			expect(mocks.remove).toHaveBeenCalledWith({ passkeyId: KEY.id });
 		});
+	});
+
+	it("keeps the dialog open with the API's reason when the removal fails", async () => {
+		mocks.remove.mockRejectedValue(new Error("Your last sign-in method can't be removed"));
+		mocks.removeError.mockReturnValue(new Error("Your last sign-in method can't be removed"));
+		render(<PasskeysSection />, { wrapper: Providers });
+
+		fireEvent.click(screen.getByRole("button", { name: "Remove passkey YubiKey" }));
+		const dialog = await screen.findByRole("alertdialog");
+		fireEvent.click(within(dialog).getByRole("button", { name: "Remove passkey" }));
+
+		expect(await within(dialog).findByText("Your last sign-in method can't be removed")).toBeTruthy();
+	});
+
+	it("shows the API's reason, or the generic one, when adding fails outside the browser's prompt", async () => {
+		mocks.registrationOptions.mockRejectedValue(new Error("Wrong password"));
+		render(<PasskeysSection />, { wrapper: Providers });
+		fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Secret@123" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+		expect(await screen.findByText("Wrong password")).toBeDefined();
+
+		cleanup();
+		mocks.registrationOptions.mockRejectedValue(z.custom<Error>(() => true).parse("offline"));
+		render(<PasskeysSection />, { wrapper: Providers });
+		fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Secret@123" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+		expect(await screen.findByText(PASSKEYS_LABELS.genericError)).toBeDefined();
 	});
 });

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
+import type * as axe from "axe-core";
 import * as React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { accessibilityViolations } from "../axe";
+import { accessibilityViolations, seriousViolations } from "../axe";
 
 afterEach((): void => {
 	cleanup();
@@ -33,5 +34,24 @@ describe("accessibilityViolations", () => {
 			</div>,
 		);
 		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);
+	});
+});
+
+describe("seriousViolations", () => {
+	it("keeps the serious and critical ones only, dropping minor, moderate and unrated issues", () => {
+		function violation(id: string, impact: axe.ImpactValue | null): axe.Result {
+			return {
+				id,
+				impact,
+				tags: [],
+				description: id,
+				help: id,
+				helpUrl: "https://dequeuniversity.com/rules/axe",
+				nodes: [{ html: "<main></main>", target: ["main"], any: [], all: [], none: [] }],
+			};
+		}
+		const kept = seriousViolations([violation("region", "moderate"), violation("unrated", null), violation("color-contrast", "serious")]);
+
+		expect(kept.map((violation) => violation.rule)).toStrictEqual(["color-contrast"]);
 	});
 });

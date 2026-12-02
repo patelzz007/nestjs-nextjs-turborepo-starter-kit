@@ -1,3 +1,4 @@
+import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
 import type { RoleAggregate } from "../../../domain/aggregates/role.aggregate";
@@ -16,8 +17,8 @@ import { AssignDefaultRoleCommand } from "./assign-default-role.command";
 @CommandHandler(AssignDefaultRoleCommand)
 export class AssignDefaultRoleHandler implements ICommandHandler<AssignDefaultRoleCommand, void> {
 	public constructor(
-		private readonly rbac: RbacMutationScope,
-		private readonly guard: RbacMutationGuard,
+		@Inject(RbacMutationScope) private readonly rbac: Pick<RbacMutationScope, "run">,
+		@Inject(RbacMutationGuard) private readonly guard: Pick<RbacMutationGuard, "assertUsersHaveNoConflicts">,
 	) {}
 
 	public async execute(command: AssignDefaultRoleCommand): Promise<void> {

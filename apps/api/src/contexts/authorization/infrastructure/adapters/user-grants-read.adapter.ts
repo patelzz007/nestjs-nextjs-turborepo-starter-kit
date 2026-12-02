@@ -1,25 +1,20 @@
 import { Inject, Injectable } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
 import type { CapabilitySlug, UserPermissions } from "@workspace/shared";
 
 import type { SlimRole, UserGrantsReadPort } from "../../../../platform/application/ports/authorization.port";
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { SubjectAuthorizationReadPort } from "../../application/ports/subject-authorization-read.port";
 import { SUBJECT_AUTHORIZATION_READ } from "../../application/ports/authorization.tokens";
 import { PRINCIPAL_LOOKUP_OPERATION } from "../../../../platform/application/shared-system-operations";
-
-/** Role lists for a page of accounts, before those rows are visible under the caller's own RLS session. */
-interface PrincipalRoleLookup {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
 
 /** What a user holds, as identity's session payloads show it: the subject read port, and the live roles of a page of users in one read. */
 @Injectable()
 export class UserGrantsReadAdapter implements UserGrantsReadPort {
 	public constructor(
 		@Inject(SUBJECT_AUTHORIZATION_READ) private readonly subjects: SubjectAuthorizationReadPort,
-		@Inject(TenantTransactionService) private readonly transactions: PrincipalRoleLookup,
+		/** Role lists for a page of accounts, before those rows are visible under the caller's own RLS session. */
+		@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner,
 	) {}
 
 	public getUserPermissionDetails(userId: string): Promise<UserPermissions> {

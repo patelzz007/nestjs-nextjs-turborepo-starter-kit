@@ -61,6 +61,7 @@ import {
 import { DataTableRecipeHeatmap, HOURS } from "@/components/component-showcase/examples/data-table/data-table-recipe-heatmap";
 import {
 	ALLOCATIONS,
+	applyAllocationEdit,
 	availableOf,
 	commitmentValidator,
 	DataTableRecipeInventoryAllocation,
@@ -83,7 +84,7 @@ import {
 	nextProbes,
 	PROBE_INTERVAL_MS,
 } from "@/components/component-showcase/examples/data-table/data-table-recipe-live-status";
-import { DataTableRecipeLogs, LOGS, logPanelTitle } from "@/components/component-showcase/examples/data-table/data-table-recipe-logs";
+import { cycle, DataTableRecipeLogs, LOGS, logPanelTitle } from "@/components/component-showcase/examples/data-table/data-table-recipe-logs";
 import { DataTableRecipePermissionsMatrix, PERMISSIONS, togglePermission } from "@/components/component-showcase/examples/data-table/data-table-recipe-permissions-matrix";
 import { DataTableRecipeProductionDashboard, LINE_SHIFTS, progressShare } from "@/components/component-showcase/examples/data-table/data-table-recipe-production-dashboard";
 import {
@@ -134,6 +135,21 @@ describe("DataTable recipes render", () => {
 	});
 });
 
+describe("recipes with nothing to compare against", () => {
+	installJsdomUiShims();
+
+	const NO_EARLIER_FIGURE: readonly (readonly [string, React.ComponentType, string])[] = [
+		["KPI", DataTableRecipeKpi, "Trial sign-ups"],
+		["production", DataTableRecipeProductionDashboard, "Shrink-wrap"],
+	];
+
+	it.each(NO_EARLIER_FIGURE)("the %s recipe shows a dash for a row with no earlier figure", (_name: string, Recipe: React.ComponentType, rowText: string): void => {
+		render(<Recipe />, { wrapper: UiKitTestProviders });
+		const row = screen.getByText(rowText).closest("tr");
+		expect(row?.textContent).toContain("–");
+	});
+});
+
 describe("recipe helpers", () => {
 	it("anomaly: places an observation against its band and measures how far out it is", () => {
 		const [latency, errors, queue] = OPERATIONS;
@@ -174,7 +190,7 @@ describe("recipe helpers", () => {
 
 	it("conditional formatting: the first matching rule decides each level", () => {
 		expect(STOCK.map(stockLevelOf)).toEqual(["healthy", "reorder", "out", "low", "healthy", "low"]);
-		expect(STOCK_RULES.at(-1)?.level).toBe("healthy");
+		expect(STOCK_RULES.map((rule) => rule.level)).toEqual(["out", "reorder", "low"]);
 	});
 
 	it("CRM: initials, sorted unique options and the searchable person text", () => {
@@ -220,6 +236,8 @@ describe("recipe helpers", () => {
 		expect(entriesAt(FILE_TREE, ["contracts"]).map((entry) => entry.id)).toEqual(["contracts-acme", "contracts-2025"]);
 		expect(entriesAt(FILE_TREE, ["nope"])).toEqual([]);
 		expect(foldersOnPath(FILE_TREE, ["contracts", "contracts-2025", "missing"]).map((folder) => folder.id)).toEqual(["contracts", "contracts-2025"]);
+		// A path through a file (no children) ends there.
+		expect(foldersOnPath(FILE_TREE, ["contracts", "contracts-acme", "anything"]).map((folder) => folder.id)).toEqual(["contracts", "contracts-acme"]);
 		if (brand === undefined || photo === undefined || readme === undefined) {
 			throw new Error("the sample tree has five entries");
 		}
@@ -248,6 +266,9 @@ describe("recipe helpers", () => {
 		expect(commitmentValidator("reserved")("text", first)).toBeUndefined();
 		expect(withAllocationValue(first, "allocated", 90).allocated).toBe(90);
 		expect(withAllocationValue(first, "allocated", -1)).toBe(first);
+
+		const edited = applyAllocationEdit(ALLOCATIONS, { rowId: first.id, columnId: "allocated", value: 90, previousValue: first.allocated, row: first, source: "edit" });
+		expect(edited.map((row) => row.allocated)).toEqual([90, ...ALLOCATIONS.slice(1).map((row) => row.allocated)]);
 	});
 
 	it("job queue: running jobs advance and finish, the next queued one starts when none runs, and failed jobs retry", () => {
@@ -297,6 +318,11 @@ describe("recipe helpers", () => {
 		expect(PROBE_INTERVAL_MS).toBeGreaterThan(0);
 	});
 
+	it("logs: the sample generator wraps round its lists, and falls back for an empty one", () => {
+		expect(cycle(["a", "b"], 3, "z")).toBe("b");
+		expect(cycle([], 3, "z")).toBe("z");
+	});
+
 	it("logs: the panel heading names the service and the level", () => {
 		const [first] = LOGS;
 		expect(first === undefined ? null : logPanelTitle(first)).toBe(`${first?.service ?? ""} · ${first?.level ?? ""}`);
@@ -311,7 +337,7 @@ describe("recipe helpers", () => {
 	});
 
 	it("production: progress against target, capped at done", () => {
-		expect(LINE_SHIFTS.map((shift) => Number(progressShare(shift).toFixed(3)))).toEqual([0.945, 0.683, 1, 0.517]);
+		expect(LINE_SHIFTS.map((shift) => Number(progressShare(shift).toFixed(3)))).toEqual([0.945, 0.683, 1, 0.517, 0.45]);
 		const [first] = LINE_SHIFTS;
 		expect(first === undefined ? null : progressShare({ ...first, target: 0 })).toBe(0);
 	});
@@ -320,7 +346,7 @@ describe("recipe helpers", () => {
 		expect(parseShift(" off ")).toBe("OFF");
 		expect(parseShift("d")).toBe("D");
 		expect(parseShift("X")).toBeUndefined();
-		expect(coverageOn(ROSTER, 0)).toEqual({ D: 1, E: 1, N: 1, OFF: 1 });
+		expect(coverageOn(ROSTER, "Mon")).toEqual({ D: 1, E: 1, N: 1, OFF: 1 });
 		const [aisha] = ROSTER;
 		if (aisha === undefined) {
 			throw new Error("the roster has people");
@@ -333,7 +359,7 @@ describe("recipe helpers", () => {
 				{ rowId: "s-1", columnId: "Tue", row: aisha, previousValue: "D", value: "X" },
 			],
 		});
-		expect(next.at(0)?.shifts.slice(0, 2)).toEqual(["N", "D"]);
+		expect(next.at(0)?.shifts).toMatchObject({ Mon: "N", Tue: "D" });
 		expect(next.at(1)).toBe(ROSTER.at(1));
 	});
 

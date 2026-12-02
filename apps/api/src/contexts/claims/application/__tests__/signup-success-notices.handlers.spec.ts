@@ -96,6 +96,18 @@ describe("SweepSignupSuccessNoticesHandler", () => {
 		]);
 	});
 
+	it("counts nothing for a notice another run delivered between the listing and the claim", async () => {
+		const store = new InMemoryClaimsStore();
+		store.signupSuccessNotices.succeed(OK_REFERRAL_ID, "referrer-1", "referee-1", NOW);
+		store.signupSuccessNotices.claim = (): ReturnType<typeof store.signupSuccessNotices.claim> => Promise.resolve(null);
+
+		await expect(new SweepSignupSuccessNoticesHandler(store.uow, store.clock).execute(new SweepSignupSuccessNoticesCommand(ACTOR))).resolves.toEqual({
+			delivered: 0,
+			failed: 0,
+		});
+		expect(store.notify.notifications).toEqual([]);
+	});
+
 	it("steps past a failing notice so it never blocks the rest, then fails the run with it still owed", async () => {
 		const store = new InMemoryClaimsStore();
 		store.signupSuccessNotices.succeed(BROKEN_REFERRAL_ID, "referrer-broken", "referee-1", epochMs(NOW - 1)).succeed(OK_REFERRAL_ID, "referrer-1", "referee-1", NOW);

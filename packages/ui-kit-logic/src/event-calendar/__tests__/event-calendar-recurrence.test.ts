@@ -60,6 +60,24 @@ describe("parseRRuleString", () => {
 		}).toThrow("UNTIL=tomorrow");
 	});
 
+	it("skips empty parts, reads a missing or zero INTERVAL as 1, and refuses an unknown week start", (): void => {
+		expect(parseRRuleString("FREQ=DAILY;;INTERVAL=often").interval).toBe(1);
+		expect(parseRRuleString("FREQ=DAILY;INTERVAL=0").interval).toBe(1);
+		expect((): void => {
+			parseRRuleString("FREQ=WEEKLY;WKST=XX");
+		}).toThrow("WKST=XX");
+	});
+
+	it("reads a Z-less UNTIL in the machine's zone when no display zone is given", (): void => {
+		expect(parseRRuleString("FREQ=DAILY;UNTIL=20260310T120000").until?.getTime()).toBe(new Date(2026, 2, 10, 12, 0, 0).getTime());
+	});
+
+	it("writes only the parts a rule has, and an ordinal weekday with its ordinal", (): void => {
+		expect(formatRRuleString({ freq: "daily", interval: 1, byWeekday: [], byMonthDay: [], byMonth: [] })).toBe("FREQ=DAILY");
+		expect(formatRRuleString({ freq: "monthly", byWeekday: [{ day: "TU", ordinal: 2 }] })).toBe("FREQ=MONTHLY;BYDAY=2TU");
+		expect(formatRRuleString({ freq: "weekly", byWeekday: ["MO", "FR"] })).toBe("FREQ=WEEKLY;BYDAY=MO,FR");
+	});
+
 	it("round-trips through formatRRuleString", (): void => {
 		const line = "FREQ=MONTHLY;INTERVAL=3;COUNT=4;UNTIL=20261231T235959Z;BYDAY=2TU;BYMONTHDAY=15;BYMONTH=6;WKST=MO";
 		expect(formatRRuleString(parseRRuleString(line))).toBe(line);
@@ -156,6 +174,70 @@ describe("expandRecurrence", () => {
 	it("caps an unbounded series at MAX_OCCURRENCES", (): void => {
 		const occurrences = expandRecurrence(series("FREQ=DAILY", "2026-01-01T00:00:00Z", "2026-01-01T00:30:00Z"), range("2026-01-01T00:00:00Z", "2030-01-01T00:00:00Z"), UTC);
 		expect(occurrences).toHaveLength(MAX_OCCURRENCES);
+	});
+
+	it("limits a daily series by month and by day of the month", (): void => {
+		expect(starts(expandRecurrence(series("FREQ=DAILY;BYMONTH=4"), range("2026-03-25T00:00:00Z", "2026-04-03T00:00:00Z"), UTC))).toEqual([
+			"2026-04-01T09:00:00.000Z",
+			"2026-04-02T09:00:00.000Z",
+		]);
+		expect(starts(expandRecurrence(series("FREQ=DAILY;BYMONTHDAY=-1"), range("2026-03-01T00:00:00Z", "2026-05-01T00:00:00Z"), UTC))).toEqual([
+			"2026-03-31T09:00:00.000Z",
+			"2026-04-30T09:00:00.000Z",
+		]);
+	});
+
+	it("takes every matching weekday of the month when BYDAY has no ordinal, and skips a month without a fifth one", (): void => {
+		expect(starts(expandRecurrence(series("FREQ=MONTHLY;BYDAY=MO"), range("2026-03-01T00:00:00Z", "2026-03-20T00:00:00Z"), UTC))).toEqual([
+			"2026-03-02T09:00:00.000Z",
+			"2026-03-09T09:00:00.000Z",
+			"2026-03-16T09:00:00.000Z",
+		]);
+		// March and April 2026 have four Fridays; May has five (1, 8, 15, 22, 29).
+		expect(starts(expandRecurrence(series("FREQ=MONTHLY;BYDAY=5FR"), range("2026-03-01T00:00:00Z", "2026-06-01T00:00:00Z"), UTC))).toEqual(["2026-05-29T09:00:00.000Z"]);
+	});
+
+	it("repeats a yearly series in each BYMONTH on the start's day, and a BYMONTHDAY one in the start's month", (): void => {
+		expect(starts(expandRecurrence(series("FREQ=YEARLY;BYMONTH=3,6"), range("2026-03-01T00:00:00Z", "2027-01-01T00:00:00Z"), UTC))).toEqual([
+			"2026-03-02T09:00:00.000Z",
+			"2026-06-02T09:00:00.000Z",
+		]);
+		expect(starts(expandRecurrence(series("FREQ=YEARLY;BYMONTHDAY=15"), range("2026-01-01T00:00:00Z", "2028-01-01T00:00:00Z"), UTC))).toEqual([
+			"2026-03-15T09:00:00.000Z",
+			"2027-03-15T09:00:00.000Z",
+		]);
+	});
+
+	it("keeps only the days both BYMONTHDAY and BYDAY name (every Friday the 13th)", (): void => {
+		expect(starts(expandRecurrence(series("FREQ=MONTHLY;BYMONTHDAY=13;BYDAY=FR"), range("2026-03-01T00:00:00Z", "2026-12-01T00:00:00Z"), UTC))).toEqual([
+			"2026-03-13T09:00:00.000Z",
+			"2026-11-13T09:00:00.000Z",
+		]);
+	});
+
+	it("starts a weekly BYDAY series' late window on the right weekday, and stops mid-week at COUNT", (): void => {
+		expect(starts(expandRecurrence(series("FREQ=WEEKLY;BYDAY=MO,WE"), range("2026-04-01T00:00:00Z", "2026-04-09T00:00:00Z"), UTC))).toEqual([
+			"2026-04-01T09:00:00.000Z",
+			"2026-04-06T09:00:00.000Z",
+			"2026-04-08T09:00:00.000Z",
+		]);
+		expect(starts(expandRecurrence(series("FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=2"), range("2026-03-01T00:00:00Z", "2026-04-01T00:00:00Z"), UTC))).toEqual([
+			"2026-03-02T09:00:00.000Z",
+			"2026-03-04T09:00:00.000Z",
+		]);
+	});
+
+	it("adds an rDate only once, never one also excluded, and never one outside the range", (): void => {
+		const rule: EventCalendarRecurrenceRule = {
+			freq: "daily",
+			count: 2,
+			exDates: [new Date("2026-03-05T15:00:00Z")],
+			rDates: [new Date("2026-03-02T09:00:00Z"), new Date("2026-03-05T15:00:00Z"), new Date("2026-03-20T09:00:00Z"), new Date("2026-03-04T15:00:00Z")],
+		};
+
+		const occurrences = expandRecurrence(series(rule), range("2026-03-01T00:00:00Z", "2026-03-10T00:00:00Z"), UTC);
+
+		expect(starts(occurrences)).toEqual(["2026-03-02T09:00:00.000Z", "2026-03-03T09:00:00.000Z", "2026-03-04T15:00:00.000Z"]);
 	});
 
 	it("rejects a BYDAY ordinal on a weekly rule", (): void => {

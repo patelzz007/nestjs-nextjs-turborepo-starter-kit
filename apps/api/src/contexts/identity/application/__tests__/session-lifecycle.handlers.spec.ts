@@ -1,15 +1,22 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { epochMs, type ImpersonateServiceResponse, type RefreshResponse, type StopImpersonationServiceResponse } from "@workspace/shared";
 
+import type { ActorContext } from "../../../../platform/application/actor-context";
 import { REFRESH_SUPERSEDED_GRACE_MS } from "../../domain/aggregates/device-session.aggregate";
 import {
+	AccountDeletedError,
 	AccountInactiveError,
+	CannotImpersonateSelfError,
 	DeviceSessionNotFoundError,
 	ImpersonationAlreadyActiveError,
 	ImpersonationGrantRequiredError,
 	ImpersonationSessionInvalidError,
+	ImpersonationTargetNotFoundError,
+	ImpersonatorAccountNotFoundError,
 	ImpersonatorNotEligibleError,
+	ImpersonatorNotSuperAdminError,
 	MfaStepUpRequiredError,
+	RefreshAccountMissingError,
 	RefreshTokenInvalidError,
 	RefreshTokenRevokedError,
 	RefreshTokenSupersededError,
@@ -135,6 +142,28 @@ describe("RefreshSessionHandler", () => {
 		store.sessions.revokeBeforeNextRotation(SESSION_ID);
 
 		await expect(refresh(`refresh:${SESSION_ID}:0`)).rejects.toBeInstanceOf(RefreshTokenInvalidError);
+	});
+
+	it("treats a rotation lost to an unrelated token as theft, revoking every session", async () => {
+		const saveRotation = store.sessions.saveRotation.bind(store.sessions);
+		store.sessions.saveRotation = (...args: Parameters<typeof saveRotation>): ReturnType<typeof saveRotation> => {
+			const row = store.sessions.rows.get(SESSION_ID);
+			if (row !== undefined) {
+				store.sessions.rows.set(SESSION_ID, { ...row, tokenHash: "digest:stolen", previousTokenHash: "digest:older" });
+			}
+			return saveRotation(...args);
+		};
+
+		await expect(refresh(`refresh:${SESSION_ID}:0`)).rejects.toBeInstanceOf(TokenTheftDetectedError);
+		expect(store.sessions.revokerOf(SESSION_ID)).toBe("system:rotation-reuse");
+	});
+
+	it("refuses a refresh for an account that is gone or soft-deleted", async () => {
+		store.accounts.seed(accountState({ id: USER_ID, email: EmailAddress.of("jane@example.com"), isDeleted: true }));
+		await expect(refresh(`refresh:${SESSION_ID}:0`)).rejects.toBeInstanceOf(AccountDeletedError);
+
+		store.accounts.rows.delete(USER_ID);
+		await expect(refresh(`refresh:${SESSION_ID}:0`)).rejects.toBeInstanceOf(RefreshAccountMissingError);
 	});
 });
 
@@ -284,6 +313,29 @@ describe("Start and stop impersonation", () => {
 		await expect(stop()).rejects.toBeInstanceOf(RefreshTokenRevokedError);
 		expect(store.impersonations.rows.get("imp-1")?.endedAt).toBeNull();
 		expect(tokens.accessTokensIssued).toEqual([]);
+	});
+
+	it("refuses a caller that is no user, a missing step-up, impersonating oneself, and a target that does not exist", async () => {
+		function startAs(actor: ActorContext, targetUserId: string): Promise<ImpersonateServiceResponse> {
+			return new StartImpersonationHandler(store.uow, noMemberships, new FixedGrants(), tokens, new SequentialIds("imp"), TEST_SETTINGS, clock).execute(
+				new StartImpersonationCommand(actor, { targetUserId, mfaAssuredAt: NOW, ipAddress: null, userAgent: null }),
+			);
+		}
+
+		await expect(startAs(anonymousActor(), USER_ID)).rejects.toBeInstanceOf(ImpersonatorNotSuperAdminError);
+		await expect(start(null)).rejects.toBeInstanceOf(MfaStepUpRequiredError);
+		await expect(startAs(userActor(ADMIN_ID, { isSuperAdmin: true }), ADMIN_ID)).rejects.toBeInstanceOf(CannotImpersonateSelfError);
+		await expect(startAs(userActor(ADMIN_ID, { isSuperAdmin: true }), "nobody")).rejects.toBeInstanceOf(ImpersonationTargetNotFoundError);
+		expect(store.impersonations.audits).toEqual([]);
+	});
+
+	it("restores nothing when the administrator's account or the impersonation session is gone", async () => {
+		await start();
+
+		await expect(stop(ADMIN_REFRESH, "imp-missing")).rejects.toBeInstanceOf(ImpersonationSessionInvalidError);
+		store.accounts.rows.delete(ADMIN_ID);
+		await expect(stop()).rejects.toBeInstanceOf(ImpersonatorAccountNotFoundError);
+		expect(store.impersonations.rows.get("imp-1")?.endedAt).toBeNull();
 	});
 
 	it("restores nothing when the administrator lost SuperAdmin meanwhile", async () => {

@@ -588,6 +588,12 @@ describe("Selection", () => {
 		expect(onSelectedLinesChange).toHaveBeenLastCalledWith([2, 4]);
 	});
 
+	it("stops a shift-press from extending the text selection, and leaves a plain press alone", (): void => {
+		const { container } = render(<CodeBlock code={FIVE_LINES} language="txt" selectable />);
+		expect(fireEvent.mouseDown(row(container, 2), { shiftKey: true })).toBe(false);
+		expect(fireEvent.mouseDown(row(container, 2))).toBe(true);
+	});
+
 	it("does not select when not selectable", (): void => {
 		const { container } = render(<CodeBlock code={FIVE_LINES} />);
 		expect(screen.queryByRole("listbox")).toBeNull();

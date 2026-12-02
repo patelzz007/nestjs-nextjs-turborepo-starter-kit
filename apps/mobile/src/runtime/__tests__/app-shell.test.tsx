@@ -123,6 +123,17 @@ describe("AppShell — start sequence and root guard transitions", () => {
 		expect(await screen.findByText("onboarding screen")).toBeOnTheScreen();
 		expect(runtime.sessionStore.getState().status).toBe("signedOut");
 	});
+
+	it("starts signed out instead of staying on the splash screen when starting fails outright", async () => {
+		const runtime = createTestRuntime({ readFlagDeviceId: (): Promise<string | null> => Promise.reject(new Error("keychain")) });
+
+		await renderShell(runtime);
+
+		await waitFor(() => {
+			expect(runtime.sessionStore.getState()).toEqual({ status: "signedOut", reason: "none" });
+		});
+		expect(await screen.findByText("onboarding screen")).toBeOnTheScreen();
+	});
 });
 
 describe("AppShell — onboarding (ADR 041)", () => {

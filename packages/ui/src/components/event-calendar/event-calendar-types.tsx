@@ -31,6 +31,8 @@ export {
 	type EventCalendarResource,
 	type EventCalendarSegment,
 	type EventCalendarSegmentLayout,
+	type EventCalendarTimedSegment,
+	type EventCalendarWeekBar,
 	type EventCalendarSelection,
 	type EventCalendarSlot,
 	type EventCalendarSlotDraft,

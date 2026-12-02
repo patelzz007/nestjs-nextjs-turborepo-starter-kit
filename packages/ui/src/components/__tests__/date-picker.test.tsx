@@ -22,6 +22,15 @@ function formatIso(date: Date): string {
 	return date.toISOString().slice(0, "yyyy-MM-dd".length);
 }
 
+/** The calendar's button for one `yyyy-MM-dd` day. */
+function dayButton(day: string): HTMLElement {
+	const button = document.querySelector<HTMLElement>(`[data-day="${day}"] button`);
+	if (button === null) {
+		throw new Error(`No calendar day ${day}`);
+	}
+	return button;
+}
+
 describe("DatePicker", () => {
 	it("has no serious accessibility problems, closed and with its calendar open (enhancement 3.2)", async (): Promise<void> => {
 		const labelled = (open: boolean): React.JSX.Element => (
@@ -36,6 +45,13 @@ describe("DatePicker", () => {
 		render(labelled(true), { wrapper: UiKitTestProviders });
 		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);
 		expect(screen.getByRole("dialog", { name: "Choose a date" })).toBeTruthy();
+	});
+
+	it("names its trigger with ariaLabel when no visible label points at it", async (): Promise<void> => {
+		render(<DatePicker ariaLabel="Signed up on or after" placeholder="Pick a date" />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("button", { name: "Signed up on or after" })).toBeTruthy();
+		await expect(accessibilityViolations(document.body)).resolves.toStrictEqual([]);
 	});
 
 	it("forwards its ref to the trigger button", (): void => {
@@ -78,6 +94,33 @@ describe("DatePicker", () => {
 		fireEvent.blur(trigger);
 		expect(onFocus).toHaveBeenCalledTimes(1);
 		expect(onBlur).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps a picked day itself while uncontrolled, closes, and writes it the default way", (): void => {
+		const onValueChange = vi.fn<(value: string) => void>();
+		const { container } = render(<DatePicker name="start" defaultValue="2026-04-29" defaultOpen onValueChange={onValueChange} placeholder="Pick" />, {
+			wrapper: UiKitTestProviders,
+		});
+		fireEvent.click(dayButton("2026-04-15"));
+		expect(onValueChange).toHaveBeenCalledWith("2026-04-15");
+		expect(container.querySelector<HTMLInputElement>('input[name="start"]')?.value).toBe("2026-04-15");
+		expect(screen.getByRole("button", { name: /April 15th, 2026/u })).toBeTruthy();
+	});
+
+	it("only reports a pick while controlled, ignores un-picking the chosen day, and submits an empty value while empty", (): void => {
+		const onValueChange = vi.fn<(value: string) => void>();
+		const { container, rerender } = render(<DatePicker name="start" value="2026-04-29" open onValueChange={onValueChange} placeholder="Pick" />, {
+			wrapper: UiKitTestProviders,
+		});
+		fireEvent.click(dayButton("2026-04-29"));
+		expect(onValueChange).not.toHaveBeenCalled();
+		fireEvent.click(dayButton("2026-04-15"));
+		expect(onValueChange).toHaveBeenCalledWith("2026-04-15");
+		expect(container.querySelector<HTMLInputElement>('input[name="start"]')?.value).toBe("2026-04-29");
+
+		rerender(<DatePicker name="start" placeholder="Pick" loading />);
+		expect(container.querySelector<HTMLInputElement>('input[name="start"]')?.value).toBe("");
+		expect(screen.getByRole("button", { name: "Pick" }).hasAttribute("data-loading")).toBe(true);
 	});
 
 	it("limits the calendar's year dropdown to fromDate…toDate", (): void => {

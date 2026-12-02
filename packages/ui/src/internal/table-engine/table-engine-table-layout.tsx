@@ -12,6 +12,7 @@ import {
 	type TableEngineResolvedTableLayout,
 	getTableEngineHeaderSpans,
 } from "./table-engine";
+import { itemAt } from "@workspace/shared";
 import { cn } from "@workspace/ui/lib/core/utils";
 import { isDataTableUtilityColumnId } from "@workspace/ui-kit-logic";
 import { type Header, type Row, type RowData, flexRender } from "@tanstack/react-table";
@@ -383,11 +384,11 @@ export function getTableEngineTableMergedHeaderGroups<TData extends RowData>(tab
 			return rendered;
 		}
 		const cells: TableEngineHeader<TData>[] = [];
-		let index = 0;
-		while (index < rendered.length) {
-			const header = rendered.at(index);
-			if (header === undefined) {
-				break;
+		// The first header past the last span: the headers a span covers render no cell of their own.
+		let nextCell = 0;
+		rendered.forEach((header, index): void => {
+			if (index < nextCell) {
+				return;
 			}
 			cells.push(header);
 			const coveredColumns = header.column.columns.length > 0 ? undefined : spans.get(header.column.id);
@@ -395,21 +396,33 @@ export function getTableEngineTableMergedHeaderGroups<TData extends RowData>(tab
 			if (covered.length > 0) {
 				coveredHeaders.set(header.id, covered);
 			}
-			index += 1 + covered.length;
-		}
+			nextCell = index + 1 + covered.length;
+		});
 		return cells;
 	};
 
+	// TanStack builds every pin family's head to the full depth (an empty family still has one group per row), so
+	// each row index reads a group from all three; the fallbacks only keep the reads typed.
+	const headersOf = (groups: readonly { readonly headers: TableEngineHeader<TData>[] }[], index: number): TableEngineHeader<TData>[] =>
+		itemAt(
+			groups.map((group) => group.headers),
+			index,
+			[],
+		);
+	const idOf = (groups: readonly { readonly id: string }[], index: number): string =>
+		itemAt(
+			groups.map((group) => group.id),
+			index,
+			"",
+		);
+
 	return Array.from({ length: groupCount }, (_, index): TableEngineTableMergedHeaderGroup<TData> => {
-		const startGroup = startGroups.at(index);
-		const centerGroup = centerGroups.at(index);
-		const endGroup = endGroups.at(index);
-		const groupIds = [startGroup?.id, centerGroup?.id, endGroup?.id].filter((id): id is string => id !== undefined && id !== "");
-		const startHeaders = startGroup?.headers ?? [];
-		const centerHeaders = centerGroup?.headers ?? [];
-		const endHeaders = endGroup?.headers ?? [];
+		const groupIds = [idOf(startGroups, index), idOf(centerGroups, index), idOf(endGroups, index)].filter((id) => id !== "");
+		const startHeaders = headersOf(startGroups, index);
+		const centerHeaders = headersOf(centerGroups, index);
+		const endHeaders = headersOf(endGroups, index);
 		return {
-			id: groupIds.length > 0 ? groupIds.join(":") : `header-group-${String(index)}`,
+			id: groupIds.join(":"),
 			headers: [...startHeaders, ...centerHeaders, ...endHeaders],
 			startHeaders: getRenderedHeaders(startHeaders),
 			centerHeaders: getRenderedHeaders(centerHeaders),
@@ -433,11 +446,11 @@ export function getTableEngineHeaderLeafColumns<TData extends RowData>(header: T
 	if (header.subHeaders.length === 0) {
 		return [header.column];
 	}
-	const leafColumns = header
+	// A header with sub-headers always ends in leaf headers below it.
+	return header
 		.getLeafHeaders()
 		.filter((leafHeader) => leafHeader.subHeaders.length === 0)
 		.map((leafHeader) => leafHeader.column);
-	return leafColumns.length > 0 ? leafColumns : [header.column];
 }
 
 /** A placeholder heading a merged run renders its column's header; one left unmerged renders nothing. */

@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
+import { Inject, Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 
 import { SystemCommandDispatcher } from "../../../../platform/application/system-command-dispatcher";
 import { SyncCapabilityCatalogCommand } from "../../application/commands/sync-capability-catalog/sync-capability-catalog.command";
@@ -19,7 +19,7 @@ import { authorizationSystemActor } from "../../application/services/rbac-actor"
 export class AuthorizationCatalogSyncBootstrap implements OnApplicationBootstrap {
 	private readonly logger: Logger = new Logger(AuthorizationCatalogSyncBootstrap.name);
 
-	public constructor(private readonly dispatcher: SystemCommandDispatcher) {}
+	public constructor(@Inject(SystemCommandDispatcher) private readonly dispatcher: Pick<SystemCommandDispatcher, "dispatch">) {}
 
 	public async onApplicationBootstrap(): Promise<void> {
 		const registry: PermissionRegistrySyncResult = await this.dispatcher.dispatch(

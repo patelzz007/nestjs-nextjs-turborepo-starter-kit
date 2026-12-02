@@ -28,7 +28,9 @@ import {
 	toggleCascaderCascade,
 	toggleCascaderValue,
 } from "../lib/cascader";
+import { itemAt } from "../lib/array";
 import { cn } from "../lib/cn";
+import { mapValue } from "../lib/map";
 import { Icon, type LucideIcon } from "./icon";
 
 export interface TreeNode {
@@ -114,7 +116,7 @@ const LEVELS: readonly Level[] = [0, 1, 2, 3, 4];
 const NO_VALUES: readonly string[] = [];
 
 function depthOf(depth: number): Depth {
-	return DEPTHS.at(Math.min(depth, DEPTHS.length - 1)) ?? 0;
+	return itemAt(DEPTHS, Math.min(depth, DEPTHS.length - 1), 0);
 }
 
 /** As cascader nodes: the tree shares the cascader's index and cascading ticks. */
@@ -238,10 +240,8 @@ function checkOf(index: CascaderIndex, node: TreeNode, checked: readonly string[
 	if (checked === undefined) {
 		return null;
 	}
-	const cascaderNode = index.byValue.get(node.value);
-	if (cascaderNode === undefined) {
-		return "none";
-	}
+	// The index is built from this same tree, so every node is in it.
+	const cascaderNode = mapValue(index.byValue, node.value, { value: node.value, label: node.value });
 	return node.children === undefined ? (checked.includes(node.value) ? "checked" : "none") : cascaderCheckStateOf(index, cascaderNode, checked);
 }
 
@@ -284,11 +284,14 @@ export const Tree = React.memo(
 			[onSelect],
 		);
 		const check = React.useCallback(
+			// Boxes show only while `checked` is given, each on a node of the indexed tree.
 			(value: string): void => {
-				const node = index.byValue.get(value);
-				if (checked !== undefined && node !== undefined) {
-					onCheckedChange?.(toggleCascaderCascade(index, node, checked));
-				}
+				const node = mapValue(index.byValue, value, { value, label: value });
+				[checked]
+					.filter((current): current is readonly string[] => current !== undefined)
+					.forEach((current): void => {
+						onCheckedChange?.(toggleCascaderCascade(index, node, current));
+					});
 			},
 			[checked, index, onCheckedChange],
 		);

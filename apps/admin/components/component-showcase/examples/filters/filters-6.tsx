@@ -3,6 +3,7 @@
 import { isArrayValue, isNumberPrimitive } from "@workspace/shared";
 import { ActivityIcon, BanknoteIcon, Building2Icon } from "lucide-react";
 import * as React from "react";
+import { z } from "zod";
 
 import { Button } from "@workspace/ui/components/button";
 import { Filters } from "@workspace/ui/components/filters/filters";
@@ -58,15 +59,18 @@ const PRICE: Scale = {
 /** Two bounds of a range operator. */
 type Band = readonly [from: number, to: number];
 
+/** A two-thumb slider's value, as it hands it back. */
+const BandSchema = z.tuple([z.number(), z.number()]);
+
 /** The stored value as a band, when it is a list of two numbers. */
-function bandOf(value: FilterValue | undefined): Band | undefined {
+export function bandOf(value: FilterValue | undefined): Band | undefined {
 	if (!isFilterValueList(value)) return undefined;
 	const [from, to] = value;
 	return isNumberPrimitive(from) && isNumberPrimitive(to) ? [from, to] : undefined;
 }
 
 /** The stored value as one number, when it is one. */
-function numberOf(value: FilterValue | undefined): number | undefined {
+export function numberOf(value: FilterValue | undefined): number | undefined {
 	return isNumberPrimitive(value) ? value : undefined;
 }
 
@@ -116,11 +120,8 @@ function makeSliderEditor({ min, max, step, format }: Scale): FilterEditor {
 		const handleValueChange = React.useCallback(
 			(next: number | readonly number[]): void => {
 				if (isArrayValue(next)) {
-					const [from, to] = next;
-					if (from !== undefined && to !== undefined) {
-						const nextBand: Band = [from, to];
-						onValueChange(nextBand);
-					}
+					// A band went in, so a band of two comes back.
+					onValueChange(BandSchema.parse(next));
 					return;
 				}
 				onValueChange(next);
@@ -186,7 +187,7 @@ interface MiniTrackProps {
 }
 
 /** The selected span as a rail. `bg-muted` and `bg-primary` are the Slider's own. */
-function MiniTrack({ min, max, from, to }: MiniTrackProps): React.JSX.Element {
+export function MiniTrack({ min, max, from, to }: MiniTrackProps): React.JSX.Element {
 	const span = max - min;
 	// Total on purpose: a restored query can hold whatever was persisted, and a
 	// non-finite bound here would reach the style attribute as "left: NaN%".

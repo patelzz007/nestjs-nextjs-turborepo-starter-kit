@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { type EpochMs } from "@workspace/shared";
+import { CaughtValueSchema, type EpochMs } from "@workspace/shared";
 import { z } from "zod";
 
 import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
@@ -67,7 +67,7 @@ export class PrismaUserAccountRepository implements UserAccountRepository {
 				select: { id: true },
 			});
 		} catch (error) {
-			if (error instanceof Error && isUniqueViolationOf(error, USERS_EMAIL_UNIQUE_INDEX)) {
+			if (isUniqueViolationOf(CaughtValueSchema.safeParse(error).data, USERS_EMAIL_UNIQUE_INDEX)) {
 				throw new EmailAlreadyRegisteredError();
 			}
 			throw error;

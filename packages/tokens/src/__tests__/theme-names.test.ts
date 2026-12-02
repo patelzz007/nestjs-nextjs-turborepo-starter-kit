@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { resolveColorToken } from "../resolve";
 import { type ThemeName, ThemeNameSchema } from "../schema";
 import { TOKEN_SOURCE } from "../source";
-import { DARK_THEME_NAMES, isDarkTheme, nextThemeName, THEME_NAMES } from "../theme-names";
+import { DARK_THEME_NAMES, isDarkTheme, NEXT_THEME_NAME, nextThemeName, THEME_NAMES } from "../theme-names";
 
 const HEX_RADIX = 16;
 const BYTE_MAX = 255;
@@ -50,6 +50,10 @@ describe("nextThemeName", () => {
 		expect(nextThemeName("light")).toBe("dark");
 		expect(nextThemeName("dark")).toBe("nord");
 		expect(nextThemeName("nord")).toBe("light");
+	});
+
+	it("steps through THEME_NAMES in order, wrapping around", () => {
+		expect(THEME_NAMES.map((name) => NEXT_THEME_NAME[name])).toStrictEqual([...THEME_NAMES.slice(1), ...THEME_NAMES.slice(0, 1)]);
 	});
 
 	it("goes to dark from a theme that is not resolved yet", () => {

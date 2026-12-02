@@ -26,6 +26,8 @@ describe("describeCondition", () => {
 		expect(describeCondition({ attribute: "APP_VERSION", operator: "AT_LEAST", version: "2.0.0" })).toBe("App version at least 2.0.0");
 		expect(describeCondition({ attribute: "APP_VERSION", operator: "BELOW", version: "2.0.0" })).toBe("App version below 2.0.0");
 		expect(describeCondition({ attribute: "FLAG_GROUP", operator: "NOT_IN_GROUP", groupKey: "beta" })).toBe("Not in the group beta");
+		expect(describeCondition({ attribute: "FLAG_GROUP", operator: "IN_GROUP", groupKey: "beta" })).toBe("In the group beta");
+		expect(describeCondition({ attribute: "PERMISSION", operator: "HAS", permission: { action: "READ", resource: "ADMIN_DASHBOARD" } })).toBe("Has READ:ADMIN_DASHBOARD");
 		expect(describeCondition({ attribute: "TIME", from: null, until: null })).toBe("Between — and —");
 	});
 });

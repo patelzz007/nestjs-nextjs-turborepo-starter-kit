@@ -21,7 +21,6 @@ import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@workspace/ui/components/card";
 import { FieldError } from "@workspace/ui/components/field";
 import { Input } from "@workspace/ui/components/input";
-import { Label } from "@workspace/ui/components/label";
 import { Skeleton } from "@workspace/ui/components/skeleton";
 import { Textarea } from "@workspace/ui/components/textarea";
 import { toastMessage } from "@workspace/ui/components/toast";
@@ -38,6 +37,8 @@ import { newFlagRule, RuleListEditor, type ValueChoice } from "./rule-editor/rul
 
 const RELEASES_SCOPE: readonly string[] = ["admin", "releases"];
 const JSON_INDENT = 2;
+/** What a value whose JSON doesn't fit the config's declared shape says. */
+export const VALUE_SHAPE_MESSAGE = "Not valid JSON of this config's shape";
 
 /** One named value as typed: its name and its JSON text. */
 interface ValueDraft {
@@ -76,12 +77,26 @@ interface ConfigSave {
 export function configFormSchema(key: DynamicConfigKey): z.ZodType<ConfigSave, ConfigFormValues> {
 	return z
 		.object({
-			values: z.array(z.object({ name: ConfigValueNameSchema, text: z.string().refine((text) => isValueTextValid(key, text), "Not valid JSON of this config's shape") })),
+			// A value's JSON text, read as the object it holds; text that is not one, or not in the config's shape, is refused.
+			values: z.array(
+				z.object({
+					name: ConfigValueNameSchema,
+					text: z
+						.string()
+						.transform(parseJsonObject)
+						.pipe(
+							z.custom<JsonObject>((parsed): boolean => {
+								const object = JsonObjectSchema.safeParse(parsed);
+								return object.success && isValidDynamicConfigValue(key, object.data);
+							}, VALUE_SHAPE_MESSAGE),
+						),
+				}),
+			),
 			rules: z.array(ConfigRuleSchema),
 			reason: ChangeReasonSchema,
 		})
 		.transform((form): ConfigSave => ({
-			content: { kind: "CONFIG", values: form.values.map((value) => ({ name: value.name, value: parseJsonObject(value.text) ?? {} })), rules: form.rules },
+			content: { kind: "CONFIG", values: form.values.map((value) => ({ name: value.name, value: value.text })), rules: form.rules },
 			reason: form.reason,
 		}))
 		.superRefine((save, context): void => {
@@ -140,14 +155,14 @@ function ConfigRulesEditor({
 
 interface ValueRowProps {
 	readonly configKey: DynamicConfigKey;
+	readonly value: ValueDraft;
 	readonly index: number;
 	readonly values: readonly ValueDraft[];
 	readonly onChange: (values: ValueDraft[]) => void;
 }
 
 /** One named value: its name, its JSON (checked against the config's shape as it's typed), and removing it. */
-function ValueRow({ configKey, index, values, onChange }: ValueRowProps): React.JSX.Element | null {
-	const value = values.at(index);
+function ValueRow({ configKey, value, index, values, onChange }: ValueRowProps): React.JSX.Element {
 	const replace = React.useCallback(
 		(next: ValueDraft): void => {
 			onChange(values.map((existing, position) => (position === index ? next : existing)));
@@ -156,36 +171,38 @@ function ValueRow({ configKey, index, values, onChange }: ValueRowProps): React.
 	);
 	const setName = React.useCallback(
 		(event: React.ChangeEvent<HTMLInputElement>): void => {
-			if (value !== undefined) {
-				replace({ ...value, name: event.target.value });
-			}
+			replace({ ...value, name: event.target.value });
 		},
 		[replace, value],
 	);
 	const setText = React.useCallback(
 		(event: React.ChangeEvent<HTMLTextAreaElement>): void => {
-			if (value !== undefined) {
-				replace({ ...value, text: event.target.value });
-			}
+			replace({ ...value, text: event.target.value });
 		},
 		[replace, value],
 	);
 	const remove = React.useCallback((): void => {
 		onChange(values.filter((_existing, position) => position !== index));
 	}, [index, onChange, values]);
-	if (value === undefined) {
-		return null;
-	}
 	const id = `value-${String(index)}`;
+	// Said under the field itself: the save's own check reports it at a path no field of the form shows.
+	const fits = isValueTextValid(configKey, value.text);
 	return (
 		<div className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[14rem_1fr_auto]">
 			<div className="space-y-1.5">
-				<Label htmlFor={`${id}-name`}>Name</Label>
-				<Input id={`${id}-name`} value={value.name} onChange={setName} />
+				<Input id={`${id}-name`} label="Name" value={value.name} onChange={setName} />
 			</div>
 			<div className="space-y-1.5">
-				<Label htmlFor={`${id}-json`}>Value</Label>
-				<Textarea id={`${id}-json`} className="font-mono text-xs" value={value.text} aria-invalid={!isValueTextValid(configKey, value.text)} onChange={setText} />
+				<Textarea
+					id={`${id}-json`}
+					label="Value"
+					controlClassName="font-mono text-xs"
+					value={value.text}
+					aria-invalid={!fits}
+					aria-describedby={fits ? undefined : `${id}-json-error`}
+					onChange={setText}
+				/>
+				{fits ? null : <FieldError id={`${id}-json-error`} errors={[{ message: VALUE_SHAPE_MESSAGE }]} />}
 			</div>
 			<Button type="button" variant="ghost" size="icon" className="self-end" aria-label={`Remove ${value.name}`} onClick={remove}>
 				<Trash2 className="size-4" />
@@ -212,7 +229,7 @@ function ValuesEditor({
 	return (
 		<>
 			{values.map((value, index): React.JSX.Element => (
-				<ValueRow key={`value-${String(index)}`} configKey={configKey} index={index} values={values} onChange={onChange} />
+				<ValueRow key={`value-${String(index)}`} configKey={configKey} value={value} index={index} values={values} onChange={onChange} />
 			))}
 			<div>
 				<Button type="button" variant="outline" size="sm" onClick={add}>

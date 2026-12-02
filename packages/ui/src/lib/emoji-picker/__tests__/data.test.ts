@@ -56,6 +56,16 @@ describe("EmojibaseDataSchema + normalizeEmojibaseData", () => {
 		expect(data.emojis.map((emoji): string => emoji.id)).toStrictEqual(["1F44B", "1F600", "1F9D1-200D-1F91D-200D-1F9D1"]);
 	});
 
+	it("reads an entry without a version or an order as version 0, first in line", (): void => {
+		const tones = [1, 2, 3, 4, 5].map((tone: number) => ({ emoji: `👍${String(tone)}`, tone }));
+		const data = normalizeEmojibaseData(EmojibaseDataSchema.parse([{ label: "thumbs up", hexcode: "1F44D", emoji: "👍", group: 1, skins: tones }]));
+		const [thumbs] = data.emojis;
+
+		expect(thumbs?.version).toBe(0);
+		expect(thumbs?.skinVersion).toBeUndefined();
+		expect(thumbs?.skins).toHaveLength(5);
+	});
+
 	it("keeps a complete set of five tones, and the tones' later version", (): void => {
 		const data = normalizeEmojibaseData(EmojibaseDataSchema.parse(RAW_DATA));
 		const wave = data.emojis.find((emoji): boolean => emoji.id === "1F44B");

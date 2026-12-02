@@ -32,18 +32,17 @@ interface StockRule {
 	readonly matches: (item: StockItem) => boolean;
 }
 
-/** The rules in order: the first one that matches decides the level. */
+/** The warning rules in order: the first one that matches decides the level. */
 export const STOCK_RULES: readonly StockRule[] = [
 	{ level: "out", matches: (item) => item.onHand === 0 },
 	{ level: "reorder", matches: (item) => item.onHand <= item.reorderPoint },
 	{ level: "low", matches: (item) => item.daysOfCover < LOW_COVER_DAYS },
-	{ level: "healthy", matches: (): boolean => true },
 ];
 
 /** Fewer days of cover than this is low, even above the reorder point. */
 const LOW_COVER_DAYS = 15;
 
-/** The level of a stock line by the first rule it meets. */
+/** The level of a stock line by the first rule it meets; a line no warning rule matches is healthy. */
 export function stockLevelOf(item: StockItem): StockLevel {
 	return STOCK_RULES.find((rule) => rule.matches(item))?.level ?? "healthy";
 }

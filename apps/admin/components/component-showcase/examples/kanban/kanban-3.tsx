@@ -3,6 +3,7 @@
 import * as React from "react";
 import { CircleCheckIcon, CircleDot, CircleIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
+import { requireMapValue } from "@workspace/shared";
 import { Badge } from "@workspace/ui/components/badge";
 import { Frame, FrameHeader, FramePanel, FrameTitle } from "@workspace/ui/components/frame";
 import { Kanban, KanbanBoard, KanbanColumn, KanbanColumnContent, KanbanItem, KanbanItemHandle, KanbanOverlay } from "@workspace/ui/components/kanban";
@@ -14,22 +15,20 @@ interface Task {
 	labelVariant: "primary-light" | "success-light" | "warning-light" | "destructive-light" | "info-light";
 }
 
-const COLUMNS: Record<string, { title: string; icon: React.ReactNode }> = {
-	todo: {
-		title: "To Do",
-		icon: <CircleIcon className="size-4" />,
-	},
-	doing: {
-		title: "In Progress",
-		icon: <CircleDot className="size-4 text-muted-foreground" />,
-	},
-	done: {
-		title: "Done",
-		icon: <CircleCheckIcon className="size-4" />,
-	},
-};
+interface ColumnMeta {
+	readonly title: string;
+	readonly icon: React.ReactNode;
+}
 
-function TaskCard({ task, asHandle, ...props }: { task: Task; asHandle?: boolean } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
+/** Heading and icon per column; the board only ever holds these three. */
+const COLUMNS: ReadonlyMap<string, ColumnMeta> = new Map<string, ColumnMeta>([
+	["todo", { title: "To Do", icon: <CircleIcon className="size-4" /> }],
+	["doing", { title: "In Progress", icon: <CircleDot className="size-4 text-muted-foreground" /> }],
+	["done", { title: "Done", icon: <CircleCheckIcon className="size-4" /> }],
+]);
+
+/** A card that drags by its whole face. */
+function TaskCard({ task, ...props }: { task: Task } & Omit<ComponentProps<typeof KanbanItem>, "value" | "children">): React.JSX.Element {
 	const content = (
 		<Frame variant="ghost" spacing="sm" className="p-0">
 			<FramePanel className="p-3">
@@ -45,7 +44,7 @@ function TaskCard({ task, asHandle, ...props }: { task: Task; asHandle?: boolean
 
 	return (
 		<KanbanItem value={task.id} {...props}>
-			{asHandle ? <KanbanItemHandle>{content}</KanbanItemHandle> : content}
+			<KanbanItemHandle>{content}</KanbanItemHandle>
 		</KanbanItem>
 	);
 }
@@ -105,7 +104,7 @@ export function Kanban3Example(): React.JSX.Element {
 		<Kanban value={columns} onValueChange={setColumns} getItemValue={itemId}>
 			<KanbanBoard className="grid auto-rows-fr grid-cols-3">
 				{Object.entries(columns).map(([columnId, tasks]) => {
-					const col = COLUMNS[columnId] ?? { title: columnId, icon: null };
+					const col = requireMapValue(COLUMNS, columnId, "column");
 					return (
 						<KanbanColumn key={columnId} value={columnId}>
 							<Frame spacing="sm" className="h-full">
@@ -118,7 +117,7 @@ export function Kanban3Example(): React.JSX.Element {
 								</FrameHeader>
 								<KanbanColumnContent value={columnId} className="flex flex-col gap-2 p-0.5">
 									{tasks.map((task) => (
-										<TaskCard key={task.id} task={task} asHandle />
+										<TaskCard key={task.id} task={task} />
 									))}
 								</KanbanColumnContent>
 							</Frame>

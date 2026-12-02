@@ -97,6 +97,11 @@ describe("geo list item mappers", () => {
 		expect(toSubregionListItem({ ...subregion, region })).toMatchObject({ region: { id: 3, name: "Asia" } });
 	});
 
+	it("maps a country's included subregion, and a subregion's included countries", () => {
+		expect(toCountryListItem({ ...country, regionRelation: null, subregionRelation: subregion }).subregionRelation).toEqual(toSubregionDto(subregion));
+		expect(toSubregionListItem({ ...subregion, countries: [country] }).countries).toMatchObject([{ id: 132, name: "Malaysia" }]);
+	});
+
 	it("keeps an included-but-absent optional parent as null", () => {
 		const item = toCountryListItem({ ...country, regionRelation: null, subregionRelation: null });
 		expect(item).toMatchObject({ regionRelation: null, subregionRelation: null, population: POPULATION, latitude: 2.5, longitude: null });

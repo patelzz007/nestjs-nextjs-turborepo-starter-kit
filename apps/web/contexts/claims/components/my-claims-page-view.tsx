@@ -66,10 +66,8 @@ export function MyClaimsPageView({ initialPage, initialReadyCount }: MyClaimsPag
 		updateUrlState(listPagePatch(urlState, urlState.page + 1, nextCursor));
 	}, [nextCursor, updateUrlState, urlState]);
 
+	// Only reachable past the first page: the button is disabled there (`hasPrevious`).
 	const handlePrevious = React.useCallback((): void => {
-		if (urlState.page <= LIST_FIRST_PAGE) {
-			return;
-		}
 		updateUrlState(listPagePatch(urlState, urlState.page - 1, null));
 	}, [updateUrlState, urlState]);
 

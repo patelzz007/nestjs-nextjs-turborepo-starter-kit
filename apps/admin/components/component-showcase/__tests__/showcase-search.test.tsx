@@ -57,6 +57,16 @@ describe("ShowcaseSearch", () => {
 		expect(searchBox()).toHaveProperty("value", "");
 	});
 
+	it("names a component's family beside it, and a feature's component beside the feature", () => {
+		render(<ShowcaseSearch />, { wrapper: UiKitTestProviders });
+		typeQuery("codeblock");
+
+		const component = screen.getByRole("option", { name: /^CodeBlock/u });
+		const family = buildShowcaseSearchEntries(SHOWCASE_ROUTES).find((entry) => entry.key === "component:code-block")?.familyTitle ?? "";
+		expect(family).not.toBe("");
+		expect(within(component).getByText(family)).toBeTruthy();
+	});
+
 	it("says so when nothing matches", () => {
 		render(<ShowcaseSearch />, { wrapper: UiKitTestProviders });
 		typeQuery("zzzz-no-such-thing");

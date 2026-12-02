@@ -40,4 +40,13 @@ describe("resolve-menu-hrefs", () => {
 		expect(resolved.sections[LIST_SLOT_INDEX.first]?.items[LIST_SLOT_INDEX.second]?.url).toBe("/tenant/rewards");
 		expect(resolved.sections[LIST_SLOT_INDEX.first]?.items[LIST_SLOT_INDEX.second]?.children?.[LIST_SLOT_INDEX.first]?.url).toBe("/tenant/rewards/new");
 	});
+
+	it("maps the bottom items' URLs too", () => {
+		const resolved = withResolvedSidebarMenuUrls(
+			{ sections: [], bottomItems: [{ id: "account", title: "Account", url: "/account" }] },
+			(menuUrl: string): string => `/tenant${menuUrl}`,
+		);
+
+		expect(resolved.bottomItems.map((item) => item.url)).toStrictEqual(["/tenant/account"]);
+	});
 });

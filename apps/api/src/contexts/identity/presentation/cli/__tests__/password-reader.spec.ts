@@ -6,6 +6,8 @@ import { createPasswordReader, StdinPasswordReader, TerminalPasswordReader, type
 import { BootstrapUsageError } from "../superadmin-bootstrap.cli.errors";
 
 const SECRET = "Corr3ct-Horse-Battery!";
+/** What a terminal sends for Ctrl+C. */
+const CTRL_C = "\u0003";
 
 /** A terminal-like input: a stream flagged as a TTY. */
 function terminalInput(): { readonly input: PassThrough & { isTTY: boolean }; readonly type: (text: string) => void } {
@@ -80,6 +82,40 @@ describe("TerminalPasswordReader", () => {
 		input.end();
 
 		await expect(reading).rejects.toBeInstanceOf(BootstrapUsageError);
+	});
+
+	it("rejects when input ends after the password but before the confirmation", async () => {
+		const { input, type } = terminalInput();
+		const reading = new TerminalPasswordReader(input, capture().stream).read();
+
+		type(`${SECRET}\n`);
+		input.end();
+
+		await expect(reading).rejects.toThrow("Input ended before a password was entered.");
+	});
+
+	it("aborts on a Ctrl+C typed right after the password, before the confirmation is asked for", async () => {
+		const { input, type } = terminalInput();
+		const reading = new TerminalPasswordReader(input, capture().stream).read();
+
+		type(`${SECRET}\n${CTRL_C}`);
+
+		await expect(reading).rejects.toThrow("Aborted.");
+	});
+
+	it("aborts on Ctrl+C", async () => {
+		const { input, type } = terminalInput();
+		const reading = new TerminalPasswordReader(input, capture().stream).read();
+
+		type(CTRL_C);
+
+		await expect(reading).rejects.toThrow("Aborted.");
+	});
+});
+
+describe("StdinPasswordReader chunks", () => {
+	it("reads binary chunks as UTF-8 as well as string chunks", async () => {
+		expect(await new StdinPasswordReader(Readable.from([Buffer.from(`${SECRET}\n`, "utf8")])).read()).toBe(SECRET);
 	});
 });
 

@@ -10,17 +10,13 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Permission, Prisma } from "@prisma/client";
 import { epochMs, PermissionResourceSchema, type EpochMs, type PermissionPair } from "@workspace/shared";
 
-import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
+import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
 import { ACCESS_FACTS_OPERATION } from "../../../../platform/application/shared-system-operations";
 import type { AccessFactsReader } from "../../application/ports/access-facts.port";
 import type { AccessFacts, ActiveGrant, ActiveShare } from "../../domain/access/access-facts";
 import { StoreScope } from "../../domain/access/store-scope";
-
-interface FactsTransactions {
-	withSystemOperation<TResult>(context: SystemDatabaseContext, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult>;
-}
 
 /** Live rows only: not soft-deleted. */
 const LIVE = { isDeleted: false };
@@ -45,7 +41,7 @@ function optionalEpoch(value: bigint | null): EpochMs | null {
 @Injectable()
 export class PrismaAccessFactsReader implements AccessFactsReader {
 	public constructor(
-		@Inject(TenantTransactionService) private readonly transactions: FactsTransactions,
+		@Inject(TenantTransactionService) private readonly transactions: SystemOperationRunner,
 		@Inject(CLOCK) private readonly clock: Clock,
 	) {}
 

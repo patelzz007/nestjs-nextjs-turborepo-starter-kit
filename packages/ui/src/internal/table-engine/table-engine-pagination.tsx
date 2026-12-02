@@ -191,11 +191,14 @@ export const TableEnginePagination = React.forwardRef<HTMLDivElement, TableEngin
 	const sizeOptions = React.useMemo((): SelectOption<string>[] => sizes.map((size) => ({ value: String(size), label: String(size) })), [sizes]);
 	const handlePageSizeChange = React.useCallback(
 		(value: string | null): void => {
-			if (value !== null) {
-				setPageSize(Number(value));
+			// Applies the offered size the value names: base-ui types an empty selection as null, which this list never offers.
+			for (const size of sizes) {
+				if (String(size) === value) {
+					setPageSize(size);
+				}
 			}
 		},
-		[setPageSize],
+		[sizes, setPageSize],
 	);
 
 	const from = recordCount === 0 ? 0 : pageIndex * pageSize + 1;

@@ -1,24 +1,18 @@
 import { createHash } from "node:crypto";
 
-import type { MultipartFile } from "@fastify/multipart";
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, PayloadTooLargeException } from "@nestjs/common";
 import type { FileVariant, StoredFile } from "@prisma/client";
 import { FILE_CATEGORY_POLICIES, getFileCategoryPolicy, type FileCategoryPolicy, type FileDownloadDisposition, type FileVariantKind } from "@workspace/shared";
-import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import type { TypedConfigService } from "../../../../config/typed-config.service";
 import { LOCAL_UPLOAD_KEY_FIELD, LOCAL_UPLOAD_TOKEN_FIELD } from "../../../../platform/infrastructure/storage/adapters/local/local-object-storage.adapter";
-import {
-	LocalTransferTokenError,
-	LocalTransferTokenService,
-	type LocalUploadTokenPayload,
-} from "../../../../platform/infrastructure/storage/adapters/local/local-transfer-token.service";
+import type { LocalTransferTokenService, LocalUploadTokenPayload } from "../../../../platform/infrastructure/storage/adapters/local/local-transfer-token.service";
 import type { ObjectStorage } from "../../../../platform/infrastructure/storage/domain/object-storage.port";
-import { assertAllowedUploadMime, UploadContentRejectedError } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
+import { uploadMimeRejection } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
 import { locatorFromFileVariant, locatorFromStoredFile } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
 import type { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
-import type { LocalObjectDownload, LocalStorageTransferPort } from "../../application/ports/local-storage-transfer.port";
+import type { LocalObjectDownload, LocalStorageTransferPort, LocalUploadForm, LocalUploadPart } from "../../application/ports/local-storage-transfer.port";
 
 /** Largest object any category accepts — the hard multipart limit before the ticket's own limit is known. */
 const LARGEST_UPLOAD_BYTES: number = Math.max(...Object.values(FILE_CATEGORY_POLICIES).map((policy: FileCategoryPolicy): number => policy.maxBytes));
@@ -36,9 +30,9 @@ const FormFieldValueSchema = z.string().max(4_096);
  */
 export class LocalStorageTransferService implements LocalStorageTransferPort {
 	public constructor(
-		private readonly config: TypedConfigService,
-		private readonly transactions: TenantTransactionService,
-		private readonly tokens: LocalTransferTokenService,
+		private readonly config: Pick<TypedConfigService, "storage" | "useLocalStorage">,
+		private readonly transactions: Pick<TenantTransactionService, "withBoundSession">,
+		private readonly tokens: Pick<LocalTransferTokenService, "verifyDownload" | "verifyUpload">,
 		private readonly storage: ObjectStorage,
 	) {}
 
@@ -89,7 +83,7 @@ export class LocalStorageTransferService implements LocalStorageTransferPort {
 	 * verified before a single file byte is buffered. The bytes must match the
 	 * ticket exactly: size, SHA-256 and magic bytes of the declared type.
 	 */
-	public async upload(fileId: string, request: FastifyRequest): Promise<void> {
+	public async upload(fileId: string, request: LocalUploadForm): Promise<void> {
 		this.assertEnabled();
 		if (!request.isMultipart()) {
 			throw new BadRequestException({ message: "Expected multipart/form-data request", error: "LOCAL_UPLOAD_NOT_MULTIPART" });
@@ -137,7 +131,7 @@ export class LocalStorageTransferService implements LocalStorageTransferPort {
 		return file;
 	}
 
-	private async readFilePart(part: MultipartFile, ticket: LocalUploadTokenPayload): Promise<Buffer> {
+	private async readFilePart(part: Extract<LocalUploadPart, { readonly type: "file" }>, ticket: LocalUploadTokenPayload): Promise<Buffer> {
 		let buffer: Buffer;
 		try {
 			buffer = await part.toBuffer();
@@ -160,13 +154,9 @@ export class LocalStorageTransferService implements LocalStorageTransferPort {
 		if (createHash("sha256").update(buffer).digest("hex") !== ticket.checksumSha256) {
 			throw new BadRequestException({ message: "Object checksum mismatch", error: "FILE_OBJECT_CHECKSUM_MISMATCH" });
 		}
-		try {
-			assertAllowedUploadMime(buffer, ticket.mimeType, getFileCategoryPolicy(file.category).allowedMimeTypes);
-		} catch (error) {
-			if (error instanceof UploadContentRejectedError) {
-				throw new BadRequestException({ message: error.message, error: "FILE_CONTENT_TYPE_MISMATCH" });
-			}
-			throw error;
+		const rejection = uploadMimeRejection(buffer, ticket.mimeType, getFileCategoryPolicy(file.category).allowedMimeTypes);
+		if (rejection !== null) {
+			throw new BadRequestException({ message: rejection.message, error: "FILE_CONTENT_TYPE_MISMATCH" });
 		}
 		await this.storage.upload({ locator: locatorFromStoredFile(file, this.config.storage.provider), buffer, mimeType: ticket.mimeType });
 	}
@@ -188,15 +178,16 @@ export class LocalStorageTransferService implements LocalStorageTransferPort {
 		return locator.container === container && locator.path === path;
 	}
 
-	/** An invalid, forged or expired capability is a 403 — the caller holds no valid grant. */
+	/**
+	 * An invalid, forged or expired capability is a 403 — the caller holds no valid grant. Verification fails only with
+	 * a `LocalTransferTokenError` (a malformed, mis-signed, expired or wrong-operation token), so every failure is
+	 * answered the same way: fail closed.
+	 */
 	private verify<TPayload>(verification: () => TPayload): TPayload {
 		try {
 			return verification();
 		} catch (error) {
-			if (error instanceof LocalTransferTokenError) {
-				throw new ForbiddenException({ message: "Invalid or expired transfer token", error: "LOCAL_TRANSFER_TOKEN_INVALID" });
-			}
-			throw error;
+			throw new ForbiddenException({ message: "Invalid or expired transfer token", error: "LOCAL_TRANSFER_TOKEN_INVALID" }, { cause: error });
 		}
 	}
 

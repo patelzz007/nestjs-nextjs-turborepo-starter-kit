@@ -47,6 +47,18 @@ describe("DonutChart", () => {
 	it("describes its parts in one sentence", () => {
 		expect(describeShares(SEGMENTS)).toBe("Morning 30%, Evening 70%, Night 0%");
 	});
+
+	it("needs no test id, nor does the ring", async () => {
+		await render(
+			<>
+				<DonutChart title="When you spend" segments={SEGMENTS} centerValue="RM 100" centerLabel="spent" />
+				<ProgressRing label="Budget" value={150} max={600} valueLabel="25%" caption="of budget" accessibilityValueText="RM 150 of RM 600" />
+			</>,
+		);
+
+		expect(screen.getByLabelText("When you spend: RM 100 spent. Morning 30%, Evening 70%, Night 0%")).toBeOnTheScreen();
+		expect(screen.getByText("25%", HIDDEN)).toBeOnTheScreen();
+	});
 });
 
 describe("ProgressRing", () => {
@@ -184,6 +196,17 @@ describe("HeatmapGrid", () => {
 		expect(screen.getByText("Morning (7 am – 11 am) · Sunday", HIDDEN)).toBeOnTheScreen();
 		expect(screen.getByText("2 visits", HIDDEN)).toBeOnTheScreen();
 	});
+
+	it("reads a value missing from the data as none, and gives no second tick for the square already picked", async () => {
+		await render(<HeatmapGrid title="When you visit" rows={ROWS} columns={COLUMNS} values={[[3]]} formatValue={formatVisits} hint="Tap a square" />);
+		const missing = screen.getByRole("button", { name: "Evening (5 pm – 10 pm), Sunday: 0 visits" });
+
+		await fireEvent.press(missing);
+		await fireEvent.press(missing);
+
+		expect(Haptics.selectionAsync).toHaveBeenCalledTimes(1);
+		expect(missing).toBeSelected();
+	});
 });
 
 describe("ProgressList", () => {
@@ -203,6 +226,12 @@ describe("ProgressList", () => {
 		expect(screen.getAllByTestId("progress-kopi-filled")).toHaveLength(7);
 		expect(screen.getAllByTestId("progress-kopi-empty")).toHaveLength(3);
 	});
+
+	it("reads a row without a detail by its label alone", async () => {
+		await render(<ProgressList items={[{ key: "tea", label: "Teh Tarik", value: 2, max: 8, valueLabel: "2 of 8" }]} />);
+
+		expect(screen.getByLabelText("Teh Tarik")).toHaveAccessibilityValue({ min: 0, max: 8, now: 2, text: "2 of 8" });
+	});
 });
 
 describe("ComparisonBars", () => {
@@ -217,6 +246,18 @@ describe("ComparisonBars", () => {
 
 		expect(screen.getByLabelText("Legend: Last 30 days, Previous 30 days")).toBeOnTheScreen();
 		expect(screen.getByLabelText("Shop visits: 12, Previous 30 days 9, +33.3%")).toBeOnTheScreen();
+	});
+
+	it("draws empty bars when both periods are nothing", async () => {
+		await render(
+			<ComparisonBars
+				items={[{ key: "visits", label: "Shop visits", current: 0, previous: 0, currentLabel: "0", previousLabel: "0", changeLabel: "No change" }]}
+				currentName="Last 30 days"
+				previousName="Previous 30 days"
+			/>,
+		);
+
+		expect(screen.getByLabelText("Shop visits: 0, Previous 30 days 0, No change")).toBeOnTheScreen();
 	});
 });
 

@@ -9,6 +9,7 @@ import {
 	createPriorityEventOrder,
 	dayOffsets,
 	defaultEventOrder,
+	eventsOverlap,
 	flattenResources,
 	getDayKey,
 	getDayTotalMinutes,
@@ -28,6 +29,9 @@ import {
 	snapMinutes,
 	spansMultipleDays,
 	stepDate,
+	visibleWeekBarPosition,
+	weekBarCovers,
+	weekBarLaneCount,
 	zonedMinutesOfDay,
 	zonedStartOfDay,
 	type ViewRangeOptions,
@@ -202,6 +206,31 @@ describe("week-row lanes", () => {
 		expect(long[LIST_SLOT_INDEX.first]?.lane).toBeUndefined();
 	});
 
+	it("counts a row's lanes and tells which days a bar covers", (): void => {
+		const long = segmentOccurrence(occurrence("long", "2026-03-16T00:00:00Z", "2026-03-19T00:00:00Z", true), range, UTC);
+		const short = segmentOccurrence(occurrence("short", "2026-03-17T00:00:00Z", "2026-03-18T00:00:00Z", true), range, UTC);
+		const bars = packWeekRowLanes([...long, ...short], 0, rowStart, UTC);
+
+		expect(weekBarLaneCount(bars)).toBe(2);
+		expect(weekBarLaneCount([])).toBe(0);
+		const [first] = bars;
+		expect(first === undefined ? [] : [0, 1, 2, 3].map((offset: number): boolean => weekBarCovers(first, offset))).toEqual([true, true, true, false]);
+	});
+
+	it("places a bar packed from shown days on the shown columns, skipping the hidden days inside it", (): void => {
+		const friToMon = segmentOccurrence(
+			occurrence("long", "2026-03-20T00:00:00Z", "2026-03-24T00:00:00Z", true),
+			{ start: rowStart, end: new Date("2026-03-30T00:00:00Z") },
+			UTC,
+		);
+		const weekdays = friToMon.filter((segment: EventCalendarSegment): boolean => ![0, 6].includes(segment.day.getUTCDay()));
+		const [bar] = packWeekRowLanes(weekdays, 0, rowStart, UTC, 10);
+		// Monday 16 → Friday 20, then Monday 23: the weekend (offsets 5, 6) is not shown.
+		const shownOffsets = [0, 1, 2, 3, 4, 7, 8, 9];
+
+		expect(bar === undefined ? null : visibleWeekBarPosition(shownOffsets, bar)).toEqual({ column: 4, span: 2 });
+	});
+
 	it("supports rows wider than a week", (): void => {
 		const wide = { start: rowStart, end: new Date("2026-03-26T00:00:00Z") };
 		const segments = segmentOccurrence(occurrence("w", "2026-03-23T00:00:00Z", "2026-03-25T00:00:00Z", true), wide, UTC);
@@ -277,6 +306,36 @@ describe("buildEventIndex", () => {
 		expect(defaultEventOrder(occurrence("a", "2026-03-16T09:00:00Z", "2026-03-16T11:00:00Z"), occurrence("b", "2026-03-16T09:00:00Z", "2026-03-16T10:00:00Z"))).toBeLessThan(
 			0,
 		);
+	});
+});
+
+describe("edges of overlap, day spans and custom occurrences", () => {
+	it("calls two events overlapping only when their times cross", (): void => {
+		const morning = { start: new Date("2026-03-16T09:00:00Z"), end: new Date("2026-03-16T10:00:00Z") };
+		expect(eventsOverlap(morning, { start: new Date("2026-03-16T09:30:00Z"), end: new Date("2026-03-16T11:00:00Z") })).toBe(true);
+		expect(eventsOverlap(morning, { start: new Date("2026-03-16T10:00:00Z"), end: new Date("2026-03-16T11:00:00Z") })).toBe(false);
+	});
+
+	it("measures a day in the host zone when no display zone is given", (): void => {
+		const start = new Date(2026, 2, 16, 9);
+		expect(spansMultipleDays({ start, end: new Date(2026, 2, 16, 23) })).toBe(false);
+		expect(spansMultipleDays({ start, end: new Date(2026, 2, 18, 9) })).toBe(true);
+	});
+
+	it("drops a custom occurrence outside the visible range", (): void => {
+		const event: CalendarEvent = { id: "x", title: "X", start: new Date("2026-03-16T09:00:00Z"), end: new Date("2026-03-16T10:00:00Z") };
+		const range = { start: new Date("2026-03-16T00:00:00Z"), end: new Date("2026-03-17T00:00:00Z") };
+
+		const index = buildEventIndex([event], range, {
+			timeZone: UTC,
+			weekStartsOn: 1,
+			getOccurrences: () => [
+				{ start: event.start, end: event.end },
+				{ start: new Date("2026-04-01T09:00:00Z"), end: new Date("2026-04-01T10:00:00Z") },
+			],
+		});
+
+		expect(index.occurrences.map((item: EventCalendarOccurrence): string | undefined => utc(item.start))).toEqual(["2026-03-16T09:00:00.000Z"]);
 	});
 });
 

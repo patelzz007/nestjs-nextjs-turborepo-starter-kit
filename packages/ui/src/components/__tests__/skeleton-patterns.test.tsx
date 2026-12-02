@@ -106,6 +106,18 @@ describe("ListSkeleton", () => {
 		expect(container.querySelectorAll("li").length).toBe(3);
 	});
 
+	it("drops the card heading on request, for lists and forms alike", (): void => {
+		const { container } = render(
+			<>
+				<ListSkeleton rows={1} withHeading={false} />
+				<FormSkeleton fields={1} withHeading={false} />
+			</>,
+		);
+
+		expect(container.querySelectorAll("[data-slot='card-header']").length).toBe(0);
+		expect(container.querySelectorAll("[data-slot='card-content']").length).toBe(2);
+	});
+
 	it("hides the leading slot when there is none", (): void => {
 		const { container } = render(<ListSkeleton rows={1} leading="none" withTrailing={false} surface="plain" />);
 		const [leadingSlot] = container.querySelectorAll("li [data-slot='skeleton']");

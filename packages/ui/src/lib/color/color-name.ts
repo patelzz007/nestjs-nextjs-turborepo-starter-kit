@@ -31,7 +31,7 @@ const HUE_NAMES: readonly (readonly [number, ColorHueName])[] = [
 	[300, "violet"],
 	[320, "purple"],
 	[345, "magenta"],
-	[360, "pink"],
+	// From 345° round to 360° is pink again: `hueName`'s fallback.
 ];
 
 /** Below this OKLCH chroma a colour reads as a neutral. */
@@ -72,6 +72,7 @@ function hueName(hue: number, lightness: number): ColorHueName {
 	}
 	const match = HUE_NAMES.find(([end]: readonly [number, ColorHueName]): boolean => hue < end);
 	if (match === undefined) {
+		// Past the last band (345°), the wheel closes back on pink.
 		return "pink";
 	}
 	const [, name] = match;

@@ -4,6 +4,12 @@ import { DependencyUnavailableError } from "../../platform/application/errors/ap
 import { createTestTypedConfig } from "../../../e2e/support/test-api-env";
 
 import { PrismaService } from "../prisma.service";
+import { RlsPool } from "../rls-pool";
+
+/** A rejection value that is not an `Error` (a driver can reject with any object). */
+class DriverRefusal {
+	public readonly code = "E_REFUSED";
+}
 
 /** A PrismaService whose `$connect` / `SELECT 1` are controlled by the test — no database is touched. */
 function createService(): {
@@ -66,6 +72,19 @@ describe("PrismaService connection lifecycle", () => {
 
 		await Promise.all([prisma.ensureConnected(), prisma.ensureConnected(), prisma.ensureConnected()]);
 		expect(connect).toHaveBeenCalledTimes(2);
+	});
+
+	it("reports a failure thrown as a non-error value as a generic connection failure", async () => {
+		const { prisma, connect } = createService();
+		connect.mockImplementation((): Promise<void> => Promise.reject(new DriverRefusal()));
+
+		await expect(prisma.ensureConnected()).rejects.toMatchObject({ cause: new Error("Database connection failed.") });
+	});
+
+	it("exposes the RLS pool its driver adapter checks out from", () => {
+		const { prisma } = createService();
+
+		expect(prisma.connectionPool()).toBeInstanceOf(RlsPool);
 	});
 
 	it("connects on demand when no boot-time attempt was started, instead of waiting forever", async () => {

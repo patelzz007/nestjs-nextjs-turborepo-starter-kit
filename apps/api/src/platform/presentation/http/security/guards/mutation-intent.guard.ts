@@ -1,4 +1,4 @@
-import { CanActivate, type ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
+import { CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { isBrowserClientType, MUTATION_INTENT_HEADER, MUTATION_INTENT_VALUE } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
@@ -20,8 +20,8 @@ const UNSAFE_METHODS: readonly string[] = ["POST", "PUT", "PATCH", "DELETE"];
 @Injectable()
 export class MutationIntentGuard implements CanActivate {
 	public constructor(
-		private readonly reflector: Reflector,
-		private readonly config: TypedConfigService,
+		@Inject(Reflector) private readonly reflector: Pick<Reflector, "getAllAndOverride">,
+		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "http">,
 	) {}
 
 	public canActivate(context: ExecutionContext): boolean {

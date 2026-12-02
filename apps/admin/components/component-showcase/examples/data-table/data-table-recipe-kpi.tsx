@@ -27,6 +27,8 @@ export const KPIS: readonly Kpi[] = [
 	{ id: "orders", name: "Orders", weeks: [812, 845, 830, 902, 918, 897, 951, 960], better: "up", format: (value) => count.format(value) },
 	{ id: "churn", name: "Churn", weeks: [0.031, 0.029, 0.033, 0.028, 0.027, 0.03, 0.026, 0.024], better: "down", format: (value) => share.format(value) },
 	{ id: "tickets", name: "Support tickets", weeks: [140, 152, 147, 161, 170, 188, 176, 194], better: "down", format: (value) => count.format(value) },
+	// Launched last week: nothing the week before, so there is no change to show.
+	{ id: "trials", name: "Trial sign-ups", weeks: [0, 0, 0, 0, 0, 0, 0, 38], better: "up", format: (value) => count.format(value) },
 ];
 
 const SPARK_WIDTH = 96;

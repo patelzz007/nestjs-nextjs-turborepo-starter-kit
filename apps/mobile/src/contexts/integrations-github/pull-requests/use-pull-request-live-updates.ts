@@ -9,14 +9,14 @@
 // it. The stream carries no content; the views are read again as usual.
 
 import { useQueryClient } from "@tanstack/react-query";
-import { apiRoutes, GithubPullRequestChangeSchema, isChangeTo, type GithubLiveUpdatesStatus, type GithubPullRequestParams } from "@workspace/shared";
+import { apiRoutes, CaughtValueSchema, GithubPullRequestChangeSchema, isChangeTo, type GithubLiveUpdatesStatus, type GithubPullRequestParams } from "@workspace/shared";
 import { useFocusEffect } from "expo-router";
 import * as React from "react";
 
 import { openApiEventStream } from "../../../lib/api-event-stream";
 import { useApi } from "../../../lib/api-context";
 import { useAppActive } from "../../../lib/use-app-active";
-import { errorMessageOf } from "../../../lib/error-messages";
+import { caughtError, errorMessageOf } from "../../../lib/error-messages";
 import type { ServerEvent, ServerEventStreamState } from "../../../lib/server-events";
 import { useReadyRuntime } from "../../../runtime/runtime-context";
 import { useToast } from "../../../features/toast/facade";
@@ -98,7 +98,7 @@ export function usePullRequestLiveUpdates(pullRequest: GithubPullRequestParams):
 					await refreshLiveUpdates(queryClient, repository.owner, repository.repository);
 				})
 				.catch((error: unknown): void => {
-					toast.error(errorMessageOf(error instanceof Error ? error : null));
+					toast.error(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
 				});
 		},
 		[queryClient, repository, toast],

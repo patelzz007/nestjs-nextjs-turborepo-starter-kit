@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from "@testing-library/react";
-import { epochMs } from "@workspace/shared";
+import { epochMs, MERCHANT_CAPABILITY } from "@workspace/shared";
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -61,6 +61,39 @@ describe("MerchantBroadcastsPageView", () => {
 		renderWithAuthorization(<MerchantBroadcastsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });
 
 		expect(screen.getByRole("link", { name: "New broadcast" }).getAttribute("aria-disabled")).toBe("true");
+	});
+});
+
+describe("MerchantBroadcastsPageView: other states", () => {
+	it("says the list could not load, and draws placeholders while it loads", () => {
+		broadcastsQuery.mockReturnValue({ data: undefined, isError: true, isPlaceholderData: false });
+		renderWithAuthorization(<MerchantBroadcastsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });
+		expect(screen.getByText("Couldn't load your broadcasts. Check your connection and try again.")).toBeTruthy();
+		cleanup();
+
+		broadcastsQuery.mockReturnValue({ data: undefined, isError: false, isPlaceholderData: false });
+		renderWithAuthorization(<MerchantBroadcastsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });
+		expect(screen.getByLabelText("Loading broadcasts").getAttribute("aria-busy")).toBe("true");
+	});
+
+	it("shows no allowance before it is known, and no first-broadcast link to a member who cannot write", () => {
+		allowanceQuery.mockReturnValue({ data: undefined });
+		broadcastsQuery.mockReturnValue({ data: { data: [], meta: { ...META, total: 0 } }, isPlaceholderData: false });
+		renderWithAuthorization(<MerchantBroadcastsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "MANAGER", capabilities: [MERCHANT_CAPABILITY.viewBroadcasts] });
+
+		expect(document.querySelector("[data-slot=broadcast-allowance]")).toBeNull();
+		expect(screen.queryByRole("link", { name: "Write your first broadcast" })).toBeNull();
+		expect(screen.queryByRole("link", { name: "New broadcast" })).toBeNull();
+	});
+
+	it("says when a scheduled broadcast goes out, and leaves out a reach not counted yet", () => {
+		broadcastsQuery.mockReturnValue({
+			data: { data: [broadcastFixture({ status: "SCHEDULED", sendAt: epochMs(Date.UTC(2026, 10, 3, 9, 0)), audienceCount: null })], meta: META },
+			isPlaceholderData: false,
+		});
+		renderWithAuthorization(<MerchantBroadcastsPageView tenantSlug={TEST_ORG_SLUG} />, { role: "OWNER" });
+
+		expect(screen.getByText(/^Goes out /u).textContent).not.toContain("customers");
 	});
 });
 

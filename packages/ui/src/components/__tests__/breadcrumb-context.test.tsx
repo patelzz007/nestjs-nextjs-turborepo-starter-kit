@@ -10,7 +10,7 @@ import * as React from "react";
 import { UI_KIT_LABELS_EN } from "@workspace/ui/lib/labels/en";
 import type { UiKitLabels } from "@workspace/ui/lib/labels/ui-kit-labels";
 import { UiKitTestProviders } from "../../testing/ui-kit-test-providers";
-import { BreadcrumbItemSchema, breadcrumbStatusSchema, createBreadcrumbContext, type BreadcrumbItem, type BreadcrumbStatus } from "../breadcrumb-context";
+import { BreadcrumbItemSchema, breadcrumbPageLabel, breadcrumbStatusSchema, createBreadcrumbContext, type BreadcrumbItem, type BreadcrumbStatus } from "../breadcrumb-context";
 import { UiKitLabelsProvider } from "../ui-kit-labels-provider";
 
 afterEach(() => {
@@ -228,6 +228,59 @@ describe("BreadcrumbContext", () => {
 			</BreadcrumbProvider>,
 		);
 		expect(container.textContent).toBe("New page");
+	});
+
+	it("does not let the previous page's reset clear the next page's trail", () => {
+		function Probe(): React.JSX.Element {
+			const { status } = useBreadcrumb();
+			return <p>{status.kind === "ready" ? status.items.map((item) => item.label).join(" › ") : status.kind}</p>;
+		}
+		function Overrider({ label }: { readonly label: string }): null {
+			const { setItems, reset } = useBreadcrumb();
+			React.useEffect((): (() => void) => {
+				setItems([{ label, icon: Settings }]);
+				return reset;
+			}, [label, reset, setItems]);
+			return null;
+		}
+
+		const { container, rerender } = render(
+			<BreadcrumbProvider pathname="/settings">
+				<Overrider key="old" label="Old trail" />
+				<Probe />
+			</BreadcrumbProvider>,
+			{ wrapper: UiKitTestProviders },
+		);
+		expect(container.textContent).toBe("Old trail");
+
+		// The old page's cleanup resets with ITS pathname while the new page sets its own trail.
+		rerender(
+			<BreadcrumbProvider pathname="/unknown">
+				<Overrider key="new" label="New trail" />
+				<Probe />
+			</BreadcrumbProvider>,
+		);
+		expect(container.textContent).toBe("New trail");
+	});
+
+	it("names the current page from the final crumb, and nothing until the trail is ready", () => {
+		expect(
+			breadcrumbPageLabel({
+				kind: "ready",
+				items: [
+					{ label: "Settings", icon: Settings },
+					{ label: "General", icon: Settings },
+				],
+			}),
+		).toBe("General");
+		expect(breadcrumbPageLabel({ kind: "ready", items: [] })).toBeNull();
+		expect(breadcrumbPageLabel({ kind: "loading" })).toBeNull();
+	});
+
+	it("throws for a reader outside a BreadcrumbProvider", () => {
+		expect((): void => {
+			renderHook(useBreadcrumb, { wrapper: UiKitTestProviders });
+		}).toThrow("useBreadcrumb must be used within a BreadcrumbProvider");
 	});
 
 	it("delivers malformed items as an error status instead of rendering them (improvement 1)", () => {

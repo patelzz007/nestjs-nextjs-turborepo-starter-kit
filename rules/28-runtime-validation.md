@@ -63,6 +63,8 @@ Sometimes TypeScript already gives you a **union** (`string | string[]` select v
 | `isArrayValue(v)` | The array members of the union, element type kept (`number \| (string \| number)[]` → `(string \| number)[]`) | Single-or-many values (combobox, query params, header values), attribute values |
 | `isFunctionValue(v)` | `boolean` (wrap in a local guard naming the exact callable type) | React refs, route handlers inside `z.custom` predicates |
 
+`toValueList(v)` builds on `isArrayValue`: it returns a `T | readonly T[]` value as a list, wrapping a single value. Use it for single-or-many callbacks such as a slider's `onValueChange`, instead of repeating `isArrayValue(v) ? v : [v]`.
+
 Runtime environment (`packages/shared/src/lib/global-runtime.ts`):
 
 | Helper | Use instead of |

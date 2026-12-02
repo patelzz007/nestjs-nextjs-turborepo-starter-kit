@@ -2,7 +2,7 @@
 
 // Column resizing for the data grid table (enhancement 8.1: split from table-engine-table.tsx): pointer, keyboard and the live size vars.
 
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { itemAt, LIST_SLOT_INDEX, mapValue } from "@workspace/shared";
 import {
 	type TableEngineAutoSizeController,
 	type TableEngineColumn,
@@ -112,6 +112,9 @@ export function getTableEngineColumnSizeVars<TData extends RowData>(table: Table
 
 export type TableEngineResizeStartEvent = React.MouseEvent<HTMLElement> | React.TouchEvent<HTMLElement>;
 
+/** One dragged leaf through a drag step: its id, its size as the drag started, and its size now. */
+type TableEngineResizeStep = readonly [columnId: string, startSize: number, nextSize: number];
+
 export type TableEngineResizeDocumentEvent = MouseEvent | TouchEvent;
 
 export interface TableEngineTouchPoint {
@@ -217,8 +220,8 @@ export function startTableEngineColumnResize<TData extends RowData>(
 	// The shares as the drag starts: they still add up to 1 as sizes change, so the table keeps spanning its container.
 	const fillShares = resolveTableEngineFillShares(table);
 	const leafColumns = getTableEngineHeaderLeafColumns(header);
-	const [firstLeaf] = leafColumns;
-	const resizeRtl = isMirroredResize(table, firstLeaf ?? column);
+	// A header always has at least one leaf; the column itself stands in for an empty list.
+	const resizeRtl = isMirroredResize(table, itemAt(leafColumns, LIST_SLOT_INDEX.first, column));
 	const anchorEdge = headerRect === undefined ? undefined : resizeRtl ? headerRect.left : headerRect.right;
 	const startOffset = anchorEdge !== undefined && Number.isFinite(anchorEdge) ? anchorEdge : dragStartClientX;
 
@@ -248,7 +251,7 @@ export function startTableEngineColumnResize<TData extends RowData>(
 	// (nothing jumps). An armed meta.autoSize column has its own reflow, so it keeps the plain path below.
 	const visibleLeaves = table.getVisibleLeafColumns();
 	const fillStart = Math.max(0, liveContainerWidth - totalSizeStart);
-	const drawnStart = new Map(visibleLeaves.map((leaf): [string, number] => [leaf.id, leaf.getSize() + fillStart * (fillShares.get(leaf.id) ?? 0)]));
+	const drawnStart = new Map(visibleLeaves.map((leaf): [string, number] => [leaf.id, leaf.getSize() + fillStart * mapValue(fillShares, leaf.id, 0)]));
 	const ownSizes = new Map(visibleLeaves.map((leaf): [string, number] => [leaf.id, leaf.getSize()]));
 	const draggedIds = leafColumns.map((leaf) => leaf.id);
 	const lastDraggedPosition = Math.max(...draggedIds.map((id) => visibleLeaves.findIndex((leaf) => leaf.id === id)));
@@ -256,8 +259,10 @@ export function startTableEngineColumnResize<TData extends RowData>(
 		.slice(lastDraggedPosition + 1)
 		.filter((leaf) => fillShares.has(leaf.id))
 		.map((leaf) => leaf.id);
-	const drawnDraggedStart = draggedIds.reduce((total, id) => total + (drawnStart.get(id) ?? 0), 0);
-	const drawsAsShown = liveTableElement !== null && fillShares.size > 0 && absorberIds.length > 0 && autoSize.preview(liveContainerWidth - totalSizeStart) === null;
+	const drawnDraggedStart = draggedIds.reduce((total, id) => total + mapValue(drawnStart, id, 0), 0);
+	// The table the drawn path writes to, or null when the drag takes the plain path.
+	const drawnTableElement =
+		liveTableElement !== null && fillShares.size > 0 && absorberIds.length > 0 && autoSize.preview(liveContainerWidth - totalSizeStart) === null ? liveTableElement : null;
 
 	const writeDrawnSizes = (tableElement: HTMLTableElement, widths: ReadonlyMap<string, number>): void => {
 		let total = 0;
@@ -267,7 +272,7 @@ export function startTableEngineColumnResize<TData extends RowData>(
 			tableElement.style.setProperty(`--header-${columnId}-size`, String(width));
 		}
 		for (const spanningHeader of liveSpanningHeaders) {
-			const size = spanningHeader.leaves.reduce((sum, [columnId, leafStartSize]) => sum + (widths.get(columnId) ?? leafStartSize), 0);
+			const size = spanningHeader.leaves.reduce((sum, [columnId, leafStartSize]) => sum + mapValue(widths, columnId, leafStartSize), 0);
 			tableElement.style.setProperty(`--header-${spanningHeader.id}-size`, String(size));
 		}
 		// The widths already hold the spare width, so nothing is left to fill.
@@ -282,12 +287,10 @@ export function startTableEngineColumnResize<TData extends RowData>(
 		}
 	};
 
-	const updateDrawnOffset = (clientXPos: number, commit: boolean): void => {
+	const updateDrawnOffset = (tableElement: HTMLTableElement, clientXPos: number, commit: boolean): void => {
 		const deltaPercentage = Math.min(Math.max(((clientXPos - dragStartClientX) * directionMultiplier) / drawnDraggedStart, deltaBounds.min), deltaBounds.max);
 		const widths = drawnResizeWidths({ drawn: drawnStart, sizes: ownSizes, dragged: draggedIds, absorbers: absorberIds, delta: deltaPercentage * drawnDraggedStart });
-		if (liveTableElement !== null) {
-			writeDrawnSizes(liveTableElement, widths);
-		}
+		writeDrawnSizes(tableElement, widths);
 		if (commit) {
 			const committed: ColumnSizingState = {};
 			for (const [columnId, width] of widths) {
@@ -302,15 +305,13 @@ export function startTableEngineColumnResize<TData extends RowData>(
 	let autoSizePreview: { readonly columnId: string; readonly size: number } | null = null;
 	const stopListeners: (() => void)[] = [];
 
-	const writeLiveSizes = (tableElement: HTMLTableElement, nextColumnSizing: ColumnSizingState): void => {
+	/** `nextSizes` pairs every dragged leaf's starting size with its next one; `nextColumnSizing` is the same as state. */
+	const writeLiveSizes = (tableElement: HTMLTableElement, nextSizes: readonly TableEngineResizeStep[], nextColumnSizing: ColumnSizingState): void => {
 		let totalSize = totalSizeStart;
-		for (const [columnId, headerSize] of columnSizingStart) {
-			const nextSize = nextColumnSizing[columnId];
-			if (nextSize !== undefined) {
-				totalSize += nextSize - headerSize;
-				tableElement.style.setProperty(`--col-${columnId}-size`, columnSizeValue(columnId, nextSize, fillShares));
-				tableElement.style.setProperty(`--header-${columnId}-size`, String(nextSize));
-			}
+		for (const [columnId, headerSize, nextSize] of nextSizes) {
+			totalSize += nextSize - headerSize;
+			tableElement.style.setProperty(`--col-${columnId}-size`, columnSizeValue(columnId, nextSize, fillShares));
+			tableElement.style.setProperty(`--header-${columnId}-size`, String(nextSize));
 		}
 		// An armed meta.autoSize column would reflow after the commit and move
 		// every column past it, so its reflow is previewed here and committed with the drag.
@@ -345,15 +346,20 @@ export function startTableEngineColumnResize<TData extends RowData>(
 			return;
 		}
 		lastClientX = clientXPos;
-		if (drawsAsShown) {
-			updateDrawnOffset(clientXPos, commit);
+		if (drawnTableElement !== null) {
+			updateDrawnOffset(drawnTableElement, clientXPos, commit);
 			return;
 		}
 		const deltaPercentage = Math.min(Math.max(((clientXPos - dragStartClientX) * directionMultiplier) / startSize, deltaBounds.min), deltaBounds.max);
 		const deltaOffset = deltaPercentage * startSize;
+		const nextSizes = columnSizingStart.map(([columnId, headerSize]): TableEngineResizeStep => [
+			columnId,
+			headerSize,
+			Math.round(Math.max(headerSize + headerSize * deltaPercentage, 0) * SIZE_ROUNDING_FACTOR) / SIZE_ROUNDING_FACTOR,
+		]);
 		const nextColumnSizing: ColumnSizingState = {};
-		for (const [columnId, headerSize] of columnSizingStart) {
-			nextColumnSizing[columnId] = Math.round(Math.max(headerSize + headerSize * deltaPercentage, 0) * SIZE_ROUNDING_FACTOR) / SIZE_ROUNDING_FACTOR;
+		for (const [columnId, , nextSize] of nextSizes) {
+			nextColumnSizing[columnId] = nextSize;
 		}
 
 		if (liveTableElement === null) {
@@ -367,7 +373,7 @@ export function startTableEngineColumnResize<TData extends RowData>(
 				isResizingColumn: column.id,
 			}));
 		} else {
-			writeLiveSizes(liveTableElement, nextColumnSizing);
+			writeLiveSizes(liveTableElement, nextSizes, nextColumnSizing);
 		}
 
 		if (commit) {
@@ -450,12 +456,11 @@ export function startTableEngineColumnResize<TData extends RowData>(
 			ownerDocument.removeEventListener("mouseup", mouseUpHandler);
 		});
 	}
-	if (ownerWindow !== null) {
-		ownerWindow.addEventListener("blur", interruptHandler);
-		stopListeners.push((): void => {
-			ownerWindow.removeEventListener("blur", interruptHandler);
-		});
-	}
+	// A document outside any window (`defaultView` null) has no focus to lose.
+	ownerWindow?.addEventListener("blur", interruptHandler);
+	stopListeners.push((): void => {
+		ownerWindow?.removeEventListener("blur", interruptHandler);
+	});
 
 	table.setColumnResizing((old) => ({
 		...old,

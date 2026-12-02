@@ -4,7 +4,6 @@ import { KANBAN_PARENT_TYPE, KANBAN_STORY_POINT_OPTIONS, type KanbanItemType, ty
 import { Button } from "@workspace/ui/components/button";
 import { DatePicker } from "@workspace/ui/components/date-picker";
 import { FieldError } from "@workspace/ui/components/field";
-import { Label } from "@workspace/ui/components/label";
 import * as React from "react";
 
 import { OptionSelectField, type FormFieldError } from "@/components/common/form-fields";
@@ -32,9 +31,8 @@ export function KanbanDateField({ id, label, value, onChange, errors = [] }: Kan
 	}, [onChange]);
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>{label}</Label>
 			<div className="flex items-center gap-2">
-				<DatePicker id={id} value={value} onValueChange={onChange} placeholder="No date" className="flex-1" />
+				<DatePicker id={id} label={label} value={value} onValueChange={onChange} placeholder="No date" className="flex-1" />
 				{value.length > 0 ? (
 					<Button type="button" variant="ghost" size="sm" onClick={handleClear}>
 						Clear
@@ -95,8 +93,7 @@ export interface KanbanAssigneeFieldProps {
 export function KanbanAssigneeField({ id, value, onChange, people, current, errors = [] }: KanbanAssigneeFieldProps): React.JSX.Element {
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>Assignee</Label>
-			<KanbanAssigneeSelect id={id} value={value} onChange={onChange} people={people} current={current} />
+			<KanbanAssigneeSelect id={id} label="Assignee" value={value} onChange={onChange} people={people} current={current} />
 			<FieldError errors={[...errors]} />
 		</div>
 	);
@@ -124,12 +121,9 @@ export function KanbanParentField({ id, type, value, onChange, selectedLabel, ex
 	const parentLabel = KANBAN_TYPE_DISPLAY[parentType].label;
 	return (
 		<div className="space-y-1.5">
-			<Label htmlFor={id}>
-				{parentLabel}
-				{type === "TASK" || type === "SUBTASK" ? null : <span className="font-normal text-muted-foreground"> (optional)</span>}
-			</Label>
 			<KanbanItemPicker
 				id={id}
+				label={type === "TASK" || type === "SUBTASK" ? parentLabel : `${parentLabel} (optional)`}
 				value={value}
 				onChange={onChange}
 				types={parentTypes}

@@ -16,7 +16,7 @@ const REWARD_ARCHIVE_FALLBACK_NAME = "reward";
 export class RewardImageDeliveryAdapter implements RewardImageDeliveryPort {
 	public constructor(
 		private readonly session: RewardsReadSession,
-		private readonly files: StoredFileAccess,
+		private readonly files: Pick<StoredFileAccess, "createDownloadUrl" | "createZipArchive">,
 	) {}
 
 	public async downloadUrl(actor: ActorContext, rewardId: string, fileId: string): Promise<AdminRewardImageDownloadResponse | null> {

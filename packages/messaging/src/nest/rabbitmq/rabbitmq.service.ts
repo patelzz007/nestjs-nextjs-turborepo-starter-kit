@@ -37,7 +37,8 @@ export class DisabledRabbitMqService {
 
 @Injectable()
 export class RabbitMqHealthIndicator implements MessagingHealthIndicator {
-	public constructor(private readonly rabbit: RabbitMqService) {}
+	// The explicit token, with a type-only parameter: the indicator only asks whether RabbitMQ is enabled.
+	public constructor(@Inject(RabbitMqService) private readonly rabbit: Pick<RabbitMqService, "isEnabled">) {}
 
 	public async isHealthy(): Promise<boolean> {
 		return true;

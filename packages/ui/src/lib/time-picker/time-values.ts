@@ -4,6 +4,8 @@
  * Pure functions only — the components live in `components/time-picker.tsx`.
  */
 
+import { z } from "zod";
+
 /** A time of day. `hour` runs from 0 to 23 whatever the hour cycle. */
 export interface TimePickerTime {
 	readonly hour: number;
@@ -51,6 +53,8 @@ const PERSIAN_ZERO = 0x6f0;
 
 /** `HH:mm` or `HH:mm:ss`, with an optional fraction of a second that is dropped. */
 const TIME_VALUE_PATTERN = /^\s*(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2})(?:\.\d+)?)?\s*$/u;
+/** What {@link TIME_VALUE_PATTERN} captures; seconds are optional in the value format. */
+const TimeValueGroupsSchema = z.object({ hour: z.string(), minute: z.string(), second: z.string().default("0") });
 /** A trailing `a`, `a.m.`, `p`, `pm` … typed after the digits. */
 const PERIOD_SUFFIX_PATTERN = /\s*(?<letter>[ap])\.?\s*(?:m\.?)?$/u;
 /** Anything left besides digits, spaces and the separators `:`, `.` and `h`. */
@@ -101,11 +105,8 @@ export function parseTimeValue(value: string | null | undefined): TimePickerTime
 	if (groups === undefined) {
 		return null;
 	}
-	const time: TimePickerTime = {
-		hour: Number(groups.hour ?? ""),
-		minute: Number(groups.minute ?? ""),
-		second: Number(groups.second ?? "0"),
-	};
+	const { hour, minute, second } = TimeValueGroupsSchema.parse(groups);
+	const time: TimePickerTime = { hour: Number(hour), minute: Number(minute), second: Number(second) };
 	return isValidTime(time) ? time : null;
 }
 
@@ -116,7 +117,8 @@ export function formatTimeValue(time: TimePickerTime, granularity: TimePickerGra
 }
 
 function digitFrom(zeroCodePoint: number): (digit: string) => string {
-	return (digit: string): string => String((digit.codePointAt(0) ?? zeroCodePoint) - zeroCodePoint);
+	// The digits read here (Arabic-Indic, Persian) are single UTF-16 units, so the char code is the code point.
+	return (digit: string): string => String(digit.charCodeAt(0) - zeroCodePoint);
 }
 
 /** NFKC folds full-width digits and colons; Arabic-Indic and Persian digits need their own map. */
@@ -198,9 +200,10 @@ export function parseTimeInput(text: string, options: ParseTimeInputOptions = {}
 		return null;
 	}
 	const fields = splitFields(rest);
-	if (fields === null || fields.length === 0 || fields.length > MAX_TIME_FIELDS) {
+	if (fields === null || fields.length > MAX_TIME_FIELDS) {
 		return null;
 	}
+	// No fields at all leaves no hour.
 	const [hourField, minuteField = "0", secondField = "0"] = fields;
 	if (hourField === undefined) {
 		return null;

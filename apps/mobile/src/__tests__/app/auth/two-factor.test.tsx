@@ -124,6 +124,18 @@ describe("Two-factor with a passkey (ADR 080)", () => {
 		expect(api.callsTo("POST /auth/login/2fa/passkey")).toHaveLength(1);
 	});
 
+	it("says why the passkey could not be used, and stays on the code", async () => {
+		fakePasskey.supportPasskeys();
+		stubApi({ "POST /auth/login/2fa/passkey/options": fail(401, "TWO_FACTOR_CHALLENGE_EXPIRED", "This sign-in has expired. Sign in again.") });
+		const { runtime } = await renderTwoFactor("/auth/two-factor?tempToken=challenge-1&passkey=1");
+
+		await fireEvent.press(screen.getByRole("button", { name: "Use a passkey instead" }));
+
+		expect(await screen.findByRole("alert")).toBeOnTheScreen();
+		expect(runtime.sessionStore.getState().status).toBe("signedOut");
+		expect(screen.getByRole("button", { name: "Use a passkey instead" })).toBeEnabled();
+	});
+
 	it("offers no passkey to an account without one, or on a phone that can't use them", async () => {
 		stubApi({});
 		await renderTwoFactor("/auth/two-factor?tempToken=challenge-1&passkey=0");

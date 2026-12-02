@@ -55,13 +55,12 @@ export function createResilientStorage(native: Storage | null, report: (problem:
 
 	return {
 		getItem: (key: string): string | null =>
-			memory.has(key)
-				? (memory.get(key) ?? null)
-				: attempt(
-						"read",
-						(storage: Storage): string | null => storage.getItem(key),
-						(): null => null,
-					),
+			memory.get(key) ??
+			attempt(
+				"read",
+				(storage: Storage): string | null => storage.getItem(key),
+				(): null => null,
+			),
 		setItem: (key: string, value: string): void => {
 			attempt(
 				"write",

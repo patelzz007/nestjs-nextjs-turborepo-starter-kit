@@ -68,6 +68,23 @@ describe("RelativeTime", () => {
 		expect(screen.getByText("6 minutes ago")).toBeDefined();
 	});
 
+	it("keeps the shared clock running for the times still on screen when one goes", () => {
+		const { rerender } = render(
+			<>
+				<RelativeTime epochMs={SEEN_AT} region={KUALA_LUMPUR} />
+				<RelativeTime epochMs={SEEN_AT - MINUTE_MS} region={KUALA_LUMPUR} />
+			</>,
+		);
+		rerender(<RelativeTime epochMs={SEEN_AT} region={KUALA_LUMPUR} />);
+
+		act(() => {
+			vi.setSystemTime(SEEN_AT + 7 * MINUTE_MS);
+			vi.advanceTimersByTime(RELATIVE_TIME_REFRESH_INTERVAL_MS);
+		});
+
+		expect(screen.getByText("7 minutes ago")).toBeDefined();
+	});
+
 	it("forwards its ref to the <time> element", () => {
 		const ref = React.createRef<HTMLTimeElement>();
 		render(<RelativeTime ref={ref} epochMs={SEEN_AT} region={KUALA_LUMPUR} />);

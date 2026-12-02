@@ -107,7 +107,11 @@ export const SupportAccessConsole = React.forwardRef<HTMLDivElement, SupportAcce
 		await queryClient.invalidateQueries({ queryKey: apiRouter.supportAccess.list.scopeKey(undefined) });
 	}, [queryClient]);
 
-	const requestGrant = api.supportAccess.request.useMutation();
+	const requestGrant = api.supportAccess.request.useMutation({
+		onError: (error) => {
+			toastMutationError("Could not request access", error);
+		},
+	});
 	const revokeGrant = api.supportAccess.revoke.useMutation({
 		onSuccess: async () => {
 			await refreshGrants();
@@ -121,16 +125,10 @@ export const SupportAccessConsole = React.forwardRef<HTMLDivElement, SupportAcce
 
 	const handleRequest = React.useCallback(
 		async (request: SupportAccessGrantRequestInput): Promise<void> => {
-			try {
-				await requestGrant.mutateAsync(request);
-				await refreshGrants();
-				toastMessage.success({ title: "Access requested", description: "The merchant's owner must approve it before it works." });
-			} catch (error) {
-				if (error instanceof Error) {
-					toastMutationError("Could not request access", error);
-				}
-				throw error;
-			}
+			// A refusal is toasted by the mutation's onError and still rejects this await, so the form stays open with its values.
+			await requestGrant.mutateAsync(request);
+			await refreshGrants();
+			toastMessage.success({ title: "Access requested", description: "The merchant's owner must approve it before it works." });
 		},
 		[refreshGrants, requestGrant],
 	);

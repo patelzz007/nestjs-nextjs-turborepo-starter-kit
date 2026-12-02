@@ -5,7 +5,12 @@ import * as React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { RichTextEditor, useRichTextEditor, type UploadedPicture } from "@workspace/ui/components/rich-text-editor";
+import { installEditorLayout } from "@workspace/ui/testing/editor-layout";
 import { UiKitTestProviders } from "@workspace/ui/testing/ui-kit-test-providers";
+
+function noop(): void {
+	// nothing to restore before the layout is installed
+}
 
 const INITIAL: JSONContent = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] };
 const PICTURE: UploadedPicture = { fileId: "0190f0e0-0000-7000-8000-000000000001", src: "https://cdn.example.com/cake.webp" };
@@ -28,29 +33,13 @@ afterEach((): void => {
 	cleanup();
 });
 
-// jsdom does no layout: inserting a block scrolls the editor to it, which asks for the selection's rectangles.
-// An empty list is what a browser gives for something not laid out; restored after this file.
-const EMPTY_RECTS: DOMRectList = { length: 0, item: (): null => null, [Symbol.iterator]: (): ArrayIterator<DOMRect> => new Array<DOMRect>().values() };
-const LAYOUT: readonly [object, string, () => DOMRectList | DOMRect][] = [
-	[Element.prototype, "getClientRects", (): DOMRectList => EMPTY_RECTS],
-	[Range.prototype, "getClientRects", (): DOMRectList => EMPTY_RECTS],
-	[Range.prototype, "getBoundingClientRect", (): DOMRect => new DOMRect(0, 0, 0, 0)],
-];
-const originals = LAYOUT.map(([target, name]): PropertyDescriptor | undefined => Object.getOwnPropertyDescriptor(target, name));
+// jsdom does no layout: inserting a block scrolls the editor to it. Restored after this file.
+let restoreLayout: () => void = noop;
 beforeAll((): void => {
-	for (const [target, name, value] of LAYOUT) {
-		Object.defineProperty(target, name, { configurable: true, writable: true, value });
-	}
+	restoreLayout = installEditorLayout();
 });
 afterAll((): void => {
-	LAYOUT.forEach(([target, name], index): void => {
-		const original = originals.at(index);
-		if (original === undefined) {
-			Reflect.deleteProperty(target, name);
-		} else {
-			Object.defineProperty(target, name, original);
-		}
-	});
+	restoreLayout();
 });
 
 async function openPicture(): Promise<void> {

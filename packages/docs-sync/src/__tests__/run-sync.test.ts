@@ -271,12 +271,53 @@ describe("runSync", () => {
 		expect(store.text(FILE_A)).toContain(`![A shot](/${file.replace("docs/", "")})`);
 	});
 
-	it("stores a hosted cover and uses it in the front matter", async () => {
+	it("stores a post's hosted cover and uses it in the front matter", async () => {
+		source.add(
+			guide({
+				sourceId: "post-1",
+				collection: "blog",
+				slug: "hello",
+				section: null,
+				order: null,
+				category: "News",
+				publishedAt: 900,
+				cover: { kind: "asset", assetKey: "cover-1", url: "https://files.example/c.png" },
+			}),
+		);
+
+		await runSync(source, store, OPTIONS);
+
+		expect(store.text("docs/blog/hello.md")).toMatch(/coverImage: \/images\/synced\/[0-9a-f]{32}\.png/u);
+	});
+
+	it("links a post's external cover as it is", async () => {
+		source.add(
+			guide({
+				sourceId: "post-2",
+				collection: "blog",
+				slug: "linked",
+				section: null,
+				order: null,
+				category: "News",
+				publishedAt: 900,
+				cover: { kind: "external", url: "https://images.example/cover.png" },
+			}),
+		);
+
+		await runSync(source, store, OPTIONS);
+
+		expect(store.text("docs/blog/linked.md")).toContain("coverImage: https://images.example/cover.png");
+	});
+
+	// Regression (2026-11-26): the first live sync pointed 215 guides at Notion's hashed copy of their cover, which
+	// broke the docs site's rule that a guide's cover is the card drawn for it (`/images/covers/<slug>.webp`).
+	it("keeps a guide's drawn cover whatever the source's cover is, and downloads no copy of it", async () => {
 		source.add(guide({ cover: { kind: "asset", assetKey: "cover-1", url: "https://files.example/c.png" } }));
 
 		await runSync(source, store, OPTIONS);
 
-		expect(store.text(FILE_A)).toMatch(/coverImage: \/images\/synced\/[0-9a-f]{32}\.png/u);
+		expect(store.text(FILE_A)).toContain("coverImage: /images/covers/guides/page-a.webp");
+		expect(await store.list(SYNCED_IMAGES_FOLDER)).toEqual([]);
 	});
 
 	it("holds back a page whose asset cannot be downloaded", async () => {
@@ -335,12 +376,13 @@ describe("runSync", () => {
 		expect(JSON.parse(store.text(BLOG_META_PATH))).toEqual({ title: "Blog", pages: ["hello"] });
 	});
 
-	it("warns, but publishes, when a guide has no cover", async () => {
+	it("gives a guide without a source cover its drawn cover, with nothing to warn about", async () => {
 		source.add(guide({ cover: null }));
 
 		const { report, warnings } = await runSync(source, store, OPTIONS);
 
-		expect(report).toMatchObject({ status: "SUCCEEDED", warnings: 1 });
-		expect(warnings).toEqual([expect.stringContaining("no cover")]);
+		expect(report).toMatchObject({ status: "SUCCEEDED", warnings: 0 });
+		expect(warnings).toEqual([]);
+		expect(store.text(FILE_A)).toContain("coverImage: /images/covers/guides/page-a.webp");
 	});
 });

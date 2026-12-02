@@ -157,6 +157,20 @@ describe("the hold expiry job", () => {
 		expect(store.inventory.reserved).toBe(1);
 	});
 
+	it("skips a hold that vanished, and rethrows the first hold that failed after finishing the run", async () => {
+		await requestOtp();
+		store.clock.advance(CLAIM_HOLD_TTL_MS + 1);
+		const listOverdue = store.holds.listOverdue.bind(store.holds);
+		store.holds.listOverdue = async (...args: Parameters<typeof listOverdue>): ReturnType<typeof listOverdue> => [
+			{ holdId: "vanished", tenantId: "org-1" },
+			...(await listOverdue(...args)),
+		];
+		store.inventory.release = (): Promise<void> => Promise.reject(new Error("inventory down"));
+
+		await expect(expireHolds()).rejects.toThrow("inventory down");
+		expect(store.inventory.reserved).toBe(1);
+	});
+
 	it("skips a hold a claim settled in the meantime", async () => {
 		await requestOtp();
 		store.clock.advance(CLAIM_HOLD_TTL_MS + 1);

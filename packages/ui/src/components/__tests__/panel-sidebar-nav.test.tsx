@@ -89,9 +89,11 @@ interface HarnessProps {
 	readonly onFollowLink?: () => void;
 	readonly onSearchQueryChange?: (query: string) => void;
 	readonly labels?: UiKitLabelsOverride<"panelSidebarNav">;
+	readonly menu?: SidebarMenuDataLike;
 }
 
 function Harness({
+	menu = MENU,
 	pathname,
 	expandedItems = {},
 	searchQuery = "",
@@ -101,7 +103,7 @@ function Harness({
 	onSearchQueryChange = vi.fn(),
 	labels,
 }: HarnessProps): React.JSX.Element {
-	const view = buildSidebarView({ menu: MENU, pathname, sectionOrder: null, searchQuery });
+	const view = buildSidebarView({ menu, pathname, sectionOrder: null, searchQuery });
 	const merged = { ...view.routeState.autoExpandedItems, ...expandedItems };
 	return (
 		<SidebarProvider storage={createNoopSidebarStorage()}>
@@ -258,6 +260,31 @@ describe("PanelSidebarNav", () => {
 		expect(screen.getByRole("link", { name: "Reports" }).getAttribute("aria-disabled")).toBe("true");
 	});
 
+	it("lights a branch row when its own page is the closest match and no child is", () => {
+		render(<Harness pathname="/settings/unmapped" />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("button", { name: "Settings" }).dataset.active).toBe("true");
+	});
+
+	it("marks a pinned page that is the current page as current", () => {
+		render(<Harness pathname="/reports" pinnedItems={[{ title: "Reports", url: "/reports" }]} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("link", { name: "Reports" }).getAttribute("aria-current")).toBe("page");
+	});
+
+	it("says so when a search finds nothing", () => {
+		render(<Harness pathname="/" searchQuery="zzz" />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByText(EN.noResultsTitle).closest("[role=status]")).not.toBeNull();
+	});
+
+	it("draws no secondary navigation for a menu without bottom items", () => {
+		render(<Harness pathname="/" menu={{ sections: MENU.sections, bottomItems: [] }} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.queryByRole("navigation", { name: EN.secondaryNavigationAriaLabel })).toBeNull();
+		expect(screen.getByRole("navigation", { name: EN.navigationAriaLabel })).toBeTruthy();
+	});
+
 	it("commits the search after the debounce, and clear commits at once", () => {
 		vi.useFakeTimers();
 		const onSearchQueryChange = vi.fn<(query: string) => void>();
@@ -282,6 +309,12 @@ describe("PanelSidebarRouteAnnouncer", () => {
 
 		expect(screen.getByRole("status").textContent).toBe(EN.routeAnnouncement("Free coffee"));
 		expect(breadcrumbPageLabel(status)).toBeNull();
+	});
+
+	it("announces nothing while the page has no name yet", () => {
+		render(<PanelSidebarRouteAnnouncer pageLabel={null} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("status").textContent).toBe("");
 	});
 });
 

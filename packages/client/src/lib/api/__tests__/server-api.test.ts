@@ -143,6 +143,22 @@ describe("classifyError", () => {
 		expect(failure).toEqual({ kind: "schema", message: "data.ok: Invalid input" });
 	});
 
+	it("names the path of a ZodError's first issue, and falls back to the message without one", () => {
+		const nested = z.object({ data: z.object({ ok: z.literal("yes") }) }).safeParse({ data: { ok: "no" } }).error;
+		const atRoot = z.string().safeParse(1).error;
+		if (nested === undefined || atRoot === undefined) {
+			throw new Error("Both parses must fail");
+		}
+
+		expect(classifyError(nested)).toEqual({ kind: "schema", message: `data.ok: ${nested.message}` });
+		expect(classifyError(atRoot)).toEqual({ kind: "schema", message: atRoot.message });
+	});
+
+	it("classifies a response-contract mismatch without issues by its message", () => {
+		const error = new ApiResponseContractError({ method: "GET", url: "http://api.test/api/v1/geo/stats", status: 200 }, []);
+		expect(classifyError(error)).toEqual({ kind: "schema", message: error.message });
+	});
+
 	it("classifies a generic Error as unreachable with its message", () => {
 		expect(classifyError(new Error("boom"))).toEqual({ kind: "unreachable", cause: "boom" });
 	});
@@ -307,6 +323,25 @@ describe("timeouts", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("classifies what one attempt rejected with: an abort, a timeout, and a rejection that is not an Error", async () => {
+		const events: PrefetchLogEvent[] = [];
+		const logger = (event: PrefetchLogEvent): void => {
+			events.push(event);
+		};
+		const failingWith = (reason: Error | string): ReturnType<typeof createServerCallerForRouter<{ stats: typeof endpoint }>> =>
+			createServerCallerForRouter({ stats: endpoint }, createServerRequestContext(testConfig({ fetchImpl: vi.fn<FetchImpl>().mockRejectedValue(reason), logger })));
+
+		await expect(failingWith(Object.assign(new Error("stopped"), { name: "AbortError" })).stats.query({})).rejects.toThrow("aborted");
+		await expect(failingWith(Object.assign(new Error("slow"), { name: "TimeoutError" })).stats.query({})).rejects.toThrow("timeout");
+		await expect(failingWith("ECONNRESET").stats.query({})).rejects.toThrow("ECONNRESET");
+
+		expect(events.map((event: PrefetchLogEvent) => (event.outcome.ok ? "ok" : event.outcome.failure))).toEqual([
+			{ kind: "aborted" },
+			{ kind: "timeout" },
+			{ kind: "unreachable", cause: "ECONNRESET" },
+		]);
+	});
+
 	it("retries an attempt that timed out, within the overall deadline", async () => {
 		const fetchMock = vi.fn<FetchImpl>(hangingFetch()).mockImplementationOnce(hangingFetch()).mockResolvedValueOnce(jsonResponse(OK_BODY));
 		const server = createServerCallerForRouter(
@@ -345,6 +380,35 @@ describe("timeouts", () => {
 describe("server queries without a session cookie", () => {
 	beforeEach(() => {
 		cookiesMock.mockReturnValue(cookieStoreWithAccess(undefined));
+	});
+
+	it("names the message of a network Error, and reads a request-header failure that isn't an Error as unreachable", async () => {
+		const events: PrefetchLogEvent[] = [];
+		const logger = (event: PrefetchLogEvent): void => {
+			events.push(event);
+		};
+		const refused = createServerCallerForRouter(
+			{ stats: publicEndpoint },
+			createServerRequestContext(testConfig({ fetchImpl: vi.fn<FetchImpl>().mockRejectedValue(new Error("connect ECONNREFUSED")), logger })),
+		);
+		await expect(refused.stats.query({})).rejects.toThrow("connect ECONNREFUSED");
+
+		headersMock.mockRejectedValueOnce("headers unavailable");
+		await expect(refused.stats.query({})).rejects.toBe("headers unavailable");
+
+		expect(events.map((event: PrefetchLogEvent) => (event.outcome.ok ? "ok" : event.outcome.failure.kind))).toEqual(["unreachable", "unreachable"]);
+	});
+
+	it("uses the global fetch without an injected one, forwarding only the identity headers the browser sent", async () => {
+		const fetchMock = vi.fn<FetchImpl>().mockResolvedValue(jsonResponse(OK_BODY));
+		vi.stubGlobal("fetch", fetchMock);
+		headersMock.mockResolvedValueOnce(new Headers({ "user-agent": "vitest" }));
+		const server = createServerCallerForRouter({ stats: publicEndpoint }, createServerRequestContext(testConfig()));
+
+		await expect(server.stats.query({})).resolves.toEqual(OK_BODY);
+		const headers = new Headers(fetchMock.mock.calls[LIST_SLOT_INDEX.first]?.[LIST_SLOT_INDEX.second]?.headers);
+		expect(headers.get("user-agent")).toBe("vitest");
+		expect(headers.has("x-forwarded-for")).toBe(false);
 	});
 
 	it("skips a route that needs a session (no request is made)", async () => {
@@ -395,6 +459,21 @@ describe("helpers", () => {
 		expect(describeFailure({ kind: "http", status: 500 })).toBe("HTTP 500");
 		expect(describeFailure({ kind: "timeout" })).toBe("timed out");
 		expect(describeFailure({ kind: "no-cookie" })).toBe("no access-token cookie");
+		expect(describeFailure({ kind: "unreachable", cause: "ECONNREFUSED" })).toBe("network (ECONNREFUSED)");
+		expect(describeFailure({ kind: "schema", message: "data.ok: Invalid input" })).toBe("schema (data.ok: Invalid input)");
+		expect(describeFailure({ kind: "aborted" })).toBe("aborted");
+	});
+
+	it("builds the logger from the log level: `warn` names a noteworthy failure, `silent` says nothing", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation((): void => undefined);
+		const event: PrefetchLogEvent = { path: "/geo/stats", durationMs: 12, outcome: { ok: false, failure: { kind: "timeout" } } };
+
+		resolveConfig({ clientType: "web", logLevel: "silent" }).logger(event);
+		expect(warn).not.toHaveBeenCalled();
+
+		resolveConfig({ clientType: "web", logLevel: "warn" }).logger(event);
+		expect(warn).toHaveBeenCalledWith("[api-server] prefetch failed (timed out) for /geo/stats after 12ms");
+		warn.mockRestore();
 	});
 
 	it("isPrefetchFailure narrows the union", () => {

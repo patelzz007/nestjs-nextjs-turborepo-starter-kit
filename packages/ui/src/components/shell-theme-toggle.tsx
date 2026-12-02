@@ -61,9 +61,11 @@ export const ShellThemeToggle = React.forwardRef<HTMLElement, ShellThemeTogglePr
 
 	const handleValueChange = React.useCallback(
 		(value: string): void => {
-			const choice = toThemeChoice(value);
-			if (choice !== undefined) {
-				chooseTheme(choice, triggerRef.current);
+			// The menu reports one of the choices it lists: find which.
+			for (const choice of THEME_CHOICES) {
+				if (choice === value) {
+					chooseTheme(choice, triggerRef.current);
+				}
 			}
 		},
 		[chooseTheme],

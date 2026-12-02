@@ -9,7 +9,10 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			thresholds: { lines: 82, statements: 82, functions: 82, branches: 71 },
+			// Every source file counts, loaded by a test or not; test support (testing/) is not source.
+			include: ["src/**/*.{ts,tsx}"],
+			exclude: ["**/__tests__/**", "src/testing/**", "**/*.d.ts"],
+			thresholds: { lines: 85, statements: 85, functions: 85, branches: 74 },
 		},
 		environment: "jsdom",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").
