@@ -1195,12 +1195,16 @@ The dashboard shows what you are sending, each check, an overall bar and the tim
 
 | Key | What it does |
 | --- | --- |
-| `1` to `6`, or `←` `→` | Live, Packages, Slowest, Problems, Log, Changes |
+| `1` to `7`, or `←` `→` | Live, Packages, Slowest, Problems, Log, Changes, Coverage |
 | `↑` `↓`, `PgUp` `PgDn`, `g` `G` | Scroll, or pick a package |
 | `Enter` on a package | Open that package's own log (`Esc` goes back) |
 | `q` twice, or `Ctrl+C` | Cancel: the checks stop, and nothing is committed or pushed |
 
-Looking around can't change the result: only the checks' exit codes decide it. When the dashboard closes, a summary stays in your scrollback. In a GUI git client or CI you get plain lines instead.
+Under the progress bar, a stats row shows files passed and failed, each package's coverage added up
+(statements, branches, functions, lines), packages done and the average file time. The Coverage view lists
+every package's four figures with how many items are still uncovered. Looking around can't change the result:
+only the checks' exit codes decide it. When the dashboard closes, a summary stays in your scrollback, coverage
+table included. In a GUI git client or CI you get plain lines instead.
 
 If a check fails, the commit or push stops and the failing log is printed. Fix it and run the command again.
 

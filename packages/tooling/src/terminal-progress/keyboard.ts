@@ -24,7 +24,8 @@ export type KeyName =
 	| "view3"
 	| "view4"
 	| "view5"
-	| "view6";
+	| "view6"
+	| "view7";
 
 export interface Keyboard {
 	close(): void;
@@ -65,6 +66,7 @@ const KEYS = new Map<string, KeyName>([
 	["4", "view4"],
 	["5", "view5"],
 	["6", "view6"],
+	["7", "view7"],
 ]);
 
 /** One escape sequence or one character per match, so several keys arriving together all count. `<` opens a mouse report. */

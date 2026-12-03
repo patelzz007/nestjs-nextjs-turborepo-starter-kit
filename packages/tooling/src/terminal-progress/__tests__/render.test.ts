@@ -146,7 +146,13 @@ describe("renderFrame", () => {
 	it("keeps every tab reachable in a narrow terminal, the one on screen named", () => {
 		const text = frame([running], { width: 50 }).join("\n");
 
-		expect(text).toContain("[1 Live]  2   3   4   5   6");
+		expect(text).toContain("[1 Live] 2  3  4  5  6  7 ");
+	});
+
+	it("names all seven tabs in an 80-column terminal, a problem count included", () => {
+		const text = frame([finishCheck(running, false, 3000)]).join("\n");
+
+		expect(text).toContain("[1 Live] 2 Packages  3 Slowest  4 Problems 1  5 Log  6 Changes  7 Coverage");
 	});
 
 	it("shows the keys, the question, the stopping note, or what still works with no keyboard", () => {
@@ -220,6 +226,33 @@ describe("renderFrame", () => {
 		expect(help.join("\n")).not.toContain("[1 Live]");
 	});
 
+	it("shows a stats row under the bar: passed, failed, packages done, the average file and coverage", () => {
+		const busy = [
+			"@workspace/web:test:  ❯ src/b.spec.ts (2 tests | 1 failed) 31ms",
+			"@workspace/api:test:   Test Files  1 passed (1)",
+			"@workspace/api:test: Statements   : 99.5% ( 199/200 )",
+			"@workspace/api:test: Branches     : 100% ( 4/4 )",
+		].reduce((check, line) => applyLine(check, line, NOW), running);
+		const wide = 120;
+
+		expect(frame([busy], { width: wide, panel: panelFor([busy], wide) }).at(5)).toBe("  ✓ 1 passed   ✗ 1 failed   coverage S 99.5% · B 100%   1/21 packages   20ms per file");
+		// A narrower terminal keeps the pieces that fit, coverage before the rest.
+		expect(frame([busy]).at(5)).toBe("  ✓ 1 passed   ✗ 1 failed   coverage S 99.5% · B 100%   1/21 packages");
+		expect(frame([busy], { width: 60, panel: panelFor([busy], 60) }).at(5)).toBe("  ✓ 1 passed   ✗ 1 failed   coverage S 99.5% · B 100%");
+		// Nothing to say yet: the row stays, empty, so the layout doesn't jump.
+		expect(frame([waitingCheck("later", "Later", undefined)]).at(5)).toBe("");
+	});
+
+	it("counts the packages done for the check that is running, else the last one that ran", () => {
+		const lint = ["   • Running lint in 3 packages", "@workspace/ui:lint: cache hit, replaying logs 1"].reduce(
+			(check, line) => applyLine(check, line, NOW),
+			startCheck(waitingCheck("lint", "Lint", "lint"), 0),
+		);
+
+		expect(frame([finishCheck(lint, true, 1), waitingCheck("test", "Unit tests", "test")]).at(5)).toBe("  1/3 packages");
+		expect(frame([finishCheck(lint, true, 1), running]).at(5)).toContain("0/21 packages");
+	});
+
 	it("shows how many test files finish a second once any have", () => {
 		expect(frame([running], { throughput: [0, 2, 4, 8] }).join("\n")).toContain("▁▃▅█ 4/s");
 		expect(frame([running], { throughput: [0, 0] }).join("\n")).not.toContain("/s");
@@ -244,7 +277,7 @@ describe("windowTitle", () => {
 
 describe("panelHeight", () => {
 	it("gives the panel what the rest leaves, or nothing when that's too little", () => {
-		expect(panelHeight(30, 3)).toBe(16);
+		expect(panelHeight(30, 3)).toBe(15);
 		expect(panelHeight(14, 3)).toBe(0);
 	});
 });
@@ -262,6 +295,12 @@ describe("closing lines", () => {
 		expect(renderPassed([waitingCheck("a", "A", undefined)], 1000, PLAIN)).toBe("  ✓ All clear in 1.0s");
 	});
 
+	it("adds the coverage to a passing run's line once there is any", () => {
+		const covered = applyLine(running, "@workspace/api:test: Lines        : 100% ( 9/9 )", NOW);
+
+		expect(renderPassed([covered], 90_000, PLAIN)).toBe("  ✓ All clear in 1m 30s  1 test file · 14 tests · coverage L 100%");
+	});
+
 	it("names what failed", () => {
 		expect(renderFailed([finishCheck(running, false, 3000)], PLAIN)).toBe("  ✗ Stopped: Unit tests failed");
 	});
@@ -277,6 +316,12 @@ describe("renderRerun", () => {
 
 		expect(renderRerun([failed], PLAIN)).toStrictEqual(["  Rerun just what failed:", "    $ pnpm turbo run test --filter=@workspace/api"]);
 		expect(renderRerun([running, finishCheck(startCheck(waitingCheck("commit", "Format, lint", undefined), 0), false, 1)], PLAIN)).toStrictEqual([]);
+	});
+
+	it("names the repository's own command when it has no turbo", () => {
+		const failed = finishCheck(applyLine(running, " Failed:    app#test", NOW), false, NOW);
+
+		expect(renderRerun([failed], PLAIN, (task, workspace) => `pnpm suites ${task} ${workspace}`)).toStrictEqual(["  Rerun just what failed:", "    $ pnpm suites test app"]);
 	});
 });
 
@@ -320,6 +365,20 @@ describe("renderSummary", () => {
 		const text = renderSummary({ ...view, checks }).join("\n");
 
 		expect(text.indexOf("src/timed.spec.ts")).toBeLessThan(text.indexOf("src/untimed.spec.ts"));
+	});
+
+	it("keeps each package's coverage and what is still needed in the card, every row the card's width", () => {
+		const covered = ["@workspace/api:test: Statements   : 100% ( 10/10 )", "@workspace/api:test: Branches     : 90% ( 9/10 )"].reduce(
+			(check, line) => applyLine(check, line, NOW),
+			finished,
+		);
+		const lines = renderSummary({ ...view, checks: [covered] });
+		const text = lines.join("\n");
+
+		expect(text).toContain("Coverage  1 of 1 package reported");
+		expect(text).toMatch(/│ api\s+100%\s+90\.0%\s+–\s+–\s+│/u);
+		expect(text).toContain("Still needed for 100%  S 0 · B 1 · F 0 · L 0");
+		expect(new Set(lines.filter((line) => line.length > 0).map((line) => line.length))).toStrictEqual(new Set([WIDTH]));
 	});
 
 	it("leaves the slowest out when nothing was timed", () => {

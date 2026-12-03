@@ -100,6 +100,41 @@ describe("runRecords", () => {
 	});
 });
 
+describe("coverage in the history", () => {
+	const covered = finishCheck(
+		["@workspace/api:test: Statements   : 99% ( 99/100 )", "@workspace/api:test: Lines        : 100% ( 50/50 )"].reduce(
+			(check, line) => applyLine(check, line, 0),
+			startCheck(test, 0),
+		),
+		true,
+		60_000,
+	);
+	const run = { passed: true, checks: [covered], totalMs: 60_000 };
+	const previous = { ...HISTORY, totalMs: 60_000, bestMs: 50_000, coverage: { statements: { covered: 95, total: 100 }, lines: { covered: 50, total: 50 } } };
+
+	it("keeps a good run's coverage, and none for a run that reported none", () => {
+		expect(nextRunHistory(undefined, run)?.coverage).toStrictEqual({ statements: { covered: 99, total: 100 }, lines: { covered: 50, total: 50 } });
+		expect(nextRunHistory(undefined, { ...run, checks: [] })).not.toHaveProperty("coverage");
+	});
+
+	it("says how coverage moved since the last good run, and nothing when it didn't", () => {
+		expect(runRecords(previous, nextRunHistory(previous, run), run)).toStrictEqual(["◆ Coverage since last time: S 4 fewer uncovered"]);
+		expect(runRecords({ ...previous, coverage: { statements: { covered: 99, total: 100 } } }, undefined, run)).toStrictEqual([]);
+		expect(runRecords(HISTORY, undefined, { ...run, totalMs: 120_000 })).toStrictEqual(["20.0s slower than last time"]);
+	});
+
+	it("reads the coverage back from the file, and refuses a damaged one", () => {
+		const folder = mkdtempSync(path.join(tmpdir(), "run-history-coverage-"));
+		const file = path.join(folder, "history.json");
+		writeRunHistory(file, previous);
+
+		expect(readRunHistory(file)).toStrictEqual(previous);
+		writeFileSync(file, JSON.stringify({ ...HISTORY, coverage: { lines: { covered: -1, total: 2 } } }));
+		expect(readRunHistory(file)).toBeUndefined();
+		rmSync(folder, { recursive: true, force: true });
+	});
+});
+
 describe("estimateRun", () => {
 	it("goes by last time's check lengths", () => {
 		const estimate = estimateRun([finishCheck(startCheck(lint, 0), true, 15_000), startCheck(test, 15_000)], HISTORY, 55_000);

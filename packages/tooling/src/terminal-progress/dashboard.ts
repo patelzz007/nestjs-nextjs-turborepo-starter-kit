@@ -1,7 +1,7 @@
 // What the person has chosen to look at, and what each key does to it. Pure.
 import type { KeyName } from "./keyboard.ts";
 
-export type ViewId = "live" | "packages" | "slowest" | "problems" | "log" | "changes";
+export type ViewId = "live" | "packages" | "slowest" | "problems" | "log" | "changes" | "coverage";
 
 export interface ViewDefinition {
 	readonly id: ViewId;
@@ -16,6 +16,7 @@ export const VIEWS: readonly ViewDefinition[] = [
 	{ id: "problems", label: "Problems", key: "view4" },
 	{ id: "log", label: "Log", key: "view5" },
 	{ id: "changes", label: "Changes", key: "view6" },
+	{ id: "coverage", label: "Coverage", key: "view7" },
 ];
 
 export interface DashboardState {
@@ -106,7 +107,10 @@ function goBack(state: DashboardState): DashboardState {
 	return state.logFilter === undefined ? state : { ...showView(state, "packages"), logFilter: undefined };
 }
 
-function navigate(state: DashboardState, key: KeyName, panel: PanelShape): DashboardState {
+/** The keys that move around; quit and interrupt never get here (`applyKey` answers them first). */
+type NavigationKey = Exclude<KeyName, "quit" | "interrupt">;
+
+function navigate(state: DashboardState, key: NavigationKey, panel: PanelShape): DashboardState {
 	switch (key) {
 		case "next":
 			return stepView(state, 1);
@@ -134,8 +138,14 @@ function navigate(state: DashboardState, key: KeyName, panel: PanelShape): Dashb
 			return openPackageLog(state, panel);
 		case "escape":
 			return goBack(state);
-		default:
-			// A view's own key (quit and interrupt never get here: `applyKey` answers them first).
+		case "view1":
+		case "view2":
+		case "view3":
+		case "view4":
+		case "view5":
+		case "view6":
+		case "view7":
+			// A view's own key.
 			return VIEWS.filter((item) => item.key === key).reduce((current, item) => showView(current, item.id), state);
 	}
 }

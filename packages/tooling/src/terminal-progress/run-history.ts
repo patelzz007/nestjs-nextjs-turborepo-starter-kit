@@ -6,10 +6,22 @@ import path from "node:path";
 import { z } from "zod";
 
 import { formatDuration } from "../shared/format-duration.ts";
-import type { CheckProgress } from "./progress.ts";
+import { COVERAGE_METRICS, coverageMovement, hasCoverage, NO_COVERAGE, withMetric, type CoverageReport } from "./coverage.ts";
+import { runCoverage, type CheckProgress } from "./progress.ts";
 import { formatCount } from "./text.ts";
 
+const CoverageCountSchema = z.object({ covered: z.number().int().nonnegative(), total: z.number().int().nonnegative() });
+
 const RunHistorySchema = z.object({
+	/** The last good run's coverage, added up over its packages: what the next run's coverage is compared with. */
+	coverage: z
+		.object({
+			statements: CoverageCountSchema.optional(),
+			branches: CoverageCountSchema.optional(),
+			functions: CoverageCountSchema.optional(),
+			lines: CoverageCountSchema.optional(),
+		})
+		.optional(),
 	totalMs: z.number(),
 	checks: z.record(z.string(), z.number()),
 	/** The fastest good run. Files written before it was recorded fall back to `totalMs`. */
@@ -63,11 +75,13 @@ export function nextRunHistory(previous: RunHistory | undefined, { passed, check
 		return previous === undefined ? undefined : { ...previous, streak: 0 };
 	}
 	const best = bestOf(previous);
+	const coverage = runCoverage(checks);
 	return {
 		totalMs,
 		checks: Object.fromEntries(checks.map((check) => [check.id, check.elapsedMs])),
 		bestMs: best === undefined ? totalMs : Math.min(best, totalMs),
 		streak: (previous?.streak ?? 0) + 1,
+		...(hasCoverage(coverage) ? { coverage } : {}),
 	};
 }
 
@@ -93,7 +107,18 @@ export function runRecords(previous: RunHistory | undefined, next: RunHistory | 
 	const compared = newBest === undefined ? comparedWithLast(run.totalMs, previous.totalMs) : undefined;
 	const streak = next?.streak ?? 0;
 	const streakLine = streak < STREAK_WORTH_MENTIONING ? undefined : `● ${formatCount(streak)} green runs in a row`;
-	return [newBest, compared, streakLine].filter((line) => line !== undefined);
+	return [newBest, compared, streakLine, coverageRecord(previous, run)].filter((line) => line !== undefined);
+}
+
+/** How coverage moved since the last good run, when it did. */
+function coverageRecord(previous: RunHistory, run: FinishedRun): string | undefined {
+	const moved = previous.coverage === undefined ? [] : coverageMovement(toCoverageReport(previous.coverage), runCoverage(run.checks));
+	return moved.length === 0 ? undefined : `◆ Coverage since last time: ${moved.join(" · ")}`;
+}
+
+/** The stored coverage as a report: the schema's optional keys may hold `undefined`, which a report leaves out. */
+function toCoverageReport(stored: NonNullable<RunHistory["coverage"]>): CoverageReport {
+	return COVERAGE_METRICS.reduce<CoverageReport>((report, metric) => withMetric(report, metric, stored[metric]), NO_COVERAGE);
 }
 
 function checkFraction(check: CheckProgress): number {

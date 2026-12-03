@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
 	isCacheHit,
 	isPackageFinished,
+	parseCoverageLine,
 	parseFailedTasks,
 	parseFailedTest,
 	parseJestTestTotal,
@@ -12,6 +13,21 @@ import {
 	parseTaskLine,
 	parseTestFile,
 } from "../task-output.ts";
+
+describe("parseCoverageLine", () => {
+	it("reads each metric of a text-summary block, Vitest's and Jest's alike", () => {
+		expect(parseCoverageLine("Statements   : 100% ( 22867/22867 )")).toStrictEqual({ metric: "statements", count: { covered: 22_867, total: 22_867 } });
+		expect(parseCoverageLine("Branches     : 99.5% ( 1990/2000 )")).toStrictEqual({ metric: "branches", count: { covered: 1990, total: 2000 } });
+		expect(parseCoverageLine("Functions    : Unknown% ( 0/0 )")).toStrictEqual({ metric: "functions", count: { covered: 0, total: 0 } });
+		expect(parseCoverageLine("Lines        : 100% ( 21805/21805 )")?.metric).toBe("lines");
+	});
+
+	it("ignores any other line, a coverage table's file rows included", () => {
+		expect(parseCoverageLine("=============================== Coverage summary ===============================")).toBeUndefined();
+		expect(parseCoverageLine("All files    |     100 |      100 |     100 |     100 |")).toBeUndefined();
+		expect(parseCoverageLine("Methods      : 100% ( 1/1 )")).toBeUndefined();
+	});
+});
 
 describe("parseTaskLine", () => {
 	it("splits a turbo line into its workspace, task and text", () => {
@@ -41,6 +57,19 @@ describe("parseTestFile", () => {
 		expect(parseTestFile(" ✓ src/a.test.tsx (10 tests) 148ms")).toStrictEqual({ file: "src/a.test.tsx", passed: true, tests: 10, durationMs: 148 });
 		expect(parseTestFile(" ✓ src/b.test.ts (1 test) 2ms")?.tests).toBe(1);
 		expect(parseTestFile(" ❯ src/c.test.ts (7 tests | 1 failed) 10ms")).toStrictEqual({ file: "src/c.test.ts", passed: false, tests: 7, durationMs: 10 });
+	});
+
+	it("reads a file line that names its Vitest project first, as the API's `isolated` and `shared` projects print them", () => {
+		// Regression: these lines went uncounted, so the push dashboard left out all of the API's 838 test files.
+		expect(parseTestFile(" ✓  isolated  src/contexts/identity/__tests__/bootstrap.cli.spec.ts (2 tests) 693ms")).toStrictEqual({
+			file: "src/contexts/identity/__tests__/bootstrap.cli.spec.ts",
+			passed: true,
+			tests: 2,
+			durationMs: 693,
+		});
+		expect(parseTestFile(" ❯  shared  src/a.spec.ts (3 tests | 1 failed) 1.5s")).toStrictEqual({ file: "src/a.spec.ts", passed: false, tests: 3, durationMs: 1500 });
+		// A file at the root still reads as the file, not as a project.
+		expect(parseTestFile(" ✓ a.spec.ts (4 tests) 1ms")?.file).toBe("a.spec.ts");
 	});
 
 	it("reads Jest's file lines, which carry no count", () => {
@@ -88,6 +117,11 @@ describe("parseFailedTest", () => {
 	it("names a test from Vitest and from Jest", () => {
 		expect(parseFailedTest(" FAIL  src/a.test.ts > login > rejects a bad password")).toBe("src/a.test.ts > login > rejects a bad password");
 		expect(parseFailedTest("  ● login › rejects a bad password")).toBe("login › rejects a bad password");
+	});
+
+	it("names a failed test under a Vitest project without the project, and keeps a root file whole", () => {
+		expect(parseFailedTest(" FAIL   isolated  src/a.spec.ts > login > rejects")).toBe("src/a.spec.ts > login > rejects");
+		expect(parseFailedTest(" FAIL  a.spec.ts > login > rejects")).toBe("a.spec.ts > login > rejects");
 	});
 
 	it("isn't fooled by Jest's console heading or a file result", () => {

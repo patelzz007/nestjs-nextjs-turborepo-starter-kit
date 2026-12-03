@@ -1,6 +1,7 @@
 // The keyboard with a terminal to read: what it types arrives as keys, and closing gives the terminal back.
 // The test runner may have no terminal (a hook, CI), so the terminal device here is a stand-in.
 import { EventEmitter } from "node:events";
+import type * as FileSystem from "node:fs";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,7 +26,7 @@ class TerminalStandIn extends EventEmitter {
 	}
 }
 
-vi.mock("node:fs", async (importOriginal) => ({ ...(await importOriginal<typeof import("node:fs")>()), openSync: (): number => 0 }));
+vi.mock("node:fs", async (importOriginal) => ({ ...(await importOriginal<typeof FileSystem>()), openSync: (): number => 0 }));
 vi.mock("node:tty", () => ({ ReadStream: TerminalStandIn }));
 
 const { openKeyboard } = await import("../keyboard.ts");

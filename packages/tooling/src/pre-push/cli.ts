@@ -14,7 +14,7 @@ import path from "node:path";
 
 import { NON_INTERACTIVE_ENV, selectSteps, staticSteps } from "../ci-local/ci-local-plan.ts";
 import { settings } from "../shared/settings.ts";
-import { describePush, parsePushRefs } from "../terminal-progress/change-summary.ts";
+import { describePush, parsePushRefs, pushDestination } from "../terminal-progress/change-summary.ts";
 import { runChecks, terminalStream } from "../terminal-progress/run-checks.ts";
 import { PRE_PUSH_LABELS, PRE_PUSH_STEP_IDS, pushesNothingNew } from "./pre-push.ts";
 
@@ -33,9 +33,11 @@ if (onlyDeletions) {
 	process.stdout.write("pre-push: only deleting remote refs — nothing to check.\n");
 } else {
 	const steps = selectSteps(staticSteps({ base: "origin/main", noCache: false }), PRE_PUSH_STEP_IDS);
+	const refs = parsePushRefs(refsText ?? "");
+	const remote = process.argv.at(REMOTE_ARGUMENT) ?? DEFAULT_REMOTE;
 	const passed = await runChecks({
 		title: "Checking your push",
-		changes: describePush(parsePushRefs(refsText ?? ""), process.argv.at(REMOTE_ARGUMENT) ?? DEFAULT_REMOTE, git),
+		changes: describePush(refs, remote, git),
 		action: "push",
 		checks: steps.map((step) => ({
 			id: step.id,
@@ -50,7 +52,7 @@ if (onlyDeletions) {
 		stream: terminalStream(),
 		logFile: path.join(REPO_ROOT, settings.artifacts.ci, "pre-push.log"),
 		historyFile: path.join(REPO_ROOT, settings.artifacts.ci, "pre-push.history.json"),
-		nextStep: "Pushing to GitHub…",
+		nextStep: `Pushing to ${pushDestination(refs, remote)}…`,
 	});
 	process.exitCode = passed ? 0 : 1;
 }

@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
 	applyLine,
+	averageFileMs,
+	failedFileCount,
 	finishCheck,
 	packagesCached,
+	packagesFinished,
 	packagesStarted,
 	problemCount,
 	RECENT_TEST_FILES,
+	runCoverage,
 	SLOWEST_TEST_FILES,
 	startCheck,
 	waitingCheck,
@@ -123,6 +127,57 @@ describe("applyLine", () => {
 			{ text: "oxfmt in apps/web", status: "passed" },
 			{ text: "oxfmt in apps/api", status: "running" },
 		]);
+	});
+});
+
+describe("coverage and the run's figures", () => {
+	const COVERAGE_LINES = [
+		"@workspace/api:test: Statements   : 99% ( 99/100 )",
+		"@workspace/api:test: Branches     : 100% ( 10/10 )",
+		"@workspace/ui:test: Lines        : 50% ( 1/2 )",
+		"@workspace/ui:test: Functions    : 100% ( 3/3 )",
+	];
+
+	it("keeps each package's coverage as its runner reports it, metric by metric", () => {
+		const check = feed(test, COVERAGE_LINES);
+
+		expect(check.packages.get("@workspace/api")?.coverage).toStrictEqual({ statements: { covered: 99, total: 100 }, branches: { covered: 10, total: 10 } });
+		expect(check.packages.get("@workspace/ui")?.coverage).toStrictEqual({ lines: { covered: 1, total: 2 }, functions: { covered: 3, total: 3 } });
+	});
+
+	it("adds every package's coverage up, over every check", () => {
+		const lint = feed(waitingCheck("lint", "Lint", "lint"), ["@workspace/web:lint: Lines        : 100% ( 2/2 )"]);
+
+		expect(runCoverage([feed(test, COVERAGE_LINES), lint])).toStrictEqual({
+			statements: { covered: 99, total: 100 },
+			branches: { covered: 10, total: 10 },
+			lines: { covered: 3, total: 4 },
+			functions: { covered: 3, total: 3 },
+		});
+		expect(runCoverage([test])).toStrictEqual({});
+	});
+
+	it("averages the timed files only, and has no average before one", () => {
+		const check = feed(test, [
+			"@workspace/api:test:  ✓ src/a.spec.ts (1 test) 10ms",
+			"@workspace/api:test:  ✓ src/b.spec.ts (1 test) 30ms",
+			"@workspace/mobile:test: PASS src/c.test.tsx",
+		]);
+
+		expect(check).toMatchObject({ timedFiles: 2, timedMs: 40 });
+		expect(averageFileMs([check, test])).toBe(20);
+		expect(averageFileMs([test])).toBeUndefined();
+	});
+
+	it("counts the packages that finished or came from the cache, and the files that failed", () => {
+		const check = feed(test, [
+			"@workspace/api:test:  Test Files  1 passed (1)",
+			"@workspace/ui:test: cache hit, replaying logs 1",
+			"@workspace/web:test:  ❯ src/a.spec.ts (2 tests | 1 failed) 5ms",
+		]);
+
+		expect(packagesFinished(check)).toBe(2);
+		expect(failedFileCount([check, check])).toBe(2);
 	});
 });
 

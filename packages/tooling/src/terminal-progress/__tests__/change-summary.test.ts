@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { describePush, describeStaged, parseCommits, parseNumstat, parsePushRefs, type GitReader } from "../change-summary.ts";
+import { describePush, describeStaged, parseCommits, parseNumstat, parsePushRefs, pushDestination, type GitReader } from "../change-summary.ts";
 
 const ZERO = "0000000000000000000000000000000000000000";
 const LOCAL = "aaaaaaaa";
@@ -66,6 +66,14 @@ describe("describePush", () => {
 
 	it("still says something when run by hand with no refs", () => {
 		expect(describePush([], "origin", fakeGit("", "")).headline).toContain("Pushing to origin");
+	});
+});
+
+describe("pushDestination", () => {
+	it("names the remote branch, how many more refs go with it, or the remote alone", () => {
+		expect(pushDestination([{ ...REF, remoteRef: "refs/heads/release" }], "upstream")).toBe("upstream/release");
+		expect(pushDestination([REF, REF, REF], "origin")).toBe("origin/main and 2 more");
+		expect(pushDestination([], "origin")).toBe("origin");
 	});
 });
 

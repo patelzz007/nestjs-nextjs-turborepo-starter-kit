@@ -1,7 +1,9 @@
 // What a git hook's check has done so far: the state the display draws. Pure and immutable, one line at a time.
+import { NO_COVERAGE, sumCoverage, withMetric, type CoverageReport } from "./coverage.ts";
 import {
 	isCacheHit,
 	isPackageFinished,
+	parseCoverageLine,
 	parseFailedTasks,
 	parseFailedTest,
 	parseJestTestTotal,
@@ -38,6 +40,8 @@ export interface PackageProgress {
 	readonly lastLineAtMs: number | undefined;
 	readonly testFiles: number;
 	readonly tests: number;
+	/** What its test runner reported, once it has (with `--coverage`, after its last test file). */
+	readonly coverage: CoverageReport;
 }
 
 export interface CheckProgress {
@@ -55,6 +59,9 @@ export interface CheckProgress {
 	readonly currentWorkspace: string | undefined;
 	readonly testFiles: number;
 	readonly tests: number;
+	/** The test files that printed their time, and those times added up: the average a file takes. */
+	readonly timedFiles: number;
+	readonly timedMs: number;
 	readonly recent: readonly TestFileLine[];
 	readonly slowest: readonly TestFileLine[];
 	readonly failedFiles: readonly TestFileLine[];
@@ -78,6 +85,8 @@ export function waitingCheck(id: string, label: string, task: string | undefined
 		currentWorkspace: undefined,
 		testFiles: 0,
 		tests: 0,
+		timedFiles: 0,
+		timedMs: 0,
 		recent: [],
 		slowest: [],
 		failedFiles: [],
@@ -88,7 +97,7 @@ export function waitingCheck(id: string, label: string, task: string | undefined
 }
 
 function waitingPackage(name: string): PackageProgress {
-	return { name, cached: false, finished: false, failed: false, startedAtMs: undefined, lastLineAtMs: undefined, testFiles: 0, tests: 0 };
+	return { name, cached: false, finished: false, failed: false, startedAtMs: undefined, lastLineAtMs: undefined, testFiles: 0, tests: 0, coverage: NO_COVERAGE };
 }
 
 export function startCheck(check: CheckProgress, nowMs: number): CheckProgress {
@@ -108,6 +117,27 @@ export function packagesCached(check: CheckProgress): number {
 	return [...check.packages.values()].filter((item) => item.cached).length;
 }
 
+/** How many packages the check has seen finish: their runner printed its totals, or turbo replayed them from its cache. */
+export function packagesFinished(check: CheckProgress): number {
+	return [...check.packages.values()].filter((item) => item.finished || item.cached).length;
+}
+
+/** Test files that failed so far. */
+export function failedFileCount(checks: readonly CheckProgress[]): number {
+	return checks.reduce((sum, check) => sum + check.failedFiles.length, 0);
+}
+
+/** Every package's coverage in these checks, added up. */
+export function runCoverage(checks: readonly CheckProgress[]): CoverageReport {
+	return sumCoverage(checks.flatMap((check) => [...check.packages.values()].map((item) => item.coverage)));
+}
+
+/** How long a timed test file takes on average, or undefined before one has finished. */
+export function averageFileMs(checks: readonly CheckProgress[]): number | undefined {
+	const files = checks.reduce((sum, check) => sum + check.timedFiles, 0);
+	return files === 0 ? undefined : checks.reduce((sum, check) => sum + check.timedMs, 0) / files;
+}
+
 /** How many separate things have gone wrong: the most specific count each check has. */
 export function problemCount(checks: readonly CheckProgress[]): number {
 	return checks.reduce((sum, check) => sum + Math.max(check.failedTests.length, check.failedFiles.length, check.status === "failed" ? 1 : 0), 0);
@@ -122,6 +152,8 @@ function withFile(check: CheckProgress, file: TestFileLine): CheckProgress {
 		...check,
 		testFiles: check.testFiles + 1,
 		tests: check.tests + (file.tests ?? 0),
+		timedFiles: check.timedFiles + (file.durationMs === undefined ? 0 : 1),
+		timedMs: check.timedMs + (file.durationMs ?? 0),
 		recent: [...check.recent, file].slice(-RECENT_TEST_FILES),
 		slowest:
 			// Only timed files join the slowest list, so every one there has its duration.
@@ -150,6 +182,10 @@ function applyTaskText(check: CheckProgress, workspace: string, text: string, no
 	if (failedTest !== undefined) {
 		const failed = withPackage(seen, workspace, (item) => ({ ...item, failed: true }));
 		return failed.failedTests.includes(failedTest) ? failed : { ...failed, failedTests: [...failed.failedTests, failedTest].slice(0, MAX_FAILURES) };
+	}
+	const coverage = parseCoverageLine(text);
+	if (coverage !== undefined) {
+		return withPackage(seen, workspace, (item) => ({ ...item, coverage: withMetric(item.coverage, coverage.metric, coverage.count) }));
 	}
 	const file = parseTestFile(text);
 	if (file !== undefined) {

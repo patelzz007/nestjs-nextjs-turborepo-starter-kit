@@ -101,12 +101,18 @@ function revisionRange({ localOid, remoteOid }: PushRef): readonly string[] {
 }
 
 function pushTarget(refs: readonly PushRef[], remote: string): string {
+	const [first] = refs;
+	return first === undefined ? `Pushing to ${remote}` : `${branchName(first.localRef)} → ${pushDestination(refs, remote)}`;
+}
+
+/** Where a push goes: `origin/main`, `origin/main and 2 more`, or the remote alone when git named no refs. */
+export function pushDestination(refs: readonly PushRef[], remote: string): string {
 	const [first, ...others] = refs;
 	if (first === undefined) {
-		return `Pushing to ${remote}`;
+		return remote;
 	}
 	const more = others.length === 0 ? "" : ` and ${formatCount(others.length)} more`;
-	return `${branchName(first.localRef)} → ${remote}/${branchName(first.remoteRef)}${more}`;
+	return `${remote}/${branchName(first.remoteRef)}${more}`;
 }
 
 /** Everything a push is about to send. */

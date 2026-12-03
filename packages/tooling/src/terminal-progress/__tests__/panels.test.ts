@@ -20,14 +20,24 @@ function check(lines: readonly string[]): CheckProgress {
 function panel(
 	view: ViewId,
 	checks: readonly CheckProgress[],
-	options: { log?: readonly LogLine[]; changes?: ChangeSummary; state?: Partial<DashboardState>; width?: number } = {},
+	options: { log?: readonly LogLine[]; changes?: ChangeSummary; state?: Partial<DashboardState>; width?: number; tint?: Tint } = {},
 ): Panel {
 	return buildPanel(
 		{ ...INITIAL_DASHBOARD, view, ...options.state },
 		{ checks, log: options.log ?? [], changes: options.changes ?? NO_CHANGES },
-		{ width: options.width ?? 100, tint: PLAIN, nowMs: 3000, spinner: "⠋" },
+		{ width: options.width ?? 100, tint: options.tint ?? PLAIN, nowMs: 3000, spinner: "⠋" },
 	);
 }
+
+/** Each colour wraps its text in a tag, so a test can see which one was used. */
+const TAGGED: Tint = {
+	title: (text) => `<title>${text}`,
+	active: (text) => `<active>${text}`,
+	pass: (text) => `<pass>${text}`,
+	fail: (text) => `<fail>${text}`,
+	warn: (text) => `<warn>${text}`,
+	quiet: (text) => `<quiet>${text}`,
+};
 
 function rows(target: Panel): string {
 	return Array.from({ length: target.length }, (_, index) => target.row(index)).join("\n");
@@ -261,5 +271,97 @@ describe("changes", () => {
 		expect(onlyFiles).not.toContain("commit");
 		expect(panel("changes", []).length).toBe(0);
 		expect(panel("changes", []).empty).toContain("Git couldn't say");
+	});
+});
+
+/** Two packages with coverage (one complete, one not), one running, one waiting, one finished without any. */
+const COVERED = [
+	"   • Packages in scope: @workspace/api, @workspace/ui, @workspace/web, @workspace/waiting, @workspace/silent",
+	"@workspace/api:test: Statements   : 100% ( 10/10 )",
+	"@workspace/api:test: Branches     : 100% ( 4/4 )",
+	"@workspace/api:test: Functions    : 100% ( 2/2 )",
+	"@workspace/api:test: Lines        : 100% ( 9/9 )",
+	"@workspace/ui:test: Statements   : 99% ( 1188/1200 )",
+	"@workspace/ui:test: Branches     : 50% ( 1/2 )",
+	"@workspace/web:test: $ vitest",
+	"@workspace/silent:test:   Test Files  1 passed (1)",
+];
+
+describe("coverage", () => {
+	it("shows each package's four metrics, what is left of each, the total and what is still needed", () => {
+		const text = rows(panel("coverage", [check(COVERED)]));
+
+		expect(text).toContain("Coverage  2 of 5 packages reported · green 100% · yellow ≥ 95% · red below");
+		expect(text).toMatch(/Statements\s+Branches\s+Functions\s+Lines/u);
+		expect(text).toMatch(/api\s+100%\s+100%\s+100%\s+100%/u);
+		expect(text).toMatch(/ui\s+99\.0% 12 left\s+50\.0% 1 left\s+–\s+–/u);
+		expect(text).toMatch(/All packages\s+99\.0% 12 left\s+83\.3% 1 left\s+100%\s+100%/u);
+		expect(text).toContain("Still needed for 100%  S 12 · B 1 · F 0 · L 0");
+	});
+
+	it("says why a package has no coverage yet, while the check runs and after", () => {
+		const running = rows(panel("coverage", [check(COVERED)]));
+		const finished = rows(panel("coverage", [finishCheck(check(COVERED), true, 3000)]));
+
+		expect(running).toMatch(/web\s+running…/u);
+		expect(running).toMatch(/waiting\s+waiting/u);
+		expect(running).toMatch(/silent\s+no coverage reported/u);
+		expect(finished).toMatch(/waiting\s+not run/u);
+		expect(finished).toMatch(/web\s+no coverage reported/u);
+	});
+
+	it("colours each figure by how close it is to 100%", () => {
+		const text = rows(panel("coverage", [check(COVERED)], { tint: TAGGED }));
+
+		expect(text).toContain("<pass>  100%");
+		expect(text).toContain("<warn> 99.0%");
+		expect(text).toContain("<fail> 50.0%");
+		expect(text).toContain("S <warn>12");
+		expect(text).toContain("F <pass>0");
+	});
+
+	it("drops the counts left in a narrower terminal, keeping every row inside it", () => {
+		const narrow = panel("coverage", [check(COVERED)], { width: 60 });
+		const text = rows(narrow);
+
+		expect(text).toMatch(/S\s+B\s+F\s+L/u);
+		expect(text).not.toContain("left");
+		expect(Array.from({ length: narrow.length }, (_, index) => narrow.row(index)).filter((row) => row.length > 60)).toStrictEqual([]);
+	});
+
+	it("shortens names, then the still-needed line, before a row could wrap; and gives way to a note when even that won't fit", () => {
+		const tight = rows(panel("coverage", [check(COVERED)], { width: 46, tint: TAGGED }));
+
+		expect(tight).toContain("All pac…");
+		expect(tight).toContain("Still needed for 100%  S 12 · B 1 · F 0 ·…");
+		expect(rows(panel("coverage", [check(COVERED)], { width: 30 }))).toContain("Coverage: widen the termi…");
+	});
+
+	it("explains an empty view before any package reports", () => {
+		const empty = panel("coverage", [check(["@workspace/api:test:  ✓ src/a.spec.ts (4 tests) 11ms"])]);
+
+		expect(empty.length).toBe(0);
+		expect(empty.empty).toContain("No coverage yet.");
+	});
+
+	it("puts each package's weakest metric in the packages view", () => {
+		const target = panel("packages", [check(COVERED)], { tint: TAGGED });
+		const text = rows(target);
+
+		expect(target.row(0)).toContain("<pass>   100%");
+		expect(target.row(1)).toContain("<fail>  50.0%");
+		expect(text).not.toContain("NaN");
+	});
+});
+
+describe("live file rows", () => {
+	it("dims a file's folder so its name stands out, and marks a slow file's time", () => {
+		const text = rows(
+			panel("live", [check(["@workspace/api:test:  ✓ src/deep/slow.spec.ts (1 test) 12.5s", "@workspace/api:test:  ✓ fast.spec.ts (1 test) 11ms"])], { tint: TAGGED }),
+		);
+
+		expect(text).toContain("<quiet>src/deep/slow.spec.ts");
+		expect(text).toMatch(/<warn>\s+12\.5s/u);
+		expect(text).toMatch(/<quiet>fast\.spec\.ts\s+<quiet>\s+1 test<quiet>\s+11ms/u);
 	});
 });

@@ -3,6 +3,8 @@
 // code, never from here.
 import { stripVTControlCharacters } from "node:util";
 
+import { COVERAGE_METRICS, COVERAGE_NAMES, type CoverageCount, type CoverageMetric } from "./coverage.ts";
+
 /** One line of a turbo task: `@workspace/api:test: <text>`. */
 export interface TaskLine {
 	readonly workspace: string;
@@ -29,9 +31,12 @@ export interface Stage {
 const TASK_LINE = /^(?<workspace>[^\s:]+):(?<task>[^\s:]+(?::[^\s:]+)*): ?(?<text>.*)$/u;
 const PACKAGE_COUNT = /Running \S+ in (?<count>\d+) packages?/u;
 const PACKAGES_IN_SCOPE = /Packages in scope: (?<names>.+)$/u;
-const VITEST_FILE = /^\s*(?<mark>✓|❯|×)\s+(?<file>\S+)\s+\((?<tests>\d+) tests?(?<failed> \| \d+ failed)?[^)]*\)(?:\s+(?<duration>[\d.]+)(?<unit>ms|s)\b)?/u;
+/** A finished test file. A config with `projects` (the API's `isolated` and `shared`) names the project before the path. */
+const VITEST_FILE =
+	/^\s*(?<mark>✓|❯|×)\s+(?:(?<project>[\w.-]+)\s+)?(?<file>\S+)\s+\((?<tests>\d+) tests?(?<failed> \| \d+ failed)?[^)]*\)(?:\s+(?<duration>[\d.]+)(?<unit>ms|s)\b)?/u;
 const JEST_FILE = /^\s*(?<mark>PASS|FAIL)\s+(?<file>\S+)(?:\s+\((?<seconds>[\d.]+) s\))?/u;
-const VITEST_FAILED_TEST = /^\s*FAIL\s+(?<name>\S+\s+>\s+.+)$/u;
+/** A failed test, `FAIL  src/a.spec.ts > login > rejects`, its project's name first under `projects` (left out of the name). */
+const VITEST_FAILED_TEST = /^\s*FAIL\s+(?:(?<project>[\w.-]+)\s+)?(?<name>\S+\s+>\s+.+)$/u;
 const JEST_FAILED_TEST = /^\s*●\s+(?<name>.+)$/u;
 /** Jest's heading for captured console output, which reuses the failure bullet. */
 const JEST_CONSOLE_HEADING = "Console";
@@ -44,6 +49,15 @@ const MS_PER_SECOND = 1000;
 const STAGE_STATUS: Readonly<Record<string, StageStatus>> = { "⋯": "running", "✔": "passed", "✖": "failed", "↓": "skipped" };
 const JEST_TOTAL = /^\s*Tests:\s+(?:\d+ failed, )?(?:\d+ skipped, )?(?<passed>\d+) passed/u;
 const FAILED_TASKS = /^\s*Failed:\s+(?<tasks>.+)$/u;
+/** A `text-summary` coverage line, Vitest's and Jest's alike: `Branches     : 99.5% ( 1990/2000 )` (`Unknown%` with nothing to measure). */
+const COVERAGE_LINE = /^\s*(?<name>Statements|Branches|Functions|Lines)\s*:\s*(?:[\d.]+|Unknown)%\s*\(\s*(?<covered>\d+)\/(?<total>\d+)\s*\)/u;
+const COVERAGE_METRIC_BY_NAME: ReadonlyMap<string, CoverageMetric> = new Map(COVERAGE_METRICS.map((metric) => [COVERAGE_NAMES[metric], metric]));
+
+/** One metric of a package's coverage summary. */
+export interface CoverageLine {
+	readonly metric: CoverageMetric;
+	readonly count: CoverageCount;
+}
 
 export function parseTaskLine(rawLine: string): TaskLine | undefined {
 	const { workspace, task, text } = TASK_LINE.exec(stripVTControlCharacters(rawLine))?.groups ?? {};
@@ -116,6 +130,13 @@ export function parseStage(rawLine: string): Stage | undefined {
 export function parseJestTestTotal(text: string): number | undefined {
 	const passed = JEST_TOTAL.exec(text)?.groups?.passed;
 	return passed === undefined ? undefined : Number(passed);
+}
+
+/** One line of a coverage summary, or undefined for any other line. */
+export function parseCoverageLine(text: string): CoverageLine | undefined {
+	const { name, covered, total } = COVERAGE_LINE.exec(text)?.groups ?? {};
+	const metric = name === undefined ? undefined : COVERAGE_METRIC_BY_NAME.get(name);
+	return metric === undefined || covered === undefined || total === undefined ? undefined : { metric, count: { covered: Number(covered), total: Number(total) } };
 }
 
 /** The tasks turbo names as failed (`Failed:    @workspace/ui#test, @workspace/api#test`). */

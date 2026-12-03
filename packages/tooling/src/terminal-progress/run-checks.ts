@@ -13,7 +13,7 @@ import { openKeyboard, type KeyboardOpener } from "./keyboard.ts";
 import { LiveDashboard } from "./live-dashboard.ts";
 import type { LogLine, PanelData } from "./panels.ts";
 import { applyLine, finishCheck, startCheck, waitingCheck, type CheckProgress } from "./progress.ts";
-import { renderCancelled, renderFailed, renderPassed, renderRerun, renderSummary } from "./render.ts";
+import { renderCancelled, renderFailed, renderPassed, renderRerun, renderSummary, type RerunCommand } from "./render.ts";
 import { nextRunHistory, readRunHistory, runRecords, writeRunHistory, type FinishedRun } from "./run-history.ts";
 import { TERMINAL_BELL, type ProgressStream } from "./screen.ts";
 import { parseFailedTasks, parseTaskLine } from "./task-output.ts";
@@ -44,6 +44,8 @@ export interface RunChecksOptions {
 	readonly historyFile: string;
 	/** Printed after a pass, when what comes next is another wait. */
 	readonly nextStep?: string;
+	/** How a failed package's task is run again, for the hint after a failure: turbo's way unless the repository has none. */
+	readonly rerun?: RerunCommand;
 	readonly openKeys?: KeyboardOpener;
 }
 
@@ -101,7 +103,7 @@ function writeLog(logFile: string, lines: readonly string[]): void {
 
 /** Runs every check, as `ci:local --only` does, so one push shows every problem. True when they all pass. */
 export async function runChecks(options: RunChecksOptions): Promise<boolean> {
-	const { title, changes, action, checks, cwd, stream, logFile, historyFile, nextStep, openKeys = openKeyboard } = options;
+	const { title, changes, action, checks, cwd, stream, logFile, historyFile, nextStep, rerun, openKeys = openKeyboard } = options;
 	const live = stream.isTTY === true;
 	const tint = live && stream.hasColors?.() === true ? COLOUR_TINT : PLAIN_TINT;
 	const startedAtMs = Date.now();
@@ -199,9 +201,9 @@ export async function runChecks(options: RunChecksOptions): Promise<boolean> {
 	}
 	// The exit codes, not the log: a check can fail without printing a word.
 	if (!finishedCleanly) {
-		const rerun = renderRerun(progress, tint);
+		const rerunLines = renderRerun(progress, tint, rerun);
 		stream.write(
-			`${failures.map((line) => `${line}\n`).join("")}\n${renderFailed(progress, tint)}\n  ${tint.quiet(`Full log: ${path.relative(cwd, logFile)}`)}\n${rerun.map((line) => `${line}\n`).join("")}\n`,
+			`${failures.map((line) => `${line}\n`).join("")}\n${renderFailed(progress, tint)}\n  ${tint.quiet(`Full log: ${path.relative(cwd, logFile)}`)}\n${rerunLines.map((line) => `${line}\n`).join("")}\n`,
 		);
 		return false;
 	}

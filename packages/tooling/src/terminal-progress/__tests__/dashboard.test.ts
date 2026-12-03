@@ -12,13 +12,14 @@ function press(keys: readonly KeyName[], panel: PanelShape = LIST, state: Dashbo
 
 describe("views", () => {
 	it("jumps by number", () => {
-		expect(VIEWS.map((view) => press([view.key]).view)).toStrictEqual(["live", "packages", "slowest", "problems", "log", "changes"]);
+		expect(VIEWS.map((view) => press([view.key]).view)).toStrictEqual(["live", "packages", "slowest", "problems", "log", "changes", "coverage"]);
 	});
 
 	it("steps both ways and wraps", () => {
 		expect(press(["next"]).view).toBe("packages");
-		expect(press(["previous"]).view).toBe("changes");
-		expect(press(["view6", "next"]).view).toBe("live");
+		expect(press(["previous"]).view).toBe("coverage");
+		expect(press(["view6", "next"]).view).toBe("coverage");
+		expect(press(["view7", "next"]).view).toBe("live");
 	});
 
 	it("starts a new view at its natural place", () => {

@@ -59,6 +59,7 @@ describe("pre-push cli", () => {
 			["Typecheck", "false"],
 			["Unit tests", "false"],
 		]);
+		expect(options?.nextStep).toBe("Pushing to upstream/feature…");
 		expect(run.exitCode).toBe(1);
 	});
 
@@ -69,6 +70,7 @@ describe("pre-push cli", () => {
 		const run = await runCli(load);
 
 		expect(checks.runs).toHaveLength(1);
+		expect(checks.runs.at(0)?.nextStep).toBe("Pushing to origin…");
 		expect(run.exitCode).toBe(0);
 	});
 

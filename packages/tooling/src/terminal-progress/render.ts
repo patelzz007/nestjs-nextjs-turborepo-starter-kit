@@ -1,9 +1,12 @@
 // Draws the hooks' dashboard and closing report as lines of text. Pure, and every line is fitted to the terminal
 // before it is coloured, because colour codes have no width.
+import { stripVTControlCharacters } from "node:util";
+
 import { formatDuration } from "../shared/format-duration.ts";
+import { COVERAGE_LETTERS, COVERAGE_METRICS, coveragePercent, coverageTint, formatPercent, type CoverageReport } from "./coverage.ts";
 import { selectsRows, VIEWS, type DashboardState, type ViewDefinition } from "./dashboard.ts";
-import { fileTime, packageColumn, type Panel } from "./panels.ts";
-import { packagesCached, packagesStarted, problemCount, type CheckProgress } from "./progress.ts";
+import { coverageTable, fileTime, packageColumn, type Panel } from "./panels.ts";
+import { averageFileMs, failedFileCount, packagesCached, packagesFinished, packagesStarted, problemCount, runCoverage, type CheckProgress } from "./progress.ts";
 import type { RunEstimate } from "./run-history.ts";
 import { fitEnd, fitStart, formatCount, padVisible, plural, shortPackage, type Tint } from "./text.ts";
 
@@ -19,14 +22,16 @@ const PERCENT = 100;
 const PERCENT_WIDTH = 6;
 /** Half of the width goes to the overall bar; the counts sit beside it. */
 const OVERALL_BAR_SHARE = 0.5;
-/** Rows the frame always uses besides the checks and the panel, the gap above the key bar included. */
-const CHROME_ROWS = 11;
+/** Rows the frame always uses besides the checks and the panel: the stats row and the gap above the key bar included. */
+const CHROME_ROWS = 12;
+/** Between the pieces of the stats row. */
+const STATS_GAP = "   ";
 /** Too short a panel shows nothing useful, so a small terminal drops it. */
 const MIN_PANEL_ROWS = 3;
 /** How many slow files the closing report names. */
 const REPORT_SLOWEST = 3;
-/** The brackets or spaces around a tab, and the space after it. */
-const TAB_PADDING = 3;
+/** The brackets or spaces around a tab, which are also the gap between two tabs: all seven named fit 80 columns. */
+const TAB_PADDING = 2;
 /** The panel's right edge: a space, then the scrollbar. */
 const SCROLLBAR_WIDTH = 2;
 const SCROLL_TRACK = "│";
@@ -157,6 +162,47 @@ function overallRow(checks: readonly CheckProgress[], { fraction }: RunEstimate,
 	return `${INDENT}${tint.active(bar(fraction, barWidth))}${tint.title(percent)}${INDENT}${tint.quiet(totals)}${tint.fail(failed)}${shownActivity}`;
 }
 
+/** Each metric's letter and percentage, `S 100% · B 99.8% …`, coloured by level; empty before any coverage. */
+export function coverageSummary(report: CoverageReport, tint: Tint): string {
+	return COVERAGE_METRICS.flatMap((metric) => {
+		const count = report[metric];
+		return count === undefined ? [] : [`${COVERAGE_LETTERS[metric]} ${coverageTint(coveragePercent(count), tint)(formatPercent(coveragePercent(count)))}`];
+	}).join(tint.quiet(" · "));
+}
+
+/** The check that has got furthest through its packages: the running one, else the last that ran. */
+function packageCheck(checks: readonly CheckProgress[]): CheckProgress | undefined {
+	return checks.find((check) => check.status === "running" && check.packagesTotal !== undefined) ?? checks.findLast((check) => check.packagesTotal !== undefined);
+}
+
+/** The pieces of the stats row, most telling first: the row keeps as many as fit, in this order. */
+function statsParts(checks: readonly CheckProgress[], tint: Tint): readonly string[] {
+	const files = checks.reduce((sum, check) => sum + check.testFiles, 0);
+	const failed = failedFileCount(checks);
+	const average = averageFileMs(checks);
+	const progressing = packageCheck(checks);
+	const coverage = coverageSummary(runCoverage(checks), tint);
+	return [
+		...(files === 0 ? [] : [`${tint.pass("✓")} ${tint.quiet(`${formatCount(files - failed)} passed`)}`]),
+		...(failed === 0 ? [] : [`${tint.fail("✗")} ${tint.fail(`${formatCount(failed)} failed`)}`]),
+		...(coverage === "" ? [] : [`${tint.quiet("coverage")} ${coverage}`]),
+		...(progressing?.packagesTotal === undefined
+			? []
+			: [tint.quiet(`${formatCount(Math.min(packagesFinished(progressing), progressing.packagesTotal))}/${formatCount(progressing.packagesTotal)} packages`)]),
+		...(average === undefined ? [] : [tint.quiet(`${fileTime(average)} per file`)]),
+	];
+}
+
+/** Under the overall bar: passed and failed files, coverage once reported, packages done, and the average file. */
+function statsRow(checks: readonly CheckProgress[], width: number, tint: Tint): string {
+	const room = width - INDENT.length;
+	const shown = statsParts(checks, tint).reduce<readonly string[]>(
+		(kept, part) => (stripVTControlCharacters([...kept, part].join(STATS_GAP)).length <= room ? [...kept, part] : kept),
+		[],
+	);
+	return shown.length === 0 ? "" : `${INDENT}${shown.join(STATS_GAP)}`;
+}
+
 function tabLabel({ id, label }: ViewDefinition, position: number, problems: number): string {
 	const number = String(position + 1);
 	return id === "problems" && problems > 0 ? `${number} ${label} ${formatCount(problems)}` : `${number} ${label}`;
@@ -173,7 +219,7 @@ function tabsRow(state: DashboardState, problems: number, width: number, tint: T
 		const shown = fullLength > width ? String(position + 1) : label;
 		return view.id === "problems" && problems > 0 ? tint.fail(` ${shown} `) : tint.quiet(` ${shown} `);
 	});
-	return `${INDENT}${tabs.join(" ")}`;
+	return `${INDENT}${tabs.join("")}`;
 }
 
 function panelTop(state: DashboardState, panel: Panel, height: number): number {
@@ -329,6 +375,7 @@ export function renderFrame(view: FrameView): string[] {
 		...top,
 		"",
 		overall,
+		statsRow(checks, width, tint),
 		"",
 		...rows,
 		"",
@@ -352,7 +399,8 @@ export function renderPassed(checks: readonly CheckProgress[], totalMs: number, 
 	const testFiles = checks.reduce((sum, check) => sum + check.testFiles, 0);
 	const tests = checks.reduce((sum, check) => sum + check.tests, 0);
 	const counts = testFiles === 0 ? "" : tint.quiet(`  ${plural(testFiles, "test file")} · ${plural(tests, "test")}`);
-	return `${INDENT}${tint.pass("✓")} ${tint.title(`All clear in ${formatDuration(totalMs)}`)}${counts}`;
+	const coverage = coverageSummary(runCoverage(checks), tint);
+	return `${INDENT}${tint.pass("✓")} ${tint.title(`All clear in ${formatDuration(totalMs)}`)}${counts}${coverage === "" ? "" : `${tint.quiet(" · coverage ")}${coverage}`}`;
 }
 
 /** The closing line of a run that failed. */
@@ -361,10 +409,16 @@ export function renderFailed(checks: readonly CheckProgress[], tint: Tint): stri
 	return `${INDENT}${tint.fail("✗")} ${tint.title(`Stopped: ${failed.join(", ")} failed`)}`;
 }
 
-/** How to run again just the packages that failed, each the way the hook ran it (turbo, so its dependencies build first). */
-export function renderRerun(checks: readonly CheckProgress[], tint: Tint): string[] {
+/** The command that runs one task of one package again. */
+export type RerunCommand = (task: string, workspace: string) => string;
+
+/** A monorepo's: through turbo, so the package's dependencies build first. */
+export const TURBO_RERUN: RerunCommand = (task, workspace) => `pnpm turbo run ${task} --filter=${workspace}`;
+
+/** How to run again just the packages that failed, each the way the hook ran it (turbo's way unless told otherwise). */
+export function renderRerun(checks: readonly CheckProgress[], tint: Tint, rerun: RerunCommand = TURBO_RERUN): string[] {
 	const commands = checks.flatMap(({ task, packages }) =>
-		task === undefined ? [] : [...packages.values()].filter((item) => item.failed).map((item) => `pnpm turbo run ${task} --filter=${item.name}`),
+		task === undefined ? [] : [...packages.values()].filter((item) => item.failed).map((item) => rerun(task, item.name)),
 	);
 	return commands.length === 0 ? [] : [tint.quiet(`${INDENT}Rerun just what failed:`), ...commands.map((command) => `${INDENT}  ${tint.active("$")} ${command}`)];
 }
@@ -394,7 +448,12 @@ function card(rows: readonly string[], width: number, tint: Tint): string[] {
 	];
 }
 
-/** What stays in the scrollback once the dashboard is gone: the run, check by check, where the time went, and any record. */
+/** A section of the card, a blank row above it; nothing for an empty one. */
+function withGap(rows: readonly string[]): readonly string[] {
+	return rows.length === 0 ? [] : ["", ...rows];
+}
+
+/** What stays in the scrollback once the dashboard is gone: the run, check by check, where the time went, coverage, and any record. */
 export function renderSummary({ headline, checks, width, tint, records }: SummaryView): string[] {
 	const inner = Math.max(width - INDENT.length - CARD_EDGES, 0);
 	const slowest = checks
@@ -419,6 +478,7 @@ export function renderSummary({ headline, checks, width, tint, records }: Summar
 					),
 				]
 			: []),
+		...withGap(coverageTable(checks, inner, tint)),
 		...(records.length > 0 ? ["", ...records.map((record) => tint.active(fitEnd(record, inner)))] : []),
 	];
 	return ["", ...card(rows, width, tint), ""];

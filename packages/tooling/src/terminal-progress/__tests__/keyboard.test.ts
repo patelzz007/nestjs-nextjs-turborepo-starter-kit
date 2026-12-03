@@ -13,7 +13,22 @@ describe("decodeKeys", () => {
 	});
 
 	it("reads the letter keys and the view numbers", () => {
-		expect(decodeKeys("hjklgGq123456")).toStrictEqual(["previous", "down", "up", "next", "home", "end", "quit", "view1", "view2", "view3", "view4", "view5", "view6"]);
+		expect(decodeKeys("hjklgGq1234567")).toStrictEqual([
+			"previous",
+			"down",
+			"up",
+			"next",
+			"home",
+			"end",
+			"quit",
+			"view1",
+			"view2",
+			"view3",
+			"view4",
+			"view5",
+			"view6",
+			"view7",
+		]);
 	});
 
 	it("reads ? as the key list", () => {
@@ -26,7 +41,7 @@ describe("decodeKeys", () => {
 	});
 
 	it("drops anything else, whole sequences included", () => {
-		expect(decodeKeys("x\u001B[1;5A7")).toStrictEqual([]);
+		expect(decodeKeys("x\u001B[1;5A8")).toStrictEqual([]);
 		expect(decodeKeys("")).toStrictEqual([]);
 	});
 });
