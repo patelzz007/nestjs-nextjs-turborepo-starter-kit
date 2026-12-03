@@ -19,8 +19,9 @@ import {
 } from "./coverage.ts";
 import type { DashboardState, ViewId } from "./dashboard.ts";
 import type { CheckProgress, PackageProgress, TestFileLine } from "./progress.ts";
+import { expectedFiles, type RunHistory } from "./run-history.ts";
 import type { Stage } from "./task-output.ts";
-import { fitEnd, fitStart, formatCount, plural, shortPackage, type Tint } from "./text.ts";
+import { fitEnd, fitStart, formatCount, meter, plural, shortPackage, type Tint } from "./text.ts";
 
 /** One line of output, with its package when turbo named one. */
 export interface LogLine {
@@ -39,6 +40,14 @@ export interface PanelContext {
 	readonly tint: Tint;
 	readonly nowMs: number;
 	readonly spinner: string;
+	/** The last good run: how many test files each package had, for the board's bars. */
+	readonly history: RunHistory | undefined;
+}
+
+/** A panel beside the scrolling one, `width` columns wide: it never scrolls, and is drawn to the height it is given. */
+export interface SidePanel {
+	readonly width: number;
+	rows(height: number): readonly string[];
 }
 
 export interface Panel {
@@ -50,6 +59,8 @@ export interface Panel {
 	row(index: number): string;
 	/** The package a row stands for. */
 	packageAt(index: number): string | undefined;
+	/** The board beside it, on a wide terminal; its rows are then the panel width less the board and `BOARD_GAP`. */
+	readonly side?: SidePanel;
 }
 
 const INDENT = "  ";
@@ -161,8 +172,167 @@ function logPanel(lines: readonly LogLine[], showOwner: boolean, empty: string, 
 	};
 }
 
-/** What's happening now: test files as they finish, lint-staged's steps, or else the raw output. */
-function livePanel({ checks, log }: PanelData, context: PanelContext): Panel {
+/** From this panel width the live view has the package board beside its stream; below it, the stream alone. */
+export const SPLIT_MIN_WIDTH = 130;
+/** The columns a board adds besides its own width: the space after the stream's scrollbar, which divides the two. */
+export const BOARD_GAP = 1;
+/** The board's package names: the rest of its columns are fixed. */
+const BOARD_NAME_MAX = 14;
+const BOARD_BAR = 8;
+const BOARD_FILES = 9;
+/** A metric on the board, ` 99.8%`: the space before it is the gap. */
+const BOARD_CELL = 6;
+const BOARD_TIME = 7;
+/** Before the name: the mark and a space. */
+const BOARD_MARK = 2;
+/** The footer's rows before its files: a blank row and its title. It only shows with room for a file too. */
+const BOARD_FOOTER_HEAD_ROWS = 2;
+const BOARD_TITLE = "Packages";
+const BOARD_TOTAL = "all";
+
+/** Where a package is, for the board: what it is doing, and so its order and colour. */
+type BoardStage = "failed" | "running" | "done" | "waiting";
+
+const BOARD_ORDER: Readonly<Record<BoardStage, number>> = { failed: 0, running: 1, done: 2, waiting: 3 };
+
+function boardStage(item: PackageProgress, check: CheckProgress): BoardStage {
+	if (item.failed) {
+		return "failed";
+	}
+	if (item.cached || item.finished || (item.startedAtMs !== undefined && check.status === "passed")) {
+		return "done";
+	}
+	return item.startedAtMs !== undefined && check.status === "running" ? "running" : "waiting";
+}
+
+/** How far a package is through its files, against the last good run; undefined while that can't be told. */
+function packageFraction(item: PackageProgress, stage: BoardStage, expected: number | undefined): number | undefined {
+	if (stage === "done") {
+		return 1;
+	}
+	if (stage === "waiting") {
+		return 0;
+	}
+	// Never full before it has finished: a package can run more files than last time.
+	return expected === undefined || expected === 0 ? undefined : Math.min(item.testFiles / expected, 1 - 1 / (expected + 1));
+}
+
+/** Each metric's percentage, coloured, in its board cell; blank cells before the package reports. */
+function boardCoverage(coverage: CoverageReport, tint: Tint): string {
+	return COVERAGE_METRICS.map((metric) => {
+		const count = coverage[metric];
+		return count === undefined ? " ".repeat(BOARD_CELL) : coverageTint(coveragePercent(count), tint)(formatPercent(coveragePercent(count)).padStart(BOARD_CELL));
+	}).join("");
+}
+
+interface BoardLayout {
+	readonly name: number;
+	readonly tint: Tint;
+}
+
+function boardRow(mark: string, name: string, bar: string, files: string, coverage: string, time: string, { name: column, tint }: BoardLayout): string {
+	return `${mark} ${fitEnd(name, column).padEnd(column)} ${bar}${tint.quiet(files.padStart(BOARD_FILES))}${coverage}${tint.quiet(time.padStart(BOARD_TIME))}`;
+}
+
+const BAR_TINTS: Readonly<Record<BoardStage, (tint: Tint) => (text: string) => string>> = {
+	failed: (tint) => tint.fail,
+	running: (tint) => tint.active,
+	done: (tint) => tint.pass,
+	waiting: (tint) => tint.quiet,
+};
+
+function packageBoardRow(item: PackageProgress, check: CheckProgress, layout: BoardLayout, { spinner, history }: PanelContext): string {
+	const { tint } = layout;
+	const stage = boardStage(item, check);
+	const { mark, text } = packageState(item, check, spinner, tint);
+	const expected = expectedFiles(history, check.id, item.name);
+	const fraction = packageFraction(item, stage, expected);
+	const bar = fraction === undefined ? tint.quiet(meter(0, BOARD_BAR)) : (item.cached ? tint.quiet : BAR_TINTS[stage](tint))(meter(fraction, BOARD_BAR));
+	const counted = stage === "running" && expected !== undefined ? `${formatCount(item.testFiles)}/${formatCount(expected)}` : formatCount(item.testFiles);
+	const files = item.testFiles === 0 ? text : counted;
+	const time = item.startedAtMs === undefined || item.cached ? "" : formatDuration(Number(item.lastLineAtMs) - item.startedAtMs);
+	return boardRow(mark, shortPackage(item.name), bar, files, boardCoverage(item.coverage, tint), time, layout);
+}
+
+/** The board's first rows: its title and counts, the column names, every package added up, and a rule. */
+function boardHead(check: CheckProgress, items: readonly PackageProgress[], width: number, layout: BoardLayout, nowMs: number): readonly string[] {
+	const { tint } = layout;
+	const stages = items.map((item) => boardStage(item, check));
+	const count = (stage: BoardStage): number => stages.filter((known) => known === stage).length;
+	const done = count("done");
+	const counts = [`${formatCount(done)}/${formatCount(items.length)} done`, ...(count("running") === 0 ? [] : [`${formatCount(count("running"))} running`])];
+	const failed = count("failed") === 0 ? "" : ` · ${formatCount(count("failed"))} failed`;
+	const title = `${tint.title(BOARD_TITLE)}  ${tint.quiet(fitEnd(counts.join(" · "), width - BOARD_TITLE.length - GUTTER.length - failed.length))}${tint.fail(failed)}`;
+	const names = COVERAGE_METRICS.map((metric) => COVERAGE_LETTERS[metric].padStart(BOARD_CELL - 1).padEnd(BOARD_CELL)).join("");
+	const columns = `${"".padEnd(BOARD_MARK + layout.name + 1 + BOARD_BAR)}${"files".padStart(BOARD_FILES)}${names}${"time".padStart(BOARD_TIME)}`;
+	const elapsed = check.status === "running" ? nowMs - Number(check.startedAtMs) : check.elapsedMs;
+	// A board is only drawn for a check with packages, so `items` is never empty.
+	const total = boardRow(
+		" ",
+		BOARD_TOTAL,
+		tint.active(meter(done / items.length, BOARD_BAR)),
+		formatCount(check.testFiles),
+		boardCoverage(sumCoverage(items.map((item) => item.coverage)), tint),
+		formatDuration(elapsed),
+		layout,
+	);
+	return [title, tint.quiet(columns), total, tint.quiet("─".repeat(width))];
+}
+
+/** The board's last rows when there is room: the slowest test files so far. */
+function boardFooter(check: CheckProgress, room: number, width: number, layout: BoardLayout): readonly string[] {
+	const { tint } = layout;
+	const files = check.slowest.slice(0, Math.max(room - BOARD_FOOTER_HEAD_ROWS, 0));
+	if (files.length === 0) {
+		return [];
+	}
+	return [
+		"",
+		tint.title("Slowest so far"),
+		...files.map((file) => {
+			const owner = `${fitEnd(shortPackage(file.workspace), layout.name).padEnd(layout.name)}${GUTTER}`;
+			const time = fileTime(file.durationMs).padStart(BOARD_TIME);
+			return `${tint.warn(time)}${GUTTER}${tint.quiet(owner)}${fitStart(file.file, width - BOARD_TIME - GUTTER.length - owner.length)}`;
+		}),
+	];
+}
+
+/**
+ * Every package of the check under way, beside the live stream: each one's bar (its files against the last good run),
+ * files, coverage and time, failures first, then what is running, what is done, and what waits. Undefined on a
+ * terminal too narrow for both, or before a check has packages.
+ */
+function packageBoard(checks: readonly CheckProgress[], context: PanelContext): SidePanel | undefined {
+	const check = checks.find((item) => item.status === "running" && item.packages.size > 0) ?? checks.findLast((item) => item.packages.size > 0);
+	if (check === undefined || context.width < SPLIT_MIN_WIDTH) {
+		return undefined;
+	}
+	const items = [...check.packages.values()];
+	const layout: BoardLayout = { name: Math.min(packageColumn(items.map((item) => item.name)), BOARD_NAME_MAX), tint: context.tint };
+	const width = BOARD_MARK + layout.name + 1 + BOARD_BAR + BOARD_FILES + COVERAGE_METRICS.length * BOARD_CELL + BOARD_TIME;
+	const ordered = items.toSorted((a, b) => BOARD_ORDER[boardStage(a, check)] - BOARD_ORDER[boardStage(b, check)]);
+	return {
+		width,
+		rows: (height: number): readonly string[] => {
+			const head = boardHead(check, items, width, layout, context.nowMs);
+			const room = height - head.length;
+			const fits = ordered.length <= room;
+			const shown = fits ? ordered : ordered.slice(0, Math.max(room - 1, 0));
+			const more = fits ? [] : [context.tint.quiet(fitEnd(`+ ${formatCount(ordered.length - shown.length)} more · 2 Packages lists them all`, width))];
+			const rows = [...head, ...shown.map((item) => packageBoardRow(item, check, layout, context)), ...more];
+			return [...rows, ...boardFooter(check, height - rows.length, width, layout)].slice(0, height);
+		},
+	};
+}
+
+/** What's happening now, and on a wide terminal the package board beside it. */
+function livePanel(data: PanelData, context: PanelContext): Panel {
+	const board = packageBoard(data.checks, context);
+	return board === undefined ? streamPanel(data, context) : { ...streamPanel(data, { ...context, width: context.width - BOARD_GAP - board.width }), side: board };
+}
+
+/** The stream: test files as they finish, lint-staged's steps, or else the raw output. */
+function streamPanel({ checks, log }: PanelData, context: PanelContext): Panel {
 	const current = checks.find((check) => check.status === "running") ?? checks.findLast((check) => check.status !== "waiting");
 	if (current !== undefined && current.stages.length > 0) {
 		return listPanel(

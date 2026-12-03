@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { ChangeSummary } from "../change-summary.ts";
 import { INITIAL_DASHBOARD, type DashboardState, type ViewId } from "../dashboard.ts";
-import { buildPanel, packageColumn, type LogLine, type Panel } from "../panels.ts";
+import { BOARD_GAP, buildPanel, packageColumn, SPLIT_MIN_WIDTH, type LogLine, type Panel } from "../panels.ts";
 import { applyLine, finishCheck, startCheck, waitingCheck, type CheckProgress } from "../progress.ts";
+import type { RunHistory } from "../run-history.ts";
 import type { Tint } from "../text.ts";
 
 const PLAIN: Tint = { title: String, active: String, pass: String, fail: String, warn: String, quiet: String };
@@ -20,12 +21,12 @@ function check(lines: readonly string[]): CheckProgress {
 function panel(
 	view: ViewId,
 	checks: readonly CheckProgress[],
-	options: { log?: readonly LogLine[]; changes?: ChangeSummary; state?: Partial<DashboardState>; width?: number; tint?: Tint } = {},
+	options: { log?: readonly LogLine[]; changes?: ChangeSummary; state?: Partial<DashboardState>; width?: number; tint?: Tint; history?: RunHistory } = {},
 ): Panel {
 	return buildPanel(
 		{ ...INITIAL_DASHBOARD, view, ...options.state },
 		{ checks, log: options.log ?? [], changes: options.changes ?? NO_CHANGES },
-		{ width: options.width ?? 100, tint: options.tint ?? PLAIN, nowMs: 3000, spinner: "⠋" },
+		{ width: options.width ?? 100, tint: options.tint ?? PLAIN, nowMs: 3000, spinner: "⠋", history: options.history },
 	);
 }
 
@@ -106,6 +107,116 @@ describe("live", () => {
 		expect(rows(panel("live", [check([])], { log }))).toContain("Checking formatting...");
 		expect(rows(panel("live", [done]))).toContain("src/a.spec.ts");
 		expect(panel("live", [waitingCheck("a", "A", undefined)]).empty).toBe("Starting…");
+	});
+});
+
+describe("live, beside the package board", () => {
+	const WIDE = SPLIT_MIN_WIDTH;
+	const BOARD_HEIGHT = 30;
+	const SCOPE = "   • Packages in scope: @workspace/api, @workspace/admin, @workspace/shared, @workspace/tooling, @workspace/web";
+	const HISTORY: RunHistory = { totalMs: 1, checks: {}, packageFiles: { test: { "@workspace/api": 4, "@workspace/admin": 10 } } };
+	const unitTests = check([
+		SCOPE,
+		"@workspace/tooling:test:  ✓ src/t.test.ts (2 tests) 12.5s",
+		"@workspace/tooling:test:  Test Files  1 passed (1)",
+		"@workspace/tooling:test: Statements   : 100% ( 10/10 )",
+		"@workspace/tooling:test: Branches     : 50% ( 1/2 )",
+		"@workspace/tooling:test: Functions    : 96% ( 24/25 )",
+		"@workspace/shared:test: cache hit, replaying logs 1a2b",
+		"@workspace/api:test:  ✓ src/a.spec.ts (4 tests) 11ms",
+		"@workspace/api:test:  ✓ src/b.spec.ts (1 test) 9ms",
+		"@workspace/admin:test:  ❯ src/c.test.tsx (2 tests | 1 failed) 8ms",
+	]);
+
+	function board(target: Panel, height = BOARD_HEIGHT): readonly string[] {
+		return target.side?.rows(height) ?? [];
+	}
+
+	it("sits beside the stream from its width on, the stream narrowed to make room", () => {
+		const wide = panel("live", [unitTests], { width: WIDE });
+		const boardWidth = wide.side?.width ?? 0;
+
+		expect(panel("live", [unitTests], { width: WIDE - 1 }).side).toBeUndefined();
+		expect(boardWidth).toBeGreaterThan(0);
+		expect(wide.row(0)).toHaveLength(WIDE - BOARD_GAP - boardWidth);
+		expect(board(wide).filter((row) => row.length > boardWidth)).toStrictEqual([]);
+	});
+
+	it("counts the packages, names the columns, and adds every package up", () => {
+		const wide = panel("live", [unitTests], { width: WIDE });
+		const [title, columns, total, rule] = board(wide);
+
+		expect(title).toBe("Packages  2/5 done · 1 running · 1 failed");
+		expect(columns).toMatch(/files\s+S\s+B\s+F\s+L\s+time$/u);
+		expect(total).toMatch(/^ {2}all\s+▰▰▰▱▱▱▱▱\s+4\s+100%\s+50\.0%\s+96\.0%\s+2\.0s$/u);
+		expect(rule).toBe("─".repeat(wide.side?.width ?? 0));
+	});
+
+	it("puts failures first, then what runs, what is done, and what waits, each with its files, coverage and time", () => {
+		const packages = board(panel("live", [unitTests], { width: WIDE }), 9).slice(4);
+
+		expect(packages).toStrictEqual([
+			expect.stringMatching(/^✗ admin\s+▱▱▱▱▱▱▱▱\s+1\s+0\.0s$/u),
+			expect.stringMatching(/^⠋ api\s+▱▱▱▱▱▱▱▱\s+2\s+0\.0s$/u),
+			expect.stringMatching(/^✓ shared\s+▰▰▰▰▰▰▰▰\s+cached\s*$/u),
+			expect.stringMatching(/^✓ tooling\s+▰▰▰▰▰▰▰▰\s+1\s+100%\s+50\.0%\s+96\.0%\s+0\.0s$/u),
+			expect.stringMatching(/^○ web\s+▱▱▱▱▱▱▱▱\s+waiting\s*$/u),
+		]);
+	});
+
+	it("fills a package's bar against its files in the last good run, never to the end before it has finished", () => {
+		const packages = board(panel("live", [unitTests], { width: WIDE, history: HISTORY }), 9).slice(4);
+		const allFiles = check([SCOPE, ...["a", "b", "c", "d"].map((name) => `@workspace/api:test:  ✓ src/${name}.spec.ts (1 test) 1ms`)]);
+
+		expect(packages.at(0)).toMatch(/^✗ admin\s+▰▱▱▱▱▱▱▱\s+1\s/u);
+		expect(packages.at(1)).toMatch(/^⠋ api\s+▰▰▰▰▱▱▱▱\s+2\/4\s/u);
+		expect(board(panel("live", [allFiles], { width: WIDE, history: HISTORY })).at(4)).toMatch(/^⠋ api\s+▰▰▰▰▰▰▱▱\s+4\/4\s/u);
+	});
+
+	it("colours each bar by where its package is, and each metric by its level", () => {
+		const packages = board(panel("live", [unitTests], { width: WIDE, tint: TAGGED, history: HISTORY }), 9).slice(4);
+
+		expect(packages.at(0)).toContain("<fail>▰▱▱▱▱▱▱▱");
+		expect(packages.at(1)).toContain("<active>▰▰▰▰▱▱▱▱");
+		expect(packages.at(2)).toContain("<quiet>▰▰▰▰▰▰▰▰");
+		expect(packages.at(3)).toContain("<pass>▰▰▰▰▰▰▰▰");
+		expect(packages.at(3)).toContain("<pass>  100%<fail> 50.0%<warn> 96.0%");
+		expect(packages.at(4)).toContain("<quiet>▱▱▱▱▱▱▱▱");
+	});
+
+	it("says how many more packages there are when they don't all fit, and lists the slowest files with room to spare", () => {
+		const short = board(panel("live", [unitTests], { width: WIDE }), 7);
+		const tall = board(panel("live", [unitTests], { width: WIDE }));
+
+		expect(short).toHaveLength(7);
+		expect(short.at(-1)).toBe("+ 3 more · 2 Packages lists them all");
+		expect(tall.slice(9, 13)).toStrictEqual([
+			"",
+			"Slowest so far",
+			expect.stringMatching(/^\s+12\.5s\s+tooling\s+src\/t\.test\.ts$/u),
+			expect.stringMatching(/11ms\s+api\s+src\/a\.spec\.ts$/u),
+		]);
+		// The footer needs a row for a file besides its blank row and title.
+		expect(board(panel("live", [unitTests], { width: WIDE }), 12)).toHaveLength(12);
+		expect(board(panel("live", [unitTests], { width: WIDE }), 11)).toHaveLength(9);
+	});
+
+	it("marks a finished check's packages done, and keeps its own time", () => {
+		const lint = finishCheck(feed("lint", ["   • Packages in scope: @workspace/api, @workspace/web", "@workspace/api:lint: Checking formatting..."]), true, 4000);
+		const [, , total, , api, web] = board(panel("live", [lint], { width: WIDE }));
+
+		expect(total).toMatch(/all\s+▰▰▰▰▱▱▱▱\s+0\s+3\.0s$/u);
+		expect(api).toMatch(/^✓ api\s+▰▰▰▰▰▰▰▰\s+passed\s+0\.0s$/u);
+		expect(web).toMatch(/^○ web\s+▱▱▱▱▱▱▱▱\s+not run\s*$/u);
+	});
+
+	it("is left out before any check has packages", () => {
+		expect(panel("live", [feed(undefined, ["⋯ Preparing…"])], { width: WIDE }).side).toBeUndefined();
+		expect(panel("live", [waitingCheck("a", "A", "test")], { width: WIDE }).side).toBeUndefined();
+	});
+
+	it("shows only on the live view", () => {
+		expect(panel("packages", [unitTests], { width: WIDE }).side).toBeUndefined();
 	});
 });
 

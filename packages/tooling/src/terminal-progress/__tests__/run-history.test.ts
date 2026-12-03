@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { applyLine, finishCheck, startCheck, waitingCheck } from "../progress.ts";
-import { estimateRun, nextRunHistory, readRunHistory, runRecords, writeRunHistory } from "../run-history.ts";
+import { estimateRun, expectedFiles, nextRunHistory, readRunHistory, runRecords, writeRunHistory } from "../run-history.ts";
 
 const lint = waitingCheck("lint", "Lint", "lint");
 const test = waitingCheck("test", "Unit tests", "test");
@@ -61,6 +61,22 @@ describe("nextRunHistory", () => {
 
 	it("takes an older file's last run as its best", () => {
 		expect(nextRunHistory(HISTORY, { passed: true, checks: passedLint, totalMs: 120_000 })).toMatchObject({ bestMs: 100_000, streak: 1 });
+	});
+
+	it("records each package's test files by check, only for the packages that ran some", () => {
+		const unitTests = [
+			"   • Packages in scope: @workspace/api, @workspace/web",
+			"@workspace/api:test:  ✓ src/a.spec.ts (4 tests) 11ms",
+			"@workspace/api:test:  ✓ src/b.spec.ts (1 test) 2ms",
+		].reduce((current, line) => applyLine(current, line, 1000), startCheck(test, 0));
+		const history = nextRunHistory(undefined, { passed: true, checks: [...passedLint, finishCheck(unitTests, true, 2000)], totalMs: 7000 });
+
+		expect(history?.packageFiles).toStrictEqual({ test: { "@workspace/api": 2 } });
+		expect(expectedFiles(history, "test", "@workspace/api")).toBe(2);
+		expect(expectedFiles(history, "test", "@workspace/web")).toBeUndefined();
+		expect(expectedFiles(history, "lint", "@workspace/api")).toBeUndefined();
+		expect(expectedFiles(undefined, "test", "@workspace/api")).toBeUndefined();
+		expect(expectedFiles(HISTORY, "test", "@workspace/api")).toBeUndefined();
 	});
 
 	it("ends the streak on a failure and keeps the last good timings, or records nothing with none", () => {

@@ -1201,7 +1201,9 @@ The dashboard shows what you are sending, each check, an overall bar and the tim
 | `q` twice, or `Ctrl+C` | Cancel: the checks stop, and nothing is committed or pushed |
 
 Under the progress bar, a stats row shows files passed and failed, each package's coverage added up
-(statements, branches, functions, lines), packages done and the average file time. The Coverage view lists
+(statements, branches, functions, lines), packages done and the average file time. On a terminal 132 columns or
+wider, the Live view puts a package board beside the file stream: every package's progress bar (against its file
+count in the last green run), files, coverage and time, failures first. The Coverage view lists
 every package's four figures with how many items are still uncovered. Looking around can't change the result:
 only the checks' exit codes decide it. When the dashboard closes, a summary stays in your scrollback, coverage
 table included. In a GUI git client or CI you get plain lines instead.

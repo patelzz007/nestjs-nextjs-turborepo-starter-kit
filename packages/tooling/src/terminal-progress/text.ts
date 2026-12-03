@@ -12,6 +12,8 @@ export interface Tint {
 }
 
 const ELLIPSIS = "…";
+const BAR_FILLED = "▰";
+const BAR_EMPTY = "▱";
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 const PACKAGE_SCOPE = /^@[^/]+\//u;
 
@@ -41,6 +43,12 @@ export function plural(count: number, noun: string): string {
 /** Pads text that may already be coloured: colour codes take no room on screen, so `padEnd` would count them. */
 export function padVisible(text: string, width: number): string {
 	return `${text}${" ".repeat(Math.max(width - stripVTControlCharacters(text).length, 0))}`;
+}
+
+/** A bar `width` cells long, filled to `fraction` (held between 0 and 1). */
+export function meter(fraction: number, width: number): string {
+	const filled = Math.min(Math.round(Math.min(Math.max(fraction, 0), 1) * width), width);
+	return `${BAR_FILLED.repeat(filled)}${BAR_EMPTY.repeat(width - filled)}`;
 }
 
 /** A package's name without its scope, which every package in a repository tends to share. */

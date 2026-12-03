@@ -24,6 +24,8 @@ const RunHistorySchema = z.object({
 		.optional(),
 	totalMs: z.number(),
 	checks: z.record(z.string(), z.number()),
+	/** The last good run's test files, by check id then package: how far each package is through its files this time. */
+	packageFiles: z.record(z.string(), z.record(z.string(), z.number().int().nonnegative())).optional(),
 	/** The fastest good run. Files written before it was recorded fall back to `totalMs`. */
 	bestMs: z.number().optional(),
 	/** Good runs in a row, up to the last one. Older files start counting again. */
@@ -76,13 +78,30 @@ export function nextRunHistory(previous: RunHistory | undefined, { passed, check
 	}
 	const best = bestOf(previous);
 	const coverage = runCoverage(checks);
+	const packageFiles = filesByPackage(checks);
 	return {
 		totalMs,
 		checks: Object.fromEntries(checks.map((check) => [check.id, check.elapsedMs])),
 		bestMs: best === undefined ? totalMs : Math.min(best, totalMs),
 		streak: (previous?.streak ?? 0) + 1,
+		...(Object.keys(packageFiles).length > 0 ? { packageFiles } : {}),
 		...(hasCoverage(coverage) ? { coverage } : {}),
 	};
+}
+
+/** Each check's packages that ran test files, and how many: only those, since the others have nothing to count. */
+function filesByPackage(checks: readonly CheckProgress[]): NonNullable<RunHistory["packageFiles"]> {
+	return Object.fromEntries(
+		checks.flatMap((check): [string, Record<string, number>][] => {
+			const counted = [...check.packages.values()].filter((item) => item.testFiles > 0).map((item): [string, number] => [item.name, item.testFiles]);
+			return counted.length === 0 ? [] : [[check.id, Object.fromEntries(counted)]];
+		}),
+	);
+}
+
+/** How many test files a package ran in the last good run, if it ran any. */
+export function expectedFiles(history: RunHistory | undefined, checkId: string, name: string): number | undefined {
+	return history?.packageFiles?.[checkId]?.[name];
 }
 
 export function writeRunHistory(file: string, history: RunHistory): void {

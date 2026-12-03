@@ -77,6 +77,14 @@ describe("parseTestFile", () => {
 		expect(parseTestFile("FAIL src/b.test.tsx")?.passed).toBe(false);
 	});
 
+	// Regression (2026-12-03): expo-boilerplate's Jest has `projects` (`app`, `scripts`), whose `displayName` comes
+	// before the path; every file showed as "app".
+	it("reads past a Jest project's display name, and never takes the time for the path", () => {
+		expect(parseTestFile("PASS app src/a.test.tsx (5.2 s)")).toStrictEqual({ file: "src/a.test.tsx", passed: true, tests: undefined, durationMs: 5200 });
+		expect(parseTestFile("FAIL scripts scripts/lib/b.test.ts")).toStrictEqual({ file: "scripts/lib/b.test.ts", passed: false, tests: undefined, durationMs: undefined });
+		expect(parseTestFile("PASS a.test.tsx (3.1 s)")?.file).toBe("a.test.tsx");
+	});
+
 	it("ignores a single test's line and everything else", () => {
 		expect(parseTestFile("      × the light variant meets every minimum 4ms")).toBeUndefined();
 		expect(parseTestFile(" Test Files  22 passed (22)")).toBeUndefined();

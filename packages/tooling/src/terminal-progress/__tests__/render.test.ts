@@ -1,7 +1,9 @@
+import { stripVTControlCharacters } from "node:util";
+
 import { describe, expect, it } from "vitest";
 
 import { INITIAL_DASHBOARD } from "../dashboard.ts";
-import { buildPanel, type Panel } from "../panels.ts";
+import { buildPanel, SPLIT_MIN_WIDTH, type Panel } from "../panels.ts";
 import { applyLine, finishCheck, startCheck, waitingCheck, type CheckProgress } from "../progress.ts";
 import {
 	panelHeight,
@@ -23,9 +25,15 @@ const PLAIN: Tint = { title: String, active: String, pass: String, fail: String,
 const WIDTH = 80;
 const HEIGHT = 30;
 const NOW = 5000;
+/** A terminal is this much wider than its panel: the space and the scrollbar. */
+const SCROLLBAR_COLUMNS = 2;
 
 function panelFor(checks: readonly CheckProgress[], width: number, state = INITIAL_DASHBOARD): Panel {
-	return buildPanel(state, { checks, log: [], changes: { headline: "", commits: [], files: [] } }, { width: panelWidth(width), tint: PLAIN, nowMs: NOW, spinner: "⠋" });
+	return buildPanel(
+		state,
+		{ checks, log: [], changes: { headline: "", commits: [], files: [] } },
+		{ width: panelWidth(width), tint: PLAIN, nowMs: NOW, spinner: "⠋", history: undefined },
+	);
 }
 
 function rowsPanel(length: number, tail: boolean): Panel {
@@ -141,6 +149,28 @@ describe("renderFrame", () => {
 		const lines = frame([running], { width: narrow, panel: panelFor([running], narrow) });
 
 		expect(lines.filter((line) => line.length > narrow)).toStrictEqual([]);
+	});
+
+	it("draws the stream and the package board side by side, the scrollbar between them, every row to the terminal's width", () => {
+		const wide = SPLIT_MIN_WIDTH + SCROLLBAR_COLUMNS;
+		const lines = frame([running], { width: wide, panel: panelFor([running], wide) });
+		const panelRows = lines.slice(lines.findIndex((line) => line.includes("[1 Live]")) + 2, -2);
+
+		expect(lines.filter((line) => stripVTControlCharacters(line).length > wide)).toStrictEqual([]);
+		expect(panelRows.at(0)).toMatch(/login\.handler\.spec\.ts\s+14 tests\s+9ms │ Packages {2}0\/1 done · 1 running$/u);
+		expect(panelRows.at(-1)).toMatch(/ │ $/u);
+	});
+
+	it("scrolls the stream beside a board, and gives an empty stream its message", () => {
+		const side = { width: "board".length, rows: (height: number): readonly string[] => Array.from({ length: height }, () => "board") };
+		const wide = SPLIT_MIN_WIDTH + SCROLLBAR_COLUMNS;
+		const long = frame([running], { width: wide, panel: { ...rowsPanel(100, false), side } });
+		const empty = frame([running], { width: wide, panel: { length: 0, tail: false, empty: "Nothing yet", row: () => "", packageAt: () => undefined, side } });
+
+		expect(long.filter((line) => line.endsWith("┃ board")).length).toBeGreaterThan(0);
+		expect(long.filter((line) => line.endsWith("│ board")).length).toBeGreaterThan(0);
+		expect(long.find((line) => line.startsWith("row 0"))).toHaveLength(wide);
+		expect(empty.find((line) => line.includes("Nothing yet"))).toMatch(/^ {2}Nothing yet\s+│ board$/u);
 	});
 
 	it("keeps every tab reachable in a narrow terminal, the one on screen named", () => {

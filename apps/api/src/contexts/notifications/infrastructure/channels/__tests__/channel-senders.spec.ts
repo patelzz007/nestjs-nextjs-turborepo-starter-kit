@@ -1,8 +1,9 @@
 import { generateKeyPairSync, verify } from "node:crypto";
 import { connect, constants, createServer, type ClientHttp2Session, type Http2Server, type IncomingHttpHeaders, type ServerHttp2Stream } from "node:http2";
 
+import { deleteApp } from "firebase-admin/app";
 import type { Message } from "firebase-admin/messaging";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi, type Mock } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi, type Mock } from "vitest";
 import { z } from "zod";
 
 import type { PushMessage, SilentSyncMessage } from "../../../application/ports/channel-senders.port";
@@ -217,6 +218,9 @@ describe("FcmPushSender", () => {
 		});
 
 		const first = fcmMessagingFor(account);
+		// firebase-admin keeps its apps per process: the app goes with the test, so a spec sharing this worker's
+		// modules (the `shared` project) never finds it left behind.
+		onTestFinished(async (): Promise<void> => deleteApp(first.app));
 
 		expect(fcmMessagingFor(account).app).toBe(first.app);
 		expect(first.app.name).toBe("notifications-fcm");

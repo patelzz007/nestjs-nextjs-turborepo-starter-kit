@@ -34,7 +34,11 @@ const PACKAGES_IN_SCOPE = /Packages in scope: (?<names>.+)$/u;
 /** A finished test file. A config with `projects` (the API's `isolated` and `shared`) names the project before the path. */
 const VITEST_FILE =
 	/^\s*(?<mark>✓|❯|×)\s+(?:(?<project>[\w.-]+)\s+)?(?<file>\S+)\s+\((?<tests>\d+) tests?(?<failed> \| \d+ failed)?[^)]*\)(?:\s+(?<duration>[\d.]+)(?<unit>ms|s)\b)?/u;
-const JEST_FILE = /^\s*(?<mark>PASS|FAIL)\s+(?<file>\S+)(?:\s+\((?<seconds>[\d.]+) s\))?/u;
+/**
+ * A finished Jest file. A config with `projects` (expo-boilerplate's `app` and `scripts`) names the project's
+ * `displayName` before the path; a path never starts with `(`, so the time is never taken for one.
+ */
+const JEST_FILE = /^\s*(?<mark>PASS|FAIL)\s+(?:(?<project>[\w.-]+)\s+)?(?<file>[^\s(]\S*)(?:\s+\((?<seconds>[\d.]+) s\))?/u;
 /** A failed test, `FAIL  src/a.spec.ts > login > rejects`, its project's name first under `projects` (left out of the name). */
 const VITEST_FAILED_TEST = /^\s*FAIL\s+(?:(?<project>[\w.-]+)\s+)?(?<name>\S+\s+>\s+.+)$/u;
 const JEST_FAILED_TEST = /^\s*●\s+(?<name>.+)$/u;

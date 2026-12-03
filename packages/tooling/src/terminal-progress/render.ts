@@ -5,17 +5,15 @@ import { stripVTControlCharacters } from "node:util";
 import { formatDuration } from "../shared/format-duration.ts";
 import { COVERAGE_LETTERS, COVERAGE_METRICS, coveragePercent, coverageTint, formatPercent, type CoverageReport } from "./coverage.ts";
 import { selectsRows, VIEWS, type DashboardState, type ViewDefinition } from "./dashboard.ts";
-import { coverageTable, fileTime, packageColumn, type Panel } from "./panels.ts";
+import { BOARD_GAP, coverageTable, fileTime, packageColumn, type Panel, type SidePanel } from "./panels.ts";
 import { averageFileMs, failedFileCount, packagesCached, packagesFinished, packagesStarted, problemCount, runCoverage, type CheckProgress } from "./progress.ts";
 import type { RunEstimate } from "./run-history.ts";
-import { fitEnd, fitStart, formatCount, padVisible, plural, shortPackage, type Tint } from "./text.ts";
+import { fitEnd, fitStart, formatCount, meter, padVisible, plural, shortPackage, type Tint } from "./text.ts";
 
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const INDENT = "  ";
 const LABEL_WIDTH = 12;
-const BAR_FILLED = "▰";
-const BAR_EMPTY = "▱";
 const CHECK_BAR_WIDTH = 12;
 const PERCENT = 100;
 /** Room beside the overall bar for the percentage. */
@@ -54,11 +52,6 @@ export function spinnerAt(frame: number): string {
 /** How wide a panel's rows may be in a terminal this wide: the scrollbar takes the rest. */
 export function panelWidth(width: number): number {
 	return Math.max(width - SCROLLBAR_WIDTH, 0);
-}
-
-function bar(fraction: number, width: number): string {
-	const filled = Math.min(Math.round(Math.min(Math.max(fraction, 0), 1) * width), width);
-	return `${BAR_FILLED.repeat(filled)}${BAR_EMPTY.repeat(width - filled)}`;
 }
 
 /** One character per value, each as tall as the value is against the largest. */
@@ -107,7 +100,7 @@ function detail(check: CheckProgress): string {
 	}
 	const seen = Math.min(packagesStarted(check), check.packagesTotal);
 	const current = check.currentWorkspace === undefined ? "" : shortPackage(check.currentWorkspace);
-	return `${bar(seen / check.packagesTotal, CHECK_BAR_WIDTH)} ${String(seen)}/${String(check.packagesTotal)}  ${current}`;
+	return `${meter(seen / check.packagesTotal, CHECK_BAR_WIDTH)} ${String(seen)}/${String(check.packagesTotal)}  ${current}`;
 }
 
 function checkRow(check: CheckProgress, frame: number, nowMs: number, width: number, tint: Tint): string {
@@ -159,7 +152,7 @@ function overallRow(checks: readonly CheckProgress[], { fraction }: RunEstimate,
 	const activity = throughputText(throughput);
 	const activityRoom = room - totals.length - failed.length - INDENT.length;
 	const shownActivity = activity.length > 0 && activity.length <= activityRoom ? `${INDENT}${tint.active(activity)}` : "";
-	return `${INDENT}${tint.active(bar(fraction, barWidth))}${tint.title(percent)}${INDENT}${tint.quiet(totals)}${tint.fail(failed)}${shownActivity}`;
+	return `${INDENT}${tint.active(meter(fraction, barWidth))}${tint.title(percent)}${INDENT}${tint.quiet(totals)}${tint.fail(failed)}${shownActivity}`;
 }
 
 /** Each metric's letter and percentage, `S 100% · B 99.8% …`, coloured by level; empty before any coverage. */
@@ -241,7 +234,27 @@ function scrollbar(state: DashboardState, panel: Panel, height: number, tint: Ti
 	return Array.from({ length: height }, (_, row) => (row >= thumbTop && row < thumbTop + thumb ? tint.active(SCROLL_THUMB) : tint.quiet(SCROLL_TRACK)));
 }
 
+/**
+ * The panel beside a board: the stream on the left, its scrollbar as the divider (a plain line while everything fits),
+ * the board on the right, which does not scroll.
+ */
+function splitRows(state: DashboardState, panel: Panel, side: SidePanel, height: number, width: number, tint: Tint): readonly string[] {
+	const rowWidth = Math.max(panelWidth(width) - BOARD_GAP - side.width, 0);
+	const board = side.rows(height);
+	const top = panelTop(state, panel, height);
+	const bars = panel.length > height ? scrollbar(state, panel, height, tint) : Array.from({ length: height }, () => tint.quiet(SCROLL_TRACK));
+	return Array.from({ length: height }, (_, offset) => {
+		const empty = offset === 0 ? tint.quiet(fitEnd(`${INDENT}${panel.empty}`, rowWidth)) : "";
+		const left = panel.length === 0 ? empty : top + offset < panel.length ? panel.row(top + offset) : "";
+		// The scrollbar has one cell per row.
+		return `${padVisible(left, rowWidth)} ${[bars.at(offset)].join("")} ${board.at(offset) ?? ""}`;
+	});
+}
+
 function panelRows(state: DashboardState, panel: Panel, height: number, width: number, tint: Tint): readonly string[] {
+	if (panel.side !== undefined) {
+		return splitRows(state, panel, panel.side, height, width, tint);
+	}
 	if (panel.length === 0) {
 		return [tint.quiet(`${INDENT}${panel.empty}`), ...Array.from({ length: height - 1 }, () => "")];
 	}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fitEnd, fitStart, formatCount, padVisible, plural, shortPackage } from "../text.ts";
+import { fitEnd, fitStart, formatCount, meter, padVisible, plural, shortPackage } from "../text.ts";
 
 describe("fitStart and fitEnd", () => {
 	it("leave what fits alone", () => {
@@ -31,6 +31,15 @@ describe("padVisible", () => {
 	it("pads by what shows on screen, not counting colour codes, and never cuts", () => {
 		expect(padVisible("\u001B[32m✓\u001B[39m", 3)).toBe("\u001B[32m✓\u001B[39m  ");
 		expect(padVisible("abcd", 2)).toBe("abcd");
+	});
+});
+
+describe("meter", () => {
+	it("fills its cells to the fraction, held between empty and full", () => {
+		expect(meter(0.5, 4)).toBe("▰▰▱▱");
+		expect(meter(-1, 3)).toBe("▱▱▱");
+		expect(meter(2, 3)).toBe("▰▰▰");
+		expect(meter(1, 0)).toBe("");
 	});
 });
 

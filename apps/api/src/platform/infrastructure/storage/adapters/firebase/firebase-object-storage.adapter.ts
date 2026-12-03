@@ -76,6 +76,9 @@ const MissingObjectErrorSchema = z.object({ code: z.literal(HTTP_NOT_FOUND) });
 /** Opens the native file a locator names (no request is made until a method is called on it). */
 export type NativeGcsFileOf = (locator: StorageObjectLocator) => NativeGcsFile;
 
+/** The storage's own named Firebase app, so it never runs on another part's app (the push sender's `notifications-fcm`). */
+export const STORAGE_APP_NAME = "platform-storage";
+
 /** The files of `app`'s Cloud Storage. */
 export function firebaseFileOf(app: App): NativeGcsFileOf {
 	return (locator: StorageObjectLocator): NativeGcsFile => getStorage(app).bucket(locator.container).file(locator.path);
@@ -87,8 +90,8 @@ function firebaseBucketName(config: Pick<TypedConfigService, "storage">): string
 }
 
 /**
- * The adapter for STORAGE_PROVIDER=firebase, on the process's Firebase app (created here, with the application
- * default credentials, the first time).
+ * The adapter for STORAGE_PROVIDER=firebase, on the storage's own Firebase app (created here, with the application
+ * default credentials, the first time; never another part's app, which has its own credential and project).
  */
 export function createFirebaseObjectStorageAdapter(config: Pick<TypedConfigService, "storage">): FirebaseObjectStorageAdapter {
 	const projectId = config.storage.firebaseProjectId;
@@ -96,8 +99,9 @@ export function createFirebaseObjectStorageAdapter(config: Pick<TypedConfigServi
 		throw new Error("FIREBASE_PROJECT_ID is required when STORAGE_PROVIDER=firebase");
 	}
 	const bucketName = firebaseBucketName(config);
-	const [existingApp] = getApps();
-	const app: App = existingApp ?? initializeApp({ projectId, storageBucket: bucketName, credential: applicationDefault() });
+	const app: App =
+		getApps().find((candidate: App): boolean => candidate.name === STORAGE_APP_NAME) ??
+		initializeApp({ projectId, storageBucket: bucketName, credential: applicationDefault() }, STORAGE_APP_NAME);
 	return new FirebaseObjectStorageAdapter(bucketName, firebaseFileOf(app));
 }
 

@@ -1,8 +1,8 @@
 import { PassThrough, Readable, type Writable } from "node:stream";
 
 import type { StorageObjectLocator } from "@workspace/shared";
-import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { applicationDefault, deleteApp, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
 import type { StorageBrowserUploadTicketInput } from "../../../domain/object-storage.port";
@@ -12,6 +12,7 @@ import {
 	createFirebaseObjectStorageAdapter,
 	FirebaseObjectStorageAdapter,
 	firebaseFileOf,
+	STORAGE_APP_NAME,
 	type NativeGcsFile,
 	type NativeGcsFileOf,
 } from "../firebase-object-storage.adapter";
@@ -66,7 +67,24 @@ function notFound(): Error {
 	return Object.assign(new Error("No such object"), { code: HTTP_NOT_FOUND });
 }
 
-// Runs first, while the process has no Firebase app yet.
+/** The names of the Firebase apps this process holds (firebase-admin keeps one registry per process). */
+function appNames(): string[] {
+	return getApps().map((app: App): string => app.name);
+}
+
+/** The apps that existed before this file's tests: another spec's, never deleted here. */
+const appsBefore = new Set(appNames());
+
+// Every app a test here creates is deleted after it, so a spec sharing the worker's modules (the `shared` project)
+// never finds one left behind.
+afterEach(async () => {
+	await Promise.all(
+		getApps()
+			.filter((app: App): boolean => !appsBefore.has(app.name))
+			.map(async (app: App): Promise<void> => deleteApp(app)),
+	);
+});
+
 describe("createFirebaseObjectStorageAdapter", () => {
 	it("refuses a configuration without a Firebase project", () => {
 		expect(() => createFirebaseObjectStorageAdapter(createTestTypedConfig({ STORAGE_PROVIDER: "firebase", FIREBASE_STORAGE_BUCKET: BUCKET }))).toThrow(
@@ -74,13 +92,25 @@ describe("createFirebaseObjectStorageAdapter", () => {
 		);
 	});
 
-	it("creates the process's Firebase app on first use and reuses it after, through the storage factory too", () => {
+	it("creates the storage's own Firebase app on first use and reuses it after, through the storage factory too", () => {
 		const config = createTestTypedConfig({ STORAGE_PROVIDER: "firebase", FIREBASE_STORAGE_BUCKET: BUCKET, FIREBASE_PROJECT_ID: "rewardhub-test" });
-		expect(getApps()).toHaveLength(0);
+		expect(appNames()).not.toContain(STORAGE_APP_NAME);
 
 		expect(createFirebaseObjectStorageAdapter(config)).toBeInstanceOf(FirebaseObjectStorageAdapter);
 		expect(createStorageAdapter(config, new LocalTransferTokenService())).toBeInstanceOf(FirebaseObjectStorageAdapter);
-		expect(getApps()).toHaveLength(1);
+		expect(appNames().filter((name: string): boolean => name === STORAGE_APP_NAME)).toHaveLength(1);
+	});
+
+	// Regression (2026-12-03): the adapter took whichever app came first, so after the push sender had created its
+	// `notifications-fcm` app, Cloud Storage ran on that app and its service account.
+	it("never borrows another part of the process's Firebase app", () => {
+		const config = createTestTypedConfig({ STORAGE_PROVIDER: "firebase", FIREBASE_STORAGE_BUCKET: BUCKET, FIREBASE_PROJECT_ID: "rewardhub-test" });
+		initializeApp({ projectId: "push-project", credential: applicationDefault() }, "notifications-fcm");
+
+		createFirebaseObjectStorageAdapter(config);
+
+		expect(appNames()).toContain(STORAGE_APP_NAME);
+		expect(getApp(STORAGE_APP_NAME).options).toMatchObject({ projectId: "rewardhub-test", storageBucket: BUCKET });
 	});
 
 	it("names the Firebase bucket in public URLs, else the private container", () => {
