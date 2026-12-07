@@ -3,7 +3,9 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import { Test } from "@nestjs/testing";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ApiController, ConflictingApiVersionsError, SinceApiVersion } from "../api-controller.decorator";
+import { ConflictingApiVersionsError } from "@kit/http";
+
+import { ApiController, SinceApiVersion } from "../api-controller.decorator";
 import { enableApiVersioning } from "../enable-api-versioning";
 
 /**

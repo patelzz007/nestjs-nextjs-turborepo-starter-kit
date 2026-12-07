@@ -1,3 +1,5 @@
+import { EmailCtaSchema, type EmailCta } from "@kit/email/contracts";
+import { MagicLinkCodeSchema, MagicLinkTokenSchema } from "@kit/magic-link/contracts";
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
@@ -18,31 +20,14 @@ export const BaseEmailPropsSchema = z
 
 export type BaseEmailProps = z.output<typeof BaseEmailPropsSchema>;
 
-/** Brand color family for the email shell. */
-export const EmailAccentSchema = z.enum(["green", "indigo", "red", "amber", "sky"]);
+// The accent, the CTA and the render context are `@kit/email`'s (its browser-safe `/contracts` entry); the
+// templates' own props stay here.
+export { EmailAccentSchema, EmailRenderContextSchema, type EmailAccent, type EmailRenderContext } from "@kit/email/contracts";
 
-export type EmailAccent = z.output<typeof EmailAccentSchema>;
+/** CTA button config — label + absolute URL (`@kit/email`'s `EmailCtaSchema`, under the name the API's templates use). */
+export const CtaConfigSchema = EmailCtaSchema;
 
-/** CTA button config — label + absolute URL. */
-export const CtaConfigSchema = z
-	.object({
-		label: z.string().min(1),
-		href: z.url(),
-	})
-	.strict();
-
-export type CtaConfig = z.output<typeof CtaConfigSchema>;
-
-/** Static branding/config injected at render time. */
-export const EmailRenderContextSchema = z
-	.object({
-		appName: z.string().min(1),
-		appUrl: z.url(),
-		supportEmail: z.email().optional(),
-	})
-	.strict();
-
-export type EmailRenderContext = z.output<typeof EmailRenderContextSchema>;
+export type CtaConfig = EmailCta;
 
 export const VerificationEmailPropsSchema = BaseEmailPropsSchema.extend({
 	verificationToken: z.string().min(1),
@@ -61,6 +46,17 @@ export const PasswordResetEmailPropsSchema = BaseEmailPropsSchema.extend({
 }).strict();
 
 export type PasswordResetEmailProps = z.output<typeof PasswordResetEmailPropsSchema>;
+
+/** The magic-link sign-in email: the link's token and the code to type on another device (both single use). */
+export const MagicLinkEmailPropsSchema = BaseEmailPropsSchema.extend({
+	token: MagicLinkTokenSchema,
+	code: MagicLinkCodeSchema,
+	expiresInMinutes: z.number().int().positive(),
+	/** Override `EmailRenderContext.appUrl` so the link opens the app that asked for it (admin / merchant / web). */
+	appUrl: z.url().optional(),
+}).strict();
+
+export type MagicLinkEmailProps = z.output<typeof MagicLinkEmailPropsSchema>;
 
 export const PasswordChangedEmailPropsSchema = BaseEmailPropsSchema.extend({
 	changedAt: EpochMsSchema,
@@ -205,7 +201,7 @@ export const NotificationDigestEmailPropsSchema = BaseEmailPropsSchema.extend({
 })
 	.strict()
 	.refine((props): boolean => props.itemTitles.length === props.itemBodies.length && props.itemTitles.length === props.itemLinks.length, {
-		message: "Each digest item has a title, a body and a link",
+		error: "Each digest item has a title, a body and a link",
 	});
 export type NotificationDigestEmailProps = z.output<typeof NotificationDigestEmailPropsSchema>;
 

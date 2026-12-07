@@ -26,8 +26,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { readSessionDeviceContext } from "../../../../platform/presentation/http/security/session-device-context";
 import { AcceptTeamInviteCommand } from "../../application/commands/accept-team-invite/accept-team-invite.command";
 import { RegisterAndAcceptTeamInviteCommand } from "../../application/commands/register-and-accept-team-invite/register-and-accept-team-invite.command";

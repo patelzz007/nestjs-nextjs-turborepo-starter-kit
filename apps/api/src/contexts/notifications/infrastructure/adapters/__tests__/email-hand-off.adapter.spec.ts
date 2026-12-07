@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { mountWithRecorder } from "../../../../../../e2e/support/controller-harness";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import type { SystemCommandOrigin } from "../../../../../platform/application/ports/command-audit.port";
+import type { SystemCommandOrigin } from "@kit/core";
 import type { SystemCommandDispatcher } from "../../../../../platform/application/system-command-dispatcher";
 import { DeliverEmailCommand } from "../../../application/commands/deliver-email/deliver-email.command";
 import { EmailDeliveryAbandonedError, EmailDeliveryRetryRequestedError } from "../../../application/commands/deliver-email/deliver-email.errors";

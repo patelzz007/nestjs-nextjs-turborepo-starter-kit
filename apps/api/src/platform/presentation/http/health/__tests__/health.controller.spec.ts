@@ -4,9 +4,11 @@ import { Test } from "@nestjs/testing";
 import { HealthResponseSchema, PingResponseSchema, type DeepHealthResponse, type HealthResponse, type ReadinessResponse } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { HealthService } from "@kit/health";
+
 import { PrismaService } from "../../../../../prisma/prisma.service";
 import { HealthController } from "../health.controller";
-import { HealthService } from "../health.service";
+import { prismaDatabaseProbe } from "../health.module";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 
 /**
@@ -50,7 +52,7 @@ function pingSkipsThrottler(name: string): boolean {
 }
 
 describe("HealthController", () => {
-	const service = new HealthService(new PrismaService(createTestTypedConfig()), []);
+	const service = new HealthService(prismaDatabaseProbe(new PrismaService(createTestTypedConfig())), []);
 	const controller = new HealthController(service);
 
 	afterEach(() => {

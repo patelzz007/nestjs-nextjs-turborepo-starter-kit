@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { RewardCodeHasher } from "../../../../platform/infrastructure/crypto/reward-code-hasher";
 import { createRewardsTransactionalPorts } from "../../../rewards/public-api";
 import type { ClaimRedemptionPort } from "../../application/ports/claim-redemption.port";

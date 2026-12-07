@@ -7,21 +7,17 @@
 
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { NotificationsTransactionalPortsFactory } from "../../../notifications/public-api";
 import type { OperationsReadScope, OperationsScope } from "../../application/operations-scope";
 import { createPrismaLoadTestTenant } from "../load-test/prisma-load-test-tenant";
-import {
-	PrismaLoadTestRepository,
-	PrismaOpsAlertRecipientsReader,
-	PrismaOpsAlertRepository,
-	PrismaOpsBackupRepository,
-	PrismaOpsHistoryRepository,
-	PrismaOpsRestoreDrillRepository,
-	PrismaOpsServerRepository,
-	PrismaOpsSettingsRepository,
-} from "./prisma-operations.repositories";
+import { PrismaLoadTestRepository } from "./prisma-load-test.repository";
+import { PrismaOpsAlertRecipientsReader, PrismaOpsAlertRepository } from "./prisma-ops-alert.repository";
+import { PrismaOpsBackupRepository } from "./prisma-ops-backup.repository";
+import { PrismaOpsHistoryRepository } from "./prisma-ops-history.repository";
+import { PrismaOpsRestoreDrillRepository } from "./prisma-ops-restore-drill.repository";
+import { PrismaOpsServerRepository } from "./prisma-ops-server.repository";
+import { PrismaOpsSettingsRepository } from "./prisma-ops-settings.repository";
 import { PrismaStatusIncidentRepository } from "./prisma-status-incident.repository";
 
 /** The read-only repositories on one transaction. */

@@ -1,6 +1,6 @@
 import type { EmailLogUpdatedEvent, EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /**
  * An email log row reached an outcome (a send succeeded or failed, or a

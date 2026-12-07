@@ -1,9 +1,12 @@
+import { extractApiKey, type ApiKeyHeaders } from "@kit/api-key";
 import type { FastifyRequest } from "fastify";
 
 import type { ApiKeyAuthContext } from "../../../../application/ports/api-key-verification.port";
 import type { TillPoint } from "../../../../application/ports/till-resolution.port";
-import { readFirstHeader } from "../../../../infrastructure/utils/http-headers";
+import { readFirstHeader } from "@kit/core";
 import { MERCHANT_ACTOR_KEY, type MerchantActor } from "./merchant-actor";
+
+export { isJwtShapedToken } from "@kit/api-key";
 
 /** Metadata key for routes that accept API key authentication. */
 export const ALLOW_API_KEY_AUTH_KEY = "allowApiKeyAuth";
@@ -13,12 +16,6 @@ export const API_KEY_AUTH_CONTEXT_KEY = "apiKeyAuth";
 
 /** Request property the POS guard attaches the resolved till under. */
 export const TILL_POINT_KEY = "posTillPoint";
-
-/** Length of the `Bearer ` scheme prefix of an `Authorization` header. */
-const BEARER_PREFIX = "Bearer ";
-
-/** JWTs are three base64url segments separated by dots. */
-const JWT_SEGMENTS = 3;
 
 export type ApiKeyAuthRequest = FastifyRequest & {
 	readonly [API_KEY_AUTH_CONTEXT_KEY]?: ApiKeyAuthContext;
@@ -67,22 +64,14 @@ export function getTillPointFromRequest(request: ApiKeyAuthRequest): TillPoint {
 	return point;
 }
 
-/** A raw API key from `Authorization: Bearer` or `X-API-Key`. */
-export function extractApiKeyFromRequest(request: FastifyRequest): string | undefined {
-	const authorization = readFirstHeader(request.headers.authorization);
-	if (authorization?.startsWith(BEARER_PREFIX) === true) {
-		const bearer = authorization.slice(BEARER_PREFIX.length);
-		if (bearer.length > 0) {
-			return bearer;
-		}
-	}
-	const headerKey = readFirstHeader(request.headers["x-api-key"]);
-	return headerKey !== undefined && headerKey.length > 0 ? headerKey : undefined;
+/** The headers a request may present an API key in, as `@kit/api-key` reads them. */
+export function apiKeyHeadersOf(request: FastifyRequest): ApiKeyHeaders {
+	return { authorization: request.headers.authorization, apiKeyHeader: request.headers["x-api-key"] };
 }
 
-/** Whether a bearer token is a JWT (three base64url segments) rather than an API key. */
-export function isJwtShapedToken(token: string): boolean {
-	return token.split(".").length === JWT_SEGMENTS;
+/** A raw API key from `Authorization: Bearer` or `X-API-Key` (`@kit/api-key`). */
+export function extractApiKeyFromRequest(request: FastifyRequest): string | undefined {
+	return extractApiKey(apiKeyHeadersOf(request));
 }
 
 /** The first value of a request header, or undefined when absent. */

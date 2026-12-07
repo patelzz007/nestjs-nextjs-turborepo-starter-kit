@@ -16,17 +16,31 @@ export interface TocTimelineProps {
 
 type NodeState = "read" | "current" | "upcoming";
 
+/**
+ * Whether a section is read, being read, or ahead.
+ *
+ * **Design:** pure.
+ */
 function nodeState(index: number, activeIndex: number): NodeState {
 	if (index < activeIndex) return "read";
 	return index === activeIndex ? "current" : "upcoming";
 }
 
-/** How much of the track below a node is filled: full when read, partly in the current section. */
+/**
+ * How much of the track below a node is filled: full when read, partly in the current section.
+ *
+ * **Design:** pure; a CSS length.
+ */
 function trackFill(state: NodeState, withinActive: number): string {
 	if (state === "read") return "100%";
 	return state === "current" ? `${String(Math.round(withinActive * 100))}%` : "0%";
 }
 
+/**
+ * The words in a section and its subsections.
+ *
+ * **Design:** pure.
+ */
 function groupWords(entry: TocGroup<TimelineItem>): number {
 	return entry.children.reduce((total, child) => total + child.words, entry.item.words);
 }
@@ -35,6 +49,10 @@ function groupWords(entry: TocGroup<TimelineItem>): number {
  * The "On this page" timeline: one node per section on a single track, filled up to where the reader is.
  * Every node is the same size; read sections are filled, the current one is a ring, upcoming ones are
  * hollow. Subsections hang from their section on a rule, like the app sidebars' nested items.
+ *
+ * **How to use:** `<TocTimeline groups={groupToc(items)} group={activeGroup} item={activeItem} />`.
+ * **Where to use:** the reading rail and the phone sheet.
+ * **Design:** presentational; the reading state comes from the caller.
  */
 export function TocTimeline({ groups, group, item, onNavigate }: TocTimelineProps): ReactElement {
 	return (

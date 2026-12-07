@@ -12,8 +12,8 @@ export default defineConfig({
 			// suite against a real database.
 			include: ["src/**/*.ts"],
 			exclude: ["**/__tests__/**", "src/testing/**"],
-			// 2026-11-23: 99.6% lines, 99.6% statements, 100% functions, 97.4% branches.
-			thresholds: { lines: 99, statements: 99, functions: 99, branches: 97 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Unit tests: the inbox store is an in-memory port — no Kafka, no Postgres.

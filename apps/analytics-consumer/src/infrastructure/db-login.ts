@@ -30,15 +30,36 @@ export interface ConsumerLogin {
 	readonly password: string;
 }
 
-/** Thrown when provisioning would be unsafe or impossible. Never carries the password. */
+/**
+ * Thrown when provisioning would be unsafe or impossible. Never carries the password.
+ *
+ * **How to use:** `throw new ConsumerLoginProvisioningError("…why, and what to do…")`.
+ * **Where to use:** this module; the CLI logs its message.
+ * **Design:** a named error type, so the CLI and tests tell a refused provisioning from a database failure.
+ */
 export class ConsumerLoginProvisioningError extends Error {
+	/**
+	 * @param message why provisioning stopped (never a secret).
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** sets `name`, so logs show the type.
+	 */
 	public constructor(message: string) {
 		super(message);
 		this.name = "ConsumerLoginProvisioningError";
 	}
 }
 
-/** User + password from the consumer's connection URL (the single source of the credentials). */
+/**
+ * User + password from the consumer's connection URL (the single source of the credentials). Throws
+ * {@link ConsumerLoginProvisioningError} for a name that is not a plain lower-case identifier, the group role's own
+ * name, or a password under 16 characters.
+ *
+ * **How to use:** `parseConsumerLogin(env.consumerUrl)`.
+ * **Where to use:** the `db:provision-login` CLI and the e2e fixtures.
+ * **Design:** a validating parser (rules/28) — DDL is only ever built from a name this accepted.
+ */
 export function parseConsumerLogin(consumerUrl: string): ConsumerLogin {
 	const url = new URL(consumerUrl);
 	const roleName = LoginRoleNameSchema.safeParse(decodeURIComponent(url.username));
@@ -58,11 +79,16 @@ const SqlRowSchema = z.object({ sql: z.string() });
 /** Attributes forced on every provisioning: a plain login that can do nothing beyond its group's grants. */
 const LOGIN_ATTRIBUTES = "LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT";
 
+/**
+ * A DDL statement with `values` quoted by Postgres itself (`format` with `%I` / `%L`): DDL cannot take bind
+ * parameters, so the server does the quoting rather than this code.
+ *
+ * **Design:** security — no identifier or password is ever spliced into SQL text by hand; the values travel as bind
+ * parameters to `format`.
+ */
 async function buildStatement(admin: SqlStatementRunner, template: string, values: readonly string[]): Promise<string> {
-	// format(%I / %L) quotes identifiers and literals server-side — DDL cannot take bind parameters.
-	const result = await admin.query(`SELECT format('${template}', ${values.map((_: string, index: number): string => `$${String(index + 1)}::text`).join(", ")}) AS sql`, [
-		...values,
-	]);
+	const placeholders = [...values.keys()].map((index: number): string => `$${String(index + 1)}::text`).join(", ");
+	const result = await admin.query(`SELECT format('${template}', ${placeholders}) AS sql`, [...values]);
 	return SqlRowSchema.parse(result.rows[LIST_SLOT_INDEX.first]).sql;
 }
 
@@ -71,6 +97,11 @@ async function buildStatement(admin: SqlStatementRunner, template: string, value
  * role and makes it a member of {@link ANALYTICS_CONSUMER_GROUP_ROLE}.
  * Idempotent. Refuses to touch a superuser or the admin's own role, and
  * requires the group role to exist (apply the RLS bundle first).
+ *
+ * **How to use:** `await provisionConsumerLogin(adminClient, parseConsumerLogin(url))` → `"created"` or `"updated"`.
+ * **Where to use:** the `db:provision-login` CLI and the e2e fixtures.
+ * **Design:** least privilege (every risky attribute forced off); DIP — any `SqlStatementRunner` (a `pg` client, a
+ * test fake); the role change and the grant commit together or not at all.
  */
 export async function provisionConsumerLogin(admin: SqlStatementRunner, login: ConsumerLogin): Promise<"created" | "updated"> {
 	const group = await admin.query("SELECT 1 FROM pg_roles WHERE rolname = $1", [ANALYTICS_CONSUMER_GROUP_ROLE]);

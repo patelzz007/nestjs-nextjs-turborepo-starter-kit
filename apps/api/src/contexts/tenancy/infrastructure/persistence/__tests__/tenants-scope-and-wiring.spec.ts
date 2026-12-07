@@ -3,8 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import { buildProviders, declaredProviders, type BuiltModuleProviders } from "../../../../../../e2e/support/module-providers";
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { InTransactionEventRegistry } from "../../../../../platform/application/events/in-transaction-event-registry";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { InTransactionEventRegistry, TransactionalEventCollector } from "@kit/core";
 import { FileCategoryAccessRegistry, FileReferenceGuardRegistry, type FileCategoryAccessRule } from "../../../../files/public-api";
 import { TENANTS_SCOPE_FACTORY } from "../../../application/ports/tenants.tokens";
 import { TenantsModule } from "../../../tenants.module";

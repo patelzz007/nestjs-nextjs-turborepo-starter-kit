@@ -7,15 +7,15 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, type MockIns
 import { ThrottlerStorage } from "@nestjs/throttler";
 
 import { getApiConfig } from "../src/config/api-config";
-import { RATE_LIMITER, type RateLimiter, type RateLimitRequest } from "../src/platform/application/ports/rate-limiter.port";
-import { FailoverRateLimiter } from "../src/platform/infrastructure/rate-limiting/failover-rate-limiter";
-import { RateLimiterThrottlerStorage, throttlerPolicyName } from "../src/platform/infrastructure/throttling/rate-limiter-throttler.storage";
+import { RATE_LIMITER, type RateLimiter, type RateLimitRequest, FailoverRateLimiter } from "@kit/rate-limit";
+import { RateLimiterThrottlerStorage } from "@kit/rate-limit/nest";
+import { API_THROTTLERS } from "../src/platform/infrastructure/throttling/api-throttlers";
 import { LOGIN_ATTEMPT_LIMIT, PRE_AUTH_LIMIT_MULTIPLIER } from "../src/platform/presentation/http/security/throttling/rate-limit-policy";
 import { createE2eApp, mutationHeaders, uniqueClientIp, type InjectResponse } from "./e2e-helpers";
 
 /** The policies the `strict` and `webhook` throttlers count under (ADR 071 names). */
-const SECURITY_ROUTES = throttlerPolicyName("strict");
-const WEBHOOK = throttlerPolicyName("webhook");
+const SECURITY_ROUTES = API_THROTTLERS.policyNameOf("strict");
+const WEBHOOK = API_THROTTLERS.policyNameOf("webhook");
 
 /**
  * The limits this file's app runs with. The floods below send the `default` limit's worth of requests

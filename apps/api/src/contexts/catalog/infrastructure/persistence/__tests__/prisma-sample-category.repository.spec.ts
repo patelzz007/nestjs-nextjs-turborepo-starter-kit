@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { UpdateSampleCategorySchema } from "@workspace/shared";
 
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
-import { rootRepositoryDb } from "../../../../../platform/infrastructure/persistence/types";
+import { ConcurrentModificationError } from "@kit/database";
+import { rootRepositoryDb } from "../../../../../platform/infrastructure/persistence/prisma-repository";
 import { PrismaService } from "../../../../../prisma/prisma.service";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { PrismaSampleCategoryRepository } from "../prisma-sample-category.repository";

@@ -2,7 +2,7 @@ import { DAY_MS, epochMs, REWARD_REFERRAL_ATTRIBUTION_TTL_DAYS, REWARD_REFERRAL_
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { ReferralLinkInvalidError, ReferralLinkLimitReachedError, ReferralOwnLinkError, RewardNotReferableError } from "../../domain/errors/reward-referral.errors";
 import type { AttributableReferralLink } from "../../domain/policies/reward-referral-link.policy";

@@ -2,7 +2,7 @@
 // env.ts - The ONLY place the analytics consumer reads process.env
 // ============================================
 // Validated once at boot through zod (building blocks shared with the API in
-// @workspace/shared runtime/app-env.ts and @workspace/messaging/kafka). An
+// @workspace/shared runtime/app-env.ts and @kit/messaging/kafka). An
 // invalid or missing variable stops the process with a message that names
 // every bad variable and never prints a value. Oxlint
 // (`no-restricted-properties`) rejects process.env elsewhere.
@@ -12,8 +12,8 @@
 // development via `dotenv run`, the deployment's env in production). It
 // never loads the API's .env, and never sees the API's secrets.
 
-import type { DbPoolSettings, ProcessingRetrySettings } from "@workspace/messaging/inbox";
-import { KafkaSecurityEnvShape, listKafkaSecurityEnvIssues, toKafkaSecurityOptions, type KafkaSecurityOptions } from "@workspace/messaging/kafka";
+import type { DbPoolSettings, ProcessingRetrySettings } from "@workspace/analytics-inbox";
+import { KafkaSecurityEnvShape, listKafkaSecurityEnvIssues, toKafkaSecurityOptions, type KafkaSecurityOptions } from "@kit/messaging/kafka";
 import { integerEnvSchema, KafkaBrokersEnvSchema, optionalIntegerEnvSchema, parseEnvOrThrow, PostgresUrlEnvSchema, type EnvSource } from "@workspace/shared";
 import { z } from "zod";
 
@@ -144,11 +144,22 @@ export interface KafkaConnectionSettings {
 	readonly topicRetentionDays: number;
 }
 
-/** Inbox window when `ANALYTICS_INBOX_RETENTION_DAYS` is unset. */
+/**
+ * Inbox window when `ANALYTICS_INBOX_RETENTION_DAYS` is unset: a multiple of the topic's retention, capped.
+ *
+ * **How to use:** `defaultInboxRetentionDays(env.KAFKA_TOPIC_RETENTION_DAYS)`.
+ * **Where to use:** the env transform, and tests that check the default.
+ * **Design:** a pure rule, named so the invariant (inbox outlives the topic) is visible and testable.
+ */
 export function defaultInboxRetentionDays(topicRetentionDays: number): number {
 	return Math.min(topicRetentionDays * INBOX_RETENTION_TOPIC_MULTIPLIER, MAX_RETENTION_DAYS);
 }
 
+/**
+ * Adds every Kafka security misconfiguration (`@kit/messaging`'s rules) as a Zod issue on its variable.
+ *
+ * **Design:** an adapter from the kit's issue list to Zod's refinement context, shared by every env schema here (DRY).
+ */
 function addSecurityIssues(env: z.output<z.ZodObject<typeof KafkaSecurityEnvShape>>, context: z.RefinementCtx): void {
 	for (const issue of listKafkaSecurityEnvIssues(env)) {
 		context.addIssue({ code: "custom", path: [issue.variable], message: issue.message });
@@ -161,6 +172,8 @@ function addSecurityIssues(env: z.output<z.ZodObject<typeof KafkaSecurityEnvShap
  *   record still in the log can be redelivered (rebalance, crash before the
  *   commit, offset reset), and a purged claim could no longer dedupe it;
  * - the retry delay cap must not be below its base.
+ *
+ * **Design:** cross-field invariants in one refinement (SRP), so a bad combination fails at start-up.
  */
 function checkConsumerEnv(env: ConsumerEnvInput, context: z.RefinementCtx): void {
 	addSecurityIssues(env, context);
@@ -176,6 +189,11 @@ function checkConsumerEnv(env: ConsumerEnvInput, context: z.RefinementCtx): void
 	}
 }
 
+/**
+ * The Kafka part of a validated env, as the settings object the clients take.
+ *
+ * **Design:** a mapper shared by the three env schemas (DRY): variable names stop here.
+ */
 function toKafkaConnectionSettings(env: z.output<z.ZodObject<typeof KafkaConnectionEnvShape>>): KafkaConnectionSettings {
 	return {
 		brokers: env.KAFKA_BROKERS,
@@ -186,6 +204,11 @@ function toKafkaConnectionSettings(env: z.output<z.ZodObject<typeof KafkaConnect
 	};
 }
 
+/**
+ * The validated variables as the worker's grouped configuration (database pool, Kafka, retry, retention).
+ *
+ * **Design:** a mapper (SRP) — the rest of the worker reads named settings, never variable names.
+ */
 function toConsumerEnv(env: ConsumerEnvInput): ConsumerEnv {
 	return {
 		databaseUrl: env.ANALYTICS_CONSUMER_DATABASE_URL,
@@ -207,12 +230,24 @@ function toConsumerEnv(env: ConsumerEnvInput): ConsumerEnv {
 
 export const ConsumerEnvSchema = ConsumerEnvInputSchema.superRefine(checkConsumerEnv).transform(toConsumerEnv);
 
-/** Parse an env source, or throw an `EnvValidationError` listing every bad variable (value-free). */
+/**
+ * Parse an env source, or throw an `EnvValidationError` listing every bad variable (value-free).
+ *
+ * **How to use:** `parseConsumerEnv({ ...validEnv, KAFKA_BROKERS: "" })` in a test.
+ * **Where to use:** tests, and {@link loadConsumerEnv}.
+ * **Design:** the source is a parameter (DIP), so validation is tested without touching `process.env`.
+ */
 export function parseConsumerEnv(source: EnvSource): ConsumerEnv {
 	return parseEnvOrThrow(ConsumerEnvSchema, source, CONSUMER_ENV_SCOPE);
 }
 
-/** Reads and validates the worker's own environment. */
+/**
+ * Reads and validates the worker's own environment.
+ *
+ * **How to use:** `const env = loadConsumerEnv();` once at start-up.
+ * **Where to use:** `main.ts` only (the env boundary rule forbids `process.env` elsewhere).
+ * **Design:** the one reader of `process.env` for the worker (SRP); fail-fast.
+ */
 export function loadConsumerEnv(): ConsumerEnv {
 	return parseConsumerEnv(process.env);
 }
@@ -226,7 +261,11 @@ export const TOPIC_PROVISIONING_ENV_SCOPE = "apps/analytics-consumer (kafka:prov
 export const MAX_TOPIC_PARTITIONS = 1_000;
 export const MAX_TOPIC_REPLICATION_FACTOR = 7;
 
-/** A whole number in `[min, max]` that MUST be set (no default). */
+/**
+ * A whole number in `[min, max]` that MUST be set (no default).
+ *
+ * **Design:** a schema factory (DRY for the two required counts), with messages a reader can act on.
+ */
 function requiredIntegerEnvSchema(min: number, max: number): z.ZodType<number, string> {
 	return z
 		.string()
@@ -265,10 +304,24 @@ export interface TopicProvisioningEnv {
 	readonly replicationFactor: number;
 }
 
+/**
+ * Parse the topic-provisioning env from `source`, or throw an `EnvValidationError` (value-free).
+ *
+ * **How to use:** `parseTopicProvisioningEnv(fixtureEnv)` in a test.
+ * **Where to use:** tests, and {@link loadTopicProvisioningEnv}.
+ * **Design:** injectable source (DIP).
+ */
 export function parseTopicProvisioningEnv(source: EnvSource): TopicProvisioningEnv {
 	return parseEnvOrThrow(TopicProvisioningEnvSchema, source, TOPIC_PROVISIONING_ENV_SCOPE);
 }
 
+/**
+ * Reads and validates the `kafka:provision-topics` environment (partitions and replication have no default).
+ *
+ * **How to use:** `const env = loadTopicProvisioningEnv();`.
+ * **Where to use:** the `kafka:provision-topics` CLI.
+ * **Design:** the CLI's one reader of `process.env`; fail-fast.
+ */
 export function loadTopicProvisioningEnv(): TopicProvisioningEnv {
 	return parseTopicProvisioningEnv(process.env);
 }
@@ -279,7 +332,13 @@ export const KAFKA_CONNECTION_ENV_SCOPE = "apps/analytics-consumer (kafka connec
 
 export const KafkaConnectionEnvSchema = z.object(KafkaConnectionEnvShape).superRefine(addSecurityIssues).transform(toKafkaConnectionSettings);
 
-/** Brokers, client id and security alone — what a Kafka-only tool needs. */
+/**
+ * Brokers, client id and security alone — what a Kafka-only tool needs.
+ *
+ * **How to use:** `const kafka = loadKafkaConnectionEnv();`.
+ * **Where to use:** the Kafka e2e suite.
+ * **Design:** ISP — a tool asks only for the settings it uses.
+ */
 export function loadKafkaConnectionEnv(): KafkaConnectionSettings {
 	return parseEnvOrThrow(KafkaConnectionEnvSchema, process.env, KAFKA_CONNECTION_ENV_SCOPE);
 }
@@ -305,11 +364,24 @@ export interface DbLoginProvisioningEnv {
 	readonly consumerUrl: string;
 }
 
+/**
+ * Parse the login-provisioning env from `source`, or throw an `EnvValidationError` (value-free).
+ *
+ * **How to use:** `parseDbLoginProvisioningEnv(fixtureEnv)` in a test.
+ * **Where to use:** tests, and {@link loadDbLoginProvisioningEnv}.
+ * **Design:** injectable source (DIP).
+ */
 export function parseDbLoginProvisioningEnv(source: EnvSource): DbLoginProvisioningEnv {
 	return parseEnvOrThrow(DbLoginProvisioningEnvSchema, source, DB_LOGIN_PROVISIONING_ENV_SCOPE);
 }
 
-/** Admin + consumer URLs — used by `db:provision-login` and by the e2e suites (fixtures need the admin role). */
+/**
+ * Admin + consumer URLs — used by `db:provision-login` and by the e2e suites (fixtures need the admin role).
+ *
+ * **How to use:** `const { adminUrl, consumerUrl } = loadDbLoginProvisioningEnv();`.
+ * **Where to use:** the `db:provision-login` CLI and the e2e database helpers.
+ * **Design:** ISP — just the two URLs those tools need.
+ */
 export function loadDbLoginProvisioningEnv(): DbLoginProvisioningEnv {
 	return parseDbLoginProvisioningEnv(process.env);
 }

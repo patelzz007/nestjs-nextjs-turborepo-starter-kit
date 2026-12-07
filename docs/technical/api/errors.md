@@ -55,7 +55,7 @@ source:
 
 ## 1. The contract
 
-The envelope is a zod schema in `packages/shared/src/schemas/api/api-error.ts`\
+The envelope is a zod schema in `packages/core/src/contracts/api-error.ts` (`@kit/core/contracts`, re-exported by `@workspace/shared`)\
 (`ApiErrorResponseSchema`), shared by the API (serialization + Swagger `ApiErrorResponseDto`)\
 and every client (parsing).
 
@@ -105,8 +105,8 @@ Existing Nest `HttpException`s (`new UnauthorizedException({ message, error: "AC
 `AuthorizationException`, the `ZodValidationPipe`) keep working unchanged — the filter reads their\
 `error` field as the code. New code should prefer `AppError`.
 
-Domain-specific errors extend a subclass (see `platform/idempotency/idempotency.errors.ts` and\
-`platform/persistence/persistence.errors.ts` for examples).
+Domain-specific errors extend a subclass (see `packages/idempotency/src/errors.ts` in `@kit/idempotency` and\
+`packages/database/src/persistence/persistence.errors.ts` in `@kit/database` for examples).
 
 ---
 

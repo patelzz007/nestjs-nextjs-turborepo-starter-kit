@@ -103,6 +103,8 @@ const EXPECTED_PAGE_ACCESS: ReadonlyMap<string, ExpectedAccess> = new Map<string
 	// Outside the panel: the sign-in flow.
 	["/auth/login", PUBLIC],
 	["/auth/forgot-password", PUBLIC],
+	["/auth/magic-link", PUBLIC],
+	["/auth/social/callback", PUBLIC],
 	["/auth/reset-password", PUBLIC],
 	["/auth/verify-email", PUBLIC],
 	// Any signed-in admin: the overview, section redirects, personal account, the component gallery (sample content, no API call).

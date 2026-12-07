@@ -164,7 +164,7 @@ tenant, IP, device, endpoint, query, and as `responseBody`\
 
 PDFKit draws a string in one font and does not fall back per glyph, so every string the PDF draws\
 (titles, KPI labels, table cells, chart labels, footers — and the width measurements behind table\
-layout and "…" truncation) goes through `PdfText` (`report/renderers/pdf-text.ts`): it splits the\
+layout and "…" truncation) goes through `PdfText` (`@kit/reports/pdf`): it splits the\
 text into runs by Unicode script (`segmentByScript`) and draws each run in its family's font on a\
 shared baseline. Spaces, digits and punctuation stay in the surrounding run when its font has the\
 glyph; other letters use the Latin fallback.
@@ -180,10 +180,11 @@ glyph; other letters use the Latin fallback.
 (≈ 22 MB, almost all of it Noto Sans SC). Each file is referenced by a static\
 `new URL("…", import.meta.url)`, so the build emits them to `dist/assets/` next to `main.js` and\
 they resolve relative to the bundle — the API works from any working directory; unbundled (tests,\
-`tsx`) they resolve next to the source. `ReportFontRegistry` loads and\
-checks them **once at startup** — the file exists, it is the expected family, it can draw its\
-sample text, the licence is there — and the API refuses to boot otherwise. A test pins each\
-file's SHA-256 (`infrastructure/report/fonts/report-fonts.ts`).
+`tsx`) they resolve next to the source. `ReportFontRegistry` (`@kit/reports/pdf`) loads and\
+checks them **on each PDF export** (ADR 059: the API boots without parsing them) — the file exists, it is\
+the expected family, it can draw its sample text, the licence is there — and the export fails with a\
+clear error otherwise. A test pins each file's SHA-256 (the table is\
+`infrastructure/report/fonts/noto-report-fonts.ts`).
 - **Adding a language** is one entry in `REPORT_FONT_FAMILIES`: its Unicode ranges, its two font\
 files with their hashes, its licence and a sample text.
 - **Shaping:** Tamil and Devanagari need OpenType shaping; fontkit (inside PDFKit) applies it per\
@@ -248,10 +249,14 @@ platform and customer routes call them directly (ADR 096): `adminSalesAnalytics`
 signed-in user; the user id is never client input.
 - `infrastructure/persistence/analytics-sql-conditions.ts` — the SQL filters for each fact table;\
 `analytics-sql.ts` — the Postgres bucket generator, the statement-time budget, timeout mapping.
-- `application/reports/analytics-report.ts` — the one report model;\
-`infrastructure/report/renderers/*` — one class per format behind `AnalyticsReportRenderer`.\
+- `@kit/reports` — the one report model (`Report`), `ReportFormatter`, the `ReportRenderer` port and\
+registry, the CSV renderer; `@kit/reports/xlsx` and `@kit/reports/pdf` — the XLSX and PDF\
+renderers, the chart drawer, mixed-script text and the font registry. The API keeps what is its own:\
+`application/reports/analytics-report.builder.ts` (dashboard → report),\
+`infrastructure/report/report-renderers.ts` (which formats, the locale, the colours) and\
+`infrastructure/report/fonts/noto-report-fonts.ts` (which fonts).\
 **A new format** = a value in `AnalyticsExportFormatSchema` (+ its content type and extension),\
-one renderer class, one entry in the registry; renderers never query the database.
+one renderer class, one entry in `createReportRenderers`; renderers never query the database.
 - `presentation/http/analytics-export-rate-limit.guard.ts` — the per-caller export limit.
 
 Indexes used: `reward_sales (tenant_id, paid_at)`, `(user_id, paid_at)`, `(paid_at)`;\
@@ -269,8 +274,9 @@ migration and are a follow-up.
 UTC, totals = series, store scope, new vs returning, validation, 401/403.
 - `apps/api/e2e/analytics-export.e2e-spec.ts` — every format end to end, headers, formula\
 neutralised, store scope in the file, the audit row, 401/403/404, the rate limit.
-- Unit: renderers (CSV escaping + injection, XLSX parsed back with cell types and frozen panes,\
-PDF text extracted through its ToUnicode maps; all five languages in every format), the font\
-registry, script segmenter and shaping, chart scale, report builder, comparison math, scope SQL,\
+- Unit (`packages/reports`, 100% coverage): renderers (CSV escaping + injection, XLSX parsed back\
+with cell types and frozen panes, PDF text extracted through its ToUnicode maps), the font registry,\
+script segmenter, chart scale, formatter. Unit (API): all five languages in every format with the\
+Noto fonts, font hashes and shaping, the format wiring, report builder, comparison math, scope SQL,\
 services, guard;\
 `packages/client/src/lib/api/__tests__/download.test.ts`.

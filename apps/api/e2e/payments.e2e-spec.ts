@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, PaymentIntentResponseSchema, PaymentProvidersResponseSchema, PaymentRefundResponseSchema } from "@workspace/shared";
@@ -68,8 +69,8 @@ describe("Payments (e2e)", () => {
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		otherOwner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		otherOwner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

@@ -1,8 +1,10 @@
 import type { OxlintOverride } from "oxlint";
 
-import type { RestrictedGlobal, RestrictedImportPath, RestrictedImportPattern } from "./types.js";
+import type { RestrictedGlobal, RestrictedImportPath, RestrictedImportPattern } from "@kit/config/oxlint/types";
 
 export declare const UNIVERSAL_RESTRICTED_IMPORT_PATTERNS: RestrictedImportPattern[];
+/** Public kit packages that run on Node only; their `/contracts` and `/ability` entries stay browser-safe. */
+export declare const SERVER_ONLY_KIT_PACKAGES: string[];
 export declare const FRONTEND_RESTRICTED_IMPORT_PATTERNS: RestrictedImportPattern[];
 /** Named imports browser code may not take, because the frontend wraps them (`useRouter`). */
 export declare const FRONTEND_RESTRICTED_IMPORT_PATHS: RestrictedImportPath[];

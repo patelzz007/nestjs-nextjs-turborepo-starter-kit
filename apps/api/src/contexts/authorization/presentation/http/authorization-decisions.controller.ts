@@ -18,8 +18,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodQuery, ZodResponse } from "@kit/http";
 import { DecideAuthorizationQuery } from "../../application/queries/decide-authorization/decide-authorization.query";
 import { AuthorizationExplanationApplicationService } from "../../application/services/authorization-explanation.application-service";
 import { PRINCIPAL_LOOKUP_OPERATION } from "../../../../platform/application/shared-system-operations";

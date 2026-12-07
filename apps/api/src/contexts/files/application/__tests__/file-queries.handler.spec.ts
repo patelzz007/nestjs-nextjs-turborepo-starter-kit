@@ -1,7 +1,7 @@
 import type { FileStatus } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import { FileCategoryAccessRegistry } from "../ports/file-category-access.port";
 import { GetFileDownloadUrlHandler } from "../queries/get-file-download-url/get-file-download-url.handler";
 import { GetFileDownloadUrlQuery } from "../queries/get-file-download-url/get-file-download-url.query";

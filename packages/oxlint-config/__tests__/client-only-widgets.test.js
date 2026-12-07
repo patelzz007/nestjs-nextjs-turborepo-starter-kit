@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { nextJsConfig } from "../next.js";
 import { clientOnlyWidgetsConfig, config as reactInternalConfig } from "../react-internal.js";
-import { isolatedConfig, lintAsIf } from "../testing.js";
+import { isolatedConfig, lintAsIf } from "@kit/config/oxlint/testing";
 
 const RULE_ID = "workspace/ssr-false-allowlist";
 const WIDGETS = ["ChartContainerClientOnly", "ImageCropDialogClientOnly"];

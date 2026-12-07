@@ -20,11 +20,13 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { settings } from "../../shared/settings.ts";
 import { workingTreeFiles } from "../../shared/working-tree-files.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
 const SOURCE_CONDITION = "development";
-const WORKSPACE_SCOPE = "@workspace/";
+/** The private workspace packages and the public kit packages: both export their source under the condition. */
+const PACKAGE_SCOPES = [settings.publicPackages.privateScope, settings.publicPackages.scope];
 
 const WorkspaceManifestSchema = z.looseObject({
 	name: z.string().optional(),
@@ -64,7 +66,7 @@ const tsconfigsNeedingCondition = trackedFiles("*tsconfig*.json")
 	.filter((file) => {
 		const manifest = workspaceManifests.get(file.split("/").slice(0, 2).join("/"));
 		const dependencies = Object.keys({ ...manifest?.dependencies, ...manifest?.devDependencies });
-		return dependencies.some((name) => name.startsWith(WORKSPACE_SCOPE) && conditionalPackages.has(name));
+		return dependencies.some((name) => PACKAGE_SCOPES.some((scope) => name.startsWith(scope)) && conditionalPackages.has(name));
 	});
 
 const TypeScriptManifestSchema = z.object({ bin: z.object({ tsc: z.string() }) });

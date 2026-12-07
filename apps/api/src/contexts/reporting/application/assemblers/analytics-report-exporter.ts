@@ -8,13 +8,13 @@ import {
 } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
+import { reportRowCounts, type Report } from "@kit/reports";
 import type { MerchantDashboardSubject } from "../ports/analytics-tenant-read.port";
 import type { ReportExportAuditPort } from "../ports/report-export-audit.port";
 import type { ReportFile } from "../ports/report-file.port";
 import type { ReportRendererPort } from "../ports/report-renderer.port";
 import { REPORT_BRAND, REPORT_EXPORT_AUDIT, REPORT_RENDERERS } from "../ports/reporting.tokens";
-import { reportRowCounts, type AnalyticsReport } from "../reports/analytics-report";
 import { buildMerchantReport, buildPlatformReport, type ReportProvenance } from "../reports/analytics-report.builder";
 
 /** Which report an audit row describes. */
@@ -60,7 +60,7 @@ export class AnalyticsReportExporter {
 	 * header is sent), then writes the audit row — only after both succeed is
 	 * the stream handed to the controller.
 	 */
-	private async release(kind: ExportedReportKind, report: AnalyticsReport, format: AnalyticsExportFormat, request: FastifyRequest): Promise<ReportFile> {
+	private async release(kind: ExportedReportKind, report: Report, format: AnalyticsExportFormat, request: FastifyRequest): Promise<ReportFile> {
 		const fileName = analyticsExportFileName({
 			subject: report.subjectKey,
 			fromMs: report.range.from,

@@ -1,7 +1,7 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { SupportAccessGrantAggregate } from "../../../domain/aggregates/support-access-grant.aggregate";
 import { SupportAccessGrantNotFoundError, SupportAccessGrantNotRevocableError } from "../../../domain/errors/authorization.errors";

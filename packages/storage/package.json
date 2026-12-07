@@ -1,0 +1,128 @@
+{
+	"name": "@kit/storage",
+	"version": "0.0.0",
+	"description": "Object storage: provider-neutral ports for private objects, public delivery, CDN invalidation, malware scanning and image processing, with S3/CloudFront, Firebase, sharp and local-disk adapters in their own entries, and stream, checksum and ZIP helpers.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./contracts": {
+			"development": {
+				"types": "./src/contracts/index.ts",
+				"default": "./src/contracts/index.ts"
+			},
+			"types": "./dist/contracts/index.d.ts",
+			"default": "./dist/contracts/index.js"
+		},
+		"./s3": {
+			"development": {
+				"types": "./src/s3/index.ts",
+				"default": "./src/s3/index.ts"
+			},
+			"types": "./dist/s3/index.d.ts",
+			"default": "./dist/s3/index.js"
+		},
+		"./firebase": {
+			"development": {
+				"types": "./src/firebase/index.ts",
+				"default": "./src/firebase/index.ts"
+			},
+			"types": "./dist/firebase/index.d.ts",
+			"default": "./dist/firebase/index.js"
+		},
+		"./sharp": {
+			"development": {
+				"types": "./src/sharp/index.ts",
+				"default": "./src/sharp/index.ts"
+			},
+			"types": "./dist/sharp/index.d.ts",
+			"default": "./dist/sharp/index.js"
+		},
+		"./local": {
+			"development": {
+				"types": "./src/local/index.ts",
+				"default": "./src/local/index.ts"
+			},
+			"types": "./dist/local/index.d.ts",
+			"default": "./dist/local/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"fflate": "^0.8.3"
+	},
+	"peerDependencies": {
+		"@aws-sdk/client-cloudfront": "^3.1182.0",
+		"@aws-sdk/client-s3": "^3.1182.0",
+		"@aws-sdk/s3-presigned-post": "^3.1182.0",
+		"@aws-sdk/s3-request-presigner": "^3.1182.0",
+		"@smithy/node-http-handler": "^4.14.2",
+		"firebase-admin": "^14.5.1",
+		"sharp": "^0.35.6",
+		"zod": "^4.6.7"
+	},
+	"peerDependenciesMeta": {
+		"@aws-sdk/client-cloudfront": {
+			"optional": true
+		},
+		"@aws-sdk/client-s3": {
+			"optional": true
+		},
+		"@aws-sdk/s3-presigned-post": {
+			"optional": true
+		},
+		"@aws-sdk/s3-request-presigner": {
+			"optional": true
+		},
+		"@smithy/node-http-handler": {
+			"optional": true
+		},
+		"firebase-admin": {
+			"optional": true
+		},
+		"sharp": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@aws-sdk/client-cloudfront": "^3.1184.0",
+		"@aws-sdk/client-s3": "^3.1184.0",
+		"@aws-sdk/s3-presigned-post": "^3.1184.0",
+		"@aws-sdk/s3-request-presigner": "^3.1184.0",
+		"@kit/config": "workspace:*",
+		"@smithy/node-http-handler": "^4.14.2",
+		"@types/node": "^26.6.11",
+		"firebase-admin": "^14.5.1",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"sharp": "0.35.6",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

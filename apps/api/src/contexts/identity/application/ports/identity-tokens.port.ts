@@ -1,4 +1,4 @@
-import type { AccessTokenPayload, FlatUserResponse, RefreshTokenPayload, TwoFactorChallengeRefPayload } from "@workspace/shared";
+import type { AccessTokenPayload, FlatUserResponse, RefreshTokenPayload, SignInFirstFactor, TwoFactorChallengeRefPayload } from "@workspace/shared";
 
 import type { SessionScope } from "../../domain/policies/session-restriction.policy";
 
@@ -17,6 +17,8 @@ export interface VerifiedChallengeRef {
 	readonly userId: string;
 	readonly challengeId: string;
 	readonly purpose: TwoFactorChallengeRefPayload["purpose"];
+	/** What proved the first factor (a LOGIN challenge follows a password or a magic link). */
+	readonly firstFactor: SignInFirstFactor;
 	readonly clientType: string | null;
 	readonly deviceInfo: string | null;
 	readonly ipAddress: string | null;

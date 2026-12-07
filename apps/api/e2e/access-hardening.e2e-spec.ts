@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { LIST_SLOT_INDEX, API_VERSION_PREFIX, ApiErrorResponseSchema, RewardClaimQrResponseSchema } from "@workspace/shared";
@@ -27,8 +28,8 @@ describe("Access hardening (e2e)", () => {
 		app = await createE2eApp();
 
 		const pool = new Pool({ connectionString: DATABASE_URL });
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		await clearPendingTeamInviteForEmail(pool, TENANT_SEED_IDS.klTenant, "user@example.com");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		await clearPendingTeamInviteForEmail(pool, TENANT_SEED_IDS.klTenant, PLATFORM_ACCOUNTS.customer.email);
 		await resetSeedClaimToPending(pool, REWARD_SEED_IDS.claimPendingKl);
 		const result = await pool.query<{ id: string }>(`SELECT id FROM public."TenantApiKey" WHERE "tenantId" = $1 LIMIT 1`, [TENANT_SEED_IDS.mlkTenant]);
 		await pool.end();
@@ -51,7 +52,7 @@ describe("Access hardening (e2e)", () => {
 				"x-forwarded-for": uniqueClientIp(),
 				"x-client-type": "admin",
 			}),
-			payload: { email: "user@example.com", password: "User@123" },
+			payload: { email: PLATFORM_ACCOUNTS.customer.email, password: PLATFORM_ACCOUNTS.customer.password },
 		});
 
 		expect([401, 403]).toContain(response.statusCode);
@@ -61,7 +62,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("denies a normal user from calling admin RBAC APIs", async () => {
-		const session = await login(app, "user@example.com", "User@123");
+		const session = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 
 		const response = await app.inject({
 			method: "GET",
@@ -75,7 +76,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("prevents user B from issuing codes for user A's claim", async () => {
-		const bob = await login(app, "bob.smith@example.com", "Bob@123");
+		const bob = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 
 		const response = await app.inject({
 			method: "POST",
@@ -89,7 +90,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("allows the claim owner to issue fresh QR codes", async () => {
-		const alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		const alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 
 		const response = await app.inject({
 			method: "POST",
@@ -104,7 +105,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("prevents a merchant owner from updating another org reward", async () => {
-		const klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 
 		const response = await app.inject({
 			method: "PATCH",
@@ -120,7 +121,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("prevents a merchant owner from revoking another org API key", async () => {
-		const klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 
 		const response = await app.inject({
 			method: "POST",
@@ -135,7 +136,7 @@ describe("Access hardening (e2e)", () => {
 	});
 
 	it("does not change credentials when adding an existing user as a tenant member", async () => {
-		const klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 
 		const createResponse = await app.inject({
 			method: "POST",
@@ -145,14 +146,14 @@ describe("Access hardening (e2e)", () => {
 				"x-client-type": "merchant",
 			}),
 			payload: {
-				email: "user@example.com",
+				email: PLATFORM_ACCOUNTS.customer.email,
 				role: "CASHIER",
 			},
 		});
 
 		expect(createResponse.statusCode).toBe(201);
 
-		const victimSession = await login(app, "user@example.com", "User@123");
+		const victimSession = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 		expect(victimSession.accessToken.length).toBeGreaterThan(0);
 	});
 });

@@ -243,7 +243,7 @@ export function databaseSteps({
 			env: single,
 		},
 		{ id: "e2e:single-rls", job: "Single-tenant e2e + RLS", command: "pnpm", args: ["--filter", ws.api, "test:e2e:rls"], env: single },
-		{ id: "e2e:seed-enterprise", job: "Database + API e2e", command: "pnpm", args: ["db:seed", "--", "--scenario", "enterprise", "--seed", "1"], env: api },
+		{ id: "e2e:seed-enterprise", job: "Database + API e2e", command: "pnpm", args: ["db:seed", "--", "--scenario", "enterprise"], env: api },
 	];
 	if (consumerLoginUrl !== undefined) {
 		// CI builds the consumer's workspace dependencies first (ci.yml → analytics-consumer-e2e); without it the

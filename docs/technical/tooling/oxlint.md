@@ -101,8 +101,10 @@ config sets a rule to `warn`.
 
 ## 2. The config files — who composes who
 
+The configuration lives in two packages. **`@kit/config`** (`packages/config`, MIT, public; see `packages/config/README.md`) holds what any repository can use: the base and NestJS presets, the rule lists, the restricted-syntax selectors, the `workspace` JS plugin, `composeConfigs`, the lint test helpers and the public package import boundary. **`@workspace/oxlint-config`** builds on it and holds what names this repository's layout: the import boundaries and the React, Next.js and React Native presets. Every public kit package lints with `@kit/config` alone (packages plan R14).
+
 ```typescript
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 import { nextJsConfig } from "@workspace/oxlint-config/next-js";
 
 export default composeConfigs(nextJsConfig, {
@@ -134,9 +136,13 @@ export default composeConfigs(nextJsConfig, {
 | `apps/analytics-consumer` | `base` | backend boundary, env boundary, `console` allowed (`log`/`warn`/`error`) |
 | `packages/shared` | `base` | zod-schema `no-unsafe-*` relaxations (§4) |
 | `infra/aws`, `packages/tokens`, `packages/tooling`, `packages/oxlint-config`, `packages/docs-renderer` | `base` | ignores (`cdk.out/`) |
+| `packages/config` and every public kit package | `@kit/config/oxlint/base` (or `/nestjs`) | the public package boundary (`@kit/config/oxlint/package`): no `@workspace/*`, no relative climb into `apps/` or `packages/` |
 | `apps/docs` | `react-internal` | ignores the Start build output and the generated route tree (`dist/`, `.output/`, `.tanstack/`, `src/routeTree.gen.ts`) |
 
 ### `base.js` (everyone gets this)
+
+`@kit/config/oxlint/base` holds every item below except the universal import boundaries, which
+`@workspace/oxlint-config/base` adds on top.
 
 - **Native plugins** `eslint`, `typescript`, `unicorn`, `oxc`, `import`, with the explicit lists in\
 `rules/typescript.js` (TypeScript files) and `rules/javascript.js` (JavaScript files).
@@ -191,7 +197,8 @@ and `accessibilityLabel`, …); and the mobile import boundaries. jsx-a11y is DO
 
 ### `nestjs.js` (apps/api)
 
-Everything from `base.js` plus `@darraghor/eslint-plugin-nestjs-typed` as the `nestjs` JS plugin\
+`@kit/config/oxlint/nestjs` (everything but the boundaries), then `@workspace/oxlint-config/nestjs` adds the
+boundaries. Everything from `base.js` plus `@darraghor/eslint-plugin-nestjs-typed` as the `nestjs` JS plugin\
 (17 rules; `nestjs/api-method-should-specify-api-response` accepts `@ZodResponse`,\
 `@ZodPaginatedResponse`, `@ZodRawResponse` and `@ZodFileResponse`, ADR 022), the NestJS\
 relaxations (`no-extraneous-class`, `no-empty-function`, `explicit-member-accessibility`,\
@@ -228,7 +235,7 @@ no relative climbs into another workspace; no deep `@workspace/shared/*` paths; 
 `@workspace/ui/internal/…` (the table engine and the parts `DataTable` and `Spreadsheet` are built\
 from are private to the kit, [ADR 097](../../adr/097-one-data-table.md); the package does not\
 export them either, and `ui-kit-contract.test.ts` scans every app and package for the import).
-- **Frontend** (Next apps, `packages/client`, `packages/ui`): no `@workspace/messaging` and no\
+- **Frontend** (Next apps, `packages/client`, `packages/ui`): no `@kit/messaging`, no `@workspace/analytics-inbox` and no\
 server-only packages (`@prisma/*`, `@nestjs/*`, `bullmq`, `ioredis`, Kafka, `pg`, `bcrypt`, …);\
 **frontend context boundaries**: another context's internals only through its public index.
 - **Backend** (`apps/api`, `apps/analytics-consumer`, `packages/messaging`): no\
@@ -290,7 +297,7 @@ Server Components and `import type` stay allowed. If a config change silently dr
 `pnpm run test` fails.
 
 They use `lintAsIf(config, { "lib/env/env.server.ts": code })` from\
-`@workspace/oxlint-config/testing`: it writes the config as JSON into a fresh temp directory with\
+`@kit/config/oxlint/testing`: it writes the config as JSON into a fresh temp directory with\
 each snippet at its relative path (override globs are rooted at the config's directory, so paths\
 match exactly as in the workspace), runs the real `oxlint` binary there with type-aware rules off,\
 and returns the reported rule ids. The snippets never touch the workspace. (A config used this way\

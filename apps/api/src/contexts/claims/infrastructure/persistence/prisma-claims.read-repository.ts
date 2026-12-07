@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { PaginatedServiceResult, RewardClaimListQuery, RewardClaimResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
+import { fetchListPage, mapListResult, toPaginatedServiceResult } from "@kit/database";
 import type { PrismaReadExecutor } from "../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import type { ClaimReadPort } from "../../application/ports/claims-read.port";
 import { buildRewardClaimListOrder, buildRewardClaimListWhere, REWARD_CLAIM_LIST_KEYSET } from "./claim-list-queries";

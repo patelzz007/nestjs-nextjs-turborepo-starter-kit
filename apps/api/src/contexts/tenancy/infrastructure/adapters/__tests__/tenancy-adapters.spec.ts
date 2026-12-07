@@ -18,7 +18,8 @@ import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-en
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import type { MerchantAccessTarget } from "../../../../../platform/application/ports/authorization.port";
 import { RequestContextService } from "../../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../platform/infrastructure/logging/logs.module";
 import type { AccessControlPort, AccessDecision, AccessRequest } from "../../../../authorization/public-api";
 import type { EmailRequestTransactionalPort } from "../../../../notifications/public-api";
 import type { KybUploadRequest } from "../../../application/ports/kyb-files.port";
@@ -446,7 +447,7 @@ describe("tenant emails", () => {
 	}
 
 	it("requests the team and merchant invites, warning without the token when one is refused", async () => {
-		const logs = new LogService(new RequestContextService());
+		const logs = new LogService(requestLogFieldsSource(new RequestContextService()));
 		const warn = vi.spyOn(logs, "warn").mockImplementation((): void => undefined);
 		const port = requests(refused, { ok: false, reason: "invalid-props", detail: "bad to" });
 		const emails = new TransactionTenantEmails(port, config, logs);

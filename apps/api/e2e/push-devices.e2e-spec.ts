@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, PushDeviceResponseSchema } from "@workspace/shared";
 import { randomBytes } from "node:crypto";
 import { Pool } from "pg";
@@ -42,8 +43,8 @@ describe("Push devices: the Firebase Installation ID (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		await grantSeedUsersFullSession(pool, ["alice.johnson@example.com"]);
-		customer = await login(app, "alice.johnson@example.com", "Alice@123");
+		await grantSeedUsersFullSession(pool, [DEMO_CUSTOMERS.alice.email]);
+		customer = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {

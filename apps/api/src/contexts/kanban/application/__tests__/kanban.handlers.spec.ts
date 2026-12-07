@@ -13,7 +13,7 @@ import { FixedClock } from "../../../../platform/application/__tests__/fixed-clo
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { BindableFile } from "../../../files/public-api";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import {
 	KanbanAttachmentFileInvalidError,
 	KanbanAttachmentLimitReachedError,

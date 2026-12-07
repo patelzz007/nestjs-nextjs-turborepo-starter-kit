@@ -3,7 +3,7 @@ import { DEFAULT_SALE_CURRENCY } from "@workspace/shared";
 import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 export interface SeedCheckoutInput {
 	/** Stable key → deterministic sale / redemption / audit ids and idempotency key. */
@@ -26,7 +26,7 @@ export interface SeedCheckoutInput {
  * duplicates or deletes audit history.
  */
 export async function seedCheckout(input: SeedCheckoutInput): Promise<string> {
-	const saleId = deterministicUuid("reward-seed-sale", input.key);
+	const saleId = uuid.uuidFor("reward-seed-sale", input.key);
 	const sale = await prisma.rewardSale.create({
 		data: {
 			id: saleId,
@@ -37,14 +37,14 @@ export async function seedCheckout(input: SeedCheckoutInput): Promise<string> {
 			apiKeyId: input.apiKeyId,
 			billTotalMinor: input.billTotalMinor,
 			currency: DEFAULT_SALE_CURRENCY,
-			idempotencyKey: deterministicUuid("reward-seed-checkout-key", input.key),
+			idempotencyKey: uuid.uuidFor("reward-seed-checkout-key", input.key),
 			requestHash: sha256Hex(`seed-checkout:${input.key}`),
 			paidAt: input.paidAt,
 		},
 	});
 	await prisma.rewardRedemption.create({
 		data: {
-			id: deterministicUuid("reward-seed-redemption", input.key),
+			id: uuid.uuidFor("reward-seed-redemption", input.key),
 			claimId: input.claimId,
 			tenantId: input.tenantId,
 			locationId: input.locationId,
@@ -66,7 +66,7 @@ export async function seedCheckout(input: SeedCheckoutInput): Promise<string> {
 		billTotalMinor: input.billTotalMinor,
 		currency: DEFAULT_SALE_CURRENCY,
 	};
-	const auditId = deterministicUuid("reward-seed-audit-checkout", input.key);
+	const auditId = uuid.uuidFor("reward-seed-audit-checkout", input.key);
 	// Append-only (no UPDATE policy on RewardAuditLog): a reseed keeps the row as first written.
 	await prisma.rewardAuditLog.upsert({
 		where: { id: auditId },

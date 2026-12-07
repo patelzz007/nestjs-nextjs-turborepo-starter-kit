@@ -36,8 +36,22 @@ export const IMAGE_RESIZE_FENCE_LANGUAGE = "image-resize";
 /** The `aspect` value that lets a resizable image's sides change independently. */
 export const FREE_ASPECT = "free";
 
-/** A media fence the build cannot turn into its component. */
+/**
+ * A media fence the build cannot turn into its component.
+ *
+ * **How to use:** thrown by the parsers below; fix the fence the message names.
+ * **Where to use:** the media-embed plugin (it fails the build).
+ * **Design:** a named error whose message quotes the fence kind.
+ */
 export class MediaEmbedSyntaxError extends Error {
+	/**
+	 * @param fence the fence language (`carousel`, `image-resize`)
+	 * @param message what is wrong with it
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message starts with the fence, as the author wrote it.
+	 */
 	public constructor(fence: string, message: string) {
 		super(`\`\`\`${fence} fence: ${message}`);
 		this.name = "MediaEmbedSyntaxError";
@@ -48,7 +62,14 @@ const IMAGE_LINE_PATTERN = /^!\[(?<alt>[^\]]*)\]\((?<url>[^)\s]+)\)$/;
 const RATIO_PATTERN = /^(?<width>\d+(?:\.\d+)?)(?:\/(?<height>\d+(?:\.\d+)?))?$/;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 
-/** The images a fence body lists, one `![alt](url)` per non-blank line. */
+/**
+ * The images a fence body lists, one `![alt](url)` per non-blank line; throws {@link MediaEmbedSyntaxError} naming
+ * the first line that is not an image.
+ *
+ * **How to use:** `parseFenceImages("carousel", node.value)`.
+ * **Where to use:** the carousel and image-resize payload builders.
+ * **Design:** a strict parser (a typo fails the build instead of a broken page).
+ */
 export function parseFenceImages(fence: string, body: string): DocsImage[] {
 	const images: DocsImage[] = [];
 	for (const [lineIndex, rawLine] of body.split("\n").entries()) {
@@ -67,7 +88,13 @@ export function parseFenceImages(fence: string, body: string): DocsImage[] {
 	return images;
 }
 
-/** `16/9` or `1.5` → the width ÷ height it names. */
+/**
+ * `16/9` or `1.5` → the width ÷ height it names; throws for anything else (or a zero side).
+ *
+ * **How to use:** `parseRatio("carousel", 'ratio attribute value')`.
+ * **Where to use:** {@link carouselPayload}.
+ * **Design:** a strict parser with named groups.
+ */
 export function parseRatio(fence: string, text: string): number {
 	const match = RATIO_PATTERN.exec(text.trim());
 	const width = Number(match?.groups?.width);
@@ -78,6 +105,11 @@ export function parseRatio(fence: string, text: string): number {
 	return width / height;
 }
 
+/**
+ * A required whole-pixel side attribute (`width="480"`); throws when missing or not a whole number.
+ *
+ * **Design:** strict parser shared by both sides (DRY).
+ */
 function parseSide(fence: string, name: string, meta: string): number {
 	const text = parseFenceAttribute(meta, name);
 	if (text === null || !WHOLE_NUMBER_PATTERN.test(text)) {
@@ -86,7 +118,13 @@ function parseSide(fence: string, name: string, meta: string): number {
 	return Number(text);
 }
 
-/** A ```` ```carousel ```` fence's island. */
+/**
+ * A ```` ```carousel ```` fence's island: its images and ratio (the cover ratio by default).
+ *
+ * **How to use:** `renderMediaIsland(carouselPayload(node.value, node.meta ?? ""))`.
+ * **Where to use:** {@link remarkMediaEmbeds}; tests.
+ * **Design:** parse, then validate with the component's own props schema (rules/28).
+ */
 export function carouselPayload(body: string, meta: string): MediaIslandPayload {
 	const ratio = parseFenceAttribute(meta, "ratio");
 	const props = DocsCarouselPropsSchema.parse({
@@ -96,7 +134,14 @@ export function carouselPayload(body: string, meta: string): MediaIslandPayload 
 	return { kind: "carousel", props };
 }
 
-/** An ```` ```image-resize ```` fence's island. */
+/**
+ * An ```` ```image-resize ```` fence's island: exactly one image, its starting size, and a locked ratio unless
+ * `aspect="free"`.
+ *
+ * **How to use:** `renderMediaIsland(imageResizePayload(node.value, node.meta ?? ""))`.
+ * **Where to use:** {@link remarkMediaEmbeds}; tests.
+ * **Design:** parse, then validate with the component's props schema.
+ */
 export function imageResizePayload(body: string, meta: string): MediaIslandPayload {
 	const [image, ...extra] = parseFenceImages(IMAGE_RESIZE_FENCE_LANGUAGE, body);
 	if (image === undefined || extra.length > 0) {
@@ -113,7 +158,13 @@ export function imageResizePayload(body: string, meta: string): MediaIslandPaylo
 	return { kind: "image-resize", props };
 }
 
-/** Replaces every media fence with its island (before `rehypeCodeBlock`, so it is never highlighted as code). */
+/**
+ * Replaces every media fence with its island (before `rehypeCodeBlock`, so it is never highlighted as code).
+ *
+ * **How to use:** `.use(remarkMediaEmbeds)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin dispatching on the fence language (OCP: a new embed is a new payload builder).
+ */
 export function remarkMediaEmbeds(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "code", (node: Code, index, parent) => {

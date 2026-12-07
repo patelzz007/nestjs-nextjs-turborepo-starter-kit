@@ -493,10 +493,11 @@ See section 19, piece 2.
 
 - **Layout as built.** `src/` holds `index.ts`, `config.ts` (`createApiClientContext`, the zod\
 config schema, `InvalidApiClientConfigError`), `transport.ts`,\
-`token-provider.ts`, `request.ts`, `router.ts`, `refresh.ts` (cooldown, single flight, body-token\
-refresh), `errors.ts` (`ApiError`, `UpgradeRequiredError`), `http.ts` (URL and header building),\
-`response-contract.ts`, `body-token-contract.ts`, `transient-failure-breaker.ts`, and\
-`react/hooks.ts`. A third entry, `./testing` (fetch stubs and `MemoryTokenProvider`), is for test\
+`token-provider.ts`, `request.ts`, `router.ts`, `refresh.ts` (the body-token refresh request),\
+`errors.ts` (`ApiError`, `UpgradeRequiredError`), `http.ts` (URL and header building),\
+`body-token-contract.ts`, and `react/hooks.ts`. The product-free engine it builds on — the refresh\
+cooldown and single flight, the transient-failure breaker, the token store port and response contract\
+parsing — is `@kit/api-client` (`packages/api-client-kit`). A third entry, `./testing` (fetch stubs and `MemoryTokenProvider`), is for test\
 suites only.
 - **Query keys live in the core, not in** **`react/query-keys.ts`****.** The one key factory every client\
 uses was already the router itself (`defineQuery`'s scope → `def.queryKey(input)` /\

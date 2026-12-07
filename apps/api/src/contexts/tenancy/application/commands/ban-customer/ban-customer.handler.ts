@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY, type TenantCustomerBanResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../../platform/application/ports/authorization.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { CustomerBan } from "../../../domain/aggregates/customer-ban.aggregate";

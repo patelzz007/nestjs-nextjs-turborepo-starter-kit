@@ -56,7 +56,7 @@ request had.
 | Field | Filled by | When |
 | --- | --- | --- |
 | `correlationId`, `traceId` (= correlation id until W3C trace context is propagated) | `RequestContextMiddleware` | request start (first middleware, before every guard) |
-| `ip` (Fastify `request.ip` semantics: the TCP peer; `X-Forwarded-For` only through proxies listed in `TRUST_PROXY`, read right to left — `common/http/client-ip.ts`), `userAgent` (≤ 512 chars) | `RequestContextMiddleware` | request start |
+| `ip` (Fastify `request.ip` semantics: the TCP peer; `X-Forwarded-For` only through proxies listed in `TRUST_PROXY`, read right to left — `@kit/http/request-info`'s `resolveClientIp`), `userAgent` (≤ 512 chars) | `RequestContextMiddleware` | request start |
 | `principal.userId`, `principal.impersonatorId` (the real super-admin behind an impersonation token) | `AuthGuard`, `RefreshTokenGuard` | after authentication |
 | `tenant.organizationId` / `storeId` / `locationId` — **server-verified ids only** | `AuthorizationGuard` | after tenant resolution |
 
@@ -64,7 +64,7 @@ request had.
 phase publishes a new snapshot that everything downstream sees; a snapshot\
 already read never changes.
 - **One correlation id per request**, decided once by `correlationIdFor(raw)`\
-(`common/context/correlation-id.ts`): the incoming `X-Correlation-Id` /\
+(`common/context/correlation-id.ts`, since plan A-16 `@kit/core/node`): the incoming `X-Correlation-Id` /\
 `X-Request-Id` when it passes `CorrelationIdSchema` (1–64 chars of\
 `[A-Za-z0-9._:-]`), otherwise a generated nanoid. It is memoized per raw\
 request, so Fastify's `genReqId` (→ `request.id`, pino's `correlationId`\
@@ -115,7 +115,9 @@ generated one (visible in `X-Correlation-Id`).
 - Outside a request (boot, cron, BullMQ workers, the Kafka consumer) the\
 context is `undefined`; enrichment calls are no-ops and log lines carry no\
 request fields. Background work keeps using `runWithSystemRlsContext`.
-- Tests: `common/context/*.spec.ts`, `common/middleware/request-context.middleware.spec.ts`\
+- Tests: `platform/infrastructure/context/__tests__/*.spec.ts`,\
+`platform/presentation/http/middleware/__tests__/request-context.middleware.spec.ts` (the start step itself is\
+`@kit/http/request-info`'s `RequestStartMiddleware`, unit-tested in the kit)\
 (Fastify integration incl. POST bodies), `modules/auth/guards/__tests__/auth-guards-request-context.spec.ts`,\
 the authorization-guard and RLS-interceptor specs, `logs.service.spec.ts`,\
 `global-exception.filter.spec.ts` and `e2e/app.e2e-spec.ts`.

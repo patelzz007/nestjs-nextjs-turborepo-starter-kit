@@ -1,17 +1,19 @@
 import { Readable } from "node:stream";
 
-import type {
-	CustomerTier,
-	AdminPendingRewardListQuery,
-	AdminRewardImageDownloadResponse,
-	MerchantRewardListQuery,
-	MerchantRewardSummary,
-	PaginatedServiceResult,
-	RewardClaimCheckoutStatus,
-	RewardListQuery,
-	RewardResponse,
+import {
+	type CustomerTier,
+	type AdminPendingRewardListQuery,
+	type AdminRewardImageDownloadResponse,
+	type MerchantRewardListQuery,
+	type MerchantRewardSummary,
+	type PaginatedServiceResult,
+	type RewardClaimCheckoutStatus,
+	type RewardListQuery,
+	type RewardResponse,
+	epochMs,
+	MerchantRewardSummarySchema,
+	RewardStatusSchema,
 } from "@workspace/shared";
-import { epochMs, MerchantRewardSummarySchema, RewardStatusSchema } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { FakeCustomerTierAccess } from "../../../../platform/application/__tests__/fake-customer-tier-access";
@@ -20,7 +22,7 @@ import type { CustomerTierAccess } from "../../../../platform/domain/customer-ti
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError, ConflictError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError, ConflictError } from "@kit/core";
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
 import { AuthorizationDeniedError } from "../../../../platform/domain/errors/authorization-denied.error";
 import {

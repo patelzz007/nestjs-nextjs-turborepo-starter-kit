@@ -7,7 +7,8 @@ import { RequestContextService } from "../../../../platform/infrastructure/conte
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { AUTH_MEMBERSHIP_LOOKUP_OPERATION, SUPPORT_ACCESS_VERIFY_OPERATION } from "../../../../platform/application/shared-system-operations";
-import { SERVED_TENANT_POLICY, type ServedTenantPolicy } from "../../../../platform/application/tenancy/served-tenant.port";
+import type { ServedTenantPolicy } from "@kit/tenancy";
+import { SERVED_TENANT_POLICY } from "../../../../platform/application/tenancy/served-tenant.port";
 
 /** Tenant ids requested by a client (header, route, body) — never trusted as-is. */
 export interface RequestedTenant {

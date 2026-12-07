@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SystemCommandAuditEntrySchema, type SystemCommandAuditEntry } from "../../../application/ports/command-audit.port";
+import { SystemCommandAuditEntrySchema, type SystemCommandAuditEntry } from "@kit/core";
 import { systemCommandAuditEntry, systemCommandRowOrigin, SYSTEM_COMMAND_FAILURE_STATUS } from "../system-command-audit";
 
 function commandEntry(overrides: Partial<SystemCommandAuditEntry> = {}): SystemCommandAuditEntry {

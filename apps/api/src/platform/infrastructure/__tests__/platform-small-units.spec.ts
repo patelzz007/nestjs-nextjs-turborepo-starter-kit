@@ -7,21 +7,17 @@ import { RecordingPrisma } from "../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../e2e/support/test-api-env";
 import type { TenantSource } from "../../application/tenancy/tenant-source.port";
 import { auditErrorDetail } from "../audit/audit-error-detail";
-import { createAppCache } from "../cache/app-cache.module";
-import { GcmCacheCipher } from "../cache/cache-cipher";
-import { CacheInvalidationBus } from "../cache/cache-invalidation-bus";
+import { createAppCache, createCacheHealthIndicator, createCacheInvalidationBus } from "../cache/app-cache.module";
 import { opensslRandBase64OneLine } from "../crypto/openssl-rand-base64";
 import { RewardCodeHasher, RewardCodeHashKeyRingEmptyError } from "../crypto/reward-code-hasher";
-import { gcmDecrypt, gcmEncrypt, GcmEnvelopeError } from "../encryption/aes-256-gcm";
+import { gcmDecrypt, gcmEncrypt, GcmEnvelopeError } from "@kit/encryption";
 import { createTenantKeyManagement } from "../encryption/kms/tenant-key-management.factory";
-import { readEdgeLocation } from "../http/edge-location";
-import { parseUserAgent } from "../http/user-agent";
 import { IdempotencyLedgerService } from "../idempotency/idempotency-ledger.service";
 import { IdempotencyRecordRepository } from "../idempotency/idempotency-record.repository";
 import { idempotencyRetentionModule } from "../idempotency/idempotency.module";
 import { IdempotencyRetentionIntervalModule } from "../idempotency/idempotency-retention-interval.module";
 import { IdempotencyRetentionQueueModule } from "../idempotency/idempotency-retention-queue.module";
-import { IdempotencyRequestInProgressError } from "../idempotency/idempotency.errors";
+import { IdempotencyRequestInProgressError } from "@kit/idempotency";
 import { InMemoryIdempotencyKeyLocks } from "../idempotency/__tests__/fakes/in-memory-idempotency-key-locks";
 import { GracefulShutdownService } from "../lifecycle/graceful-shutdown.service";
 import { appMessagingModule } from "../messaging/app-messaging.module";
@@ -63,7 +59,6 @@ describe("auditErrorDetail", () => {
 
 describe("the key rings", () => {
 	it("refuse to start without a key", () => {
-		expect(() => new GcmCacheCipher({})).toThrow("CACHE_ENCRYPTION_KEYS has no key for its highest version");
 		expect(() => new RewardCodeHasher({}).hash("ABC123")).toThrow(RewardCodeHashKeyRingEmptyError);
 	});
 
@@ -95,13 +90,6 @@ describe("the key rings", () => {
 		});
 
 		expect(warn).toHaveBeenCalledTimes(1);
-	});
-});
-
-describe("request facts", () => {
-	it("reads an unknown Windows version as written, and an edge location header of only spaces as none", () => {
-		expect(parseUserAgent("Mozilla/5.0 (Windows NT 99.1) Firefox/115.0").osVersion).toBe("99.1");
-		expect(readEdgeLocation({ "cf-ipcountry": "MY", "cf-ipcity": "   " })).toMatchObject({ country: "MY", city: undefined });
 	});
 });
 
@@ -151,10 +139,13 @@ describe("the platform wiring functions", () => {
 		expect(selectTenantSource({ mode: "multi" }, fixed, route)).toBe(route);
 	});
 
-	it("builds the cache in process without Redis, encrypted when a key ring is set", () => {
-		const bus = new CacheInvalidationBus(createTestTypedConfig(), null);
+	it("builds the cache in process without Redis, encrypted when a key ring is set, with its bus and health probe", async () => {
+		const config = createTestTypedConfig({ CACHE_ENCRYPTION_KEYS: JSON.stringify({ 1: CACHE_KEY }) });
+		const bus = createCacheInvalidationBus(config, null);
+		const cache = createAppCache(config, null, bus);
 
-		expect(createAppCache(createTestTypedConfig({ CACHE_ENCRYPTION_KEYS: JSON.stringify({ 1: CACHE_KEY }) }), null, bus)).toBeDefined();
+		expect(cache.isCircuitOpen()).toBe(false);
+		await expect(createCacheHealthIndicator(cache, config).getReport()).resolves.toMatchObject({ alertPercent: config.caches.memoryAlertPercent, redisPolicy: null });
 	});
 
 	it("logs the shutdown signal when there is one", () => {

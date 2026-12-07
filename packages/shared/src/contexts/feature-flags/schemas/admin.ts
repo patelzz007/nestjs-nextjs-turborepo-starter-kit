@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
 import { ConfigResultSchema, DecisionSourceSchema, DecisionTraceStepSchema, FlagResultSchema, SubjectContextSchema } from "./bundle";
 import { DeploymentEnvironmentSchema } from "./conditions";
 import { DynamicConfigKeySchema } from "./dynamic-configs";

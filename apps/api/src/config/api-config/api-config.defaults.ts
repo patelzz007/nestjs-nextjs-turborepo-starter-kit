@@ -84,6 +84,10 @@ export const DEFAULT_ACCESS_TOKEN_STATE_CACHE_TTL_MS = 30 * MS_PER_SECOND;
 export const DEFAULT_CACHE_MAX_ENTRIES = 10_000;
 export const DEFAULT_ACCESS_TOKEN_STATE_CACHE_MAX_ENTRIES = 50_000;
 export const DEFAULT_SECURITY_COUNTER_MAX_KEYS = 50_000;
+/** The phone app's deep-link scheme when `SOCIAL_SIGN_IN_MOBILE_SCHEMES` is unset (the app's own `MOBILE_SCHEME` default). */
+export const DEFAULT_MOBILE_SCHEME = "starter";
+/** Expo Go's scheme: a phone sign-in in development returns to it (never in production, `checkSocialSignInRules`). */
+export const EXPO_GO_SCHEME = "exp";
 /** SMS goes only to these calling codes unless `SMS_ALLOWED_COUNTRIES` says otherwise (Malaysia). */
 export const DEFAULT_SMS_ALLOWED_COUNTRIES: readonly string[] = ["60"];
 /** SMS per destination per day, and per tenant per day (ADR 070 caps against SMS pumping). */

@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { SystemOperationName } from "../../../platform/application/system-operation-names";
 
 /** Read the bypass-only `AuditLog` table for the admin audit viewer (system-operation.registry.ts). */

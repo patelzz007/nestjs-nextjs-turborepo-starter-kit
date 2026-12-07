@@ -5,7 +5,7 @@ import type { SensitiveReadRecorder } from "../../application/ports/audit-read-s
 import { AuditContextMissingError, AuditLogWriteError } from "../../../../platform/infrastructure/audit/audit-log.errors";
 import type { AuditLogWriter } from "../../../../platform/infrastructure/audit/audit-log.repository";
 import type { AuditTrailService } from "../../../../platform/infrastructure/audit/audit-trail.service";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * Writes the current request's ONE audit row — the sensitive-read summary in place of the

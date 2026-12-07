@@ -164,6 +164,7 @@ export const RECEIVED_WEBHOOK_PROVIDER_LABELS: Readonly<Record<ReceivedWebhookPr
 	RESEND: "Resend",
 	BILLPLZ: "Billplz",
 	CHIP: "CHIP",
+	HITPAY: "HitPay",
 	FAKE_PAYMENTS: "Fake payment gateway",
 	TWILIO: "Twilio",
 	NOTION: "Notion",

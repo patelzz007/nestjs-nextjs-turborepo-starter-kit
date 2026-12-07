@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common";
 import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { CLAIM_EXPIRY_BATCH_SIZE } from "../../domain/value-objects/claim-rules.value-object";
 import type { ClaimsScope } from "../claims-scope";

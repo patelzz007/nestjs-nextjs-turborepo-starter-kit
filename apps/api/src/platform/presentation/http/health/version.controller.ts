@@ -12,7 +12,7 @@ import {
 	type DeprecatedApiVersion,
 } from "@workspace/shared";
 
-import { ZodRawResponse } from "../validation/decorators/zod-response.decorators";
+import { ZodRawResponse } from "@kit/http";
 import { Public } from "../security/decorators/public.decorator";
 
 /**

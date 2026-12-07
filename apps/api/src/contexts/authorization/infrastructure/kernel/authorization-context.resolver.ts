@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
-import { rejectMachineTenantSelector } from "../../../../platform/infrastructure/tenancy/machine-tenant-selector";
+import { rejectMachineTenantSelector } from "@kit/tenancy";
 import { TENANT_SOURCE, type TenantSource } from "../../../../platform/application/tenancy/tenant-source.port";
 import { hasApiKeyAuthOnRequest } from "../../../../platform/presentation/http/security/api-keys/api-key-request";
 import type { AuthenticatedUser } from "../../../../types/authenticated-user";

@@ -1,13 +1,13 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { listUnsubscribeHeaders } from "@kit/email";
 import { CaughtValueSchema, type CaughtValue, type EmailRenderContext } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { LogService } from "../../../../platform/infrastructure/logging/logs.service";
-import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
-import { rejectAfter } from "../../../../platform/infrastructure/utils/promise-timeout";
+import { LogService } from "@kit/logging";
+import { readCaughtErrorMessage, rejectAfter } from "@kit/core";
 import { EmailDeliveryFailure, type EmailDeliveryPort, type EmailDeliveryReceipt } from "../../application/ports/email-delivery.port";
 import { EMAIL_RENDER_CONTEXT } from "../../application/ports/notifications.tokens";
-import type { BaseEmailProps, BaseEmailTemplate, EmailAttachmentSource, EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
+import type { BaseEmailProps, BaseEmailTemplate, EmailAttachmentSource } from "../../domain/templates/base/base-email-template";
 import { maskEmail } from "./mask-email";
 import { EmailTransport, EmailTransportError, type OutboundEmailAttachment } from "./transports/email-transport";
 
@@ -19,6 +19,14 @@ class EmailTimeoutError extends Error {
 	}
 }
 
+/** RFC 8058 one-click unsubscribe headers (`@kit/email`): the mail client POSTs `List-Unsubscribe=One-Click` to the URL. */
+export { listUnsubscribeHeaders };
+
+/** Mail servers refuse messages near 25 MB, and base64 adds a third to a file's size. */
+const EMAIL_ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
+/** What a file is called when its server does not say. */
+const DEFAULT_ATTACHMENT_TYPE = "application/octet-stream";
+
 /**
  * One provider call through the transport `EMAIL_PROVIDER` selects (Resend, or
  * a local Mailpit). Owns everything about the call itself: the `EMAIL_TEST_TO`
@@ -27,17 +35,6 @@ class EmailTimeoutError extends Error {
  * (Resend uses it as its idempotency key), so a retry after a timeout — by the
  * queue or the inline loop — can never send twice to a real recipient.
  */
-/** RFC 8058 one-click unsubscribe: the mail client POSTs `List-Unsubscribe=One-Click` to the URL. */
-/** RFC 8058: the one-click endpoint the mail client POSTs to (never the web page a person opens). */
-export function listUnsubscribeHeaders(links: EmailUnsubscribeLinks | null): Readonly<Record<string, string>> {
-	return links === null ? {} : { "List-Unsubscribe": `<${links.oneClickUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
-}
-
-/** Mail servers refuse messages near 25 MB, and base64 adds a third to a file's size. */
-const EMAIL_ATTACHMENT_MAX_BYTES = 15 * 1024 * 1024;
-/** What a file is called when its server does not say. */
-const DEFAULT_ATTACHMENT_TYPE = "application/octet-stream";
-
 @Injectable()
 export class EmailDeliveryAdapter implements EmailDeliveryPort {
 	public constructor(

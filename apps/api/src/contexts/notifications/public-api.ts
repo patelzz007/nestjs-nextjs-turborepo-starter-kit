@@ -52,6 +52,7 @@ export { EMAIL_TEMPLATE_REGISTRY, buildEmailPreviewFromTemplate, type EmailTempl
 export { AccountLockedEmailTemplate } from "./domain/templates/account-locked-email.template";
 export { AdminAlertEmailTemplate } from "./domain/templates/admin-alert-email.template";
 export { LoginVerificationEmailTemplate } from "./domain/templates/login-verification-email.template";
+export { MagicLinkEmailTemplate } from "./domain/templates/magic-link-email.template";
 export { MerchantInviteEmailTemplate } from "./domain/templates/merchant-invite-email.template";
 export { PasswordChangedEmailTemplate } from "./domain/templates/password-changed-email.template";
 export { PasswordResetEmailTemplate } from "./domain/templates/password-reset-email.template";

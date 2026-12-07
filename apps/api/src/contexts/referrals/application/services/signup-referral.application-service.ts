@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AuthClientTypeSchema } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { evaluateSignupReferralCode } from "../../domain/policies/signup-referral-code-validity.policy";
 import { normalizeSignupReferralCodeInput } from "../../domain/value-objects/signup-referral-code.value-object";
 import { SignupReferralCodeError, SignupReferralCodeNotAcceptedError } from "../errors/signup-referral.errors";

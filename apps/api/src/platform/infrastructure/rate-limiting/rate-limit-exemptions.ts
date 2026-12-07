@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import type { RateLimitExemptionEntry, RateLimitExemptionListPort } from "../../application/ports/rate-limit-insights.port";
 import { TypedConfigService } from "../../../config/typed-config.service";
-import { clientIpThrottleTracker } from "../http/client-ip";
+import { clientIpThrottleTracker } from "../http/throttle-trackers";
 import { LOAD_TEST_KEY_HEADER, LoadTestTrafficKeys } from "../throttling/load-test-traffic-keys";
 
 /** One non-empty header value (a repeated header arrives as a list, and is ignored). */

@@ -8,7 +8,7 @@
 import { LOAD_TEST_ABORT_CPU_PERCENT, type EpochMs, type LoadTestOutcome, type LoadTestPoint, type LoadTestProgress } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { autoAbortReason, loadTestPassed } from "../../domain/policies/load-test.policy";
 import { loadTestStopKey } from "../commands/load-tests/load-test.handlers";

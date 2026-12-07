@@ -47,8 +47,8 @@ stack traces or provider secrets to clients" — nothing enforced it.
 
 ## Decision
 
-1. **One envelope**, defined once as a zod schema in `@workspace/shared`\
-(`ApiErrorResponseSchema`, `packages/shared/src/schemas/api/api-error.ts`):\
+1. **One envelope**, defined once as a zod schema in `@kit/core/contracts`, re-exported by `@workspace/shared`\
+(`ApiErrorResponseSchema`, `packages/core/src/contracts/api-error.ts`; moved from `packages/shared` on 2026-12-03, ADR 099):\
 `{ success: false, error: { code, message, details? }, meta: { correlationId, timestamp } }`.\
 `meta` reuses the success envelope's `ApiResponseMetaSchema`, so both shapes share\
 `success` + `meta`. `code` is an open `SCREAMING_SNAKE_CASE` string (modules own domain codes);\

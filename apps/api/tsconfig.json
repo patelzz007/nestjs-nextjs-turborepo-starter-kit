@@ -6,7 +6,7 @@
 	// It is the program editors, oxlint's type-aware rules (oxlint-tsgolint reads the nearest
 	// tsconfig.json) and the second `typecheck` pass see. The production program — src/
 	// without specs and without the vitest globals — is tsconfig.typecheck.json.
-	"extends": "@workspace/typescript-config/nestjs.json",
+	"extends": "@kit/config/tsconfig/nestjs.json",
 	"compilerOptions": {
 		"noEmit": true,
 		// The Vitest configs import their helpers with the `.ts` extension, as Vite's native config loader requires.
@@ -18,8 +18,8 @@
 		// Resolve @workspace/* TYPES to their TypeScript source (the packages'
 		// `development` export condition), never to a dist/ build that may be
 		// missing or stale — packages/tooling/src/repo-guards/__tests__/tsconfig-conditions.test.ts
-		// enforces this for every workspace tsconfig. Runtime still loads dist:
-		// rspack leaves workspace packages external.
+		// enforces this for every workspace tsconfig. At runtime the dev bundle compiles them from source
+		// too (rspack.config.mjs, the same condition); only the production build loads their dist/.
 		"customConditions": ["development"]
 	},
 	"include": [

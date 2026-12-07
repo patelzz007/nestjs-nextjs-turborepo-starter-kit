@@ -25,8 +25,7 @@ import { RequirePermission } from "../../../../platform/presentation/http/securi
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { SkipAuthThrottle } from "../../../../platform/presentation/http/security/decorators/skip-auth-throttle.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParam } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParam, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CreatePermissionCommand } from "../../application/commands/create-permission/create-permission.command";
 import { GrantUserPermissionCommand } from "../../application/commands/grant-user-permission/grant-user-permission.command";
 import { RemovePermissionCommand } from "../../application/commands/remove-permission/remove-permission.command";

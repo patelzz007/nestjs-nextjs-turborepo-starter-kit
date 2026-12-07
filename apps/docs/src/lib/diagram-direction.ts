@@ -25,12 +25,20 @@ export interface DirectionMismatch {
 	readonly shown: string;
 }
 
-/** The same chart, written to run `direction`. */
+/**
+ * The same chart, written to run `direction`.
+ *
+ * **Design:** pure; a named-group replacement keeps the author's keyword (`flowchart` or `graph`).
+ */
 function runningAs(source: string, direction: string): string {
-	return source.replace(DIRECTION_PATTERN, (_match, keyword: string) => `${keyword} ${direction}`);
+	return source.replace(DIRECTION_PATTERN, `$<keyword> ${direction}`);
 }
 
-/** The chart laid out at the desktop column width: as the site does with `options`, exactly as written without. */
+/**
+ * The chart laid out at the desktop column width: as the site does with `options`, exactly as written without.
+ *
+ * **Design:** the site's own renderer and width, so the check matches what readers see.
+ */
 function layout(source: string, options: RenderOptions = {}): string {
 	return render(source, { maxWidth: DIAGRAM_CANVAS_WIDTH_PX, idPrefix: "check", ...options }).svg;
 }
@@ -39,6 +47,10 @@ function layout(source: string, options: RenderOptions = {}): string {
  * How the site shows a flowchart, when that is not how it is written; null when they agree, or when the source is not
  * a flowchart with a direction. Text is measured with pele's built-in font metrics, which follow the site's fonts
  * closely enough for this: the decision is about a whole chart being too wide, not about a pixel.
+ *
+ * **How to use:** `directionMismatch(source)`.
+ * **Where to use:** the docs test that checks every page.
+ * **Design:** compares rendered layouts, not rules about width (no second implementation of the layout).
  */
 export function directionMismatch(source: string): DirectionMismatch | null {
 	const chart = source.trimStart();
@@ -53,7 +65,13 @@ export function directionMismatch(source: string): DirectionMismatch | null {
 	return { written, shown: DIRECTIONS_TO_SUGGEST.find((direction) => shown === layout(runningAs(chart, direction))) ?? ANOTHER_LAYOUT };
 }
 
-/** The mermaid sources of a Markdown page, in order. */
+/**
+ * The mermaid sources of a Markdown page, in order.
+ *
+ * **How to use:** `mermaidSources(markdown)`.
+ * **Where to use:** the diagram-direction test.
+ * **Design:** pure; groups parsed with Zod.
+ */
 export function mermaidSources(markdown: string): readonly string[] {
 	return [...markdown.matchAll(MERMAID_FENCE_PATTERN)].map((match) => MermaidFenceGroupsSchema.parse(match.groups).source);
 }

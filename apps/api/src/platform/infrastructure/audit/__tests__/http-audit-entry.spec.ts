@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { captureFastifyRequest } from "../../../../../e2e/support/fastify-request";
 import type { RequestContext, RequestPrincipal } from "../../context/request-context";
-import { REDACTED } from "../../nest-logging/redaction";
-import { AUDIT_PAYLOAD_MAX_BYTES, PII_MASK } from "../audit-data-policy";
+import { REDACTED, AUDIT_PAYLOAD_MAX_BYTES, PII_MASK } from "@kit/audit";
 import { auditRequestHeaders, buildHttpAuditEntry, defaultSuccessStatus, isAuditedRoute, toAuditPayload, toWireJson, UNMATCHED_ENDPOINT } from "../http-audit-entry";
 
 /** Digits of a whole number far past the largest double (about 1.8e308), which becomes Infinity as a number. */

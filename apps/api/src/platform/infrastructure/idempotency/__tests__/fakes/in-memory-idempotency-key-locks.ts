@@ -1,5 +1,4 @@
-import type { IdempotencyKeyLock, IdempotencyKeyLockOutcome, IdempotencyKeyLocks } from "../../idempotency-key-locks";
-import type { IdempotencyRecordKey } from "../../idempotency-record.repository";
+import type { IdempotencyKeyLock, IdempotencyKeyLockOutcome, IdempotencyKeyLocks, IdempotencyRecordKey } from "@kit/idempotency";
 
 /** One request waiting for a key's lock. */
 interface Waiter {

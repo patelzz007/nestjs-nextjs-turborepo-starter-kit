@@ -112,22 +112,28 @@ export class ConsumerRewardsController {
 }
 ```
 
-**Client** (`packages/api-client/src/router.ts`, re-exported by `@workspace/client/lib/api/endpoints`) — a typed leaf whose query key scope is\
-declared once:
+**Client** (`packages/api-client/src/router.ts`, re-exported by `@workspace/client/lib/api/endpoints`) — built from the\
+contract: `routerFromContract(apiContract, overrides)` turns every leaf into a procedure on its own (a `GET` a query keyed by\
+its path, `/rewards/:rewardId` → `["rewards", rewardId]`; any other method a mutation; a file download left out). The\
+overrides list only what the client does differently — a cache scope that groups data on purpose, a fixed header, a\
+machine-only branch left out:
 
 ```typescript
-detail: defineQuery(apiContract.rewards.detail, { scope: ({ rewardId }: { readonly rewardId: string }): QueryKey => ["rewards", "detail", rewardId] }),
+detail: defineQuery(apiContract.rewards.detail, { scope: ({ rewardId }: { readonly rewardId: string }): ApiQueryKey => ["rewards", "detail", rewardId] }),
 ```
 
 Pages call `api.rewards.detail.useQuery({ rewardId })`; the response is parsed with the contract's\
-schema.
+schema. Every key is pinned by `packages/api-client/src/__tests__/router-query-keys.test.ts`.
 
 ## 4. Adding an endpoint
 
 1. Route in `api-routes.ts` (a plain path string; `api-routes.test.ts` checks its shape).
 2. Input and response schemas in `packages/shared/src/schemas/…` (responses are never `.strict()`).
 3. Contract leaf in `contracts/index.ts` (`singleResponse` / `paginatedResponse`).
-4. Client leaf in `endpoints.ts` (`defineQuery` with a `scope`, or `defineMutation`).
+4. Nothing in the client router unless the default is wrong: the contract leaf is already a procedure. Add an override in\
+`packages/api-client/src/router.ts` only for a query whose cache scope should group with others (`defineQuery` with a\
+`scope`), a procedure with a fixed header, or a route no app calls (`omitFromRouter`); pin a new query's key in\
+`router-query-keys.test.ts`.
 5. Controller method: `@ZodBody` / `@ZodQuery` / `@ZodListQuery` / `@ZodParams` with the contract's\
 input, exactly one response decorator, the authorization decorators. A `POST` that creates passes\
 `{ status: HttpStatus.CREATED }` to the response decorator.
@@ -366,8 +372,8 @@ JSON route has no contract, when the sent status differs from the documented one
 ### Exported artifact — `docs/generated/openapi.json`
 
 The same document is committed as `docs/generated/openapi.json`: keys sorted at every depth,\
-two-space indent, trailing newline (`serializeOpenApiArtifact`,\
-`apps/api/src/common/openapi/openapi-artifact.ts`), so it is reproducible byte for byte and every\
+two-space indent, trailing newline (`serializeOpenApiArtifact` from `@kit/http`,\
+`packages/http/src/openapi/openapi-artifact.ts`), so it is reproducible byte for byte and every\
 API change shows up as a reviewable diff. Regenerate it after changing a route, a request schema\
 or a response contract:
 

@@ -8,7 +8,7 @@ import {
 	type QueueName,
 } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { OpsQueueJobNotFoundError } from "../../domain/errors/operations.errors";
 import type { QueueAdminPort, QueueSnapshot } from "../ports/queue-admin.port";
 

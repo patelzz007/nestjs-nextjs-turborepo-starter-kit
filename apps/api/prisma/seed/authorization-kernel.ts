@@ -1,3 +1,5 @@
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
+
 import { prisma } from "./client";
 import { buildKernelSeedRows } from "./authorization-kernel-rows";
 
@@ -7,8 +9,8 @@ import { buildKernelSeedRows } from "./authorization-kernel-rows";
  * deterministic id and is upserted, so re-seeding never duplicates.
  */
 export async function seedAuthorizationKernel(users: readonly { id: string; email: string }[], roles: readonly { id: string; name: string }[]): Promise<{ acls: number }> {
-	const adminUser = users.find((u) => u.email === "admin@example.com");
-	const managerUser = users.find((u) => u.email === "manager@example.com");
+	const adminUser = users.find((u) => u.email === PLATFORM_ACCOUNTS.admin.email);
+	const managerUser = users.find((u) => u.email === PLATFORM_ACCOUNTS.manager.email);
 	const userRole = roles.find((r) => r.name === "User");
 	// The platform Manager role was retired (ADR 067); the kernel rows that named it now name Admin.
 	const managerRole = roles.find((r) => r.name === "Admin");

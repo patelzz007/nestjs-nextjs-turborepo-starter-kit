@@ -4,9 +4,9 @@
 
 import type { AclEffect, PermissionAction, PermissionResource, Prisma, ShareLevel } from "@prisma/client";
 
-import { TenantRoleCopies } from "../../src/contexts/authorization/public-api";
+import { TenantRoleCopies } from "../../src/contexts/authorization/infrastructure/access/tenant-role-copies";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { REWARD_SEED_IDS } from "./rewards";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 import { LAPSED_GRANT_HOURS_AGO, SEED_HOUR_MS, TEMPORARY_GRANT_HOURS, TEMPORARY_SHARE_HOURS } from "./tenant-access-durations";
@@ -57,7 +57,7 @@ export async function seedTenantAccess(): Promise<TenantAccessSeedSummary> {
 			permissionId: permission.id,
 			tenantId: TENANT_SEED_IDS.klTenant,
 			data: {
-				id: deterministicUuid("tenant-grant", `kl-cashier:${grant.key}`),
+				id: uuid.uuidFor("tenant-grant", `kl-cashier:${grant.key}`),
 				effect: grant.effect,
 				locationId: grant.locationId,
 				expiresAt: grant.expiresAt,
@@ -75,7 +75,7 @@ export async function seedTenantAccess(): Promise<TenantAccessSeedSummary> {
 	}
 
 	const level: ShareLevel = "EDIT";
-	const shareId = deterministicUuid("tenant-share", "kl-cashier:reward");
+	const shareId = uuid.uuidFor("tenant-share", "kl-cashier:reward");
 	const share = {
 		subjectType: "MEMBERSHIP",
 		subjectId: cashier.id,
@@ -99,5 +99,26 @@ export async function seedTenantAccess(): Promise<TenantAccessSeedSummary> {
 	} satisfies Omit<Prisma.ResourceAclUncheckedCreateInput, "id">;
 	await prisma.resourceAcl.upsert({ where: { id: shareId }, create: { id: shareId, ...share }, update: share });
 
-	return { tenantsProvisioned: tenants.length, grants: demoGrants.length, shares: 1 };
+	// A view-only share with no end date, at the other tenant (the KL cashier keeps exactly one share): the Melaka
+	// cashier may look at the Katil-only reward from the Beruang store, not change it.
+	const mlkCashier = await prisma.membership.findUniqueOrThrow({ where: { id: TENANT_SEED_IDS.mlkCashierMembership } });
+	const mlkOwner = await prisma.membership.findUniqueOrThrow({ where: { id: TENANT_SEED_IDS.mlkOwnerMembership } });
+	const viewShareId = uuid.uuidFor("tenant-share", "mlk-cashier:reward-view");
+	const viewShare = {
+		...share,
+		subjectId: mlkCashier.id,
+		membershipId: mlkCashier.id,
+		action: "VIEW",
+		level: "VIEW",
+		resourceId: REWARD_SEED_IDS.mlkRewardKatilOnly,
+		tenantId: TENANT_SEED_IDS.mlkTenant,
+		expiresAt: null,
+		assignedBy: mlkOwner.userId,
+		reason: "Answer Beruang customers' questions about the Katil-only reward",
+		createdBy: mlkOwner.userId,
+		updatedBy: mlkOwner.userId,
+	} satisfies Omit<Prisma.ResourceAclUncheckedCreateInput, "id">;
+	await prisma.resourceAcl.upsert({ where: { id: viewShareId }, create: { id: viewShareId, ...viewShare }, update: viewShare });
+
+	return { tenantsProvisioned: tenants.length, grants: demoGrants.length, shares: 2 };
 }

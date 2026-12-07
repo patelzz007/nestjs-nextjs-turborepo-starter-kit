@@ -1,4 +1,10 @@
-import type { AuthClientType, SessionSignInMethod } from "@workspace/shared";
+import {
+	SESSION_CLIENT_TYPE_LABELS,
+	SESSION_SIGN_IN_METHOD_LABELS,
+	SESSION_UNKNOWN_CLIENT_TYPE_LABEL,
+	type AuthClientType,
+	type SessionSignInMethod,
+} from "@workspace/shared";
 
 /**
  * Every string of the "Signed-in devices" section (docs/technical/mobile/mobile-app.md §8.8).
@@ -98,22 +104,10 @@ export const SIGNED_IN_DEVICES_LABELS: SignedInDevicesLabels = {
 		lastActive: "Last active",
 		expires: "Expires",
 	},
-	clientTypes: { web: "Web", merchant: "Merchant", admin: "Admin", mobile: "Mobile app" },
-	unknownClientType: "Unknown app",
-	signInMethods: {
-		PASSWORD: "Password",
-		PASSWORD_NEW_DEVICE_CODE: "Password + new-device code",
-		PASSWORD_TOTP: "Password + 2FA",
-		PASSWORD_TOTP_NEW_DEVICE_CODE: "Password + 2FA + new-device code",
-		PASSWORD_BACKUP_CODE: "Password + backup code",
-		PASSWORD_BACKUP_CODE_NEW_DEVICE_CODE: "Password + backup code + new-device code",
-		PASSWORD_PASSKEY: "Password + passkey",
-		PASSWORD_PASSKEY_NEW_DEVICE_CODE: "Password + passkey + new-device code",
-		PASSKEY: "Passkey",
-		PASSKEY_NEW_DEVICE_CODE: "Passkey + new-device code",
-		TEAM_INVITE_REGISTRATION: "Team invitation",
-		TEAM_INVITE_REGISTRATION_NEW_DEVICE_CODE: "Team invitation + new-device code",
-	},
+	// One table for web and mobile, in @workspace/shared (plan item F-04); a locale overrides these keys here.
+	clientTypes: SESSION_CLIENT_TYPE_LABELS,
+	unknownClientType: SESSION_UNKNOWN_CLIENT_TYPE_LABEL,
+	signInMethods: SESSION_SIGN_IN_METHOD_LABELS,
 	appVersion: (version: string): string => `App ${version}`,
 	platform: (browser: string | null, os: string | null): string => joinPresent([browser, os], " · "),
 };

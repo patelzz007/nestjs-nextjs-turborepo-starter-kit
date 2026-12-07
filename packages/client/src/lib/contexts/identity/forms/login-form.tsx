@@ -9,21 +9,24 @@
 //
 // The heading/subtitle/logo now live on the shared `AuthLayout` (split-screen
 // shell); this component is the form itself — email + password fields, the
-// submit button, the second-factor / email-verification steps and the
-// optional demo accounts. (No social-login buttons: there is no provider
-// integration, and a button that cannot sign anyone in is not shipped.)
+// submit button, the second-factor / email-verification steps, the passkey,
+// magic-link and social sign-ins (a social button shows only for a provider
+// the deployment configured) and the optional demo accounts.
 // ============================================
 "use client";
 
 import {
 	APP_LINKS,
 	BACKUP_CODE_LENGTH,
+	firstIssueMessage,
+	MagicLinkRequestSchema,
 	normalizeBackupCodeInput,
 	TOTP_CODE_LENGTH,
 	type ApiResponseMeta,
 	type LoginClientResponse,
 	type CaughtValue,
 	type LoginRestrictedEnrollmentClientResponse,
+	type SocialProvider,
 	type UserResponse,
 } from "@workspace/shared";
 import { Button } from "@workspace/ui/components/button";
@@ -33,7 +36,8 @@ import { Label } from "@workspace/ui/components/label";
 import { PasswordInput } from "@workspace/ui/components/password-input";
 import { PasswordStrengthMeter } from "@workspace/ui/components/password-strength-meter";
 import { Separator } from "@workspace/ui/components/separator";
-import { KeyRound } from "lucide-react";
+import { MAGIC_LINK_CODE_LENGTH } from "@kit/magic-link/contracts";
+import { KeyRound, Mail } from "lucide-react";
 import Link from "next/link";
 import { useProgressRouter } from "../../../navigation/use-progress-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
@@ -44,11 +48,17 @@ import { getEnrollmentRedirectPath } from "../edge/restricted-session";
 import { markEnrollmentMessage } from "../session/enrollment-message";
 import { useAuth } from "../index";
 import { DemoAccountButton, DemoInfoBox } from "./login-form-demo";
-import { passkeyBrowserErrorMessage } from "../passkeys/browser-passkeys";
+import { passkeyBrowserErrorMessage } from "../passkeys/passkey-browser-messages";
 import { usePasskeysSupported } from "../passkeys/use-passkeys-supported";
 import { PASSKEYS_LABELS } from "../passkeys/passkeys-labels";
 import { usePasskeySignIn, type PasskeyLoginAnswer } from "../passkeys/use-passkey-sign-in";
 import type { DemoAccount, LoginFormProps } from "./login-form-types";
+import { MAGIC_LINK_LABELS, MagicLinkStep, type MagicLinkStage } from "./magic-link-step";
+import { useMagicLinkSignIn } from "./use-magic-link-sign-in";
+import { SOCIAL_SIGN_IN_LABELS } from "./social-sign-in";
+import { SocialSignInButtons } from "./social-sign-in-buttons";
+import { useSocialSignIn, type SocialCallbackResult } from "./use-social-sign-in";
+import type { OAuthCallback } from "@kit/api-client/auth";
 
 import { passwordStrength } from "../password";
 import { catchCaught } from "../../../caught";
@@ -81,8 +91,20 @@ export function LoginForm({
 	mode = "web",
 	requireAdminAccess = mode === "admin",
 	forgotPasswordHref = APP_LINKS.auth.forgotPassword,
+	magicLinkToken,
+	socialCallback,
+	socialLinkedPath,
 }: LoginFormProps): JSX.Element {
 	const [email, setEmail] = useState(defaultEmail ?? "");
+	// The magic-link step, when chosen instead of the password: asking for the email, then waiting for the link or its code.
+	const [magicLinkStage, setMagicLinkStage] = useState<MagicLinkStage | null>(null);
+	const [magicLinkCode, setMagicLinkCode] = useState("");
+	// While the link this page was opened from is being redeemed.
+	const [isRedeemingLink, setIsRedeemingLink] = useState(magicLinkToken !== undefined);
+	// While what a social provider sent back is being finished.
+	const [isFinishingSocial, setIsFinishingSocial] = useState(socialCallback !== undefined);
+	// The provider this tab is leaving for (its button reads as in progress until the page goes).
+	const [pendingProvider, setPendingProvider] = useState<SocialProvider | null>(null);
 	const [password, setPassword] = useState("");
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -102,12 +124,14 @@ export function LoginForm({
 	// it, so keyboard and screen-reader users land where the new step starts.
 	// The first step does not grab focus on page load.
 	const codeInputRef = useRef<HTMLInputElement>(null);
-	const isCodeStep: boolean = verificationId !== null || twoFactorTempToken !== null;
+	const isCodeStep: boolean = verificationId !== null || twoFactorTempToken !== null || magicLinkStage === "sent";
 	useEffect((): void => {
 		if (isCodeStep) {
 			codeInputRef.current?.focus();
 		}
 	}, [isCodeStep, twoFactorUseBackupCode]);
+	// The first step: the password (or the magic-link email), before any code step began.
+	const isFirstStep: boolean = verificationId === null && twoFactorTempToken === null && magicLinkStage === null;
 	const { api, login: authLogin } = useAuth();
 
 	const resolvedPlaceholder: string = emailPlaceholder ?? (mode === "admin" ? "admin@example.com" : "m@example.com");
@@ -133,13 +157,16 @@ export function LoginForm({
 		setPassword(e.target.value);
 	}, []);
 
-	// Admin logins send `X-Client-Type: admin` (handled by the def's baseOptions) so the backend sets the isolated admin cookie set.
-	const loginProcedure = mode === "admin" ? api.auth.adminLogin : mode === "merchant" ? api.auth.merchantLogin : api.auth.login;
+	// The admin panel has its own sign-in endpoint (its gate); every app's `X-Client-Type` travels on every call (F-02),
+	// which is what gives each app its isolated cookie set — so merchant and web share `login`.
+	const loginProcedure = mode === "admin" ? api.auth.adminLogin : api.auth.login;
 	const loginMutation = loginProcedure.useMutation();
 	const twoFactorMutation = api.auth.loginTwoFactor.useMutation();
 	const backupCodeMutation = api.auth.loginBackupCode.useMutation();
 	const verifyLoginMutation = api.auth.verifyLogin.useMutation();
-	const passkeySignIn = usePasskeySignIn(mode);
+	const passkeySignIn = usePasskeySignIn();
+	const magicLinkSignIn = useMagicLinkSignIn();
+	const socialSignIn = useSocialSignIn();
 
 	// Live password-strength feedback while typing (#27).
 	const strength = useMemo(() => passwordStrength(password), [password]);
@@ -354,6 +381,133 @@ export function LoginForm({
 		setError(null);
 	}, []);
 
+	// The link this page was opened from signs in once, as soon as the page mounts; a refused link leaves the
+	// password form showing why, so the person can sign in another way or ask for a new link.
+	const redeemedTokenRef = useRef<string | null>(null);
+	useEffect((): void => {
+		if (magicLinkToken === undefined || redeemedTokenRef.current === magicLinkToken) {
+			return;
+		}
+		redeemedTokenRef.current = magicLinkToken;
+		void catchCaught(
+			magicLinkSignIn.redeemToken(magicLinkToken).then((answer): void => {
+				handleLoginResponse(answer);
+			}),
+			(err): void => {
+				setError(resolveAuthErrorMessage(err));
+			},
+		).finally((): void => {
+			setIsRedeemingLink(false);
+		});
+	}, [handleLoginResponse, magicLinkSignIn, magicLinkToken]);
+
+	// What a provider sent back is finished once, as soon as the page mounts: a sign-in continues as after a password, a
+	// link goes back to the settings it was started from, and a refusal leaves the password form showing why.
+	const finishedCallbackRef = useRef<OAuthCallback | null>(null);
+	useEffect((): void => {
+		if (socialCallback === undefined || finishedCallbackRef.current === socialCallback) {
+			return;
+		}
+		finishedCallbackRef.current = socialCallback;
+		void catchCaught(
+			socialSignIn.finish(socialCallback).then((result: SocialCallbackResult): void => {
+				if (result.kind === "linked") {
+					navigateAfterLogin(socialLinkedPath ?? resolvedRedirect);
+					return;
+				}
+				if (result.kind === "refused") {
+					setError(result.message);
+				} else {
+					handleLoginResponse(result.answer);
+				}
+				setIsFinishingSocial(false);
+			}),
+			(err): void => {
+				setError(resolveAuthErrorMessage(err));
+				setIsFinishingSocial(false);
+			},
+		);
+	}, [handleLoginResponse, navigateAfterLogin, resolvedRedirect, socialCallback, socialLinkedPath, socialSignIn]);
+
+	const handleSocialStart = useCallback(
+		(provider: SocialProvider): void => {
+			setPendingProvider(provider);
+			setError(null);
+			void catchCaught(socialSignIn.start(provider), (err): void => {
+				setError(resolveAuthErrorMessage(err));
+				setPendingProvider(null);
+			});
+		},
+		[socialSignIn],
+	);
+
+	const handleOpenMagicLink = useCallback((): void => {
+		setMagicLinkStage("email");
+		setError(null);
+	}, []);
+
+	const handleUsePassword = useCallback((): void => {
+		setMagicLinkStage(null);
+		setMagicLinkCode("");
+		setError(null);
+	}, []);
+
+	const handleUseDifferentEmail = useCallback((): void => {
+		setMagicLinkStage("email");
+		setMagicLinkCode("");
+		setError(null);
+	}, []);
+
+	const handleMagicLinkCodeChange = useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
+		setMagicLinkCode(sanitizeNumericCode(event.target.value));
+	}, []);
+
+	const handleMagicLinkRequest = useCallback(
+		(event: React.SyntheticEvent<HTMLFormElement>): void => {
+			event.preventDefault();
+			const parsed = MagicLinkRequestSchema.safeParse({ email });
+			if (!parsed.success) {
+				setError(firstIssueMessage(parsed.error, "Invalid email address"));
+				return;
+			}
+			setIsLoading(true);
+			setError(null);
+			void catchCaught(
+				magicLinkSignIn.requestLink(parsed.data.email).then((): void => {
+					setMagicLinkStage("sent");
+				}),
+				(err): void => {
+					setError(resolveAuthErrorMessage(err));
+				},
+			).finally((): void => {
+				setIsLoading(false);
+			});
+		},
+		[email, magicLinkSignIn],
+	);
+
+	const handleMagicLinkCodeRedeem = useCallback(
+		(event: React.SyntheticEvent<HTMLFormElement>): void => {
+			event.preventDefault();
+			if (magicLinkCode.length !== MAGIC_LINK_CODE_LENGTH) {
+				return;
+			}
+			setIsLoading(true);
+			setError(null);
+			void catchCaught(
+				magicLinkSignIn.redeemCode(email, magicLinkCode).then((answer): void => {
+					handleLoginResponse(answer);
+				}),
+				(err): void => {
+					setError(resolveAuthErrorMessage(err));
+				},
+			).finally((): void => {
+				setIsLoading(false);
+			});
+		},
+		[email, handleLoginResponse, magicLinkCode, magicLinkSignIn],
+	);
+
 	const handleFormSubmit = useCallback(
 		(event: React.SyntheticEvent<HTMLFormElement>): void => {
 			event.preventDefault();
@@ -463,6 +617,26 @@ export function LoginForm({
 						) : null}
 					</div>
 				</FormShell>
+			) : magicLinkStage !== null ? (
+				<MagicLinkStep
+					stage={magicLinkStage}
+					email={email}
+					code={magicLinkCode}
+					emailPlaceholder={resolvedPlaceholder}
+					error={error}
+					isLoading={isLoading}
+					codeInputRef={codeInputRef}
+					onEmailChange={handleEmailChange}
+					onCodeChange={handleMagicLinkCodeChange}
+					onRequest={handleMagicLinkRequest}
+					onRedeemCode={handleMagicLinkCodeRedeem}
+					onUsePassword={handleUsePassword}
+					onUseDifferentEmail={handleUseDifferentEmail}
+				/>
+			) : isRedeemingLink || isFinishingSocial ? (
+				<p role="status" className="py-6 text-center text-sm text-muted-foreground">
+					{isRedeemingLink ? MAGIC_LINK_LABELS.redeeming : SOCIAL_SIGN_IN_LABELS.completing}
+				</p>
 			) : (
 				<FormShell error={error} isLoading={isLoading} submitLabel="Sign in" loadingLabel="Signing in..." submitClassName="h-11" onSubmit={handleFormSubmit}>
 					<Input
@@ -499,16 +673,23 @@ export function LoginForm({
 				</FormShell>
 			)}
 
-			{verificationId === null && twoFactorTempToken === null && canUsePasskeys ? (
+			{isFirstStep && !isRedeemingLink && !isFinishingSocial ? (
 				<div className="mt-4 space-y-4">
 					<div className="flex items-center gap-3 text-xs text-muted-foreground">
 						<Separator className="flex-1" />
 						<span>{PASSKEYS_LABELS.or}</span>
 						<Separator className="flex-1" />
 					</div>
-					<Button type="button" variant="outline" className="h-11 w-full" onClick={handlePasskeySignIn} disabled={isLoading}>
-						<KeyRound aria-hidden="true" />
-						{isLoading ? PASSKEYS_LABELS.signingInWithPasskey : PASSKEYS_LABELS.signInWithPasskey}
+					<SocialSignInButtons providers={socialSignIn.providers} pendingProvider={pendingProvider} disabled={isLoading} onSelect={handleSocialStart} />
+					{canUsePasskeys ? (
+						<Button type="button" variant="outline" className="h-11 w-full" onClick={handlePasskeySignIn} disabled={isLoading}>
+							<KeyRound aria-hidden="true" />
+							{isLoading ? PASSKEYS_LABELS.signingInWithPasskey : PASSKEYS_LABELS.signInWithPasskey}
+						</Button>
+					) : null}
+					<Button type="button" variant="outline" className="h-11 w-full" onClick={handleOpenMagicLink} disabled={isLoading}>
+						<Mail aria-hidden="true" />
+						{MAGIC_LINK_LABELS.emailMeALink}
 					</Button>
 				</div>
 			) : null}

@@ -2,9 +2,8 @@ import { z } from "zod";
 
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
 import { CanonicalEmailSchema } from "../../../schemas/api/email-address";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema, JsonObjectSchema } from "@kit/core/contracts";
 import { MerchantCapabilitySchema } from "../../../authorization/permission";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
 import { REWARD_LIST_DEFAULT_LIMIT } from "../../rewards/schemas/reward";
 import { MerchantKybDocumentRecordSchema } from "./merchant-kyb";
 import { TenantLifecycleStateSchema, LocationResponseSchema, MembershipRoleSchema, TenantSlugSchema } from "./tenant";

@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -37,8 +38,8 @@ describe("Tenant access administration (e2e)", () => {
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
 	});
 
 	afterAll(async () => {
@@ -134,7 +135,7 @@ describe("Tenant access administration (e2e)", () => {
 		it("shows one member's access with their name and role (the account is read for the tenant, users RLS is self-only)", async () => {
 			const response = await send(owner, "GET", `/members/${TENANT_SEED_IDS.klCashierMembership}`);
 
-			expect(parseSuccessEnvelope(response, TenantMemberAccessResponseSchema).data).toMatchObject({ email: "brew.cashier@kl-rewards.demo", templateKey: "CASHIER" });
+			expect(parseSuccessEnvelope(response, TenantMemberAccessResponseSchema).data).toMatchObject({ email: MERCHANT_ACCOUNTS.klCashier.email, templateKey: "CASHIER" });
 		});
 
 		it("keeps the last Owner on the Owner role", async () => {

@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 
 import type { PaymentIntentRepository } from "../domain/repositories/payment-intent.repository";
 

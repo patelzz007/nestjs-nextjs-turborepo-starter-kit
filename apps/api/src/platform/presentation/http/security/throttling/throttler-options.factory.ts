@@ -2,7 +2,7 @@ import type { ExecutionContext } from "@nestjs/common";
 import type { ThrottlerModuleOptions } from "@nestjs/throttler";
 
 import type { TypedConfigService } from "../../../../../config/typed-config.service";
-import type { RateLimiterThrottlerStorage } from "../../../../infrastructure/throttling/rate-limiter-throttler.storage";
+import type { RateLimiterThrottlerStorage } from "@kit/rate-limit/nest";
 import { PRE_AUTH_LIMIT_MULTIPLIER, PRE_AUTH_THROTTLER, WEBHOOK_WINDOW_MS } from "./rate-limit-policy";
 import { routeThrottler, throttleTrackerFunction } from "./throttle-tracker";
 

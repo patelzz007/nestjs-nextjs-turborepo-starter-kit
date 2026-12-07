@@ -38,7 +38,7 @@
 				"@workspace/mobile",
 				"@workspace/ui-native"
 			],
-			"pinVersion": "0.87.1"
+			"pinVersion": "0.88.1"
 		},
 		{
 			"label": "apps/mobile + packages/ui-native: jest-expo 58 runs on Jest 30 (ADR 031)",
@@ -63,12 +63,12 @@
 			"pinVersion": "^30.0.0"
 		},
 		{
-			"label": "packages/oxlint-config: TypeScript 6 for the oxlint JS plugins. @darraghor/eslint-plugin-nestjs-typed (7.5.10+) and the typescript-eslint packages it runs on peer `typescript <6.1.0` and execute the classic TypeScript JS API, which TypeScript 7 no longer ships; a peer resolves from the plugin's parent, so the parent provides TS 6. Remove once they support TypeScript 7.",
+			"label": "packages/config (@kit/config): TypeScript 6 for the oxlint JS plugins. @darraghor/eslint-plugin-nestjs-typed (7.5.10+) and the typescript-eslint packages it runs on peer `typescript <6.1.0` and execute the classic TypeScript JS API, which TypeScript 7 no longer ships; a peer resolves from the plugin's parent, so the parent provides TS 6. Remove once they support TypeScript 7.",
 			"dependencies": [
 				"typescript"
 			],
 			"packages": [
-				"@workspace/oxlint-config"
+				"@kit/config"
 			],
 			"pinVersion": "6.0.3"
 		},

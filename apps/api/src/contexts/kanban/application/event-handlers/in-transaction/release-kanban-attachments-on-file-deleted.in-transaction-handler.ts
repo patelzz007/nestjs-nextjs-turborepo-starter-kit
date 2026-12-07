@@ -1,5 +1,4 @@
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
+import type { InTransactionEventHandler, DomainEvent } from "@kit/core";
 import { FileDeleted } from "../../../../files/public-api";
 import type { KanbanAttachmentFileScope } from "../../ports/kanban-attachment-bindings.port";
 

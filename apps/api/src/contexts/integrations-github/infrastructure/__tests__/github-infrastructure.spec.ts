@@ -7,7 +7,7 @@ import { storedFile } from "../../../../../e2e/support/file-lifecycle-fakes";
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { systemActor } from "../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { ACCOUNT_ERASE_OPERATION } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
 import { PgListenConnection } from "../../../../platform/infrastructure/database/pg-listen-connection";
 import { USER_OWNED_DATA_SCOPE } from "../../../../platform/infrastructure/unit-of-work/actor-to-rls-context";

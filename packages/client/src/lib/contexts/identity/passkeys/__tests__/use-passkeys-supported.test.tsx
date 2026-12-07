@@ -8,7 +8,7 @@ import { usePasskeysSupported } from "../use-passkeys-supported";
 
 const { supported } = vi.hoisted(() => ({ supported: vi.fn<() => boolean>() }));
 
-vi.mock("../browser-passkeys", () => ({ passkeysSupported: supported }));
+vi.mock("@kit/api-client/passkeys", () => ({ passkeysSupported: supported }));
 
 function Probe(): React.JSX.Element {
 	return <span>{usePasskeysSupported() ? "offered" : "hidden"}</span>;

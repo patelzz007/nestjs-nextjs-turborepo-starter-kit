@@ -5,7 +5,7 @@ import type { HttpAuditEntry } from "../audit/http-audit-entry";
 import type { TransactionLogConfig } from "../../../config/api-config.schema";
 import { TransactionLogFileWriter } from "./transaction-log-file-writer";
 import { DisabledTransactionLog, TransactionLog } from "./transaction-log.port";
-import { caughtErrorLogFields } from "../../application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * Without Redis (development, a single instance, the CLI): the entry goes

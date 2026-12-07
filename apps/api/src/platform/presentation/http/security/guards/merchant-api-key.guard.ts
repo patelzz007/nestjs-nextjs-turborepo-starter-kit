@@ -5,7 +5,7 @@ import type { FastifyRequest } from "fastify";
 import { API_KEY_VERIFICATION, type ApiKeyVerificationPort } from "../../../../application/ports/api-key-verification.port";
 import { TILL_RESOLVER, type TillRefusal, type TillResolverPort } from "../../../../application/ports/till-resolution.port";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
-import { rejectMachineTenantSelector } from "../../../../infrastructure/tenancy/machine-tenant-selector";
+import { rejectMachineTenantSelector } from "@kit/tenancy";
 import { extractApiKeyFromRequest, requestHeader, setTillPointOnRequest } from "../api-keys/api-key-request";
 
 /** One wire answer: status, stable code and message. */

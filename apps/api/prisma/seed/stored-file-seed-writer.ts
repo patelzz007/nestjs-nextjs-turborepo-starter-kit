@@ -22,12 +22,12 @@ import { DAY_MS, getFileCategoryPolicy, type FileCategory, type StorageProvider 
 
 import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
-import { LocalTransferTokenService } from "../../src/platform/infrastructure/storage/adapters/local/local-transfer-token.service";
+import { LocalTransferTokenService } from "@kit/storage/local";
 import { createMalwareScanner } from "../../src/platform/infrastructure/storage/adapters/scanners/malware-scanner.factory";
-import type { MalwareScanner } from "../../src/platform/infrastructure/storage/domain/malware-scanner.port";
+import type { MalwareScanner } from "@kit/storage";
 import { ImageRenditionService } from "../../src/contexts/files/infrastructure/adapters/image-rendition.service";
 import { fileVariantRowOf } from "../../src/contexts/files/infrastructure/persistence/prisma-stored-file.repository";
-import { SharpImageProcessor } from "../../src/platform/infrastructure/storage/adapters/images/sharp-image-processor";
+import { SharpImageProcessor } from "@kit/storage/sharp";
 import { createStorageAdapter, type StorageAdapter } from "../../src/platform/infrastructure/storage/factory/storage-adapter.factory";
 import { buildFinalStoragePath } from "../../src/platform/infrastructure/storage/utils/file-path.util";
 import { toStorageObjectLocator } from "../../src/platform/infrastructure/storage/utils/storage-locator.util";
@@ -37,7 +37,17 @@ import { sha256BytesHex } from "./helpers";
 /** The categories seeds store bytes for. */
 export type SeedFileCategory = Extract<
 	FileCategory,
-	"MERCHANT_KYB" | "PRODUCT_IMAGE" | "USER_AVATAR" | "STORE_LOGO" | "REWARD_IMAGE" | "KANBAN_TASK_ATTACHMENT" | "BROADCAST_IMAGE" | "NOTIFICATION_DOCUMENT"
+	| "MERCHANT_KYB"
+	| "PRODUCT_IMAGE"
+	| "USER_AVATAR"
+	| "STORE_LOGO"
+	| "STORE_BANNER"
+	| "REWARD_IMAGE"
+	| "KANBAN_TASK_ATTACHMENT"
+	| "BROADCAST_IMAGE"
+	| "PLATFORM_BROADCAST_IMAGE"
+	| "NOTIFICATION_DOCUMENT"
+	| "GITHUB_COMMENT_IMAGE"
 >;
 
 /** The MIME types of the seed files on disk / in memory (each matches its magic bytes). */

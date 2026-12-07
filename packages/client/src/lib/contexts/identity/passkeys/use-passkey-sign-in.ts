@@ -8,12 +8,11 @@
 // API's answer to the form's own `onAnswer`, which already knows every outcome (signed in, a new-device code,
 // a forced enrollment). The app's client type travels the way its password sign-in sends it.
 
+import { getPasskeyAssertion } from "@kit/api-client/passkeys";
 import type { ApiResponseMeta, LoginClientResponse } from "@workspace/shared";
 import { useCallback } from "react";
 
 import { useAuth } from "../index";
-import type { LoginFormMode } from "../forms/login-form-types";
-import { getPasskeyAssertion } from "./browser-passkeys";
 
 /** A login step's answer: the response body plus the envelope `meta` it came with. */
 export interface PasskeyLoginAnswer {
@@ -28,12 +27,11 @@ export interface PasskeySignIn {
 	readonly finishWithPasskey: (tempToken: string) => Promise<PasskeyLoginAnswer>;
 }
 
-export function usePasskeySignIn(mode: LoginFormMode): PasskeySignIn {
+export function usePasskeySignIn(): PasskeySignIn {
 	const { api } = useAuth();
-	const passwordlessOptions = (
-		mode === "admin" ? api.auth.adminLoginPasskeyOptions : mode === "merchant" ? api.auth.merchantLoginPasskeyOptions : api.auth.loginPasskeyOptions
-	).useMutation();
-	const passwordless = (mode === "admin" ? api.auth.adminLoginPasskey : mode === "merchant" ? api.auth.merchantLoginPasskey : api.auth.loginPasskey).useMutation();
+	// The app's own `X-Client-Type` travels on both steps (F-02), so web, merchant and admin share these procedures.
+	const passwordlessOptions = api.auth.loginPasskeyOptions.useMutation();
+	const passwordless = api.auth.loginPasskey.useMutation();
 	const secondFactorOptions = api.auth.loginPasskeySecondFactorOptions.useMutation();
 	const secondFactor = api.auth.loginPasskeySecondFactor.useMutation();
 

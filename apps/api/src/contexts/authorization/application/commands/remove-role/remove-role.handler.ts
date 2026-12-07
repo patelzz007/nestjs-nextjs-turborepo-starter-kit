@@ -1,7 +1,7 @@
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { RoleAggregate } from "../../../domain/aggregates/role.aggregate";
 import type { AuthorizationScope } from "../../authorization-scope";
 import { rbacActorOf, requireUserActor } from "../../services/rbac-actor";

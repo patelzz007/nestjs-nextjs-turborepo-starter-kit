@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { FileInUseAsBroadcastImageError, FileInUseAsRewardImageError, KybEvidenceRetainedError } from "../../../domain/errors/files.errors";
 import type { FilesScope } from "../../files-scope";

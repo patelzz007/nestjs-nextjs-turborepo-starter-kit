@@ -1,7 +1,7 @@
 import { HttpStatus } from "@nestjs/common";
 import type { RedemptionInvalidReason } from "@workspace/shared";
 
-import { AppError } from "../../../../platform/application/errors/app-error";
+import { AppError } from "@kit/core";
 import { CheckoutIdempotencyKeyReusedError, RedemptionRefusedError } from "../../domain/errors/pos.errors";
 
 /**

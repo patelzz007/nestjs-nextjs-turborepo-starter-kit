@@ -14,7 +14,14 @@ export const GENERATE_COMMAND = "pnpm tools tokens:generate";
 /** The base radius every `rounded-*` step multiplies. */
 export const BASE_RADIUS: RadiusName = "radius";
 
-/** The opening lines of every generated file's header comment. */
+/**
+ * The opening lines of every generated file's header comment: do-not-edit, the source, the regenerate command,
+ * then `purpose`.
+ *
+ * **How to use:** `printStylesheet(generatedNotice(["Web theme variables."]), rules)`.
+ * **Where to use:** every renderer's header.
+ * **Design:** one notice for every output (DRY), so the regenerate command is named the same everywhere.
+ */
 export function generatedNotice(purpose: readonly string[]): readonly string[] {
 	return [
 		"GENERATED FILE: do not edit by hand.",
@@ -25,7 +32,13 @@ export function generatedNotice(purpose: readonly string[]): readonly string[] {
 	];
 }
 
-/** Every palette step as a `--palette-<scale>-<step>` declaration: scales in schema order, steps ascending. */
+/**
+ * Every palette step as a `--palette-<scale>-<step>` declaration: scales in schema order, steps ascending.
+ *
+ * **How to use:** `rule(":root", paletteDeclarations(PALETTE))`.
+ * **Where to use:** the palette, web and mobile renderers.
+ * **Design:** pure, deterministically ordered output (stable bytes for the staleness check).
+ */
 export function paletteDeclarations(palette: Palette): readonly CssDeclaration[] {
 	return PaletteScaleSchema.options.flatMap((scale) => {
 		const steps: readonly [string, PrimitiveColor][] = Object.entries(palette[scale]);
@@ -35,7 +48,13 @@ export function paletteDeclarations(palette: Palette): readonly CssDeclaration[]
 	});
 }
 
-/** A colour value as the web writes it: literals in full, palette steps and other tokens as `var(--…)`. */
+/**
+ * A colour value as the web writes it: literals in full, palette steps and other tokens as `var(--…)`.
+ *
+ * **How to use:** `declaration("primary", formatWebColor(theme.primary))`.
+ * **Where to use:** the web renderer.
+ * **Design:** an exhaustive `switch` over the value kinds (a new kind fails the type check until handled).
+ */
 export function formatWebColor(value: ColorValue): string {
 	switch (value.kind) {
 		case "oklch":
@@ -49,7 +68,13 @@ export function formatWebColor(value: ColorValue): string {
 	}
 }
 
-/** A size as the web writes it: a length, or `var(--…)` for an alias. */
+/**
+ * A size as the web writes it: a length, or `var(--…)` for an alias.
+ *
+ * **How to use:** `declaration("radius", formatWebSize(theme.radius))`.
+ * **Where to use:** the web and mobile renderers.
+ * **Design:** exhaustive `switch` over the size kinds.
+ */
 export function formatWebSize(value: SizeValue): string {
 	switch (value.kind) {
 		case "length":

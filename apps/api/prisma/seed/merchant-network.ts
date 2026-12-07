@@ -14,12 +14,20 @@ import type { Prisma, Role, User } from "@prisma/client";
 import { DAY_MS, DEFAULT_SALE_CURRENCY } from "@workspace/shared";
 import * as bcrypt from "bcrypt";
 
-import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/public-api";
+import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/domain/value-objects/api-key-format.value-object";
 import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { upsertLiveUserByEmail } from "./live-user";
-import { buildMerchantNetworkPlan, networkTenants, timeZoneOf, type MerchantNetworkInput, type NetworkLocation, type NetworkReward } from "./merchant-network-plan";
+import {
+	buildMerchantNetworkPlan,
+	networkTenants,
+	REWARDS_PER_LOCATION,
+	timeZoneOf,
+	type MerchantNetworkInput,
+	type NetworkLocation,
+	type NetworkReward,
+} from "./merchant-network-plan";
 import { upsertLiveSeedMembership } from "./memberships";
 import { seedCodeHash } from "./reward-code-hashing";
 import { linkRewardCoverCopies, seedRewardCoverCopies, type RewardCoverCopyOwner } from "./reward-images";
@@ -171,7 +179,7 @@ export async function seedMerchantNetwork(input: MerchantNetworkSeedInput): Prom
 	const rewardRows: Prisma.RewardCreateManyInput[] = plan.rewards.map((reward) => {
 		const counts = claimsByReward.get(reward.key) ?? { claims: 0, redeemed: 0 };
 		const status = rewardStatus(reward, nowMs);
-		const quantityTotal = counts.redeemed + (status === "PUBLISHED" ? random.int(MIN_REMAINING_STOCK, MAX_REMAINING_STOCK) : 0);
+		const quantityTotal = counts.redeemed + (status === "PUBLISHED" ? random.number.int({ min: MIN_REMAINING_STOCK, max: MAX_REMAINING_STOCK }) : 0);
 		return {
 			id: reward.id,
 			tenantId: reward.tenantId,
@@ -217,8 +225,8 @@ export async function seedMerchantNetwork(input: MerchantNetworkSeedInput): Prom
 	await linkRewardCoverCopies(plan.rewards.map((reward) => ({ rewardId: reward.id, tenantId: reward.tenantId, slug: reward.imageSet })));
 
 	const locationByKey = new Map(plan.tenants.flatMap((tenant) => tenant.locations.map((location): [string, NetworkLocation] => [location.key, location])));
-	const claimId = (key: string): string => deterministicUuid(NAMESPACE, `claim:${key}`);
-	const saleId = (key: string): string => deterministicUuid(NAMESPACE, `sale:${key}`);
+	const claimId = (key: string): string => uuid.uuidFor(NAMESPACE, `claim:${key}`);
+	const saleId = (key: string): string => uuid.uuidFor(NAMESPACE, `sale:${key}`);
 	const claimRows: Prisma.RewardClaimCreateManyInput[] = plan.claims.map((claim) => ({
 		id: claimId(claim.key),
 		userId: claim.userId,
@@ -251,14 +259,14 @@ export async function seedMerchantNetwork(input: MerchantNetworkSeedInput): Prom
 		apiKeyId: location.apiKeyId,
 		billTotalMinor: checkout.billTotalMinor,
 		currency: DEFAULT_SALE_CURRENCY,
-		idempotencyKey: deterministicUuid(NAMESPACE, `checkout-key:${claim.key}`),
+		idempotencyKey: uuid.uuidFor(NAMESPACE, `checkout-key:${claim.key}`),
 		requestHash: sha256Hex(`seed-network-checkout:${claim.key}`),
 		paidAt: checkout.paidAt,
 		createdAt: checkout.paidAt,
 		updatedAt: checkout.paidAt,
 	}));
 	const redemptionRows: Prisma.RewardRedemptionCreateManyInput[] = redeemed.map(({ claim, checkout, location }) => ({
-		id: deterministicUuid(NAMESPACE, `redemption:${claim.key}`),
+		id: uuid.uuidFor(NAMESPACE, `redemption:${claim.key}`),
 		claimId: claimId(claim.key),
 		tenantId: location.tenantId,
 		locationId: location.id,
@@ -273,7 +281,7 @@ export async function seedMerchantNetwork(input: MerchantNetworkSeedInput): Prom
 		updatedAt: checkout.paidAt,
 	}));
 	const auditRows: Prisma.RewardAuditLogCreateManyInput[] = redeemed.map(({ claim, checkout, location }) => ({
-		id: deterministicUuid(NAMESPACE, `audit-checkout:${claim.key}`),
+		id: uuid.uuidFor(NAMESPACE, `audit-checkout:${claim.key}`),
 		tenantId: location.tenantId,
 		action: "merchant.checkout",
 		metadata: {
@@ -318,7 +326,7 @@ export function printMerchantNetworkCredentials(): void {
 			`${tenant.displayName} — ${tenant.ownerEmail} / ${MERCHANT_NETWORK_OWNER_PASSWORD}\n  Branches:      ${tenant.locations.map((location) => location.area).join(", ")}`,
 	);
 	seedLog(`
-🏬 Merchant network (six more merchants, 50 rewards a branch)
+🏬 Merchant network (six more merchants, ${String(REWARDS_PER_LOCATION)} rewards a branch)
 ──────────────────────────────────────────────
 ${lines.join("\n\n")}
 

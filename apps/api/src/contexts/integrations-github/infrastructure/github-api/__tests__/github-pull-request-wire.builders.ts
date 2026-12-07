@@ -14,7 +14,7 @@ import {
 	type GithubReviewNodeWire,
 	type GithubReviewThreadWire,
 	type GithubTimelineNodeWire,
-} from "../github-pull-requests.wire-schemas";
+} from "@kit/github";
 
 export const OWNER = "octo-org";
 export const REPOSITORY = "hello-world";

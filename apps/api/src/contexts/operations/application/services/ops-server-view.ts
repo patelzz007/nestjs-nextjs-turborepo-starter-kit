@@ -6,7 +6,7 @@
 
 import type { EpochMs, OpsCloudServerFacts, OpsServerDetail, OpsServerLive, OpsServerSummary } from "@workspace/shared";
 
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { reporterHealth } from "../../domain/policies/health.policy";
 import type { OpsServerRecord } from "../ports/operations-repositories.port";

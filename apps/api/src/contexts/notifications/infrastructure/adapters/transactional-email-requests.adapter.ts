@@ -11,12 +11,10 @@ import {
 } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { CLOCK, readCaughtErrorMessage, type Clock, type TransactionalEventCollector } from "@kit/core";
 import { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
 import { PlatformOutboxService } from "../../../../platform/infrastructure/outbox/platform-outbox.service";
-import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import type { EmailRequestTransactionalPort, EmailSendAudit, EmailSendOptions, NotificationsTransactionalPorts } from "../../application/ports/email-request.port";
 import { EMAIL_RENDER_CONTEXT } from "../../application/ports/notifications.tokens";
 import { EmailAttemptFinalized } from "../../domain/events/email-log-updated.event";

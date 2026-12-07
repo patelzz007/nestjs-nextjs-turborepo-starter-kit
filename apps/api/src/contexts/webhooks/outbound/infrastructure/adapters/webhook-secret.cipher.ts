@@ -12,7 +12,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { WEBHOOK_SECRET_HINT_LENGTH, WEBHOOK_SECRET_PREFIX } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "../../../../../platform/infrastructure/encryption/aes-256-gcm";
+import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "@kit/encryption";
 import { WebhooksNotConfiguredError } from "../../domain/errors/webhooks.errors";
 import type { NewWebhookSecret, WebhookSecretsPort } from "../../application/ports/webhook-secrets.port";
 

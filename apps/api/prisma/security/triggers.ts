@@ -1,4 +1,4 @@
-import { sql } from "./sql";
+import { sql } from "@kit/rls";
 import type { TableName } from "./table-types";
 
 /**

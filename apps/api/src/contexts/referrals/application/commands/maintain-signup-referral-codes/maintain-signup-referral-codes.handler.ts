@@ -2,12 +2,11 @@ import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock, caughtErrorLogFields } from "@kit/core";
 import { SignupReferralJobItemsFailedError } from "../../errors/signup-referral.errors";
 import type { CodeMaintenanceOutcome, SignupReferralCodeMaintenancePort } from "../../ports/signup-referral-maintenance.port";
 import { SIGNUP_REFERRAL_CODE_MAINTENANCE } from "../../ports/referrals.tokens";
 import { MaintainSignupReferralCodesCommand, SIGNUP_REFERRAL_CODE_JOB_PAGE_SIZE, type SignupReferralCodeJobResult } from "./maintain-signup-referral-codes.command";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
 
 /**
  * Pages through only the users that need a code and handles each in its own transaction under that

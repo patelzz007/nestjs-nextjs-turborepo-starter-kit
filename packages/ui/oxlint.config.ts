@@ -1,4 +1,4 @@
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 import { clientOnlyWidgetsConfig, config } from "@workspace/oxlint-config/react-internal";
 
 import { CLIENT_ONLY_WIDGETS } from "@workspace/ui/lib/client-only-widgets";

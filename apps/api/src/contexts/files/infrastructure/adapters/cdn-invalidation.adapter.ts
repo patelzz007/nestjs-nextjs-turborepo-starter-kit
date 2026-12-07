@@ -1,6 +1,6 @@
 import { StorageCdnInvalidationJobSchema, type StorageCdnInvalidationJob } from "@workspace/shared";
 
-import type { CdnCacheInvalidator, CdnInvalidationRequest } from "../../../../platform/infrastructure/storage/domain/cdn-cache.port";
+import type { CdnCacheInvalidator, CdnInvalidationRequest } from "@kit/storage";
 import type { CdnInvalidationPort } from "../../application/ports/file-processing.port";
 
 /**

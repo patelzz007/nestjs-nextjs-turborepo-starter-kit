@@ -24,7 +24,6 @@ import {
 	ANALYTICS_TENANT_READ,
 	REPORT_BRAND,
 	REPORT_EXPORT_AUDIT,
-	REPORT_RENDERERS,
 	REPORTING_MERCHANT_ACCESS,
 	REWARD_ACTIVITY_READ,
 	SALES_READ,
@@ -40,11 +39,7 @@ import { PrismaAnalyticsBreakdownReadRepository } from "./infrastructure/persist
 import { PrismaAnalyticsFactsReadRepository } from "./infrastructure/persistence/prisma-analytics-facts.read-repository";
 import { PrismaRewardActivityReadRepository } from "./infrastructure/persistence/prisma-reward-activity.read-repository";
 import { PrismaSalesReadRepository } from "./infrastructure/persistence/prisma-sales.read-repository";
-import { REPORT_FONT_LOADER_PROVIDER } from "./infrastructure/report/fonts/report-font-registry";
-import { AnalyticsReportRendererRegistry } from "./infrastructure/report/renderers/analytics-report-renderer.registry";
-import { CsvAnalyticsReportRenderer } from "./infrastructure/report/renderers/csv-analytics-report.renderer";
-import { PdfAnalyticsReportRenderer } from "./infrastructure/report/renderers/pdf-analytics-report.renderer";
-import { XlsxAnalyticsReportRenderer } from "./infrastructure/report/renderers/xlsx-analytics-report.renderer";
+import { REPORT_RENDERERS_PROVIDER } from "./infrastructure/report/report-renderers";
 import { RewardsAdminAnalyticsController } from "./presentation/http/admin-analytics.controller";
 import { ConsumerAnalyticsController } from "./presentation/http/consumer-analytics.controller";
 import { IntegrationAnalyticsController } from "./presentation/http/integration-analytics.controller";
@@ -95,12 +90,7 @@ import { FeatureFlagsModule } from "../feature-flags/public-api";
 			useFactory: (auditTrail: AuditTrailService): ReportExportAuditPort => new AuditTrailReportExportAdapter(auditTrail),
 		},
 		{ provide: REPORT_BRAND, inject: [TypedConfigService], useFactory: (config: TypedConfigService): string => config.runtime.appName },
-		REPORT_FONT_LOADER_PROVIDER,
-		CsvAnalyticsReportRenderer,
-		XlsxAnalyticsReportRenderer,
-		PdfAnalyticsReportRenderer,
-		AnalyticsReportRendererRegistry,
-		{ provide: REPORT_RENDERERS, useExisting: AnalyticsReportRendererRegistry },
+		REPORT_RENDERERS_PROVIDER,
 		AnalyticsDashboardAssembler,
 		WeeklyAnalyticsAssembler,
 		AnalyticsReportExporter,

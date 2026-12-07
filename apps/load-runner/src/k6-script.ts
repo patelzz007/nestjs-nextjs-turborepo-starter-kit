@@ -5,9 +5,27 @@
 // Every request is tagged with its scenario step (`step`), which is how the runner breaks the run's
 // latency down step by step, and carries the run's traffic key (its own rate-limit bucket).
 
-/** The k6 script. It reads the run from `__ENV.LOAD_TEST_CONFIG` (see `k6-config.ts`). */
-export function k6Script(): string {
-	return String.raw`
+/**
+ * zod's ES module entry on this machine, as a `file://` URL k6 can import (k6 v2 runs zod v4 unchanged, checked
+ * 2026-12-05). The runner's own `zod` dependency, so the script and the runner validate with the same version.
+ */
+export const ZOD_MODULE_URL: string = import.meta.resolve("zod");
+
+/**
+ * The k6 script. It reads the run from `__ENV.LOAD_TEST_CONFIG` (see `k6-config.ts`) and validates the API's answers
+ * with zod (plan item A-02: the repository's no-`typeof` / no-`Array.isArray` rule holds inside k6 too).
+ *
+ * **How to use:** `deps.prepare(k6Script(), config)`; pass another `zodModuleUrl` only in tests.
+ * **Where to use:** the load runner, once per run.
+ * **Design:** a template (SRP — the script's text only); the zod location is injected (DIP), defaulting to the
+ * runner's own copy.
+ */
+export function k6Script(zodModuleUrl: string = ZOD_MODULE_URL): string {
+	return `import { z } from ${JSON.stringify(zodModuleUrl)};\n${K6_SCRIPT_BODY}`;
+}
+
+/** Everything after the zod import: k6's own modules, the options and the virtual users' work. */
+const K6_SCRIPT_BODY: string = String.raw`
 import http from "k6/http";
 import exec from "k6/execution";
 
@@ -63,14 +81,23 @@ function pick(list) {
 	return list.length === 0 ? null : list[Math.floor(Math.random() * list.length)];
 }
 
+// A list answer is either { data: [...] } or { data: { items: [...] } }; an entry without a string id is skipped.
+const IdEntrySchema = z.object({ id: z.string() }).nullable().catch(null);
+const IdListSchema = z.object({ data: z.union([z.array(IdEntrySchema), z.object({ items: z.array(IdEntrySchema) })]) });
+
 function idsOf(response) {
+	let body = null;
 	try {
-		const body = response.json();
-		const list = Array.isArray(body.data) ? body.data : body.data && Array.isArray(body.data.items) ? body.data.items : [];
-		return list.map((item) => item.id).filter((id) => typeof id === "string");
+		body = response.json();
 	} catch (error) {
 		return [];
 	}
+	const parsed = IdListSchema.safeParse(body);
+	if (!parsed.success) {
+		return [];
+	}
+	const entries = "items" in parsed.data.data ? parsed.data.data.items : parsed.data.data;
+	return entries.filter((entry) => entry !== null).map((entry) => entry.id);
 }
 
 function customer() {
@@ -158,4 +185,3 @@ export default function () {
 	scenarios[chooseScenario()]();
 }
 `;
-}

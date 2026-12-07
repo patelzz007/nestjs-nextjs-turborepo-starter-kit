@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { TransactionalAccountProvisioningPort } from "../../../platform/application/ports/account-provisioning.port";
 import type { LocationClosurePort } from "../../../platform/application/ports/location-closure.port";
 import type { RedemptionCustomerPort } from "../../../platform/application/ports/redemption-customer.port";

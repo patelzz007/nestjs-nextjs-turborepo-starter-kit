@@ -11,6 +11,9 @@ dist/
 modules/*/android/build/
 modules/*/android/.gradle/
 
+# Scratch folders a showcase-generator test left behind (one was committed once — F-08); the tests now use the OS temp folder.
+/.showcase-*/
+
 # Firebase config for push (ADR 070): each product adds its own; google-services.example.json shows the shape.
 /google-services.json
 /GoogleService-Info.plist

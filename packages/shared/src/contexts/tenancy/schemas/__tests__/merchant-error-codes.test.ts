@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ApiErrorCodeSchema } from "../../../../schemas/api/api-error";
+import { ApiErrorCodeSchema } from "@kit/core/contracts";
 import { MerchantErrorCodeSchema, MerchantErrorCodes } from "../merchant-error-codes";
 
 describe("MerchantErrorCodeSchema", () => {

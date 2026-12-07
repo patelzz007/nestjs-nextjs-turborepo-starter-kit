@@ -1,10 +1,9 @@
 import type { PlatformEventId, PlatformEventInput } from "@workspace/shared";
 
 import type { ActorContext } from "../../application/actor-context";
-import { InTransactionEventRegistry } from "../../application/events/in-transaction-event-registry";
+import { InTransactionEventRegistry, TransactionalEventCollector } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../application/events/integration-event-mapper";
-import { TransactionalEventCollector } from "../../application/events/transactional-event-collector";
-import type { DomainEvent } from "../../domain/domain-event";
+import type { DomainEvent } from "@kit/core";
 import type { OutboxTransaction } from "../outbox/platform-outbox.service";
 
 /**

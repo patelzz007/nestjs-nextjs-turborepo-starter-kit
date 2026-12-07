@@ -17,9 +17,9 @@ const STRING_LITERAL = /"(?<value>[^"]+)"/gu;
 const NOT_THE_SAME_SET = new Map<string, string>([
 	["apps/admin/contexts/kanban/components/kanban-board-columns.tsx#KanbanColumnStep", "Same words as another enum, a different meaning"],
 	["apps/api/src/contexts/identity/application/services/pending-sign-in.ts#LoginVerificationMode", "The API env schema is config; identity must not import it"],
-	["apps/api/src/platform/application/ports/rate-limiter.port.ts#RateLimitFailMode", "Same words as a kanban rollup, unrelated"],
+	["packages/rate-limit/src/rate-limiter.port.ts#RateLimitFailMode", "Same words as a kanban rollup, unrelated"],
 	["packages/shared/src/contracts/define-contract.ts#RestMethod", "Same values as a gallery example, unrelated"],
-	["packages/shared/src/schemas/api/list-query.ts#SortDirection", "The list-query type, unrelated to the geo enum that repeats its words"],
+	["packages/core/src/contracts/list-query.ts#SortDirection", "The list-query type, unrelated to the geo enum that repeats its words"],
 	["packages/tooling/src/api-ci-env/api-ci-env.ts#TenancyMode", "packages/tooling runs before an install, so it cannot import @workspace/shared"],
 	["packages/ui/src/components/cascader/cascader-types.tsx#CascaderSize", "Same words as another enum, a different meaning"],
 	["packages/ui-kit-logic/src/gantt/gantt-types.ts#GanttRowAlign", "Same words as another enum, a different meaning"],

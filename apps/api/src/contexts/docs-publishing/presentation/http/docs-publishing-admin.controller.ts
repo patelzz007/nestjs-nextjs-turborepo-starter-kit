@@ -26,8 +26,7 @@ import { AdminAccessOnly } from "../../../../platform/presentation/http/security
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { RevealDocsWebhookHandshakeCommand } from "../../application/commands/reveal-docs-webhook-handshake/reveal-docs-webhook-handshake.command";
 import { StartDocsSyncCommand } from "../../application/commands/start-docs-sync/start-docs-sync.command";
 import { DOCS_PUBLISHING_READ_OPERATION } from "../../application/ports/docs-publishing.ports";

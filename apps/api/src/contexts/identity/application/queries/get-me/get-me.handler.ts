@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { UserResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { USER_GRANTS_READ, type UserGrantsReadPort } from "../../../../../platform/application/ports/authorization.port";
 import { AccountNotFoundError } from "../../../domain/errors/identity.errors";
 import type { AccountView, IdentityReadPort } from "../../ports/identity-read.port";

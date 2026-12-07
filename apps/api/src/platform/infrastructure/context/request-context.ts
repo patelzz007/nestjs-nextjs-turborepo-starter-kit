@@ -18,15 +18,14 @@
 // context. See docs/adr/017-unified-request-context.md.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { IncomingMessage } from "node:http";
 
 import { Injectable } from "@nestjs/common";
 import { nowEpochMs, type AuditAuthMethod } from "@workspace/shared";
 
 import type { ActorContext } from "../../application/actor-context";
 import type { SystemOperation } from "../../../prisma/system-operation.registry";
-import type { RequestEdgeLocation } from "../http/edge-location";
-import { correlationIdFor } from "./correlation-id";
+import type { RequestEdgeLocation } from "@kit/http/request-info";
+import { correlationIdFor, type CorrelationHeaders } from "@kit/core/node";
 
 /** Server-verified tenant scope of the request. Absent ids were not requested or not proven. */
 export interface RequestTenant {
@@ -210,7 +209,7 @@ export class RequestContextService {
 	 * failures raised before the context middleware ran (body too large,
 	 * malformed JSON, docs gate) — the same per-request memo `genReqId` used.
 	 */
-	public resolveCorrelationId(raw: IncomingMessage): string {
+	public resolveCorrelationId(raw: CorrelationHeaders): string {
 		return this.correlationId() ?? correlationIdFor(raw);
 	}
 

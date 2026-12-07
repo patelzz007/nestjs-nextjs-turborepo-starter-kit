@@ -2,8 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { CLOCK, type Clock, NotFoundError } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { requireUserActor } from "../../tenant-actor";
 import type { TenantsScope } from "../../tenants-scope";

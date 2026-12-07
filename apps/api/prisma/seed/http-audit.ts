@@ -1,4 +1,5 @@
 import type { IdempotencyRecordStatus } from "@prisma/client";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import {
 	API_VERSION_PREFIX,
 	apiRoutes,
@@ -20,11 +21,12 @@ import {
 	type HttpAuditEntry,
 } from "../../src/platform/infrastructure/audit/http-audit-entry";
 import type { RequestContext } from "../../src/platform/infrastructure/context/request-context";
-import { buildIdempotencyScope, hashIdempotentRequest } from "../../src/platform/infrastructure/idempotency/idempotency-request";
+import { hashIdempotentRequest } from "@kit/idempotency";
+import { buildRequestIdempotencyScope } from "../../src/platform/infrastructure/idempotency/idempotency-request";
 import { IDEMPOTENCY_RETENTION_MS } from "../../src/platform/infrastructure/idempotency/idempotency.constants";
 import { withSeedAttribution } from "./attributed-session";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { SEED_DEVICE_PROFILES } from "./device-sessions";
 import { TENANT_SEED_IDS } from "./tenants";
 
@@ -73,6 +75,7 @@ const SEED_EDGE_LOCATION = { geoCountry: "MY", geoRegion: "Kuala Lumpur", geoCit
 const NO_EDGE_LOCATION = { geoCountry: null, geoRegion: null, geoCity: null, geoTimeZone: null };
 const SEED_IPHONE_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const SEED_CRAWLER_USER_AGENT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+const SEED_IPAD_USER_AGENT = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 /** An IPv6 documentation address (RFC 3849) for the mobile visit. */
 const SEED_MOBILE_CLIENT_IP = "2001:db8::24";
 
@@ -121,6 +124,24 @@ const PAGE_READ_REQUEST = 23;
 const MOBILE_PROFILE_READ_REQUEST = 24;
 const CRAWLER_UNKNOWN_ROUTE_REQUEST = 25;
 const MOBILE_SESSION_REFRESH_REQUEST = 26;
+/** First request number of the address-scope probes (P-07: one per `IpAddressScope` and per device type). */
+const ADDRESS_SCOPE_PROBE_FIRST_REQUEST = 30;
+
+/**
+ * Anonymous probes of paths that do not exist, from one address in every scope the API classifies (`IpAddressScope`)
+ * and from the two device classes no other row uses, so the audit trail's scope and device filters each match a row.
+ * Behind a proxy the API records the forwarded client address, so private, shared, link-local and even multicast or
+ * reserved sources reach the trail when a forwarded header carries them.
+ */
+const ADDRESS_SCOPE_PROBES: readonly { readonly ipAddress: string; readonly path: string; readonly userAgent: string }[] = [
+	{ ipAddress: "8.8.4.4", path: "/.env", userAgent: SEED_USER_AGENT },
+	{ ipAddress: "10.20.0.24", path: "/server-status", userAgent: SEED_USER_AGENT },
+	{ ipAddress: "127.0.0.1", path: "/metrics", userAgent: "curl/8.7.1" },
+	{ ipAddress: "169.254.10.24", path: "/latest/meta-data", userAgent: SEED_USER_AGENT },
+	{ ipAddress: "100.64.12.24", path: "/admin.php", userAgent: SEED_IPAD_USER_AGENT },
+	{ ipAddress: "224.0.0.251", path: "/.git/config", userAgent: SEED_USER_AGENT },
+	{ ipAddress: "240.0.0.24", path: "/phpmyadmin", userAgent: SEED_USER_AGENT },
+];
 /** Placeholder tokens of the seeded mobile refresh — never valid, and redacted before storage like real ones. */
 const SEED_BODY_REFRESH_TOKEN = "seed-mobile-refresh-token";
 const SEED_BODY_ACCESS_TOKEN = "seed-mobile-access-token";
@@ -143,7 +164,7 @@ async function ensureIdempotencyRecord(adminId: string, row: HttpAuditEntry, res
 			impersonationSessionId: undefined,
 			authMethod: "SESSION_COOKIE",
 			sessionId: seedSessionId(adminId),
-			identity: { email: "admin@example.com", fullName: undefined },
+			identity: { email: PLATFORM_ACCOUNTS.admin.email, fullName: undefined },
 		},
 		apiKey: undefined,
 		tenant: { tenantId: undefined, locationId: undefined },
@@ -153,12 +174,12 @@ async function ensureIdempotencyRecord(adminId: string, row: HttpAuditEntry, res
 		isAuditRecorded: false,
 		actor: undefined,
 	};
-	const scope: string = buildIdempotencyScope(context, row.method, row.endpoint);
+	const scope: string = buildRequestIdempotencyScope(context, row.method, row.endpoint);
 	const requestHash: string = hashIdempotentRequest({ method: row.method, url: row.path, body: { kind: "json", value: SEED_IDEMPOTENT_PRODUCT_BODY } });
 	const status: IdempotencyRecordStatus = "COMPLETED";
 	const data = {
 		requestHash,
-		leaseToken: deterministicUuid(`${HTTP_AUDIT_NAMESPACE}.lease`, SEED_IDEMPOTENCY_KEY),
+		leaseToken: uuid.uuidFor(`${HTTP_AUDIT_NAMESPACE}.lease`, SEED_IDEMPOTENCY_KEY),
 		status,
 		responseBody: { body: responseBody },
 		expiresAt: BigInt(row.completedAt + IDEMPOTENCY_RETENTION_MS),
@@ -238,7 +259,7 @@ export type SeedAuditFields = Omit<
 
 /** The device session a demo actor's browser requests ran under (an id, like the API records: no foreign key). */
 function seedSessionId(actorUserId: string): string {
-	return deterministicUuid(`${HTTP_AUDIT_NAMESPACE}.session`, actorUserId);
+	return uuid.uuidFor(`${HTTP_AUDIT_NAMESPACE}.session`, actorUserId);
 }
 
 /** The access-token cookie name the seeded browser sends (the value is never recorded). */
@@ -315,7 +336,7 @@ function defaultRequestMetadata(fields: SeedAuditFields): SeedRequestMetadata {
 
 /** The correlation id of demo request #`index` — what its seeded row changes join it by (attributed-session.ts). */
 export function seedAuditCorrelationId(index: number): string {
-	return `seed-${deterministicUuid(`${HTTP_AUDIT_NAMESPACE}.correlation`, String(index))}`;
+	return `seed-${uuid.uuidFor(`${HTTP_AUDIT_NAMESPACE}.correlation`, String(index))}`;
 }
 
 /**
@@ -327,7 +348,7 @@ export function entry(index: number, fields: SeedAuditFields): { readonly id: st
 	const correlationId: string = seedAuditCorrelationId(index);
 	const stated = { ...defaultRequestMetadata(fields), ...fields };
 	return {
-		id: deterministicUuid(HTTP_AUDIT_NAMESPACE, String(index)),
+		id: uuid.uuidFor(HTTP_AUDIT_NAMESPACE, String(index)),
 		row: {
 			...stated,
 			requestHeaders: seedRequestHeaders(stated),
@@ -410,7 +431,7 @@ export async function seedHttpAuditTrail(actors: HttpAuditSeedActors): Promise<H
 			...NO_MACHINE_PRINCIPAL,
 			...NO_TENANT,
 			requestParams: toAuditPayload({ params: {}, query: {} }),
-			requestBody: toAuditPayload({ email: "admin@example.com", password: "wrong-password" }),
+			requestBody: toAuditPayload({ email: PLATFORM_ACCOUNTS.admin.email, password: "wrong-password" }),
 			responseBody: toAuditPayload({ success: false, error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password" } }),
 			systemOperations: [],
 			// Anonymous (no credential yet), but sent by the admin panel's login form.
@@ -536,7 +557,7 @@ export async function seedHttpAuditTrail(actors: HttpAuditSeedActors): Promise<H
 			...NO_TENANT,
 			requestParams: toAuditPayload({ params: {}, query: {} }),
 			requestBody: null,
-			responseBody: toAuditPayload({ success: true, data: { email: "user@example.com", fullName: "Demo Customer", version: 1 } }),
+			responseBody: toAuditPayload({ success: true, data: { email: PLATFORM_ACCOUNTS.customer.email, fullName: "Demo Customer", version: 1 } }),
 			systemOperations: ["audit.http_request.record"],
 			userAgent: SEED_IPHONE_USER_AGENT,
 			ipAddress: SEED_MOBILE_CLIENT_IP,
@@ -562,6 +583,26 @@ export async function seedHttpAuditTrail(actors: HttpAuditSeedActors): Promise<H
 			systemOperations: [],
 			userAgent: SEED_CRAWLER_USER_AGENT,
 		}),
+		...ADDRESS_SCOPE_PROBES.map((probe, offset: number) =>
+			entry(ADDRESS_SCOPE_PROBE_FIRST_REQUEST + offset, {
+				method: "GET",
+				endpoint: UNMATCHED_ENDPOINT,
+				path: probe.path,
+				outcome: "FAILED",
+				responseStatus: 404,
+				errorCode: "NOT_FOUND",
+				actorUserId: null,
+				impersonatorUserId: null,
+				...NO_MACHINE_PRINCIPAL,
+				...NO_TENANT,
+				requestParams: toAuditPayload({ params: {}, query: {} }),
+				requestBody: null,
+				responseBody: toAuditPayload({ success: false, error: { code: "NOT_FOUND", message: "Route not found" } }),
+				systemOperations: [],
+				userAgent: probe.userAgent,
+				ipAddress: probe.ipAddress,
+			}),
+		),
 		entry(2, {
 			method: "POST",
 			endpoint: `${API_VERSION_PREFIX}/product`,

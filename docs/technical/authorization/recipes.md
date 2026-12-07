@@ -276,8 +276,8 @@ public async process(job: Job): Promise<void> {
 }
 ```
 
-New kind of work → add a specific name to `apps/api/src/prisma/system-operation.registry.ts`\
-with a description. Never inject `SystemPrismaService` for this.
+New kind of work → add a specific name (in `SystemOperationNameSchema`) and its definition, with a description, to\
+the owning context's list in `apps/api/src/prisma/system-operations/<context>.ts` (the registry composes them). Never inject `SystemPrismaService` for this.
 
 ---
 

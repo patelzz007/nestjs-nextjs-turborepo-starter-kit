@@ -8,9 +8,7 @@ import {
 	type PaginatedServiceResult,
 } from "@workspace/shared";
 
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
+import { fetchListPage, mapListResult, toPaginatedServiceResult, timestampIdKeyset, type ListKeyset, buildListOrder, type ListOrder, type SortColumns } from "@kit/database";
 import type { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 
 /** Allowlisted system operation: a user's memberships spa tenants, so no single tenant session can read them. */

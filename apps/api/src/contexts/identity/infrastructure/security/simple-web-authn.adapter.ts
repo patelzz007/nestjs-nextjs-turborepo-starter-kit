@@ -1,216 +1,60 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import {
-	generateAuthenticationOptions,
-	generateRegistrationOptions,
-	verifyAuthenticationResponse,
-	verifyRegistrationResponse,
-	type AuthenticationExtensionsClientOutputs,
-	type AuthenticationResponseJSON,
-	type CredentialDeviceType,
-	type RegistrationResponseJSON,
-} from "@simplewebauthn/server";
-import {
-	ANDROID_LOGIN_CREDENTIALS_RELATION,
-	CaughtValueSchema,
-	PasskeyAuthenticationOptionsSchema,
-	PasskeyRegistrationOptionsSchema,
-	caughtValueMessage,
-	type PasskeyAppAssociations,
-	type PasskeyAuthenticationOptions,
-	type PasskeyAuthenticationResponse,
-	type PasskeyDeviceType,
-	type PasskeyRegistrationOptions,
-	type PasskeyRegistrationResponse,
-	type PasskeyTransport,
+import { WebAuthnRelyingParty } from "@kit/passkeys";
+import type {
+	PasskeyAppAssociations,
+	PasskeyAuthenticationOptions,
+	PasskeyAuthenticationResponse,
+	PasskeyRegistrationOptions,
+	PasskeyRegistrationResponse,
 } from "@workspace/shared";
 
-import type { PasskeysConfig } from "../../../../config/api-config.schema";
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import type { PasskeyAssertion, VerifiedPasskeyCredential } from "../../domain/aggregates/passkey.aggregate";
 import { WEB_AUTHN_CHALLENGE_TTL_MS } from "../../domain/aggregates/web-authn-challenge.aggregate";
 import type { CeremonyVerification, ChallengeCheck, PasskeyAccountRef, PasskeyCredentialRef, StoredPasskeyKey, WebAuthnPort } from "../../application/ports/web-authn.port";
 
-/** The relying party one deployment is (`config.passkeys`). */
-export interface WebAuthnRelyingParty {
-	readonly rpId: string;
-	readonly rpName: string;
-	readonly origins: readonly string[];
-}
-
-/** Every passkey is discoverable (a passwordless sign-in names no account) and proves user verification. */
-const AUTHENTICATOR_SELECTION = { residentKey: "required", userVerification: "required" } satisfies PasskeyRegistrationOptions["authenticatorSelection"];
-
-const DEVICE_TYPE: Readonly<Record<CredentialDeviceType, PasskeyDeviceType>> = {
-	singleDevice: "SINGLE_DEVICE",
-	multiDevice: "MULTI_DEVICE",
-};
-
-/** Only the present optional fields: the library's JSON types forbid an explicit `undefined`. */
-function extensionResultsOf(results: PasskeyRegistrationResponse["clientExtensionResults"]): AuthenticationExtensionsClientOutputs {
-	const { credProps } = results;
-	if (credProps === undefined) {
-		return {};
-	}
-	return { credProps: credProps.rk === undefined ? {} : { rk: credProps.rk } };
-}
-
-function registrationJsonOf(credential: PasskeyRegistrationResponse): RegistrationResponseJSON {
-	const { authenticatorData, transports, publicKeyAlgorithm, publicKey, ...required } = credential.response;
-	return {
-		id: credential.id,
-		rawId: credential.rawId,
-		type: credential.type,
-		clientExtensionResults: extensionResultsOf(credential.clientExtensionResults),
-		...(credential.authenticatorAttachment === undefined ? {} : { authenticatorAttachment: credential.authenticatorAttachment }),
-		response: {
-			...required,
-			...(authenticatorData === undefined ? {} : { authenticatorData }),
-			...(transports === undefined ? {} : { transports }),
-			...(publicKeyAlgorithm === undefined ? {} : { publicKeyAlgorithm }),
-			...(publicKey === undefined ? {} : { publicKey }),
-		},
-	};
-}
-
-function authenticationJsonOf(assertion: PasskeyAuthenticationResponse): AuthenticationResponseJSON {
-	const { userHandle, ...required } = assertion.response;
-	return {
-		id: assertion.id,
-		rawId: assertion.rawId,
-		type: assertion.type,
-		clientExtensionResults: extensionResultsOf(assertion.clientExtensionResults),
-		...(assertion.authenticatorAttachment === undefined ? {} : { authenticatorAttachment: assertion.authenticatorAttachment }),
-		response: { ...required, ...(userHandle === undefined ? {} : { userHandle }) },
-	};
-}
-
-function descriptorsOf(credentials: readonly PasskeyCredentialRef[]): { id: string; transports: PasskeyTransport[] }[] {
-	return credentials.map((credential: PasskeyCredentialRef) => ({ id: credential.credentialId, transports: [...credential.transports] }));
-}
-
 /**
- * The WebAuthn relying party over `@simplewebauthn/server` (ADR 080). Options always ask for a
- * discoverable credential with user verification and attestation "none"; verification pins the RP ID
- * and the allowed origins and requires user verification. A failed verification (the library throws)
- * becomes `{ verified: false, reason }` — the reason is logged, never answered.
+ * The WebAuthn relying party (ADR 080) through `@kit/passkeys`, for this deployment's `config.passkeys`. Options
+ * always ask for a discoverable credential with user verification and attestation "none"; verification pins the RP
+ * ID and the allowed origins. A failed verification becomes `{ verified: false, reason }` — the reason is logged,
+ * never answered.
  */
 @Injectable()
 export class SimpleWebAuthnAdapter implements WebAuthnPort {
 	private readonly logger: Logger = new Logger(SimpleWebAuthnAdapter.name);
 	private readonly relyingParty: WebAuthnRelyingParty;
-	private readonly nativeApps: Pick<PasskeysConfig, "androidApp" | "appleAppIds">;
 
 	public constructor(@Inject(TypedConfigService) config: Pick<TypedConfigService, "passkeys">) {
-		this.relyingParty = config.passkeys;
-		this.nativeApps = config.passkeys;
-	}
-
-	public async registrationOptions(account: PasskeyAccountRef, exclude: readonly PasskeyCredentialRef[]): Promise<PasskeyRegistrationOptions> {
-		const options = await generateRegistrationOptions({
-			rpName: this.relyingParty.rpName,
-			rpID: this.relyingParty.rpId,
-			userName: account.userName,
-			userDisplayName: account.displayName,
-			userID: new Uint8Array(Buffer.from(account.userId, "utf8")),
-			timeout: WEB_AUTHN_CHALLENGE_TTL_MS,
-			attestationType: "none",
-			excludeCredentials: descriptorsOf(exclude),
-			authenticatorSelection: AUTHENTICATOR_SELECTION,
+		this.relyingParty = new WebAuthnRelyingParty({ ...config.passkeys, challengeTtlMs: WEB_AUTHN_CHALLENGE_TTL_MS }, (ceremony, reason): void => {
+			this.logger.warn({ event: "passkey.ceremony.rejected", ceremony, reason });
 		});
-		return PasskeyRegistrationOptionsSchema.parse(options);
 	}
 
-	public async verifyRegistration(response: PasskeyRegistrationResponse, isExpectedChallenge: ChallengeCheck): Promise<CeremonyVerification<VerifiedPasskeyCredential>> {
-		try {
-			const verification = await verifyRegistrationResponse({
-				response: registrationJsonOf(response),
-				expectedChallenge: isExpectedChallenge,
-				expectedOrigin: [...this.relyingParty.origins],
-				expectedRPID: this.relyingParty.rpId,
-				requireUserVerification: true,
-			});
-			if (!verification.verified) {
-				return { verified: false, reason: "registration response did not verify" };
-			}
-			const info = verification.registrationInfo;
-			return {
-				verified: true,
-				value: {
-					credentialId: info.credential.id,
-					publicKey: Buffer.from(info.credential.publicKey).toString("base64url"),
-					counter: info.credential.counter,
-					// The library echoes the response's transports, which the request schema already reduced to known ones.
-					transports: [...(response.response.transports ?? [])],
-					deviceType: DEVICE_TYPE[info.credentialDeviceType],
-					backedUp: info.credentialBackedUp,
-					aaguid: info.aaguid,
-				},
-			};
-		} catch (error: unknown) {
-			return this.rejected("registration", caughtValueMessage(CaughtValueSchema.safeParse(error).data));
-		}
+	public registrationOptions(account: PasskeyAccountRef, exclude: readonly PasskeyCredentialRef[]): Promise<PasskeyRegistrationOptions> {
+		return this.relyingParty.registrationOptions(account, exclude);
 	}
 
-	public async authenticationOptions(allow: readonly PasskeyCredentialRef[]): Promise<PasskeyAuthenticationOptions> {
-		const options = await generateAuthenticationOptions({
-			rpID: this.relyingParty.rpId,
-			allowCredentials: descriptorsOf(allow),
-			timeout: WEB_AUTHN_CHALLENGE_TTL_MS,
-			userVerification: "required",
-		});
-		return PasskeyAuthenticationOptionsSchema.parse(options);
+	public verifyRegistration(response: PasskeyRegistrationResponse, isExpectedChallenge: ChallengeCheck): Promise<CeremonyVerification<VerifiedPasskeyCredential>> {
+		return this.relyingParty.verifyRegistration(response, isExpectedChallenge);
 	}
 
-	public async verifyAuthentication(
+	public authenticationOptions(allow: readonly PasskeyCredentialRef[]): Promise<PasskeyAuthenticationOptions> {
+		return this.relyingParty.authenticationOptions(allow);
+	}
+
+	public verifyAuthentication(
 		response: PasskeyAuthenticationResponse,
 		key: StoredPasskeyKey,
 		isExpectedChallenge: ChallengeCheck,
 	): Promise<CeremonyVerification<PasskeyAssertion>> {
-		try {
-			const verification = await verifyAuthenticationResponse({
-				response: authenticationJsonOf(response),
-				expectedChallenge: isExpectedChallenge,
-				expectedOrigin: [...this.relyingParty.origins],
-				expectedRPID: this.relyingParty.rpId,
-				credential: {
-					id: key.credentialId,
-					publicKey: new Uint8Array(Buffer.from(key.publicKey, "base64url")),
-					counter: key.counter,
-					transports: [...key.transports],
-				},
-				requireUserVerification: true,
-			});
-			if (!verification.verified) {
-				return { verified: false, reason: "authentication response did not verify" };
-			}
-			return { verified: true, value: { newCounter: verification.authenticationInfo.newCounter, backedUp: verification.authenticationInfo.credentialBackedUp } };
-		} catch (error: unknown) {
-			return this.rejected("authentication", caughtValueMessage(CaughtValueSchema.safeParse(error).data));
-		}
+		return this.relyingParty.verifyAuthentication(response, key, isExpectedChallenge);
 	}
 
 	public userHandleOf(userId: string): string {
-		return Buffer.from(userId, "utf8").toString("base64url");
+		return this.relyingParty.userHandleOf(userId);
 	}
 
 	public appAssociations(): PasskeyAppAssociations {
-		const { androidApp, appleAppIds } = this.nativeApps;
-		return {
-			assetLinks:
-				androidApp === null
-					? []
-					: [
-							{
-								relation: [ANDROID_LOGIN_CREDENTIALS_RELATION],
-								target: { namespace: "android_app", package_name: androidApp.packageName, sha256_cert_fingerprints: [...androidApp.certFingerprints] },
-							},
-						],
-			appleAppSiteAssociation: { webcredentials: { apps: [...appleAppIds] } },
-		};
-	}
-
-	private rejected(ceremony: "registration" | "authentication", reason: string): { readonly verified: false; readonly reason: string } {
-		this.logger.warn({ event: "passkey.ceremony.rejected", ceremony, reason });
-		return { verified: false, reason };
+		return this.relyingParty.appAssociations();
 	}
 }

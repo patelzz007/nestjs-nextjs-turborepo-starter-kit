@@ -9,7 +9,7 @@ import { TypedConfigService } from "../src/config/typed-config.service";
 import { systemActor } from "../src/platform/application/actor-context";
 import { RequestContextService } from "../src/platform/infrastructure/context/request-context";
 import { CATALOG_WRITE_OPERATION } from "../src/contexts/catalog/application/catalog.tokens";
-import { transactionRepositoryDb } from "../src/platform/infrastructure/persistence/types";
+import { transactionRepositoryDb } from "../src/platform/infrastructure/persistence/prisma-repository";
 import { toRlsTransactionScope, type RlsTransactionScope } from "../src/platform/infrastructure/unit-of-work/actor-to-rls-context";
 import { PrismaSampleCategoryRepository } from "../src/contexts/catalog/infrastructure/persistence/prisma-sample-category.repository";
 import { PrismaService } from "../src/prisma/prisma.service";

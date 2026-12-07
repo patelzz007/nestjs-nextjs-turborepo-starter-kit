@@ -7,6 +7,7 @@
 // change of the user's link drops the affected answers.
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { GithubResponseCache, type GithubResponseCacheOptions } from "@kit/github";
 import {
 	type GithubCommitDetail,
 	type GithubContentEditHistory,
@@ -19,11 +20,11 @@ import {
 	type GithubTimelinePage,
 } from "@workspace/shared";
 
-import { GITHUB_STALE_FALLBACK_MS } from "./github.constants";
+import { GITHUB_STALE_FALLBACK_MS } from "./github-cache.constants";
 import type { GithubClock } from "../../application/ports/github-clock.port";
 import type { GithubPullRequestCachePort } from "../../application/ports/github-pull-request-cache.port";
 import { GITHUB_CLOCK } from "../../application/ports/github.tokens";
-import { GithubResponseCache, type GithubResponseCacheOptions } from "./github-response.cache";
+import { githubResponseCacheDependencies } from "./github-response-cache.dependencies";
 
 /**
  * How long a pull-request answer is reused before GitHub is read again. Short:
@@ -73,15 +74,16 @@ export class GithubPullRequestCache implements GithubPullRequestCachePort {
 			staleFallbackMs: GITHUB_STALE_FALLBACK_MS,
 			maxEntries: GITHUB_PULL_REQUEST_CACHE_MAX_ENTRIES,
 		};
-		this.lists = new GithubResponseCache<GithubPullRequestPage>(small, clock, this.logger);
-		this.details = new GithubResponseCache<GithubPullRequestDetail>(small, clock, this.logger);
-		this.timelines = new GithubResponseCache<GithubTimelinePage>(small, clock, this.logger);
-		this.commits = new GithubResponseCache<GithubPullRequestCommitPage>(small, clock, this.logger);
-		this.files = new GithubResponseCache<GithubPullRequestFilePage>({ ...small, maxEntries: GITHUB_PULL_REQUEST_FILE_CACHE_MAX_ENTRIES }, clock, this.logger);
-		this.commitDetails = new GithubResponseCache<GithubCommitDetail>({ ...small, maxEntries: GITHUB_PULL_REQUEST_FILE_CACHE_MAX_ENTRIES }, clock, this.logger);
-		this.reviewThreads = new GithubResponseCache<GithubReviewThreadList>(small, clock, this.logger);
-		this.statuses = new GithubResponseCache<GithubPullRequestStatus>(small, clock, this.logger);
-		this.contentEdits = new GithubResponseCache<GithubContentEditHistory>(small, clock, this.logger);
+		const dependencies = githubResponseCacheDependencies(clock, this.logger);
+		this.lists = new GithubResponseCache<GithubPullRequestPage>(small, dependencies);
+		this.details = new GithubResponseCache<GithubPullRequestDetail>(small, dependencies);
+		this.timelines = new GithubResponseCache<GithubTimelinePage>(small, dependencies);
+		this.commits = new GithubResponseCache<GithubPullRequestCommitPage>(small, dependencies);
+		this.files = new GithubResponseCache<GithubPullRequestFilePage>({ ...small, maxEntries: GITHUB_PULL_REQUEST_FILE_CACHE_MAX_ENTRIES }, dependencies);
+		this.commitDetails = new GithubResponseCache<GithubCommitDetail>({ ...small, maxEntries: GITHUB_PULL_REQUEST_FILE_CACHE_MAX_ENTRIES }, dependencies);
+		this.reviewThreads = new GithubResponseCache<GithubReviewThreadList>(small, dependencies);
+		this.statuses = new GithubResponseCache<GithubPullRequestStatus>(small, dependencies);
+		this.contentEdits = new GithubResponseCache<GithubContentEditHistory>(small, dependencies);
 	}
 
 	/** The list key part for one filter, state and page. */

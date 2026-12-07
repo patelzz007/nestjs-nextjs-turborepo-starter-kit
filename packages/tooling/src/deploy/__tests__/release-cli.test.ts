@@ -108,6 +108,9 @@ describe("deploy release-cli", () => {
 		expect(spawnSync.mock.calls.map(([command, args]) => `${command} ${args.at(0) ?? ""}`)).toEqual([
 			"pnpm install",
 			"pnpm turbo",
+			// build security doctor, migrate, reference data, security doctor: all before the switch
+			"pnpm --filter",
+			"pnpm --filter",
 			"pnpm --filter",
 			"pnpm --filter",
 			"pm2 startOrReload",

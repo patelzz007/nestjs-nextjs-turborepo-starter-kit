@@ -22,7 +22,11 @@ import { dirname, join, resolve } from "node:path";
 const DOCS_DIR = resolve(import.meta.dirname, "../../../docs");
 const GLOB = /^[a-z0-9]+:/; // scheme: (http:, mailto:, etc.)
 
-/** Converts a heading to its GitHub-style anchor slug (github-slugger rules). */
+/**
+ * Converts a heading to its GitHub-style anchor slug (github-slugger rules).
+ *
+ * **Design:** pure.
+ */
 function slugifyHeading(text: string): string {
 	return text
 		.toLowerCase()
@@ -31,7 +35,11 @@ function slugifyHeading(text: string): string {
 		.replace(/^-+|-+$/g, ""); // trim edge hyphens
 }
 
-/** Heading slugs present in a markdown file (code fences excluded). */
+/**
+ * Heading slugs present in a markdown file (code fences excluded).
+ *
+ * **Design:** reads once per file.
+ */
 function headingSlugs(filePath: string): Set<string> {
 	const source = readFileSync(filePath, "utf8").replace(/```[\s\S]*?```/g, "");
 	const slugs = new Set<string>();
@@ -41,7 +49,11 @@ function headingSlugs(filePath: string): Set<string> {
 	return slugs;
 }
 
-/** Plain markdown links in a file, excluding fenced code blocks and inline code spans. */
+/**
+ * Plain markdown links in a file, excluding fenced code blocks and inline code spans.
+ *
+ * **Design:** code is stripped first, so example links are never checked.
+ */
 function extractLinks(filePath: string): string[] {
 	const source = readFileSync(filePath, "utf8")
 		.replace(/```[\s\S]*?```/g, "")
@@ -53,6 +65,11 @@ function extractLinks(filePath: string): string[] {
 	return links;
 }
 
+/**
+ * The markdown file a `/docs/…` URL serves, with its anchor; `undefined` when none exists.
+ *
+ * **Design:** tries the id as written, then lower-cased (older links).
+ */
 function pageFileForDocsUrl(url: string): { filePath: string; anchor: string | undefined } | undefined {
 	const match = /^\/docs\/(.+)$/.exec(url);
 	if (match === null) return undefined;

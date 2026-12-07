@@ -1,6 +1,6 @@
 import { Inject, Injectable, type OnApplicationShutdown } from "@nestjs/common";
 
-import { LogService } from "../logging/logs.service";
+import { LogService } from "@kit/logging";
 
 /** Logs when Nest begins tearing down modules during graceful shutdown. */
 @Injectable()

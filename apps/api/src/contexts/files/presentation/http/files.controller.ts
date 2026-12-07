@@ -26,8 +26,7 @@ import {
 import { z } from "zod";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";

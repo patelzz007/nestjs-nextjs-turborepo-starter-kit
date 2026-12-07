@@ -75,12 +75,24 @@ export const MediaIslandPayloadSchema = z.discriminatedUnion("kind", [
 
 export type MediaIslandPayload = z.output<typeof MediaIslandPayloadSchema>;
 
-/** JSON for an inline `<script type="application/json">`: `<` is escaped so the payload can never close the tag. */
+/**
+ * JSON for an inline `<script type="application/json">`: `<` is escaped so the payload can never close the tag.
+ *
+ * **How to use:** `` `<script type="application/json">${serializeMediaIslandPayload(payload)}</script>` ``.
+ * **Where to use:** `renderMediaIsland`.
+ * **Design:** security — no `</script>` break-out (XSS); the inverse of {@link parseMediaIslandPayload}.
+ */
 export function serializeMediaIslandPayload(payload: MediaIslandPayload): string {
 	return JSON.stringify(payload).replace(/</g, "\\u003c");
 }
 
-/** Parses a serialised payload (throws on anything the build did not produce). */
+/**
+ * Parses a serialised payload (throws on anything the build did not produce).
+ *
+ * **How to use:** `parseMediaIslandPayload(script.textContent)`.
+ * **Where to use:** the docs site's hydration script; tests.
+ * **Design:** runtime validation at the trust boundary (Zod, rules/28).
+ */
 export function parseMediaIslandPayload(json: string): MediaIslandPayload {
 	return MediaIslandPayloadSchema.parse(JSON.parse(json));
 }

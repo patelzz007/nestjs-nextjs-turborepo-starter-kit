@@ -19,7 +19,7 @@ import { LIST_SLOT_INDEX, singleResponse } from "@workspace/shared";
 
 import { headersOf, type FetchImpl } from "@workspace/api-client/testing";
 import { apiRouter, defineMutation, defineQuery, resolveRequest } from "../endpoints";
-import { ApiResponseContractError } from "@workspace/api-client";
+import { ApiResponseContractError } from "@kit/api-client";
 
 // `server-only` throws outside React Server Components; stub it for tests.
 vi.mock("server-only", () => ({}));

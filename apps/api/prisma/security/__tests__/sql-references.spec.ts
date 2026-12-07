@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { SYSTEM_OPERATIONS } from "../../../src/prisma/system-operation.registry";
 import { allFunctions } from "../generator";
 import { TABLE_SPECIFIC_RULES } from "../generator/table-specific-rules";
-import { findUnknownReferences, readSchemaColumns } from "../sql-references";
+import { findUnknownReferences, readSchemaColumns } from "@kit/rls";
 import { SECURITY_TRIGGERS } from "../triggers";
 
 const apiDir = resolve(import.meta.dirname, "..", "..", "..");

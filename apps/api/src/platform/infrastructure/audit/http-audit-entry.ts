@@ -32,13 +32,11 @@ import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 
 import type { RequestContext } from "../context/request-context";
-import { classifyIpAddress, type IpClassification, type IpVersion } from "../http/ip-classification";
+import { classifyIpAddress, parseUserAgent, type IpClassification, type IpVersion, type ParsedUserAgent } from "@kit/http/request-info";
 import { UNAUDITED_PROBE_ROUTES } from "../http/probe-routes";
-import { parseUserAgent, type ParsedUserAgent } from "../http/user-agent";
-import { isSensitiveFieldName, REDACTED, redactSecrets, redactUrl } from "../nest-logging/redaction";
+import { isSensitiveFieldName, REDACTED, redactSecrets, redactUrl, AUDIT_PAYLOAD_MAX_BYTES, isEmailField, isPersonalDataField, PII_MASK } from "@kit/audit";
 import { auditErrorDetail } from "./audit-error-detail";
-import { AUDIT_PAYLOAD_MAX_BYTES, isEmailField, isPersonalDataField, PII_MASK } from "./audit-data-policy";
-import { readFirstHeader } from "../utils/http-headers";
+import { readFirstHeader } from "@kit/core";
 import { parsePreSerializationValue, serializePreSerializationValue, type PreSerializationPayload } from "../utils/serialize-pre-serialization-value";
 
 /** Methods without a default 201: Nest answers every method but POST with 200. */

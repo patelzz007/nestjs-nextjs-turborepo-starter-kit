@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { ReceivedWebhookStorePort } from "../../ports/received-webhook-store.port";
 import { RECEIVED_WEBHOOK_RETENTION_DAYS, RECEIVED_WEBHOOK_STORE } from "../../ports/webhooks-inbound.tokens";
 import { PruneReceivedWebhooksCommand } from "./prune-received-webhooks.command";

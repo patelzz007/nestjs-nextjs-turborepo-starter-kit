@@ -1,0 +1,43 @@
+{
+	"name": "@kit/signature",
+	"version": "0.0.0",
+	"description": "Webhook and callback signature checks over the exact bytes received: HMAC-SHA256 header, RSA-SHA256 header, Billplz x_signature, Standard Webhooks and Twilio. No dependencies.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"devDependencies": {
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

@@ -1,13 +1,15 @@
 import { config as baseConfig } from "@workspace/oxlint-config/base";
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
+import { requireDesignDocConfig } from "@kit/config/oxlint/package";
 import { backendImportBoundaryConfig } from "@workspace/oxlint-config/import-boundaries";
 
 /**
- * apps/analytics-consumer: base rules, a CLI that may print to stdout, the backend
- * import boundaries, and the env boundary (only src/infrastructure/env.ts reads process.env).
+ * apps/analytics-consumer: base rules, a CLI that may print to stdout, the backend import boundaries, the env
+ * boundary (only src/infrastructure/env.ts reads process.env), and the design-documentation rule (D-03).
  */
 export default composeConfigs(baseConfig, {
 	overrides: [
+		requireDesignDocConfig,
 		{
 			files: ["src/**/*.ts"],
 			rules: { "no-console": ["error", { allow: ["log", "warn", "error"] }] },

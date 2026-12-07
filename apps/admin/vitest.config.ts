@@ -17,7 +17,8 @@ export default defineConfig({
 			// Every source file counts, loaded by a test or not; test support (testing/, e2e/), scripts and config are not source.
 			include: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "contexts/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "instrumentation.ts", "proxy.ts"],
 			exclude: ["**/__tests__/**", "**/*.d.ts"],
-			thresholds: { lines: 86, statements: 87, functions: 86, branches: 63 },
+			// 2026-12-06 (plan C-01), every source file counted: 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Declares the React act environment so `act()` runs silently (React 19

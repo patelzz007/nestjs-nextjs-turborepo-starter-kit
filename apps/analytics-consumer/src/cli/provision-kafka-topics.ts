@@ -2,7 +2,7 @@
 // Creates every missing platform.* topic with KAFKA_TOPIC_PARTITIONS,
 // KAFKA_TOPIC_REPLICATION_FACTOR and KAFKA_TOPIC_RETENTION_DAYS, then verifies
 // the shape of every topic. Idempotent; never alters an existing topic.
-import { provisionKafkaTopics } from "@workspace/messaging/kafka";
+import { provisionKafkaTopics } from "@kit/messaging/kafka";
 import { CaughtValueSchema, caughtValueMessage, EnvValidationError } from "@workspace/shared";
 
 import { loadTopicProvisioningEnv } from "../infrastructure/env";
@@ -12,6 +12,13 @@ import { createConsoleJsonLogger } from "../infrastructure/logger";
 const SERVICE_NAME = "analytics-consumer.kafka-provision-topics";
 const FAILURE_EXIT_CODE = 1;
 
+/**
+ * The command: validate the env, create the missing `platform.*` topics, verify every topic's shape, log what was
+ * created; any failure sets a non-zero exit code.
+ *
+ * **Design:** a thin composition root over `@kit/messaging`'s `provisionKafkaTopics` (SRP); the admin client is
+ * always closed and the Kafka log flushed.
+ */
 async function run(): Promise<void> {
 	const logger = createConsoleJsonLogger(SERVICE_NAME);
 	try {

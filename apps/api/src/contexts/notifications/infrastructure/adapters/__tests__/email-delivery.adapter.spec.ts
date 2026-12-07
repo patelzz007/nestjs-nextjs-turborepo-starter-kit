@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTestTypedConfig, type TestEnv } from "../../../../../../e2e/support/test-api-env";
 import { RequestContextService } from "../../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../platform/infrastructure/logging/logs.module";
 import { EmailDeliveryFailure } from "../../../application/ports/email-delivery.port";
 import { AdminAlertEmailTemplate } from "../../../domain/templates/admin-alert-email.template";
 import { NotificationEmailTemplate } from "../../../domain/templates/notification-email.template";
@@ -33,7 +34,12 @@ class ScriptedTransport extends EmailTransport {
 }
 
 function adapter(transport: ScriptedTransport, env: TestEnv = {}): EmailDeliveryAdapter {
-	return new EmailDeliveryAdapter(createTestTypedConfig({ EMAIL_TIMEOUT_MS: "100", ...env }), new LogService(new RequestContextService()), transport, RENDER);
+	return new EmailDeliveryAdapter(
+		createTestTypedConfig({ EMAIL_TIMEOUT_MS: "100", ...env }),
+		new LogService(requestLogFieldsSource(new RequestContextService())),
+		transport,
+		RENDER,
+	);
 }
 
 describe("listUnsubscribeHeaders", () => {

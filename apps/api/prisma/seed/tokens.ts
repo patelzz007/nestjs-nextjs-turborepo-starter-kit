@@ -2,14 +2,16 @@ import type { User } from "@prisma/client";
 import * as crypto from "crypto";
 import * as bcrypt from "bcrypt";
 
+import { MAGIC_LINK_CODE_LENGTH, magicLinkSeedRow, type MagicLinkSeedOutcome } from "@kit/magic-link";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { PASSWORD_RESET_LINK_TTL_HOURS } from "@workspace/shared";
 
 import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
 import { CryptoService } from "../../src/contexts/identity/infrastructure/security/crypto.service";
 import { prisma } from "./client";
-import { SEED_BROWSER_PROFILES, SEED_MOBILE_PROFILES, SEED_SESSION_LOCATIONS, SEED_SIGN_IN_METHODS, seedSessionRow } from "./device-sessions";
-import { daysAgo, daysFromNow, rand, randInt, randomIpv4 } from "./helpers";
+import { SEED_BROWSER_PROFILES, SEED_DEVICE_PROFILES, SEED_MOBILE_PROFILES, SEED_SESSION_LOCATIONS, SEED_SIGN_IN_METHODS, seedSessionRow } from "./device-sessions";
+import { daysAgo, daysFromNow, randomIpv4, sectionFaker } from "./helpers";
 
 /** bcrypt cost for seeded secrets (matches the users seeder; the app's cost comes from BCRYPT_SALT_ROUNDS). */
 const SEED_BCRYPT_ROUNDS = 10;
@@ -30,39 +32,61 @@ const MINUTE_MS = 60_000;
 export async function createRefreshTokens(users: User[]): Promise<void> {
 	const activeUsers = users.filter((u) => u.isActive);
 	const hashedSecret = async (): Promise<string> => bcrypt.hash(crypto.randomBytes(SEED_REFRESH_SECRET_BYTES).toString("hex"), SEED_BCRYPT_ROUNDS);
+	const faker = sectionFaker("refresh-token-sessions");
 	for (const u of activeUsers) {
-		const browserSignedInAt: number = daysAgo(randInt(1, 6));
-		const mobileSignedInAt: number = daysAgo(randInt(1, 20));
-		const browserIp: string = randomIpv4();
-		const mobileIp: string = randomIpv4();
+		const browserSignedInAt: number = daysAgo(faker.number.int({ min: 1, max: 6 }));
+		const mobileSignedInAt: number = daysAgo(faker.number.int({ min: 1, max: 20 }));
+		const browserIp: string = randomIpv4(faker);
+		const mobileIp: string = randomIpv4(faker);
 		await prisma.refreshToken.createMany({
 			data: [
 				seedSessionRow({
 					userId: u.id,
 					tokenHash: await hashedSecret(),
-					profile: rand(SEED_BROWSER_PROFILES),
-					signInMethod: rand(SEED_SIGN_IN_METHODS),
+					profile: faker.helpers.arrayElement(SEED_BROWSER_PROFILES),
+					signInMethod: faker.helpers.arrayElement(SEED_SIGN_IN_METHODS),
 					ipAddress: browserIp,
-					lastIpAddress: rand([browserIp, randomIpv4()]),
-					location: rand([...SEED_SESSION_LOCATIONS, null]),
+					lastIpAddress: faker.helpers.arrayElement([browserIp, randomIpv4(faker)]),
+					location: faker.helpers.arrayElement([...SEED_SESSION_LOCATIONS, null]),
 					createdAt: browserSignedInAt,
-					lastActiveAt: Date.now() - randInt(1, 600) * MINUTE_MS,
+					lastActiveAt: Date.now() - faker.number.int({ min: 1, max: 600 }) * MINUTE_MS,
 					expiresAt: daysFromNow(7),
 				}),
 				seedSessionRow({
 					userId: u.id,
 					tokenHash: await hashedSecret(),
-					profile: rand(SEED_MOBILE_PROFILES),
-					signInMethod: rand(SEED_SIGN_IN_METHODS),
+					profile: faker.helpers.arrayElement(SEED_MOBILE_PROFILES),
+					signInMethod: faker.helpers.arrayElement(SEED_SIGN_IN_METHODS),
 					ipAddress: mobileIp,
-					lastIpAddress: randomIpv4(),
-					location: rand(SEED_SESSION_LOCATIONS),
+					lastIpAddress: randomIpv4(faker),
+					location: faker.helpers.arrayElement(SEED_SESSION_LOCATIONS),
 					createdAt: mobileSignedInAt,
-					lastActiveAt: Date.now() - randInt(1, 2_000) * MINUTE_MS,
+					lastActiveAt: Date.now() - faker.number.int({ min: 1, max: 2_000 }) * MINUTE_MS,
 					expiresAt: daysFromNow(7),
 				}),
 			],
 		});
+	}
+
+	// The developer's non-browser clients: a curl script (device UNKNOWN) and the synthetic login check (device BOT).
+	const developer = activeUsers.find((u) => u.email === PLATFORM_ACCOUNTS.developer.email);
+	if (developer !== undefined) {
+		for (const profile of [SEED_DEVICE_PROFILES.scriptCurl, SEED_DEVICE_PROFILES.uptimeMonitor]) {
+			await prisma.refreshToken.create({
+				data: seedSessionRow({
+					userId: developer.id,
+					tokenHash: await hashedSecret(),
+					profile,
+					signInMethod: "PASSWORD",
+					ipAddress: randomIpv4(faker),
+					lastIpAddress: randomIpv4(faker),
+					location: null,
+					createdAt: daysAgo(faker.number.int({ min: 1, max: 6 })),
+					lastActiveAt: Date.now() - faker.number.int({ min: 1, max: 600 }) * MINUTE_MS,
+					expiresAt: daysFromNow(7),
+				}),
+			});
+		}
 	}
 }
 
@@ -80,11 +104,11 @@ interface ResetTokenSeed {
 }
 
 const RESET_TOKEN_SEEDS: readonly ResetTokenSeed[] = [
-	{ email: "user@example.com", state: "pending" },
-	{ email: "alice.johnson@example.com", state: "pending" },
-	{ email: "henry.moore@example.com", state: "used" },
-	{ email: "carol.white@example.com", state: "expired" },
-	{ email: "alice.johnson@example.com", state: "retired" },
+	{ email: PLATFORM_ACCOUNTS.customer.email, state: "pending" },
+	{ email: DEMO_CUSTOMERS.alice.email, state: "pending" },
+	{ email: DEMO_CUSTOMERS.henry.email, state: "used" },
+	{ email: DEMO_CUSTOMERS.carol.email, state: "expired" },
+	{ email: DEMO_CUSTOMERS.alice.email, state: "retired" },
 ];
 
 /**
@@ -95,6 +119,51 @@ const RESET_TOKEN_SEEDS: readonly ResetTokenSeed[] = [
  * (`usedAt`); `expired` = past its lifetime, not yet cleaned up; `retired` =
  * expired and soft-deleted by the hourly cleanup (`TaskScheduleService`).
  */
+/** One seeded magic link: whose, what became of it, how long ago it was asked for, and whether the cleanup retired it. */
+interface MagicLinkUserSeed {
+	readonly email: string;
+	readonly outcome: MagicLinkSeedOutcome;
+	readonly minutesAgo: number;
+	readonly retired: boolean;
+}
+
+const MAGIC_LINK_SEEDS: readonly MagicLinkUserSeed[] = [
+	{ email: PLATFORM_ACCOUNTS.customer.email, outcome: "open", minutesAgo: 3, retired: false },
+	{ email: DEMO_CUSTOMERS.alice.email, outcome: "used", minutesAgo: 40, retired: false },
+	{ email: DEMO_CUSTOMERS.henry.email, outcome: "spent", minutesAgo: 6, retired: false },
+	{ email: DEMO_CUSTOMERS.carol.email, outcome: "expired", minutesAgo: 90, retired: false },
+	{ email: DEMO_CUSTOMERS.alice.email, outcome: "expired", minutesAgo: 600, retired: true },
+];
+
+/** Minutes after expiry the hourly cleanup retired a seeded link. */
+const MAGIC_LINK_RETIRED_AFTER_MINUTES = 60;
+const MS_PER_MINUTE = 60_000;
+
+/**
+ * Magic links in every state the flow produces (@kit/magic-link's seed builder fills the columns as the running code
+ * would): `open` (one typo so far), `used`, `spent` by five wrong codes, `expired`, and `retired` by the hourly cleanup.
+ * Each code is a real bcrypt hash of a random code nobody knows (these links were "emailed").
+ */
+export async function createMagicLinkTokens(users: User[]): Promise<void> {
+	const tokenCrypto = new CryptoService(new TypedConfigService(getApiConfig()));
+	const activeUsers = users.filter((u) => u.isActive);
+	const now: number = Date.now();
+
+	for (const [index, seed] of MAGIC_LINK_SEEDS.entries()) {
+		const user = activeUsers.find((u) => u.email === seed.email);
+		if (!user) continue;
+		const codeHash: string = await tokenCrypto.hash(tokenCrypto.generateNumericCode(MAGIC_LINK_CODE_LENGTH));
+		const row = magicLinkSeedRow({ key: `${seed.email}-${String(index)}`, userId: user.id, outcome: seed.outcome, minutesAgo: seed.minutesAgo, codeHash }, now);
+		await prisma.magicLinkToken.create({
+			data: {
+				...row,
+				isDeleted: seed.retired,
+				deletedAt: seed.retired ? row.expiresAt + MAGIC_LINK_RETIRED_AFTER_MINUTES * MS_PER_MINUTE : null,
+			},
+		});
+	}
+}
+
 export async function createPasswordResetTokens(users: User[]): Promise<void> {
 	const tokenCrypto = new CryptoService(new TypedConfigService(getApiConfig()));
 	const lifetimeMs: number = PASSWORD_RESET_LINK_TTL_HOURS * MS_PER_HOUR;

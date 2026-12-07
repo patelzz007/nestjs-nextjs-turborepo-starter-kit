@@ -10,7 +10,7 @@ import {
 	type TierRules,
 } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { CustomerTierDemoted, CustomerTierDemotionWarned, CustomerTierPromoted, type TierDomainEvent } from "../events/tier.events";
 import { countedAt, firstMomentBelow, tierAt, type CountedRedemption } from "../policies/tier-window.policy";
 

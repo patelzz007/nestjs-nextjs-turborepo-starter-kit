@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { buildOpenApiDocument } from "../../../api-docs";
-import { ZodListQuery } from "../zod-request.decorators";
+import { ZodListQuery } from "@kit/http";
 
 const ProbeStatusSchema = z.enum(["ACTIVE", "LOCKED"]);
 

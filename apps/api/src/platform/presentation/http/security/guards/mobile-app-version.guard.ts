@@ -2,8 +2,7 @@ import { CanActivate, type ExecutionContext, Inject, Injectable } from "@nestjs/
 import { APP_VERSION_HEADER, AppVersionSchema, AuthClientTypeSchema, compareAppVersions, type AppVersion, type AuthClientType } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
-import { AppVersionUnsupportedError } from "../../../../application/errors/app-error";
-import { readFirstHeader } from "../../../../infrastructure/utils/http-headers";
+import { AppVersionUnsupportedError, readFirstHeader } from "@kit/core";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { resolveRequestClientType } from "../client-type";
 

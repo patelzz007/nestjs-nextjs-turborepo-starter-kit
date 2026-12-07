@@ -17,8 +17,7 @@ import type { ActorContext } from "../../../../platform/application/actor-contex
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { CreateRewardReferralLinkCommand } from "../../application/commands/create-reward-referral-link/create-reward-referral-link.command";
 import { RecordRewardReferralAttributionCommand } from "../../application/commands/record-reward-referral-attribution/record-reward-referral-attribution.command";
 import { CREATE_REWARD_REFERRAL_LINK_OPERATION, RECORD_REWARD_REFERRAL_ATTRIBUTION_OPERATION } from "../../application/ports/referrals.tokens";

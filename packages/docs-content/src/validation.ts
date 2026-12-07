@@ -8,11 +8,24 @@ import { filePathFor, isSafeSlug } from "./slug.ts";
  * workspace-level one stops the batch, because it means two pages disagree and no single page is at fault.
  */
 
+/**
+ * An issue about the page as a whole (no block to point at).
+ *
+ * **Design:** factory helper (DRY across the rules below).
+ */
 function pageIssue(reason: string, fix: string): DocsSyncIssue {
 	return { blockId: null, blockType: null, reason, fix };
 }
 
-/** What stops this one document from publishing: the source's own findings first, then the shared rules. */
+/**
+ * What stops this one document from publishing: the source's own findings first, then the shared rules (title,
+ * slug, description, category, dates), then the collection's own (a guide's section and order, a post's author and
+ * cover). Each issue says what to fix in the writer's terms.
+ *
+ * **How to use:** `const issues = documentIssues(meta); if (issues.length > 0) holdBack(meta, issues)`.
+ * **Where to use:** the sync engine, for every listed document, before reading its body.
+ * **Design:** one rulebook for every source (OCP: a new source reuses it unchanged); returns reasons, never throws.
+ */
 export function documentIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue[] {
 	const issues: DocsSyncIssue[] = [...meta.issues];
 	if (meta.title.length === 0) {
@@ -41,6 +54,11 @@ export function documentIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue
 	return meta.collection === "blog" ? [...issues, ...postIssues(meta)] : [...issues, ...guideIssues(meta)];
 }
 
+/**
+ * The rules only a guide (docs page) has: a section and an order, which place it in the sidebar.
+ *
+ * **Design:** the guide half of the collection split (SRP).
+ */
 function guideIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue[] {
 	const issues: DocsSyncIssue[] = [];
 	if (meta.section === null) {
@@ -52,6 +70,11 @@ function guideIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue[] {
 	return issues;
 }
 
+/**
+ * The rules only a blog post has: an author and a cover.
+ *
+ * **Design:** the post half of the collection split (SRP).
+ */
 function postIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue[] {
 	const issues: DocsSyncIssue[] = [];
 	if (meta.author === null) {
@@ -63,7 +86,14 @@ function postIssues(meta: SourceDocumentMeta): readonly DocsSyncIssue[] {
 	return issues;
 }
 
-/** What stops the whole batch: two documents after one file. */
+/**
+ * What stops the whole batch: two documents after one file (compared case-insensitively, as macOS and Windows
+ * file systems do).
+ *
+ * **How to use:** `if (workspaceProblems(metas).length > 0) stopTheBatch()`.
+ * **Where to use:** the sync engine, once per batch.
+ * **Design:** a workspace-level rule apart from the page rules (SRP), since no single page is at fault.
+ */
 export function workspaceProblems(documents: readonly SourceDocumentMeta[]): readonly string[] {
 	const owners = new Map<string, string>();
 	return documents.flatMap((meta): string[] => {

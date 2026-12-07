@@ -3,7 +3,7 @@
 
 import { defineContract } from "../../contracts/define-contract";
 import { singleResponse } from "../../contracts/response";
-import { DeleteSuccessDataSchema } from "../../schemas/api/api-response";
+import { DeleteSuccessDataSchema } from "@kit/core/contracts";
 import { savedViewsRoutes } from "./routes";
 import { CreateSavedListViewSchema, SavedListViewListSchema, SavedListViewPathSchema, SavedListViewSchema, SavedListViewsQuerySchema } from "./schemas/saved-views";
 

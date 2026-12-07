@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -21,8 +22,8 @@ import { seedTwoTenantFixture, TWO_TENANT_FIXTURE } from "../../support/two-tena
  * fixture (plan §8.1).
  */
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const SUPER_ADMIN_PASSWORD = "SuperAdmin@123";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const SUPER_ADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 const TENANT_A_SLUG = "fixture-tenant-a";
 const TENANT_A_REWARDS = `${API_VERSION_PREFIX}/tenants/${TENANT_A_SLUG}/rewards`;
 const HTTP_NOT_FOUND = 404;

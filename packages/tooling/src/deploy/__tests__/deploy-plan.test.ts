@@ -60,10 +60,13 @@ describe("the release plan", () => {
 		]);
 	});
 
-	it("installs from the lockfile, builds the four apps, then migrates and loads reference data with the migration login — before anything is switched", () => {
+	it("installs from the lockfile, builds the four apps and the doctor, migrates and loads reference data with the migration login, then runs the doctor as the runtime login — before anything is switched", () => {
 		const steps = buildSteps("/srv/acme/shared/env");
-		expect(steps.map((step) => step.name)).toStrictEqual(["install", "build", "migrate", "reference data"]);
-		const [install, build, migrate, reference] = steps;
+		expect(steps.map((step) => step.name)).toStrictEqual(["install", "build", "build security doctor", "migrate", "reference data", "security doctor"]);
+		const [install, build, buildDoctor, migrate, reference, doctor] = steps;
+		expect(buildDoctor?.argv).toStrictEqual(["pnpm", "--filter", "@workspace/security-doctor", "build"]);
+		expect(doctor?.argv).toStrictEqual(["pnpm", "--filter", "@workspace/api", "db:security-doctor"]);
+		expect(doctor?.env).toStrictEqual({ DOTENV_PATH: "/srv/acme/shared/env/api.env" });
 		expect(install?.argv).toStrictEqual(["pnpm", "install", "--frozen-lockfile", "--prefer-offline"]);
 		expect(build?.argv).toStrictEqual([
 			"pnpm",
@@ -94,6 +97,21 @@ describe("the release plan", () => {
 		// `dotenv run` honours DOTENV_PATH, which is how the migration login is chosen.
 		expect(api.scripts?.["db:deploy"]).toContain("dotenv run");
 		expect(api.scripts?.["db:sync-reference-data"]).toContain("dotenv run");
+		// The doctor runs the binary the "build security doctor" step writes, reading DATABASE_URL from DOTENV_PATH.
+		expect(api.scripts?.["db:security-doctor"]).toContain("dotenv run");
+		expect(api.scripts?.["db:security-doctor"]).toContain("../security-doctor/dist/security-doctor");
+		const doctor = packageManifest(readFileSync(path.join(REPO_ROOT, "apps/security-doctor/package.json"), "utf8"));
+		expect(doctor.scripts?.build).toContain("-o dist/security-doctor");
+		expect(doctor.scripts?.build).toContain("CGO_ENABLED=0");
+	});
+
+	it("provisions the server with the Go version the doctor's go.mod pins", () => {
+		const goMod = readFileSync(path.join(REPO_ROOT, "apps/security-doctor/go.mod"), "utf8");
+		const setup = readFileSync(path.join(REPO_ROOT, "infra/droplet/setup-droplet.sh"), "utf8");
+		const pinned = /^go (?<version>\d+\.\d+\.\d+)$/mu.exec(goMod)?.groups?.version;
+		const provisioned = /^GO_VERSION="(?<version>[^"]+)"$/mu.exec(setup)?.groups?.version;
+		expect(pinned).toBeDefined();
+		expect(provisioned).toBe(pinned);
 		for (const { workspace } of PLATFORM_APPS) {
 			const dir = workspace.replace("@workspace/", "apps/");
 			expect(packageManifest(readFileSync(path.join(REPO_ROOT, dir, "package.json"), "utf8")).name).toBe(workspace);

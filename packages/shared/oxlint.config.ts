@@ -1,5 +1,5 @@
 import { config as baseConfig } from "@workspace/oxlint-config/base";
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 
 /**
  * Shared package oxlint configuration.

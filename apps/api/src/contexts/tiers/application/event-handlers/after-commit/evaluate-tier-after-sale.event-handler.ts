@@ -3,7 +3,7 @@ import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema } from "@workspace/shared";
 
 import { systemActor } from "../../../../../platform/application/actor-context";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 import { SystemCommandDispatcher } from "../../../../../platform/application/system-command-dispatcher";
 import { SaleCheckedOut } from "../../../../pos/public-api";
 import { EvaluateCustomerTierCommand } from "../../commands/evaluate-customer-tier/evaluate-customer-tier.command";

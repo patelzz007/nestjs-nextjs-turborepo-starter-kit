@@ -33,7 +33,13 @@ const FALLBACK_TONE: ColorTokenName = "tone-blue";
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 
-/** A stable 32-bit FNV-1a hash of `text`. */
+/**
+ * A stable 32-bit FNV-1a hash of `text`.
+ *
+ * **How to use:** `stableHash(slug)`.
+ * **Where to use:** {@link coverAccents}; tests.
+ * **Design:** pure and stable across machines, so a cover never changes colour by itself.
+ */
 export function stableHash(text: string): number {
 	let hash = FNV_OFFSET;
 	for (const character of text) {
@@ -43,7 +49,13 @@ export function stableHash(text: string): number {
 	return hash;
 }
 
-/** Two different tones for a guide, chosen by its slug's hash. */
+/**
+ * Two different tones for a guide, chosen by its slug's hash.
+ *
+ * **How to use:** `const [from, to] = coverAccents(slug)`.
+ * **Where to use:** {@link coverSpec}.
+ * **Design:** pure; the second tone is always a different one.
+ */
 export function coverAccents(slug: string): readonly [ColorTokenName, ColorTokenName] {
 	const hash = stableHash(slug);
 	const count = COVER_TONES.length;
@@ -66,7 +78,14 @@ const LANGUAGE_LABELS: Readonly<Record<string, string>> = {
 	python: "Python",
 };
 
-/** The card's title bar: code shows its language, an HTTP request "HTTP", a terminal the shell, the rest the guide's file. */
+/**
+ * The card's title bar: code shows its language, an HTTP request "HTTP", a terminal the shell, the rest the guide's
+ * file.
+ *
+ * **How to use:** `cardLabel(slug, detail)`.
+ * **Where to use:** {@link coverSpec}.
+ * **Design:** exhaustive switch over the card kinds.
+ */
 export function cardLabel(slug: string, detail: CoverDetail): string {
 	switch (detail.kind) {
 		case "code":
@@ -83,7 +102,13 @@ export function cardLabel(slug: string, detail: CoverDetail): string {
 	}
 }
 
-/** A guide's cover. */
+/**
+ * A guide's cover: screenshot, tones, card and its label.
+ *
+ * **How to use:** `coverSpec(guide)`.
+ * **Where to use:** `scripts/covers.ts`.
+ * **Design:** a pure composition of the four choosers.
+ */
 export function coverSpec(source: CoverSource): CoverSpec {
 	const detail = coverDetail(source);
 	return {
@@ -117,7 +142,13 @@ export const NOTION_HOME_SPEC: CoverSpec = {
 	label: "Terminal",
 };
 
-/** The cover URL a guide's front matter must name. */
+/**
+ * The cover URL a guide's front matter must name.
+ *
+ * **How to use:** `coverUrl(slug)`.
+ * **Where to use:** the covers script's check.
+ * **Design:** delegates to docs-content's rule (one source of truth with the sync).
+ */
 export function coverUrl(slug: string): string {
 	return guideCoverUrlFor(slug);
 }

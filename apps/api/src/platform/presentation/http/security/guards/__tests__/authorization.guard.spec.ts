@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UnauthorizedException, type ExecutionContext } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { NotFoundError } from "../../../../../application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { Reflector } from "@nestjs/core";
 import type { AccessTokenPayload, AuthorizationRequest } from "@workspace/shared";
 

@@ -6,7 +6,7 @@ import { FileDeleted } from "../../../domain/events/file-deleted.event";
 import type { FileObjectStoragePort } from "../../ports/file-object-storage.port";
 import { FILE_OBJECT_STORAGE } from "../../ports/files.tokens";
 import { StorageTaskDispatcher } from "../../ports/storage-task-dispatcher.port";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * After a deletion commits (mechanism 2): withdraws every published copy at

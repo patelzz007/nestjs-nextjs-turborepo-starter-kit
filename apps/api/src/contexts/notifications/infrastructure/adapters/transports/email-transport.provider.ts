@@ -2,7 +2,7 @@ import type { Provider } from "@nestjs/common";
 
 import type { EmailConfig } from "../../../../../config/api-config.schema";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { LogService } from "../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
 import { EmailTransport } from "./email-transport";
 import { MailpitEmailTransport } from "./mailpit-email.transport";
 import { ResendEmailTransport } from "./resend-email.transport";
@@ -11,7 +11,7 @@ import { ResendEmailTransport } from "./resend-email.transport";
 export function createEmailTransport(config: EmailConfig, logService: LogService): EmailTransport {
 	switch (config.provider) {
 		case "resend":
-			return new ResendEmailTransport(config.resendApiKey);
+			return new ResendEmailTransport({ apiKey: config.resendApiKey, timeoutMs: config.timeoutMs });
 		case "mailpit":
 			return new MailpitEmailTransport(config, logService);
 	}

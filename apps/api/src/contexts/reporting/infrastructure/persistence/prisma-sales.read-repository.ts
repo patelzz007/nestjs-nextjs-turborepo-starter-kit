@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import type { AnalyticsSqlRunner } from "./analytics-sql";
 import type { InclusiveRange, SalesAggregate, SalesGroup, SalesMerchantSummary, SalesReadPort, SalesScope, SalesWeek } from "../../application/ports/sales-read.port";
-import { minorUnitsToNumber } from "../../../../platform/infrastructure/persistence/minor-units";
+import { minorUnitsToNumber } from "@kit/database";
 import { weekStartMsSql } from "./analytics-sql-conditions";
 import { PLATFORM_ANALYTICS_READ_OPERATION } from "../../application/ports/reporting.tokens";
 

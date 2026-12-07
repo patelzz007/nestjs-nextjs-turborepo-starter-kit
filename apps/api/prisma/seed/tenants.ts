@@ -1,4 +1,5 @@
-import type { Tenant, Prisma, User } from "@prisma/client";
+import type { MembershipRole, Tenant, Prisma, User } from "@prisma/client";
+import { MERCHANT_ACCOUNTS, SEED_MERCHANTS } from "@workspace/demo-accounts";
 import { PILOT_CITY_TIME_ZONES } from "@workspace/shared";
 
 import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
@@ -8,8 +9,8 @@ import { prisma } from "./client";
 import { seedTenantRoleId } from "./tenant-roles";
 import { seedLifecycleCorrelationId } from "./lifecycle-correlation";
 import { upsertLiveSeedMembership } from "./memberships";
-import { deterministicUuid } from "./deterministic-uuid";
-import { daysFromNow } from "./helpers";
+import { uuid } from "./seed-uuid";
+import { daysAgo, daysFromNow } from "./helpers";
 import { seedTenantEncryptionKeys } from "./tenant-encryption";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 import { seedLog } from "./seed-log";
@@ -19,24 +20,25 @@ export { TENANT_SEED_IDS, SINGLE_TENANT_SEED_TENANT_ID } from "./tenant-seed-ids
 /** Plaintext team invite token for Brew & Bean KL pending cashier invite (seed only). */
 export const SEED_TEAM_INVITE_TOKEN_KL_ALICE = "seed_team_invite_token_kl_alice";
 
+/** The two fixed merchants' URL slugs (owned by `@workspace/demo-accounts`, P-04). */
 export const TENANT_SEED_SLUGS = Object.freeze({
-	kl: "brew-bean-kl",
-	mlk: "jonker-street-kitchen",
+	kl: SEED_MERCHANTS.kl.slug,
+	mlk: SEED_MERCHANTS.mlk.slug,
 });
 
 /** The tenants the `development` scenario owns — the ONLY tenants its cleanup touches. */
 export const SEED_TENANT_IDS: readonly string[] = [TENANT_SEED_IDS.klTenant, TENANT_SEED_IDS.mlkTenant];
 
 /** Store the Jonker Street Kitchen owner asked for and the platform has not approved yet. */
-const MLK_PENDING_LOCATION_ID = deterministicUuid("tenant-seed", "mlk-ayer-keroh-pending");
+const MLK_PENDING_LOCATION_ID = uuid.uuidFor("tenant-seed", "mlk-ayer-keroh-pending");
 
 /**
  * Alice's earlier, since-removed Brew & Bean KL cashier membership (soft
  * deleted). The one-live-membership unique index ignores it, so her pending
  * re-invite can still be accepted — the re-hire path the index exists for.
  */
-const KL_FORMER_CASHIER_MEMBERSHIP_ID = deterministicUuid("tenant-seed", "kl-alice-former-cashier");
-const KL_FORMER_CASHIER_REMOVAL_AUDIT_ID = deterministicUuid("tenant-seed-audit", "kl-alice-former-cashier-removed");
+const KL_FORMER_CASHIER_MEMBERSHIP_ID = uuid.uuidFor("tenant-seed", "kl-alice-former-cashier");
+const KL_FORMER_CASHIER_REMOVAL_AUDIT_ID = uuid.uuidFor("tenant-seed-audit", "kl-alice-former-cashier-removed");
 /** Days before the seed run that Alice's former membership was removed. */
 const KL_FORMER_CASHIER_REMOVED_DAYS_AGO = 30;
 
@@ -69,7 +71,7 @@ async function convergePendingAccessRequest(tenantId: string, userId: string, me
 		return;
 	}
 	await prisma.tenantAccessRequest.create({
-		data: { id: deterministicUuid("tenant-seed", `access-request:${tenantId}:${userId}`), tenantId, userId, status: "PENDING", message },
+		data: { id: uuid.uuidFor("tenant-seed", `access-request:${tenantId}:${userId}`), tenantId, userId, status: "PENDING", message },
 	});
 }
 
@@ -171,7 +173,7 @@ const SEED_MEMBER_DISPLAY_NAMES = {
 	mlkCashier: "Kak Mira",
 } satisfies Readonly<Record<string, string | null>>;
 
-async function upsertSeedMembership(id: string, tenantId: string, userId: string, role: "OWNER" | "CASHIER", displayName: string | null): Promise<void> {
+async function upsertSeedMembership(id: string, tenantId: string, userId: string, role: MembershipRole, displayName: string | null): Promise<void> {
 	await upsertLiveSeedMembership({ id, tenantId, userId, role, displayName });
 }
 
@@ -183,6 +185,7 @@ export async function seedTenantsAndMerchants(
 	mlkCashier: User,
 	accessRequestUser: User,
 	klPendingCashier: User,
+	mlkManager: User,
 ): Promise<SeededTenants> {
 	const now = BigInt(Date.now());
 
@@ -193,7 +196,7 @@ export async function seedTenantsAndMerchants(
 		{
 			id: TENANT_SEED_IDS.klTenant,
 			slug: TENANT_SEED_SLUGS.kl,
-			displayName: "Brew & Bean KL",
+			displayName: SEED_MERCHANTS.kl.displayName,
 			owner: klOwner,
 			locations: [
 				{
@@ -208,7 +211,7 @@ export async function seedTenantsAndMerchants(
 				},
 			],
 			profile: {
-				legalName: "Brew & Bean KL Sdn Bhd",
+				legalName: SEED_MERCHANTS.kl.legalName,
 				category: "cafe",
 				addressText: klPrimaryAddress,
 				city: "KUALA_LUMPUR",
@@ -230,7 +233,7 @@ export async function seedTenantsAndMerchants(
 		{
 			id: TENANT_SEED_IDS.mlkTenant,
 			slug: TENANT_SEED_SLUGS.mlk,
-			displayName: "Jonker Street Kitchen",
+			displayName: SEED_MERCHANTS.mlk.displayName,
 			owner: mlkOwner,
 			locations: [
 				{
@@ -265,7 +268,7 @@ export async function seedTenantsAndMerchants(
 				},
 			],
 			profile: {
-				legalName: "Jonker Kitchen Melaka",
+				legalName: SEED_MERCHANTS.mlk.legalName,
 				category: "restaurant",
 				addressText: mlkPrimaryAddress,
 				city: "MELAKA",
@@ -284,6 +287,8 @@ export async function seedTenantsAndMerchants(
 	await upsertSeedMembership(TENANT_SEED_IDS.klCashierMembership, klTenant.id, klCashier.id, "CASHIER", SEED_MEMBER_DISPLAY_NAMES.klCashier);
 	await upsertSeedMembership(TENANT_SEED_IDS.mlkOwnerMembership, mlkTenant.id, mlkOwner.id, "OWNER", SEED_MEMBER_DISPLAY_NAMES.mlkOwner);
 	await upsertSeedMembership(TENANT_SEED_IDS.mlkCashierMembership, mlkTenant.id, mlkCashier.id, "CASHIER", SEED_MEMBER_DISPLAY_NAMES.mlkCashier);
+	// The MANAGER template role (ADR 067), so every membership role is represented.
+	await upsertSeedMembership(TENANT_SEED_IDS.mlkManagerMembership, mlkTenant.id, mlkManager.id, "MANAGER", null);
 
 	await prisma.membershipLocationScope.createMany({
 		data: [
@@ -309,8 +314,36 @@ export async function seedTenantsAndMerchants(
 				scopeType: "SELECTED",
 				locationId: TENANT_SEED_IDS.mlkLocationBeruang,
 			},
+			{
+				tenantId: mlkTenant.id,
+				membershipId: TENANT_SEED_IDS.mlkManagerMembership,
+				scopeType: "ALL_LOCATIONS",
+			},
 		],
 	});
+
+	// Team invitations that ended without being accepted: one lapsed past its expiry, one the owner withdrew.
+	for (const lapsed of [
+		{ id: TENANT_SEED_IDS.expiredKlManagerInvitation, email: "shift.lead@kl-rewards.demo", intendedRole: "MANAGER", status: "EXPIRED", expiresAt: BigInt(daysAgo(3)) },
+		{
+			id: TENANT_SEED_IDS.revokedKlCashierInvitation,
+			email: "weekend.cashier@kl-rewards.demo",
+			intendedRole: "CASHIER",
+			status: "REVOKED",
+			expiresAt: BigInt(daysFromNow(4)),
+		},
+	] satisfies readonly Pick<Prisma.TenantInvitationUncheckedCreateInput, "id" | "email" | "intendedRole" | "status" | "expiresAt">[]) {
+		await prisma.tenantInvitation.create({
+			data: {
+				...lapsed,
+				tenantId: klTenant.id,
+				tokenHash: sha256Hex(`seed_team_invite_token_${lapsed.id}`),
+				kind: "TEAM_MEMBER",
+				locationScopeType: "ALL_LOCATIONS",
+				createdByAdminId: klOwner.id,
+			},
+		});
+	}
 
 	await prisma.tenantInvitation.create({
 		data: {
@@ -432,7 +465,7 @@ interface SeedMemberDisplayName {
  */
 async function seedMemberDisplayNameAudits(rows: readonly SeedMemberDisplayName[]): Promise<void> {
 	for (const row of rows) {
-		const auditId = deterministicUuid("tenant-seed-audit", `${row.membershipId}:display-name`);
+		const auditId = uuid.uuidFor("tenant-seed-audit", `${row.membershipId}:display-name`);
 		const audit = {
 			tenantId: row.tenantId,
 			actorUserId: row.userId,
@@ -449,18 +482,18 @@ export function printTenantSeedCredentials(): void {
 	seedLog(`
 🏢 Tenant workspace (merchant portal)
 ──────────────────────────────────────────────
-Brew & Bean KL — brew.owner@kl-rewards.demo / BrewOwner@123
-  Primary store: Brew & Bean KL — Bukit Bintang (12 Jalan Bukit Bintang, Kuala Lumpur)
+${SEED_MERCHANTS.kl.displayName} — ${MERCHANT_ACCOUNTS.klOwner.email} / ${MERCHANT_ACCOUNTS.klOwner.password}
+  Primary store: ${SEED_MERCHANTS.kl.displayName} — Bukit Bintang (12 Jalan Bukit Bintang, Kuala Lumpur)
   Canonical:     /tenants/${TENANT_SEED_SLUGS.kl}/dashboard
   By org id:     /tenants/${TENANT_SEED_IDS.klTenant}/dashboard
 
-Jonker Street Kitchen — jonker.owner@melaka-rewards.demo / JonkerOwner@123
-  Stores:        Bukit Katil (primary), Bukit Beruang (active), Ayer Keroh (pending approval)
+${SEED_MERCHANTS.mlk.displayName} — ${MERCHANT_ACCOUNTS.mlkOwner.email} / ${MERCHANT_ACCOUNTS.mlkOwner.password}
+  Stores:       Bukit Katil (primary), Bukit Beruang (active), Ayer Keroh (pending approval)
   Canonical:     /tenants/${TENANT_SEED_SLUGS.mlk}/dashboard
   By org id:     /tenants/${TENANT_SEED_IDS.mlkTenant}/dashboard
 
 Pending team invite (Brew & Bean KL → Bukit Bintang cashier)
-  Invitee:       alice.kl@kl-rewards.demo / AliceKl@123
+  Invitee:       ${MERCHANT_ACCOUNTS.klPendingCashier.email} / ${MERCHANT_ACCOUNTS.klPendingCashier.password}
   Accept URL:    /team-invite?token=${SEED_TEAM_INVITE_TOKEN_KL_ALICE}
 
 UUID paths redirect to the canonical slug URL after login.

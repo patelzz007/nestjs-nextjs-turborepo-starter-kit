@@ -3,7 +3,7 @@ import type { Prisma } from "@prisma/client";
 import type { PublicUrlResolve } from "../../../../config/public-url.resolver";
 import { IMAGE_RENDITIONS_SELECT, toImageSources, type FileReferencePort } from "../../../files/public-api";
 import type { BroadcastImageFilesPort, BroadcastImageOwner } from "../../application/ports/broadcast-image-files.port";
-import { ValidationError } from "../../../../platform/application/errors/app-error";
+import { ValidationError } from "@kit/core";
 
 /** The pictures of broadcast bodies over Prisma: locked through the files context, addressed by their renditions. */
 export class PrismaBroadcastImageFiles implements BroadcastImageFilesPort {

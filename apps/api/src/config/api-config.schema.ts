@@ -36,6 +36,7 @@ export {
 	type MessagingConfig,
 	type MfaConfig,
 	type PasskeysConfig,
+	type SocialSignInConfig,
 	type MobileConfig,
 	type ObservabilityConfig,
 	type ObserveConfig,

@@ -14,6 +14,10 @@ export const ROUTES = {
 	signIn: "/auth/sign-in",
 	signUp: "/auth/sign-up",
 	forgotPassword: "/auth/forgot-password",
+	/** Sign in with an emailed code instead of the password (@kit/magic-link). */
+	emailLink: "/auth/email-link",
+	/** Where a social sign-in provider sends the person back (the deep link `<scheme>://auth/social/callback`). */
+	socialCallback: "/auth/social/callback",
 	verifyDevice: "/auth/verify-device",
 	twoFactor: "/auth/two-factor",
 	enrollTwoFactor: "/auth/enroll-two-factor",

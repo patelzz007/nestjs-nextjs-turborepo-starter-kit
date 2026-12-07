@@ -10,6 +10,8 @@
 // showcase-content.ts) and types the generated modules with its own, so the
 // app's type check fails if the two ever drift apart.
 
+import type { ShowcaseFences, ShowcaseOverview } from "../../showcase-core/index.ts";
+
 /** Where the showcase and the kit are, relative to the app's root, and the app's conventions. */
 export interface ShowcaseLayout {
 	/** The app's root: every path below is relative to it. */
@@ -35,11 +37,6 @@ export interface ShowcaseAppLayout extends Omit<ShowcaseLayout, "appRoot"> {
 	readonly appUrl: URL;
 }
 
-export interface ShowcaseFences {
-	readonly api: string;
-	readonly example: string;
-}
-
 /** One catalog component, as the generator reads it. */
 export interface ShowcaseCatalogComponent {
 	/** The component's folder of examples and its page. */
@@ -52,47 +49,8 @@ export interface ShowcaseCatalogComponent {
 
 // ── What the generated modules hold ────────────────────────────────────────
 
-export type ApiEntryKind = "component" | "hook" | "function";
-
-/** One prop a component declares itself. */
-export interface ApiProp {
-	readonly name: string;
-	readonly type: string;
-	/** The default as source text (`"md"`, `false`), or `null` when there is none. */
-	readonly defaultValue: string | null;
-	readonly description: string;
-	readonly required: boolean;
-}
-
-/** One export: a component with its props, or a hook / helper with its signature. */
-export interface ApiEntry {
-	readonly name: string;
-	readonly kind: ApiEntryKind;
-	/** The specifier to import it from, e.g. `@workspace/ui-native/components/code-block`. */
-	readonly module: string;
-	readonly description: string;
-	readonly props: readonly ApiProp[];
-	/** What else a component accepts, e.g. `React Native view props`. */
-	readonly inherits: readonly string[];
-	/** A hook's or helper's call signature; `null` for components. */
-	readonly signature: string | null;
-}
-
-/** One question of a component's FAQ, its answer in Markdown. */
-export interface ShowcaseFaqEntry {
-	readonly question: string;
-	readonly answer: string;
-}
-
-/** The component screen's prose: when to reach for it, an overview, and its FAQ. Every list item is inline Markdown. */
-export interface ShowcaseOverview {
-	readonly whenToUse: readonly string[];
-	readonly whenNotToUse: readonly string[];
-	readonly notes: readonly string[];
-	/** The overview sections (`##` and `###`), in Markdown. */
-	readonly body: string;
-	readonly faq: readonly ShowcaseFaqEntry[];
-}
+// The API and prose shapes are the shared core's (the web showcase writes the same ones).
+export type { ApiEntry, ApiEntryKind, ApiProp, ShowcaseFaqEntry, ShowcaseFences, ShowcaseOverview } from "../../showcase-core/index.ts";
 
 /** An example a docs screen shows inline, with its exact source. */
 export interface ShowcaseDocsExample {

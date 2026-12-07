@@ -79,12 +79,23 @@ export interface KafkaTopicProvisioningResult {
  * Provisioning never changes an existing topic: adding partitions remaps keys
  * (breaking per-key ordering) and changing replication needs a reassignment —
  * both are operator decisions, so the drift is reported instead.
+ *
+ * **How to use:** catch it in the provisioning CLI and print each drift for an operator.
+ * **Where to use:** thrown by {@link provisionKafkaTopics}.
+ * **Design:** a typed error carrying the drift and what this run created.
  */
 export class KafkaTopicDriftError extends Error {
-	public constructor(
-		public readonly drift: readonly KafkaTopicDrift[],
-		public readonly created: readonly string[],
-	) {
+	public readonly drift: readonly KafkaTopicDrift[];
+	public readonly created: readonly string[];
+
+	/**
+	 * Describes every drifted topic.
+	 *
+	 * **How to use:** thrown by provisioning; never constructed by callers.
+	 * **Where to use:** provisioning only.
+	 * **Design:** typed error constructor.
+	 */
+	public constructor(drift: readonly KafkaTopicDrift[], created: readonly string[]) {
 		super(
 			`Kafka topics differ from their configured shape: ${drift
 				.map(
@@ -94,25 +105,57 @@ export class KafkaTopicDriftError extends Error {
 				.join("; ")}`,
 		);
 		this.name = "KafkaTopicDriftError";
+		this.drift = drift;
+		this.created = created;
 	}
 }
 
 /**
  * Thrown when a topic this run created still has a partition without a leader
  * when the timeout runs out — producing to it would fail.
+ *
+ * **How to use:** retry provisioning later, or raise the timeout.
+ * **Where to use:** thrown by {@link provisionKafkaTopics}.
+ * **Design:** a typed error carrying the topics.
  */
 export class KafkaTopicNotReadyError extends Error {
-	public constructor(public readonly topics: readonly string[]) {
+	public readonly topics: readonly string[];
+
+	/**
+	 * Names the topics that are not ready.
+	 *
+	 * **How to use:** thrown by provisioning; never constructed by callers.
+	 * **Where to use:** provisioning only.
+	 * **Design:** typed error constructor.
+	 */
+	public constructor(topics: readonly string[]) {
 		super(`Kafka topics created but not ready (partitions without a leader): ${topics.join(", ")}`);
 		this.name = "KafkaTopicNotReadyError";
+		this.topics = topics;
 	}
 }
 
-/** Thrown when the broker does not report metadata for a topic that should now exist. */
+/**
+ * Thrown when the broker does not report metadata for a topic that should now exist.
+ *
+ * **How to use:** treat it as a broker fault; investigate before retrying.
+ * **Where to use:** thrown by {@link provisionKafkaTopics}.
+ * **Design:** a typed error carrying the topics.
+ */
 export class KafkaTopicMissingError extends Error {
-	public constructor(public readonly topics: readonly string[]) {
+	public readonly topics: readonly string[];
+
+	/**
+	 * Names the missing topics.
+	 *
+	 * **How to use:** thrown by provisioning; never constructed by callers.
+	 * **Where to use:** provisioning only.
+	 * **Design:** typed error constructor.
+	 */
+	public constructor(topics: readonly string[]) {
 		super(`Kafka topics missing after provisioning: ${topics.join(", ")}`);
 		this.name = "KafkaTopicMissingError";
+		this.topics = topics;
 	}
 }
 
@@ -156,6 +199,10 @@ const AggregatedErrorsSchema = z.object({ errors: z.array(z.instanceof(Error)) }
  * Right after `createTopics`, a broker whose metadata has not caught up with the
  * controller answers a metadata read for the new topic this way instead of
  * returning it.
+ *
+ * **How to use:** `if (isUnknownKafkaTopicError(error)) waitAndRetry()`.
+ * **Where to use:** admin calls that may race topic creation.
+ * **Design:** error classifier (zod-parsed shapes, recursive over aggregated errors).
  */
 export function isUnknownKafkaTopicError(error: Error): boolean {
 	if (UnknownTopicErrorSchema.safeParse(error).success) {
@@ -165,6 +212,11 @@ export function isUnknownKafkaTopicError(error: Error): boolean {
 	return aggregated.success && aggregated.data.errors.some((inner: Error): boolean => isUnknownKafkaTopicError(inner));
 }
 
+/**
+ * The smallest replica count over a topic's partitions (0 without partitions).
+ *
+ * **Design:** pure helper.
+ */
 function minReplicationFactor(metadata: KafkaTopicMetadata): number {
 	if (metadata.partitions.length === 0) {
 		return 0;
@@ -172,6 +224,11 @@ function minReplicationFactor(metadata: KafkaTopicMetadata): number {
 	return Math.min(...metadata.partitions.map((partition: KafkaPartitionMetadata): number => partition.replicas.length));
 }
 
+/**
+ * How a topic falls short of its spec, or null when it meets it (more is accepted).
+ *
+ * **Design:** pure comparison.
+ */
 function findDrift(spec: KafkaTopicSpec, metadata: KafkaTopicMetadata): KafkaTopicDrift | null {
 	const actualPartitions: number = metadata.partitions.length;
 	const actualReplicationFactor: number = minReplicationFactor(metadata);
@@ -181,7 +238,11 @@ function findDrift(spec: KafkaTopicSpec, metadata: KafkaTopicMetadata): KafkaTop
 	return { topic: spec.topic, expectedPartitions: spec.partitions, actualPartitions, expectedReplicationFactor: spec.replicationFactor, actualReplicationFactor };
 }
 
-/** A partition can take traffic once it has an elected leader. */
+/**
+ * A partition can take traffic once it has an elected leader.
+ *
+ * **Design:** pure predicate.
+ */
 function isTopicReady(metadata: KafkaTopicMetadata | undefined): boolean {
 	return metadata !== undefined && metadata.partitions.length > 0 && metadata.partitions.every((partition: KafkaPartitionMetadata): boolean => partition.leader >= 0);
 }
@@ -195,6 +256,8 @@ function isTopicReady(metadata: KafkaTopicMetadata | undefined): boolean {
  * rejects with "unknown topic" while topics this run created are still
  * propagating counts as "not ready yet"; at the deadline it surfaces as
  * `KafkaTopicNotReadyError`. Every other error propagates at once.
+ *
+ * **Design:** bounded polling loop over an injected clock.
  */
 async function fetchMetadataOnceReady(
 	admin: KafkaTopicAdmin,
@@ -237,6 +300,10 @@ async function fetchMetadataOnceReady(
  * On return, every created topic can be produced to and consumed from.
  * `timeoutMs` bounds the wait for new topics; each broker request is bounded by
  * the admin client's own request timeout.
+ *
+ * **How to use:** `await provisionKafkaTopics(admin, TOPIC_SPECS, 30_000)` in a deploy step.
+ * **Where to use:** the topic-provisioning CLI (never at request time).
+ * **Design:** idempotent use-case function over an admin port and an injectable clock (Dependency Inversion).
  */
 export async function provisionKafkaTopics(
 	admin: KafkaTopicAdmin,

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, CreateFileUploadUrlResponseSchema, FileDetailResponseSchema } from "@workspace/shared";
@@ -16,8 +17,8 @@ import { AVATAR_PNG_BYTES } from "./support/avatar-png-fixture";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const FILES = `${API_VERSION_PREFIX}/files`;
-const ADMIN_EMAIL = "admin@example.com";
-const ADMIN_PASSWORD = "Admin@123";
+const ADMIN_EMAIL = PLATFORM_ACCOUNTS.admin.email;
+const ADMIN_PASSWORD = PLATFORM_ACCOUNTS.admin.password;
 const POLL_ATTEMPTS = 100;
 const POLL_INTERVAL_MS = 100;
 /** The avatar uploaded throughout: a real square image, so it passes the avatar's pixel rules at `complete`. */

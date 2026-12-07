@@ -13,7 +13,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "state",
 				type: "PdfViewerState",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "",
 				required: true,
 			},

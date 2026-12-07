@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { KanbanAttachmentNotFoundError, KanbanTaskNotFoundError, KanbanTaskStaleError } from "../../domain/errors/kanban.errors";
 import type { KanbanItemRefRecord, KanbanKeyRepository } from "../../domain/repositories/kanban.repositories";
 import { AddKanbanCommentCommand } from "../commands/add-kanban-comment/add-kanban-comment.command";

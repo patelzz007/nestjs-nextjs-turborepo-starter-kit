@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { createTestTypedConfig } from "../../../e2e/support/test-api-env";
 
-import { DATABASE_APPLICATION_NAME, DATABASE_CONNECT_TIMEOUT_MS } from "../database-pool.constants";
+import { DATABASE_CONNECT_TIMEOUT_MS } from "@kit/database";
+import { DATABASE_APPLICATION_NAME } from "../database-pool.constants";
 import { databasePoolBudget } from "../prisma-client-setup";
 import { buildSystemPoolConfig, SystemPrismaService } from "../system-prisma.service";
 

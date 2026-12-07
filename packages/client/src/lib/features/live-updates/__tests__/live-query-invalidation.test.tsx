@@ -6,7 +6,7 @@ import { act, renderHook } from "@testing-library/react";
 import * as React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { RefreshResult } from "../../../api/api-request";
+import type { RefreshResult } from "@kit/api-client";
 import { DEFAULT_RECONNECT_BACKOFF } from "../reconnecting-event-stream";
 
 vi.mock("../../../contexts/identity", () => ({

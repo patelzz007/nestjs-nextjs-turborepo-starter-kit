@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { CustomerTierSnapshotPort } from "../../../platform/application/ports/customer-tier-snapshot.port";
 import type { ClaimRedemptionPort } from "../../claims/public-api";
 import type { ReferralCreditPort } from "../../referrals/public-api";

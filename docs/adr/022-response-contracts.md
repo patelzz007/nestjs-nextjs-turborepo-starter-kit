@@ -79,7 +79,7 @@ The OpenAPI converter drops zod's `additionalProperties: false` for output schem
 schemas keep it. Union responses use discriminated unions (a strip-mode `z.union` would let an\
 earlier option swallow a later one).
 5. **The client validates in one place.** `defineQuery` / `defineMutation` take the envelope from\
-the contract leaf; `parseResponseContract` (`packages/api-client/src/response-contract.ts`)\
+the contract leaf; `parseResponseContract` (`packages/api-client/src/response-contract.ts`, moved to `@kit/api-client` in plan 5.1)\
 is the only response parser — used by the browser transport and the SSR pipeline — and turns a\
 mismatch into a typed `ApiResponseContractError` (method, URL, real HTTP status, bounded issue\
 list).

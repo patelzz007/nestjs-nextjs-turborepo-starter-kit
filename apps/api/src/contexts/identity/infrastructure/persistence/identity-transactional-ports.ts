@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { epochMs, nowEpochMs, type EpochMs } from "@workspace/shared";
 
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { AccountProfile, CreatedAccount, NewAccount, TransactionalAccountProvisioningPort } from "../../../../platform/application/ports/account-provisioning.port";
 import type { IdentitySessionsPort, SessionRevocationActor } from "../../../../platform/application/ports/identity-sessions.port";
 import { createAuthorizationTransactionalPorts } from "../../../authorization/public-api";

@@ -1,6 +1,5 @@
 import { FileBindingTargetMissingError, FileVerdictReached } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import type { ProductImageFileScope } from "../../ports/product-image-bindings.port";
 
 /** A READY product image joins its product's gallery in the verdict transaction; a vanished product fails the upload instead. */

@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { SessionPermissionsResponseSchema, UserResponseSchema, type SessionPermissionsResponse, type UserResponse } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { APP_CACHE, defineCache, userScope, type AppCache, type CacheDefinition } from "../../../../platform/application/ports/app-cache.port";
+import { APP_CACHE, defineCache, userScope, type AppCache, type CacheDefinition } from "@kit/cache";
 import type { UserSessionCachePort } from "../../application/ports/user-session-cache.port";
 
 /** The one id each user's entry is stored under (a user has one `/auth/me` and one permission set). */

@@ -16,21 +16,63 @@ export interface ColorSource {
 	readonly sharedColors: SharedColors;
 }
 
+/**
+ * A token reference names no colour token in the theme being resolved.
+ *
+ * **How to use:** thrown by {@link resolveColorValue}; define the token or fix the reference.
+ * **Where to use:** colour resolution (generator, JavaScript consumers).
+ * **Design:** a named error carrying the token name.
+ */
 export class UnknownColorTokenError extends Error {
+	/**
+	 * @param tokenName the missing token (without `--`).
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message spells it as CSS would.
+	 */
 	public constructor(public readonly tokenName: string) {
 		super(`No colour token named "--${tokenName}"`);
 		this.name = "UnknownColorTokenError";
 	}
 }
 
+/**
+ * A palette reference names a step the palette does not have.
+ *
+ * **How to use:** thrown by {@link resolveColorValue}; use an existing step.
+ * **Where to use:** colour resolution.
+ * **Design:** a named error carrying the variable name.
+ */
 export class UnknownPaletteStepError extends Error {
+	/**
+	 * @param variableName the missing step's variable (`palette-<scale>-<step>`).
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message spells it as CSS would.
+	 */
 	public constructor(public readonly variableName: string) {
 		super(`No palette step "--${variableName}"`);
 		this.name = "UnknownPaletteStepError";
 	}
 }
 
+/**
+ * Tokens reference each other in a loop (`a → b → a`), so no colour can be resolved.
+ *
+ * **How to use:** thrown by {@link resolveColorValue}; break the cycle in the token source.
+ * **Where to use:** colour resolution.
+ * **Design:** a named error carrying the whole chain (the cycle is visible in the message).
+ */
 export class ColorReferenceCycleError extends Error {
+	/**
+	 * @param chain the references followed, ending with the repeated one.
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message draws the chain with arrows.
+	 */
 	public constructor(public readonly chain: readonly string[]) {
 		super(`Colour tokens reference each other in a cycle: ${chain.map((name) => `--${name}`).join(" → ")}`);
 		this.name = "ColorReferenceCycleError";
@@ -43,7 +85,13 @@ export interface ColorLookups {
 	readonly colors: ReadonlyMap<string, ColorValue>;
 }
 
-/** The lookups for one theme: every palette step, plus the theme's roles and the shared colours. */
+/**
+ * The lookups for one theme: every palette step, plus the theme's roles and the shared colours (theme roles win).
+ *
+ * **How to use:** `resolveColorValue(value, createColorLookups(TOKENS, "dark"))`.
+ * **Where to use:** before resolving several values of one theme (build once, reuse).
+ * **Design:** precomputed maps (no repeated scans); ISP — needs only the `ColorSource` parts.
+ */
 export function createColorLookups(source: ColorSource, theme: ThemeName): ColorLookups {
 	const scales: readonly [string, Readonly<Record<string, PrimitiveColor>>][] = Object.entries(source.palette);
 	return {
@@ -52,6 +100,11 @@ export function createColorLookups(source: ColorSource, theme: ThemeName): Color
 	};
 }
 
+/**
+ * Follows `value` to a literal, remembering the token chain so a cycle is reported instead of recursing forever.
+ *
+ * **Design:** recursive resolution with cycle detection; exhaustive over the value kinds.
+ */
 function resolveWithin(value: ColorValue, lookups: ColorLookups, chain: readonly string[]): ColorLiteral {
 	switch (value.kind) {
 		case "oklch":
@@ -79,12 +132,25 @@ function resolveWithin(value: ColorValue, lookups: ColorLookups, chain: readonly
 	}
 }
 
-/** The literal colour a value ends at, every palette and token reference followed. */
+/**
+ * The literal colour a value ends at, every palette and token reference followed. Throws for an unknown token, an
+ * unknown palette step, or a cycle.
+ *
+ * **How to use:** `resolveColorValue(colorToken("primary"), lookups)`.
+ * **Where to use:** the mobile and icon renderers; JavaScript consumers that need a final colour.
+ * **Design:** the public entry of the resolver (starts an empty chain).
+ */
 export function resolveColorValue(value: ColorValue, lookups: ColorLookups): ColorLiteral {
 	return resolveWithin(value, lookups, []);
 }
 
-/** The literal colour (`oklch(…)`, `#…`, `transparent`) a colour token has in a theme, as CSS text. */
+/**
+ * The literal colour (`oklch(…)`, `#…`, `transparent`) a colour token has in a theme, as CSS text.
+ *
+ * **How to use:** `resolveColorToken(TOKENS, "light", "primary")`.
+ * **Where to use:** charts and native APIs that take a colour string, one token at a time.
+ * **Design:** a convenience Facade over lookups + resolution + formatting.
+ */
 export function resolveColorToken(source: ColorSource, theme: ThemeName, name: ColorTokenName): string {
 	return formatColorLiteral(resolveColorValue({ kind: "token", name }, createColorLookups(source, theme)));
 }

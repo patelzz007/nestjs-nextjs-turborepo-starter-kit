@@ -34,6 +34,11 @@ const clientRoot = path.join(dist, "client");
 const { default: entry } = ServerEntryModuleSchema.parse(await import(pathToFileURL(path.join(dist, "server/server.js")).href));
 const { PORT: port, HOST: host } = EnvironmentSchema.parse(process.env);
 
+/**
+ * Whether a path is an existing regular file (anything unreadable counts as no).
+ *
+ * **Design:** a safe predicate; a missing file is the normal case, not an error.
+ */
 async function isFile(file: string): Promise<boolean> {
 	try {
 		return (await stat(file)).isFile();
@@ -42,6 +47,11 @@ async function isFile(file: string): Promise<boolean> {
 	}
 }
 
+/**
+ * Answers a URL path from the pre-rendered files when one matches; hashed assets are cached for good, pages revalidate.
+ *
+ * **Design:** the path checks live in the pure `staticCandidates` (tested without a server).
+ */
 async function serveStatic(pathname: string, response: ServerResponse): Promise<boolean> {
 	for (const candidate of staticCandidates(clientRoot, pathname)) {
 		if (await isFile(candidate)) {
@@ -53,23 +63,39 @@ async function serveStatic(pathname: string, response: ServerResponse): Promise<
 	return false;
 }
 
+/**
+ * A Node request as a Fetch `Request` (method, URL and headers; the pages it reaches take no body).
+ *
+ * **Design:** Adapter from Node's HTTP types to the web standard the Start server expects.
+ */
 function toRequest(request: IncomingMessage, url: URL): Request {
 	const headers = new Headers();
 	for (const [name, value] of Object.entries(request.headers)) {
 		if (value !== undefined) {
-			headers.set(name, value instanceof Array ? value.join(", ") : value);
+			// A repeated header arrives as a list: `flat` joins either shape without a runtime type check.
+			headers.set(name, [value].flat().join(", "));
 		}
 	}
 	return new Request(url, { method: request.method ?? "GET", headers });
 }
 
-/** What reaches the Start server is small (a redirect, the 404 page, a search page), so it is answered whole. */
+/**
+ * Writes a Fetch `Response` to Node's response. What reaches the Start server is small (a redirect, the 404 page, a
+ * search page), so it is answered whole.
+ *
+ * **Design:** Adapter, the inverse of {@link toRequest}.
+ */
 async function sendResponse(answer: Response, response: ServerResponse): Promise<void> {
 	const body = Buffer.from(await answer.arrayBuffer());
 	response.writeHead(answer.status, Object.fromEntries(answer.headers));
 	response.end(body);
 }
 
+/**
+ * One request: a plain page load is answered from the pre-rendered files when possible, anything else by the server.
+ *
+ * **Design:** static first, server as the fallback.
+ */
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
 	const url = new URL(request.url ?? "/", `http://${request.headers.host ?? host}`);
 	const isPlainPageLoad = url.search.length === 0 && (request.method === "GET" || request.method === "HEAD");

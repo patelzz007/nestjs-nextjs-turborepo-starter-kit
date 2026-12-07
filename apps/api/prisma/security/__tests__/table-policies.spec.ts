@@ -3,12 +3,12 @@ import { resolve } from "node:path";
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { assertDeleteMatchesWrite, clausesOf, renderPolicies, renderPolicy } from "../generator";
-import { PolicyDeclarationError, type PolicyClauses } from "../generator/policy-clauses";
+import { assertDeleteMatchesWrite, parsePrismaSchemaModels, PolicyDeclarationError, type PolicyClauses } from "@kit/rls";
+
+import { clausesOf, renderPolicies, renderPolicy } from "../generator";
 import { POLICY_RULES } from "../generator/policy-rules";
 import { TABLE_SPECIFIC_RULES, type TableSpecificRules } from "../generator/table-specific-rules";
 import { RULE, RULE_DESCRIPTIONS, type RuleCatalogue } from "../rule-catalogue";
-import { parsePrismaSchemaModels } from "../manifest-index";
 import {
 	MEMBERSHIP_WRITE_EXCEPTIONS,
 	MEMBERSHIP_WRITE_RULES,

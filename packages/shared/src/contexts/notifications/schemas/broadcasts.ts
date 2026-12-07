@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, LIST_MAX_LIMIT, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, LIST_MAX_LIMIT, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { BooleanQueryParamSchema } from "../../../schemas/api/query-params";
 import { NotificationCategorySchema, NotificationChannelSchema, NotificationDeliveryReasonSchema } from "./notifications";
 import { RichTextDocumentResponseSchema, RichTextDocumentSchema } from "./rich-text";
@@ -101,10 +101,10 @@ export const BroadcastDraftSchema = z
 	})
 	.strict()
 	.refine((draft): boolean => (draft.sendMode === "RECIPIENT_LOCAL_TIME") === (draft.localSendAt !== null), {
-		message: "A local-time broadcast names its local date and time; an instant one does not",
+		error: "A local-time broadcast names its local date and time; an instant one does not",
 		path: ["localSendAt"],
 	})
-	.refine((draft): boolean => new Set(draft.channels).size === draft.channels.length, { message: "List each channel once", path: ["channels"] });
+	.refine((draft): boolean => new Set(draft.channels).size === draft.channels.length, { error: "List each channel once", path: ["channels"] });
 export type BroadcastDraftInput = z.output<typeof BroadcastDraftSchema>;
 
 export const BroadcastResultsSchema = z.object({

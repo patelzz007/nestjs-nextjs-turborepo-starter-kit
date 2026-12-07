@@ -1,6 +1,6 @@
 import { TENANT_LIFECYCLE, TenantLifecycleStateSchema, type EpochMs, type TenantLifecycleEvent, type TenantLifecycleState, type PilotCity } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { TenantDeletionGraceOverError, TenantLifecycleTransitionError, TenantNotProvisioningError } from "../errors/tenants.errors";
 import { TenantLifecycleChanged, type TenantsDomainEvent } from "../events/tenants.events";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";

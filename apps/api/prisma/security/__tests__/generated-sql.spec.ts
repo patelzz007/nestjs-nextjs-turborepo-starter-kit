@@ -4,18 +4,17 @@ import { resolve } from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { SYSTEM_OPERATIONS } from "../../../src/prisma/system-operation.registry";
-import { findStaleGeneratedFiles } from "../generated-files";
-import { allFunctions, GENERATED_SQL_PATHS, renderFunctions, renderGrants, renderRoles, renderSecurityFiles, renderTriggers, sqlName } from "../generator";
-import { PolicyDeclarationError } from "../generator/policy-clauses";
+import { findStaleGeneratedFiles, PolicyDeclarationError, schemaSecurityTables, sqlName, type ScopedOperations } from "@kit/rls";
+import { allFunctions, GENERATED_SQL_PATHS, renderFunctions, renderGrants, renderRoles, renderSecurityArtifacts, renderSecurityFiles, renderTriggers } from "../generator";
+import { SECURITY_MANIFEST_PATH } from "../generator/manifest";
 import { FUNCTION_SIGNATURES, type FunctionSignature } from "../generator/security-function";
-import { parsePrismaSchemaModels } from "../manifest-index";
 import { DATABASE_ROLES, type DatabaseRole, type DatabaseRoleName, type TableGrant } from "../roles";
-import type { ScopedOperations } from "../system-operation-scopes";
 import type { TableName } from "../table-types";
 import type { SecurityTrigger } from "../triggers";
 
 const apiDir = resolve(import.meta.dirname, "..", "..", "..");
-const knownTables: ReadonlySet<string> = new Set(parsePrismaSchemaModels(readFileSync(resolve(apiDir, "prisma", "schema.prisma"), "utf8")).map((model) => model.tableName));
+const schemaTables = schemaSecurityTables(readFileSync(resolve(apiDir, "prisma", "schema.prisma"), "utf8"));
+const { knownTables } = schemaTables;
 const OPERATIONS: ScopedOperations = { "outbox.publish": { scope: { kind: "tables", tables: ["OutboxEvent"] } } };
 
 function committed(path: string): string {
@@ -24,11 +23,19 @@ function committed(path: string): string {
 
 describe("the generated security SQL (prisma/rls)", () => {
 	it("matches what prisma/security generates — run `pnpm --filter @workspace/api db:generate-security` and commit", () => {
-		const rendered = renderSecurityFiles({ operations: SYSTEM_OPERATIONS, knownTables });
-		expect(rendered.map((file) => file.path)).toStrictEqual(GENERATED_SQL_PATHS);
+		const rendered = renderSecurityArtifacts({ operations: SYSTEM_OPERATIONS, ...schemaTables });
+		expect(rendered.map((file) => file.path)).toStrictEqual([...GENERATED_SQL_PATHS, SECURITY_MANIFEST_PATH]);
 		for (const file of rendered) {
 			expect(committed(file.path), file.path).toBe(file.sql);
 		}
+	});
+
+	it("resets app_runtime's table privileges before its grant, so a privilege granted by hand (TRUNCATE) does not survive an apply", () => {
+		const grants = committed("prisma/rls/05-grants.sql");
+		const reset = grants.indexOf("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_runtime;");
+		const grant = grants.indexOf("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;");
+		expect(reset).toBeGreaterThan(-1);
+		expect(grant).toBeGreaterThan(reset);
 	});
 
 	it("calls the scoped bypass only as `(SELECT app_rls_bypass_on(…))`: once per query, never once per row (it is PL/pgSQL)", () => {

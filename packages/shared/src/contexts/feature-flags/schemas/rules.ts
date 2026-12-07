@@ -1,61 +1,36 @@
 import { z } from "zod";
 
-import { EpochMsSchema } from "../../../schemas/api/common";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
+import { RolloutSchema } from "@kit/feature-flag/contracts";
 import { ConditionSchema } from "./conditions";
 
 // ── Rules and flag revisions (GLOSSARY: rule, scheduled rollout, flag revision; ADR 086) ──────────
+// Rollouts (fixed and scheduled shares) are `@kit/feature-flag`'s; the rule shapes here add this product's conditions.
+
+export {
+	nextRolloutChangeAt,
+	PERCENTAGE_MAX,
+	PERCENTAGE_MIN,
+	PercentageSchema,
+	rolloutPercentageAt,
+	RolloutSchema,
+	RolloutStepSchema,
+	SCHEDULE_MAX_STEPS,
+	type Rollout,
+	type RolloutInput,
+	type RolloutStep,
+} from "@kit/feature-flag/contracts";
 
 /** Most conditions one rule holds (they all must match). */
 export const RULE_MAX_CONDITIONS = 10;
 /** Most rules one flag or dynamic config holds. */
 export const RULES_MAX = 50;
-/** Most steps one scheduled rollout holds. */
-export const SCHEDULE_MAX_STEPS = 10;
-const SCHEDULE_MIN_STEPS = 2;
 const RULE_NAME_MAX_LENGTH = 80;
-export const PERCENTAGE_MIN = 0;
-export const PERCENTAGE_MAX = 100;
 const REASON_MIN_LENGTH = 10;
 const REASON_MAX_LENGTH = 500;
 
 /** Why a change was made: every change to a flag, override, group, config or experiment carries one. */
 export const ChangeReasonSchema = z.string().trim().min(REASON_MIN_LENGTH).max(REASON_MAX_LENGTH);
-
-export const PercentageSchema = z.number().int().min(PERCENTAGE_MIN).max(PERCENTAGE_MAX);
-
-// Open objects, like the conditions (conditions.ts): they come back inside responses.
-export const RolloutStepSchema = z.object({ at: EpochMsSchema, percentage: PercentageSchema });
-export type RolloutStep = z.output<typeof RolloutStepSchema>;
-
-/** Whether each step comes strictly after the one before it. */
-function stepsAscend(steps: readonly RolloutStep[]): boolean {
-	let previousAt = Number.NEGATIVE_INFINITY;
-	for (const step of steps) {
-		if (step.at <= previousAt) {
-			return false;
-		}
-		previousAt = step.at;
-	}
-	return true;
-}
-
-/**
- * A rule's share of matching subjects. FIXED: one percentage. SCHEDULED: steps at set times; before the
- * first step the share is 0, then each step's share holds until the next (worked out from the clock).
- */
-export const RolloutSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("FIXED"), percentage: PercentageSchema }),
-	z
-		.object({ kind: z.literal("SCHEDULED"), steps: z.array(RolloutStepSchema).min(SCHEDULE_MIN_STEPS).max(SCHEDULE_MAX_STEPS) })
-		.refine((rollout) => stepsAscend(rollout.steps), {
-			message: "Each step must come after the one before it",
-			path: ["steps"],
-		}),
-]);
-export type Rollout = z.output<typeof RolloutSchema>;
-/** A rollout as a form holds it before parsing. */
-export type RolloutInput = z.input<typeof RolloutSchema>;
 
 const RuleBaseShape = {
 	/** Stable across revisions, so an exposure names the rule that decided it. */
@@ -74,7 +49,7 @@ function hasUniqueIds(rules: readonly { readonly id: string }[]): boolean {
 	return new Set(rules.map((rule) => rule.id)).size === rules.length;
 }
 
-export const FlagRulesSchema = z.array(FlagRuleSchema).max(RULES_MAX).refine(hasUniqueIds, { message: "Every rule needs its own id" });
+export const FlagRulesSchema = z.array(FlagRuleSchema).max(RULES_MAX).refine(hasUniqueIds, { error: "Every rule needs its own id" });
 
 /** A feature flag revision's content: its ordered rules (the first one a subject matches decides). */
 export const FlagRevisionContentSchema = z.object({ kind: z.literal("FLAG"), rules: FlagRulesSchema });
@@ -105,11 +80,11 @@ export const ConfigRevisionContentSchema = z
 	.object({
 		kind: z.literal("CONFIG"),
 		values: z.array(ConfigNamedValueSchema).min(1).max(CONFIG_VALUES_MAX),
-		rules: z.array(ConfigRuleSchema).max(RULES_MAX).refine(hasUniqueIds, { message: "Every rule needs its own id" }),
+		rules: z.array(ConfigRuleSchema).max(RULES_MAX).refine(hasUniqueIds, { error: "Every rule needs its own id" }),
 	})
-	.refine((content) => new Set(content.values.map((value) => value.name)).size === content.values.length, { message: "Every value needs its own name", path: ["values"] })
+	.refine((content) => new Set(content.values.map((value) => value.name)).size === content.values.length, { error: "Every value needs its own name", path: ["values"] })
 	.refine((content) => content.rules.every((rule) => content.values.some((value) => value.name === rule.valueName)), {
-		message: "A rule names a value this config doesn't have",
+		error: "A rule names a value this config doesn't have",
 		path: ["rules"],
 	});
 export type ConfigRevisionContent = z.output<typeof ConfigRevisionContentSchema>;
@@ -127,21 +102,3 @@ export type RevisionStatus = z.output<typeof RevisionStatusSchema>;
 /** Where a revision came from: typed in this console, or carried from another environment. */
 export const RevisionSourceSchema = z.enum(["CONSOLE", "PROMOTION", "SEED"]);
 export type RevisionSource = z.output<typeof RevisionSourceSchema>;
-
-/** The share a rollout lets in at `now`. */
-export function rolloutPercentageAt(rollout: Rollout, now: number): number {
-	switch (rollout.kind) {
-		case "FIXED":
-			return rollout.percentage;
-		case "SCHEDULED":
-			return rollout.steps.reduce((share, step) => (step.at <= now ? step.percentage : share), PERCENTAGE_MIN);
-	}
-}
-
-/** The next time a rollout's share changes after `now`, or null when it no longer will. */
-export function nextRolloutChangeAt(rollout: Rollout, now: number): number | null {
-	if (rollout.kind === "FIXED") {
-		return null;
-	}
-	return rollout.steps.find((step) => step.at > now)?.at ?? null;
-}

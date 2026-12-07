@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { RoleResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { RoleAggregate, RoleState } from "../../../domain/aggregates/role.aggregate";
 import { DeletedRoleNotFoundError } from "../../../domain/errors/authorization.errors";
 import type { RbacActor } from "../../../domain/policies/rbac-escalation.policy";

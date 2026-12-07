@@ -19,7 +19,7 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import type { RedisNamespace } from "../../../../platform/infrastructure/redis/redis-namespace";
+import type { RedisNamespace } from "@kit/core";
 import type { OpsLiveStore } from "../../application/ports/ops-live-store.port";
 
 /** Keys under the API's Redis namespace. */

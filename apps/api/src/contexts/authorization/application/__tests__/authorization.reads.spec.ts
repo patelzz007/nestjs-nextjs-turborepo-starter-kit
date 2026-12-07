@@ -22,7 +22,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { AccessDeniedError } from "../../domain/errors/authorization.errors";
 import type { CapabilityCatalogReadPort, PermissionAuditLogReadPort, RbacCatalogReadPort } from "../ports/rbac-read.port";
 import type { SubjectAuthorizationReadPort } from "../ports/subject-authorization-read.port";

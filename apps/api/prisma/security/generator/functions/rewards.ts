@@ -1,4 +1,4 @@
-import { sql } from "../../sql";
+import { sql } from "@kit/rls";
 import type { SecurityFunction } from "../security-function";
 
 /** Rewards helpers the reward policies call. */

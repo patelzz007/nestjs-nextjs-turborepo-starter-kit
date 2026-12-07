@@ -4,8 +4,7 @@ import { CapabilityCatalogQuerySchema, CapabilityCatalogResponseSchema, type Cap
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
-import { ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodQuery, ZodResponse } from "@kit/http";
 import { CAPABILITY_CATALOG_READ_OPERATION } from "../../application/ports/authorization.tokens";
 import { CapabilityCatalogApplicationService } from "../../application/services/capability-catalog.application-service";
 

@@ -17,7 +17,7 @@ import type { PublicUrlResolve } from "../../../../config/public-url.resolver";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
 import type { CustomerTierAccess } from "../../../../platform/domain/customer-tier-access";
-import { fetchListPage, fetchSegmentedPage, toPaginatedServiceResult, type ListPageSpec } from "../../../../platform/infrastructure/persistence/list-page";
+import { fetchListPage, fetchSegmentedPage, toPaginatedServiceResult, type ListPageSpec } from "@kit/database";
 import type { DueForAutoPublish, RewardReadPort } from "../../application/ports/reward-read.port";
 import {
 	buildMarketplaceOrder,

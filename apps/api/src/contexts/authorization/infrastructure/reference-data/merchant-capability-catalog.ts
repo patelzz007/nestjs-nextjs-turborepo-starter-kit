@@ -212,7 +212,7 @@ const MERCHANT_CAPABILITY_CATALOG_DETAILS: Readonly<Record<MerchantCapability, M
 	},
 	"merchant:manage_payments": {
 		label: "Take payments",
-		description: "Ask customers to pay through Billplz or CHIP.",
+		description: "Ask customers to pay through Billplz, CHIP or HitPay.",
 		groupName: "Payments",
 		sortOrder: 61,
 	},

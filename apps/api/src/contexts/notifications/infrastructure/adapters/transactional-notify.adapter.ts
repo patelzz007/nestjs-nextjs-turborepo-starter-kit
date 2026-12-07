@@ -1,11 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { epochMs, newRowId } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { Clock, TransactionalEventCollector } from "@kit/core";
 import { DEFAULT_NOTIFICATION_LOCALE } from "../../domain/catalog/notification-type";
 import { NotificationRequested } from "../../domain/events/notification-requested.event";
-import { destinationHash } from "../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import { NotifyRequestError, type NotifyRequest, type NotifyResult, type NotifyTransactionalPort } from "../../application/ports/notify.port";
 
 /** E.164: `+` and 8–15 digits. */

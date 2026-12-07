@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AuthorizationRequest, FileUploadRequest } from "@workspace/shared";
 
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { FileAccessSubject, FileActor } from "../../../files/public-api";
 import { ProductImageFileAccessRule, type KernelAuthorizeCheck } from "../product-image-file-access.rule";
 

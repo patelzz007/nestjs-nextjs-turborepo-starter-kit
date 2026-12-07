@@ -7,6 +7,7 @@
 // validated when the client is built, so a wrong one fails at app start, not
 // on the first request.
 
+import type { RefreshCall } from "@kit/api-client";
 import {
 	APP_VERSION_HEADER,
 	ApiVersionSchema,
@@ -19,7 +20,6 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import type { RefreshCall } from "./refresh";
 import type { ApiRequestContext } from "./request";
 import { AUTHORIZATION_HEADER } from "./http";
 import { TokenProviderSchema } from "./token-provider";
@@ -135,10 +135,23 @@ export interface ApiClientConfigIssue {
 	readonly message: string;
 }
 
-/** The injected config is not valid. Thrown when the client is built, so it fails at app start. */
+/**
+ * The injected config is not valid. Thrown when the client is built, so it fails at app start.
+ *
+ * **How to use:** thrown by {@link createApiClientContext}; read `issues` for where and why.
+ * **Where to use:** app start-up (it should never reach a user).
+ * **Design:** a named error carrying value-free issues (a config may hold secrets).
+ */
 export class InvalidApiClientConfigError extends Error {
 	public readonly issues: readonly ApiClientConfigIssue[];
 
+	/**
+	 * @param issues every problem found, path and reason only.
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message lists every issue at once.
+	 */
 	public constructor(issues: readonly ApiClientConfigIssue[]) {
 		super(`Invalid API client config — ${issues.map((issue: ApiClientConfigIssue): string => `${issue.path}: ${issue.message}`).join("; ")}`);
 		this.name = "InvalidApiClientConfigError";
@@ -146,6 +159,11 @@ export class InvalidApiClientConfigError extends Error {
 	}
 }
 
+/**
+ * A Zod issue as a value-free config issue (`root` for a whole-object problem).
+ *
+ * **Design:** Adapter — Zod's issue shape stops here; the value is never copied.
+ */
 function toConfigIssue(issue: z.core.$ZodIssue): ApiClientConfigIssue {
 	return {
 		path: issue.path.length === 0 ? "root" : issue.path.map((segment: PropertyKey): string => String(segment)).join("."),
@@ -158,6 +176,11 @@ function toConfigIssue(issue: z.core.$ZodIssue): ApiClientConfigIssue {
  * this client shares. Build it once per app (or once per auth provider mount):
  * a token transport holds the single-flight refresh, so two contexts would
  * mean two refreshes racing for one refresh token.
+ *
+ * **How to use:** `const context = createApiClientContext({ baseUrl, clientType: "web", transport: { kind: "cookie" } })`.
+ * **Where to use:** each app's API provider, once.
+ * **Design:** Factory + fail-fast validation (rules/28); Strategy — the transport (cookie or token) is chosen by the
+ * validated config, and the rest of the client never branches on it.
  *
  * @throws {InvalidApiClientConfigError} when the config is not valid.
  */

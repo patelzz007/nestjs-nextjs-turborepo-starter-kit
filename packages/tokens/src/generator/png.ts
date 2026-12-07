@@ -37,7 +37,7 @@ const CRC_INITIAL = 0xffff_ffff;
 const TEXT_ENCODER = new TextEncoder();
 
 /** The CRC-32 table (PNG specification, annex D). */
-const CRC_TABLE: Uint32Array = Uint32Array.from({ length: CRC_TABLE_SIZE }, (_entry: undefined, index: number): number => {
+const CRC_TABLE: Uint32Array = Uint32Array.from(new Array<number>(CRC_TABLE_SIZE).keys(), (index: number): number => {
 	let crc = index;
 	for (let bit = 0; bit < BITS_PER_BYTE; bit += 1) {
 		crc = crc & 1 ? CRC_POLYNOMIAL ^ (crc >>> 1) : crc >>> 1;
@@ -45,6 +45,11 @@ const CRC_TABLE: Uint32Array = Uint32Array.from({ length: CRC_TABLE_SIZE }, (_en
 	return crc >>> 0;
 });
 
+/**
+ * The CRC-32 of `bytes` (PNG specification, annex D), as each chunk carries.
+ *
+ * **Design:** table-driven, pure.
+ */
 function crc32(bytes: Uint8Array): number {
 	let crc = CRC_INITIAL;
 	for (const byte of bytes) {
@@ -56,6 +61,11 @@ function crc32(bytes: Uint8Array): number {
 /** The most bytes Adler-32 can add before its sums could overflow 32 bits (zlib's NMAX): reduce once per block, not per byte. */
 const ADLER_BLOCK = 5552;
 
+/**
+ * The Adler-32 checksum zlib framing ends with.
+ *
+ * **Design:** pure; reduces once per block (zlib's NMAX), not per byte.
+ */
 function adler32(bytes: Uint8Array): number {
 	let low = 1;
 	let high = 0;
@@ -71,12 +81,23 @@ function adler32(bytes: Uint8Array): number {
 	return ((high << (BITS_PER_BYTE * 2)) | low) >>> 0;
 }
 
-/** A 32-bit value, most significant byte first. */
+/**
+ * A 32-bit value, most significant byte first (PNG is big-endian).
+ *
+ * **How to use:** `uint32BigEndian(width)`.
+ * **Where to use:** PNG chunk lengths, CRCs and the header; tests.
+ * **Design:** pure helper.
+ */
 export function uint32BigEndian(value: number): readonly number[] {
-	return Array.from({ length: BYTES_PER_UINT32 }, (_byte: undefined, index: number): number => (value >>> (BITS_PER_BYTE * (BYTES_PER_UINT32 - 1 - index))) & BYTE_MASK);
+	return Array.from(new Array<number>(BYTES_PER_UINT32).keys(), (index: number): number => (value >>> (BITS_PER_BYTE * (BYTES_PER_UINT32 - 1 - index))) & BYTE_MASK);
 }
 
-/** Image bytes in zlib framing, compressed with the deterministic fixed-Huffman deflate. */
+/**
+ * Image bytes in zlib framing, compressed with the deterministic fixed-Huffman deflate.
+ *
+ * **Design:** zlib's header and Adler-32 trailer around `deflateFixed`, with back-references one pixel left and one
+ * row up (what flat-colour icons repeat).
+ */
 function zlibCompressed(bytes: Uint8Array, rowStride: number): Uint8Array {
 	const compressed = deflateFixed(bytes, [BYTES_PER_PIXEL, rowStride]);
 	const output = new Uint8Array(ZLIB_HEADER.length + compressed.length + BYTES_PER_UINT32);
@@ -86,6 +107,11 @@ function zlibCompressed(bytes: Uint8Array, rowStride: number): Uint8Array {
 	return output;
 }
 
+/**
+ * One PNG chunk: length, type, data, CRC of type + data.
+ *
+ * **Design:** SRP — chunk framing only.
+ */
 function chunk(type: string, data: Uint8Array): Uint8Array {
 	const output = new Uint8Array(CHUNK_OVERHEAD + data.length);
 	output.set(uint32BigEndian(data.length), 0);
@@ -98,6 +124,11 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 	return output;
 }
 
+/**
+ * The parts joined into one buffer.
+ *
+ * **Design:** pure helper (one allocation).
+ */
 function concatenate(parts: readonly Uint8Array[]): Uint8Array {
 	const output = new Uint8Array(parts.reduce((total: number, part: Uint8Array): number => total + part.length, 0));
 	let cursor = 0;
@@ -108,7 +139,14 @@ function concatenate(parts: readonly Uint8Array[]): Uint8Array {
 	return output;
 }
 
-/** A PNG of `width` × `height` RGBA pixels (`rgba` holds 4 bytes per pixel, row by row). */
+/**
+ * A PNG of `width` × `height` RGBA pixels (`rgba` holds 4 bytes per pixel, row by row).
+ *
+ * **How to use:** `encodePng(180, 180, rasterizeTile(tile, 180))`.
+ * **Where to use:** the favicon and mobile-asset renderers.
+ * **Design:** minimal, dependency-free encoder (signature, IHDR, one IDAT, IEND); the bytes depend on the pixels
+ * alone, so committed icons are identical on every machine.
+ */
 export function encodePng(width: number, height: number, rgba: Uint8Array): Uint8Array {
 	const header = Uint8Array.from([
 		...uint32BigEndian(width),

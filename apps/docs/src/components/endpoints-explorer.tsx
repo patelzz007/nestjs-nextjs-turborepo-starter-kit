@@ -31,7 +31,13 @@ const TOOLBAR: DataTableToolbar = { layout: "fill" };
 const LOADING_STATUS: DataTableStatus = { loading: "initial" };
 const EMPTY_STATE: DataTableEmptyState = { title: "No endpoint matches", description: "Clear a filter or search for part of a path, such as tenants." };
 
-/** A method and a path name one operation. */
+/**
+ * A method and a path name one operation.
+ *
+ * **How to use:** `getRowId={endpointRowId}`.
+ * **Where to use:** the endpoints table.
+ * **Design:** a stable natural key.
+ */
 export function endpointRowId(row: EndpointRow): string {
 	return `${row.method} ${row.path}`;
 }
@@ -64,7 +70,13 @@ const METHOD_VARIANTS: Readonly<Record<EndpointRow["method"], BadgeVariant>> = {
 	delete: "destructive",
 };
 
-/** Fetches and validates the endpoint index; a bad response fails the query rather than showing wrong rows. */
+/**
+ * Fetches and validates the endpoint index; a bad response fails the query rather than showing wrong rows.
+ *
+ * **How to use:** `queryFn: () => fetchEndpoints()`.
+ * **Where to use:** {@link EndpointsExplorer}; tests.
+ * **Design:** Zod at the network boundary; `fetch` injectable.
+ */
 export async function fetchEndpoints(fetcher: typeof fetch = fetch): Promise<readonly EndpointRow[]> {
 	const response = await fetcher(ENDPOINTS_URL);
 	if (!response.ok) {
@@ -73,12 +85,24 @@ export async function fetchEndpoints(fetcher: typeof fetch = fetch): Promise<rea
 	return EndpointIndexSchema.parse(await response.json());
 }
 
-/** Who may call an endpoint, in one line: the auth, SuperAdmin, and its permissions. */
+/**
+ * Who may call an endpoint, in one line: the auth, SuperAdmin, and its permissions.
+ *
+ * **How to use:** `accessSummary(row)`.
+ * **Where to use:** the table's access column.
+ * **Design:** pure.
+ */
 export function accessSummary(row: EndpointRow): string {
 	return [AUTH_LABELS[row.auth], ...(row.superAdminOnly ? ["SuperAdmin"] : []), ...row.permissions].join(" · ");
 }
 
-/** The filter options for one column, from the values the rows actually have, each with its icon when given one. */
+/**
+ * The filter options for one column, from the values the rows actually have, each with its icon when given one.
+ *
+ * **How to use:** `optionsOf(rows, (row) => row.group, undefined, groupIconOf)`.
+ * **Where to use:** the table's filters.
+ * **Design:** derived from data, so a filter never offers a value with no rows.
+ */
 export function optionsOf(
 	rows: readonly EndpointRow[],
 	pick: (row: EndpointRow) => string,
@@ -94,7 +118,13 @@ export function optionsOf(
 /** The guide a reference link points at: `/docs/technical/api-reference/pos#…` → `technical/api-reference/pos`. */
 const GUIDE_ID_PATTERN = /^\/docs\/(?<id>[^#?]+)/;
 
-/** A group's icon is its reference page's icon in the guide tree, so the filter and the sidebar agree. */
+/**
+ * A group's icon is its reference page's icon in the guide tree, so the filter and the sidebar agree.
+ *
+ * **How to use:** `groupIcon(row)`.
+ * **Where to use:** the group filter.
+ * **Design:** reuses `docIcon` (one icon per guide everywhere).
+ */
 export function groupIcon(row: EndpointRow): IconName {
 	const [id = ""] = [GUIDE_ID_PATTERN.exec(row.href)?.groups?.id];
 	return docIcon(id);
@@ -137,6 +167,10 @@ const COLUMNS: ColumnDef<DataTableFeatures, EndpointRow>[] = [
  * Every API operation in one sortable, filterable table (the shared DataTable, TanStack Table): method,
  * path, what it does, its reference group and who may call it. Each path links to its section of the
  * generated API reference. Loaded on demand with TanStack Query.
+ *
+ * **How to use:** `<EndpointsExplorer />`.
+ * **Where to use:** the `/endpoints` route.
+ * **Design:** smart component (owns the query and derived filters) over the shared, data-agnostic DataTable.
  */
 export function EndpointsExplorer(): ReactElement {
 	const query = useQuery({ queryKey: ENDPOINTS_QUERY_KEY, queryFn: () => fetchEndpoints(), staleTime: Number.POSITIVE_INFINITY });

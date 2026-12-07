@@ -11,7 +11,9 @@ import { PLATFORM_OPERATION_KEY } from "../../security/decorators/platform-opera
 import { PUBLIC_OPERATION_KEY } from "../../security/decorators/public-operation.decorator";
 import { rlsStorage, type RlsContext } from "../../../../../prisma/rls-context";
 import { RequestContextService, type RequestApiKeyPrincipal, type RequestTenant, RequestActorResolution } from "../../../../infrastructure/context/request-context";
-import { DefaultTenantMissingError, DefaultTenantService } from "../../../../infrastructure/tenancy/default-tenant.service";
+import { DefaultTenantMissingError } from "@kit/tenancy";
+
+import { DefaultTenantService } from "../../../../infrastructure/tenancy/default-tenant.service";
 import type { TenantRouteLookup, TenantRouteRecord } from "../../../../application/tenancy/tenant-source.port";
 import { ConflictingRouteOperationError, RlsInterceptor } from "../rls.interceptor";
 import { ActorContextFactory } from "../../security/actor-context.factory";

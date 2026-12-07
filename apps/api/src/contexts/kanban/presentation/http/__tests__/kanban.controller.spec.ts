@@ -12,7 +12,7 @@ import type { ActorContext } from "../../../../../platform/application/actor-con
 import { PLATFORM_OPERATION_KEY } from "../../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { REQUIRED_PERMISSION_KEY } from "../../../../../platform/presentation/http/security/decorators/route-requirements.metadata";
 import { AdminAccessGuard } from "../../../../../platform/presentation/http/security/guards/admin-access.guard";
-import { ResponseContract } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ResponseContract } from "@kit/http";
 import { handlerOf, servedPathOf } from "../../../../../../e2e/support/route-metadata";
 import { AddKanbanCommentCommand } from "../../../application/commands/add-kanban-comment/add-kanban-comment.command";
 import { DeleteKanbanTaskCommand } from "../../../application/commands/delete-kanban-task/delete-kanban-task.command";

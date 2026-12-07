@@ -38,12 +38,21 @@ const FIXED_CODE_RANGES: readonly (readonly [number, number, number])[] = [
 	[280, 0b1100_0000, 8],
 ];
 
-/** Writes bits least-significant first, as DEFLATE packs them. */
+/**
+ * Writes bits least-significant first, as DEFLATE packs them.
+ *
+ * **Design:** encapsulation — the partial byte and its fill level are private; callers write values and codes.
+ */
 class BitWriter {
 	private readonly _bytes: number[] = [];
 	private _current = 0;
 	private _filled = 0;
 
+	/**
+	 * Appends the low `bitCount` bits of `value`, least-significant first (header fields, extra bits).
+	 *
+	 * **Design:** the one place bits are packed into bytes.
+	 */
 	public write(value: number, bitCount: number): void {
 		for (let bit = 0; bit < bitCount; bit += 1) {
 			this._current |= ((value >>> bit) & 1) << this._filled;
@@ -56,13 +65,22 @@ class BitWriter {
 		}
 	}
 
-	/** Huffman codes are packed most-significant bit first. */
+	/**
+	 * Appends a Huffman code: Huffman codes are packed most-significant bit first.
+	 *
+	 * **Design:** built on `write` (one bit at a time), so packing lives in one place.
+	 */
 	public writeCode(code: number, length: number): void {
 		for (let bit = length - 1; bit >= 0; bit -= 1) {
 			this.write((code >>> bit) & 1, 1);
 		}
 	}
 
+	/**
+	 * The written bytes, the last partial byte padded with zeros.
+	 *
+	 * **Design:** ends the writer's use (call once).
+	 */
 	public finish(): Uint8Array {
 		if (this._filled > 0) {
 			this._bytes.push(this._current);
@@ -71,6 +89,11 @@ class BitWriter {
 	}
 }
 
+/**
+ * Writes a literal/length symbol with its fixed Huffman code (RFC 1951 §3.2.6).
+ *
+ * **Design:** table-driven (`FIXED_CODE_RANGES`), no hand-written branches per range.
+ */
 function writeSymbol(writer: BitWriter, symbol: number): void {
 	// The last range starting at or below the symbol; the first starts at 0, so every symbol has one.
 	for (const [first, base, length] of [...FIXED_CODE_RANGES].reverse()) {
@@ -81,7 +104,11 @@ function writeSymbol(writer: BitWriter, symbol: number): void {
 	}
 }
 
-/** The index of the last table entry whose base is at most `value`. */
+/**
+ * The index of the last table entry whose base is at most `value`.
+ *
+ * **Design:** one lookup for both the length and the distance tables (DRY).
+ */
 function codeIndexFor(bases: readonly number[], value: number): number {
 	let index = 0;
 	while (index + 1 < bases.length && valueAt(bases, index + 1) <= value) {
@@ -90,6 +117,11 @@ function codeIndexFor(bases: readonly number[], value: number): number {
 	return index;
 }
 
+/**
+ * Writes a back-reference: the length code and its extra bits, then the distance code and its extra bits.
+ *
+ * **Design:** SRP — encoding one match; the choice of match is `deflateFixed`'s.
+ */
 function writeMatch(writer: BitWriter, length: number, distance: number): void {
 	const lengthIndex = codeIndexFor(LENGTH_BASES, length);
 	writeSymbol(writer, FIRST_LENGTH_CODE + lengthIndex);
@@ -99,6 +131,12 @@ function writeMatch(writer: BitWriter, length: number, distance: number): void {
 	writer.write(distance - valueAt(DISTANCE_BASES, distanceIndex), valueAt(DISTANCE_EXTRA_BITS, distanceIndex));
 }
 
+/**
+ * How many bytes from `position` repeat the bytes `distance` back (0 when the distance reaches before the start or
+ * past the window), capped at the DEFLATE maximum.
+ *
+ * **Design:** pure helper (SRP).
+ */
 function matchLength(bytes: Uint8Array, position: number, distance: number): number {
 	if (distance > position || distance > MAX_DISTANCE) {
 		return 0;
@@ -114,6 +152,11 @@ function matchLength(bytes: Uint8Array, position: number, distance: number): num
  * `bytes` as one fixed-Huffman DEFLATE block. `distances` are the only
  * back-references tried at each position (for an image: one pixel back, one
  * scanline up); the longest match of at least 3 bytes wins, otherwise a literal.
+ *
+ * **How to use:** `deflateFixed(filteredScanlines, [bytesPerPixel, bytesPerRow])`.
+ * **Where to use:** the PNG encoder (`zlibCompressed`).
+ * **Design:** deterministic by construction (no zlib), so committed icons are byte-identical on every machine;
+ * the match strategy is injected as `distances`.
  */
 export function deflateFixed(bytes: Uint8Array, distances: readonly number[]): Uint8Array {
 	const writer = new BitWriter();

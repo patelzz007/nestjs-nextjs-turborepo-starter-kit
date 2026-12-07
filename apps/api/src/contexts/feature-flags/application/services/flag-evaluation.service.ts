@@ -16,7 +16,7 @@ import {
 	type SubjectContext,
 } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { CatalogIndex } from "../../domain/catalog/catalog-index";
 import { unitIdOf, type EvaluationSubject } from "../../domain/evaluation/evaluation-subject";
 import { evaluateConfig, evaluateFlag, nextChangeAt, requiredAttributes } from "../../domain/evaluation/flag-evaluator";

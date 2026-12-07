@@ -10,9 +10,8 @@ import {
 	type ApiErrorPayload,
 	type ApiFailure,
 	type ApiResponse,
-	type RefreshResult,
 } from "../../../../api/api-request";
-import { ApiResponseContractError } from "@workspace/api-client";
+import { ApiResponseContractError, type RefreshResult } from "@kit/api-client";
 import {
 	checkSession,
 	classifySessionFailure,

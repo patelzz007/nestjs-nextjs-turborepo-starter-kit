@@ -2,20 +2,20 @@ import { Module, type Provider } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import type { Prisma } from "@prisma/client";
 import { PLATFORM_DISPLAY_REGION } from "@workspace/shared";
-import { KafkaProducerService, REDIS_PUBLISHER } from "@workspace/messaging/nest";
+import { KafkaProducerService, REDIS_PUBLISHER } from "@kit/messaging/nest";
 
 import { getApiConfig } from "../../config/api-config";
 import { TypedConfigService } from "../../config/typed-config.service";
 import { systemActor } from "../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
-import { APP_CACHE, type AppCache } from "../../platform/application/ports/app-cache.port";
+import { CLOCK, type Clock } from "@kit/core";
+import { APP_CACHE, type AppCache } from "@kit/cache";
 import {
 	RATE_LIMIT_EXEMPTION_LIST,
 	RATE_LIMIT_REFUSALS,
 	type RateLimitExemptionListPort,
 	type RateLimitRefusalsPort,
 } from "../../platform/application/ports/rate-limit-insights.port";
-import { RATE_LIMITER, type RateLimiter } from "../../platform/application/ports/rate-limiter.port";
+import { RATE_LIMITER, type RateLimiter } from "@kit/rate-limit";
 import { TENANT_RATE_LIMIT_OVERRIDES, type TenantRateLimitOverridesPort } from "../../platform/application/ports/tenant-rate-limit-overrides.port";
 import { RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
@@ -88,7 +88,7 @@ import { PgRestoreDrillAdapter } from "./infrastructure/backup/pg-restore-drill.
 import { RESTORE_DRILL, RESTORE_DRILL_QUEUE, RESTORE_DRILL_SERVICE, type RestoreDrillPort, type RestoreDrillQueuePort } from "./application/ports/restore-drill.port";
 import { RestoreDrillService } from "./application/services/restore-drill.service";
 import { ObjectStorageBackupAdapter } from "./infrastructure/backup/object-storage-backup.adapter";
-import { PgDumpAdapter } from "./infrastructure/backup/pg-dump.adapter";
+import { PgDump } from "@kit/pg-backup";
 import { ProcessMetricsSampler } from "./infrastructure/instance/process-metrics.sampler";
 import { RequestMetricsRecorder } from "./infrastructure/instance/request-metrics.recorder";
 import { RandomLoadTestPasswords } from "./infrastructure/load-test/load-test-queue";
@@ -119,6 +119,9 @@ import { PUBLIC_STATUS_READS, type PublicStatusReads } from "./application/ports
 import { StatusPageService } from "./application/services/status-page.service";
 import { PrismaPublicStatusReads } from "./infrastructure/persistence/prisma-public-status.reads";
 import { OperationsStatusController, PublicStatusController } from "./presentation/http/operations-status.controller";
+
+/** What the Backups page says when no backup login is configured (`@kit/pg-backup`'s `unavailableReason`). */
+export const BACKUP_LOGIN_MISSING_REASON = "BACKUP_DATABASE_URL is not set — create the backup login with `pnpm --filter @workspace/api db:provision-backup-login`";
 
 // Queue wiring is decided at load time from the validated config (like the files context): BullMQ
 // when Redis is configured (always in production), in this process otherwise.
@@ -198,7 +201,12 @@ const COMMAND_HANDLERS: readonly Provider[] = [
 			provide: DATABASE_DUMP,
 			inject: [TypedConfigService],
 			useFactory: (config: TypedConfigService): DatabaseDumpPort =>
-				new PgDumpAdapter(config.operations.backupDatabaseUrl, config.operations.pgDumpDockerImage, config.operations.executableSearchPath),
+				new PgDump({
+					url: config.operations.backupDatabaseUrl,
+					unavailableReason: BACKUP_LOGIN_MISSING_REASON,
+					dockerImage: config.operations.pgDumpDockerImage,
+					searchPath: config.operations.executableSearchPath,
+				}),
 		},
 		{
 			provide: BACKUP_STORAGE,

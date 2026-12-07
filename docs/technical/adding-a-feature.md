@@ -64,7 +64,9 @@ flowchart TD
    transactions, race-condition protection), controller (`@ApiController(...)`,\
    `@ZodBody`/`@ZodQuery`/`@ZodParams`, `@ZodResponse`, permission decorators).
    - Side effects that other systems need → outbox event in the same transaction ([Messaging](messaging.md)).
-5. **Client** — typed leaf in `packages/api-client/src/router.ts` (re-exported by `@workspace/client/lib/api/endpoints`).
+5. **Client** — nothing to write for most routes: the router is built from the contract (`routerFromContract` in\
+`packages/api-client/src/router.ts`, re-exported by `@workspace/client/lib/api/endpoints`), so the new leaf is already\
+`api.<context>.<leaf>`. Add an override only when its query should share a cache scope with others ([routes](api/routes.md#4-adding-an-endpoint)).
 6. **UI** — page (smart) under the right app, presentational pieces in `@workspace/ui` if reusable,\
 menu entry in the app's sidebar JSON with its authorization requirement, `can()` mirroring the API.
 7. **Tests** — unit tests for every function, controller/service specs, e2e for authorization, RLS\

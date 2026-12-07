@@ -2,7 +2,7 @@ import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { EmailLog } from "../../../domain/aggregates/email-log.aggregate";
 import type { BaseEmailProps, BaseEmailTemplate } from "../../../domain/templates/base/base-email-template";

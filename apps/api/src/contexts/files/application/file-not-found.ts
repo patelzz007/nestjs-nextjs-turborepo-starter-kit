@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 
 /** The one 404 every files use case answers with: unknown, deleted, or not visible to the caller (existence is never leaked). */
 export function fileNotFound(): NotFoundError {

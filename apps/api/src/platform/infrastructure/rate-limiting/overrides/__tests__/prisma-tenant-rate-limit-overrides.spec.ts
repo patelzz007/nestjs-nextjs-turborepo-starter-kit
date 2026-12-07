@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { FixedClock } from "../../../../application/__tests__/fixed-clock";
-import { NotFoundError } from "../../../../application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { LIVE_ROW_FIELDS } from "../../../persistence/__tests__/base-row-fields";
 import { PrismaTenantRateLimitOverrides } from "../prisma-tenant-rate-limit-overrides";
 

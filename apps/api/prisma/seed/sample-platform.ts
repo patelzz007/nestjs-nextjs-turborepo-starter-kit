@@ -1,131 +1,87 @@
-import { z } from "zod";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { uuid } from "./seed-uuid";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { CategoryFactory, type CategorySeedRow } from "./factories/category.factory";
+import { sectionFaker } from "./helpers";
+import { SEED_VOLUME } from "./volume";
+import { writeInBatches } from "./write-batches";
 
-export const CATEGORY_SEED_COUNT = 70;
+/** Demo storefront categories (P-06 volume): every department once, then numbered collections, for list and filter demos. */
+export const CATEGORY_SEED_COUNT: number = SEED_VOLUME.categories;
 
-const DEPARTMENT_NAMES: [
-	"Electronics",
-	"Apparel",
-	"Home & Kitchen",
-	"Beauty & Personal Care",
-	"Sports & Outdoors",
-	"Toys & Games",
-	"Books & Media",
-	"Automotive",
-	"Health & Wellness",
-	"Pet Supplies",
-	"Office Supplies",
-	"Garden & Outdoor",
-	"Jewelry & Watches",
-	"Baby",
-	"Grocery",
-] = [
-	"Electronics",
-	"Apparel",
-	"Home & Kitchen",
-	"Beauty & Personal Care",
-	"Sports & Outdoors",
-	"Toys & Games",
-	"Books & Media",
-	"Automotive",
-	"Health & Wellness",
-	"Pet Supplies",
-	"Office Supplies",
-	"Garden & Outdoor",
-	"Jewelry & Watches",
-	"Baby",
-	"Grocery",
-];
-
-function departmentNameAt(index: number): string {
-	const candidate = DEPARTMENT_NAMES[index % DEPARTMENT_NAMES.length];
-	const parsed = z.string().safeParse(candidate);
-	return parsed.success ? parsed.data : DEPARTMENT_NAMES[LIST_SLOT_INDEX.first];
-}
-
+/**
+ * What the sample-platform seed wrote.
+ *
+ * **Design:** a read-only result object (encapsulation).
+ */
 export interface SamplePlatformSeedSummary {
 	readonly categories: number;
 }
 
-export interface CategorySeedRow {
-	readonly id: string;
-	readonly name: string;
-	readonly slug: string;
-	readonly description: string;
-	readonly sortOrder: number;
-	readonly isActive: boolean;
-	readonly createdAt: bigint;
-	readonly updatedAt: bigint;
+/**
+ * The stable id of the `sequence`-th demo category (1-based); products and the enterprise scenario point at it.
+ *
+ * **How to use:** `buildCategorySeedId(1)`.
+ * **Where to use:** seed modules that reference a demo category.
+ * **Design:** SRP — the one id rule of the demo categories.
+ */
+export function buildCategorySeedId(sequence: number): string {
+	return uuid.uuidFor("sample-category", String(sequence));
 }
 
-function seedTimestampMs(daysAgo: number): bigint {
-	const millis = Date.now() - daysAgo * 24 * 60 * 60 * 1000;
-	return BigInt(millis);
-}
-
-function slugify(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/&/g, "and")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "");
-}
-
-export function buildCategorySeedId(index: number): string {
-	return deterministicUuid("sample-category", String(index));
-}
-
-export function buildCategorySeedRows(count: number = CATEGORY_SEED_COUNT): readonly CategorySeedRow[] {
-	const seededAt = seedTimestampMs(0);
-	return Array.from({ length: count }, (_, index) => {
-		const department = departmentNameAt(index);
-		const line = Math.floor(index / DEPARTMENT_NAMES.length) + 1;
-		const name = line === 1 ? department : `${department} — Collection ${String(line)}`;
-		const slug = line === 1 ? slugify(department) : `${slugify(department)}-collection-${String(line)}`;
-		return {
-			id: buildCategorySeedId(index + 1),
-			name,
-			slug,
-			description: `Curated ${name.toLowerCase()} for the demo storefront.`,
-			sortOrder: index + 1,
-			isActive: index % 11 !== 0,
-			createdAt: seedTimestampMs(90 - index),
-			updatedAt: seededAt,
-		};
-	});
-}
-
-export async function seedSamplePlatform(): Promise<SamplePlatformSeedSummary> {
-	const categoryRows = buildCategorySeedRows();
-
-	for (const category of categoryRows) {
-		await prisma.sampleCategory.upsert({
-			where: { id: category.id },
-			create: {
-				id: category.id,
-				name: category.name,
-				slug: category.slug,
-				description: category.description,
-				sortOrder: category.sortOrder,
-				isActive: category.isActive,
-				createdAt: category.createdAt,
-				updatedAt: category.updatedAt,
-			},
-			update: {
-				name: category.name,
-				slug: category.slug,
-				description: category.description,
-				sortOrder: category.sortOrder,
-				isActive: category.isActive,
-				deletedAt: null,
-				updatedAt: category.updatedAt,
-			},
-		});
+/**
+ * The ids of every demo category, in order.
+ *
+ * **How to use:** `categorySeedIds()` → `[id 1, id 2, …]`.
+ * **Where to use:** products and the enterprise catalogue, which draw a category per product.
+ * **Design:** SRP — ids only, without generating the rows (DRY with {@link buildCategorySeedId}).
+ */
+export function categorySeedIds(count: number = CATEGORY_SEED_COUNT): string[] {
+	const ids: string[] = [];
+	for (let sequence = 1; sequence <= count; sequence += 1) {
+		ids.push(buildCategorySeedId(sequence));
 	}
+	return ids;
+}
 
+/**
+ * The demo categories, generated by {@link CategoryFactory}.
+ *
+ * **How to use:** `buildCategorySeedRows(Date.now())`.
+ * **Where to use:** `seedSamplePlatform` and the enterprise scenario.
+ * **Design:** configures the shared factory (OCP: no category rule lives here).
+ */
+export function buildCategorySeedRows(now: number, count: number = CATEGORY_SEED_COUNT): CategorySeedRow[] {
+	return new CategoryFactory(sectionFaker("categories"), now, buildCategorySeedId).buildMany(count);
+}
+
+/**
+ * The columns a reseed refreshes: everything but the id and the creation time, and the category is live again.
+ *
+ * **Design:** SRP — the update half of the upsert, spelled out so no column is missed (seed-every-column).
+ */
+function refreshedColumns(category: CategorySeedRow): Omit<CategorySeedRow, "id" | "createdAt"> & { readonly deletedAt: null } {
+	return {
+		name: category.name,
+		slug: category.slug,
+		description: category.description,
+		sortOrder: category.sortOrder,
+		isActive: category.isActive,
+		updatedAt: category.updatedAt,
+		deletedAt: null,
+	};
+}
+
+/**
+ * Writes the demo categories (upsert by id, so a reseed converges and revives a soft-deleted category).
+ *
+ * **How to use:** `await seedSamplePlatform()` before the products.
+ * **Where to use:** the `development` and `enterprise` scenarios.
+ * **Design:** SRP — persistence only; the rows come from {@link buildCategorySeedRows}.
+ */
+export async function seedSamplePlatform(): Promise<SamplePlatformSeedSummary> {
+	const rows = buildCategorySeedRows(Date.now());
+	await writeInBatches(rows, (category) => prisma.sampleCategory.upsert({ where: { id: category.id }, create: category, update: refreshedColumns(category) }));
 	const categories = await prisma.sampleCategory.count({ where: { deletedAt: null } });
 	return { categories };
 }

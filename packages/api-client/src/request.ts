@@ -12,6 +12,7 @@
 // same core runs in the Next apps and in React Native. How the session
 // travels is the context's transport (`transport.ts`).
 
+import { ApiResponseContractError, parseResponseText, type RefreshResult, type ResponseContractSource } from "@kit/api-client";
 import {
 	API_VERSION,
 	API_VERSION_OVERRIDE_HEADER,
@@ -30,8 +31,6 @@ import { z, type ZodType } from "zod";
 
 import { readErrorPayload, SessionRefreshUnavailableError, isDeadSessionError, type ApiErrorPayload } from "./errors";
 import { AbortErrorSchema, buildUrl, HTTP_UNAUTHORIZED_STATUS, mergeProcedureHeaders, NO_HTTP_RESPONSE_STATUS, REQUEST_ABORTED_ERROR, type HttpMethod } from "./http";
-import type { RefreshResult } from "./refresh";
-import { ApiResponseContractError, parseResponseText, type ResponseContractSource } from "./response-contract";
 import { assertCompleteRouterTree, mapRouterTree, resolveRequest, type MutationDef, type QueryDef, type RouterTreeValue } from "./router";
 import {
 	ANONYMOUS_TOKEN_REQUEST_TRANSPORT,
@@ -92,10 +91,24 @@ export interface UncheckedApiRequestContext {
 	readonly clientType: AuthClientType;
 }
 
+/**
+ * A cookie-transport request context from its parts (no config validation).
+ *
+ * **How to use:** `createApiRequestContext(baseUrl, "web", onUnauthorized, refresh)`.
+ * **Where to use:** server-side callers and tests; apps build theirs with `createApiClientContext` (validated).
+ * **Design:** a plain factory for the context value object.
+ */
 export function createApiRequestContext(baseUrl: string, clientType: AuthClientType, onUnauthorized?: OnUnauthorized, onRefresh?: OnRefresh): ApiRequestContext {
 	return { baseUrl, clientType, onUnauthorized, onRefresh };
 }
 
+/**
+ * A context for lifecycle calls that must not re-enter the 401 pipeline (refresh, logout).
+ *
+ * **How to use:** `fetchMutationUnchecked(createUncheckedApiRequestContext(baseUrl, "web"), def, input)`.
+ * **Where to use:** the auth facades' refresh and logout.
+ * **Design:** ISP — the type has no refresh callbacks, so the pipeline cannot be re-entered by mistake.
+ */
 export function createUncheckedApiRequestContext(baseUrl: string, clientType: AuthClientType): UncheckedApiRequestContext {
 	return { baseUrl, clientType };
 }
@@ -159,12 +172,20 @@ export interface ProcedureCallOptions {
 	readonly apiVersion?: ApiVersion | undefined;
 }
 
-/** The version one call goes to: its override, else the client's pin, else the build's `API_VERSION`. */
+/**
+ * The version one call goes to: its override, else the client's pin, else the build's `API_VERSION`.
+ *
+ * **Design:** one precedence rule for versions (DRY between the URL and the override header).
+ */
 function callVersion(context: ApiRequestContext, options: ProcedureCallOptions | undefined): ApiVersion {
 	return options?.apiVersion ?? context.apiVersion ?? API_VERSION;
 }
 
-/** `Accept-version` when a call leaves its client's pin; nothing otherwise. */
+/**
+ * `Accept-version` when a call leaves its client's pin; nothing otherwise.
+ *
+ * **Design:** an optional header as a spreadable record; the API logs every override it sees.
+ */
 function versionOverrideHeader(context: ApiRequestContext, options: ProcedureCallOptions | undefined): Record<string, string> {
 	const version: ApiVersion = callVersion(context, options);
 	return version === (context.apiVersion ?? API_VERSION) ? {} : { [API_VERSION_OVERRIDE_HEADER]: version };
@@ -201,11 +222,20 @@ export type CallerTree<R extends object> = { [K in keyof R]: CallerTreeBranch<R[
 /** A thrown value the transport can carry as-is in its `error` slot. */
 const TransportErrorSchema = z.union([z.instanceof(Error), z.string()]);
 
-/** A failure's text: the payload itself, or the status when it is empty (an Error payload is rethrown as itself). */
+/**
+ * A failure's text: the payload itself, or the status when it is empty (an Error payload is rethrown as itself).
+ *
+ * **Design:** pure helper; never an empty error message.
+ */
 function extractErrorMessage(error: string, status: number): string {
 	return error.length > 0 ? error : `Request failed (${String(status)})`;
 }
 
+/**
+ * The call's headers with `Accept: application/json` first (a caller may override it).
+ *
+ * **Design:** pure helper.
+ */
 function buildHeaders(baseHeaders: Record<string, string> | undefined): Record<string, string> {
 	return {
 		Accept: "application/json",
@@ -231,7 +261,14 @@ interface HttpRequest<T> {
 /** One attempt of a request, authorized the way its transport says. */
 type HttpAttempt<T> = (authorization: AttemptAuthorization) => Promise<ApiResponse<T>>;
 
-/** Low-level HTTP executor — internal; procedure callers are the public entry point. */
+/**
+ * Low-level HTTP executor — internal; procedure callers are the public entry point. Sends one request, validates
+ * a 2xx body against `responseSchema` (ADR 022), classifies every failure into an {@link ApiResponse} kind, and
+ * runs the transport's session pipeline around it.
+ *
+ * **Design:** the one fetch site of the client; Strategy — the transport kind picks the session pipeline (cookie
+ * refresh, token refresh, or none); never throws for an HTTP or network failure (it returns the failure).
+ */
 function executeHttp<T>(request: HttpRequest<T>): Promise<ApiResponse<T>> {
 	const { method, responseSchema, signal, onUnauthorized, onRefresh } = request;
 	const url = buildUrl(request.baseUrl, request.path, request.version);
@@ -297,6 +334,10 @@ function executeHttp<T>(request: HttpRequest<T>): Promise<ApiResponse<T>> {
  * a 401 triggers ONE silent refresh and a retry; a refresh with no verdict
  * (`transient`) fails only this call with {@link SessionRefreshUnavailableError};
  * a dead session (`expired`, or a dead-session error code) ends in `onUnauthorized`.
+ *
+ * **How to use:** `withSessionRefresh(() => attempt(), { onRefresh, onUnauthorized })`.
+ * **Where to use:** this module and the file-download path (`@workspace/client`), so both share one pipeline.
+ * **Design:** Decorator around one attempt — retry-once-after-refresh is added without the attempt knowing.
  */
 export async function withSessionRefresh<T>(
 	execute: () => Promise<ApiResponse<T>>,
@@ -334,6 +375,9 @@ export async function withSessionRefresh<T>(
  * retries once ({@link withSessionRefresh}); a refused refresh, a dead-session
  * code or a second 401 ends the session — tokens cleared, `onSessionExpired`
  * called once. A 426 is never refreshed: it surfaces as `UpgradeRequiredError`.
+ *
+ * **Design:** the token transport's half of the Strategy; reuses {@link withSessionRefresh} (DRY) and re-reads the
+ * token on retry, so the rotated token is the one sent.
  */
 async function withTokenSession<T>(attempt: HttpAttempt<T>, transport: TokenRequestTransport): Promise<ApiResponse<T>> {
 	let sentAccessToken: string | null = await transport.tokenProvider.getAccessToken();
@@ -356,6 +400,11 @@ async function withTokenSession<T>(attempt: HttpAttempt<T>, transport: TokenRequ
 	});
 }
 
+/**
+ * The data of a successful response; throws the failure's `Error` (or an `Error` with its text).
+ *
+ * **Design:** the bridge from the result union to the throwing `*OrThrow` API (one place decides what is thrown).
+ */
 function throwOnFailure<T>(res: ApiResponse<T>): T {
 	if (!res.ok) {
 		if (res.error instanceof Error) {
@@ -366,6 +415,12 @@ function throwOnFailure<T>(res: ApiResponse<T>): T {
 	return res.data;
 }
 
+/**
+ * One call's headers, lowest precedence first: the client's static headers, its per-request headers, the
+ * procedure's, the call's, the version override — then the client-owned ones, which always win.
+ *
+ * **Design:** one precedence order for every call (DRY); security-relevant headers cannot be overridden.
+ */
 function procedureHeaders<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: QueryDef<Input, Resp> | MutationDef<Input, Resp>,
@@ -386,6 +441,13 @@ function procedureHeaders<Input extends SerializableInput, Resp extends DataValu
 
 // ── Procedure execution (tRPC-style) ───────────────────────────────────────
 
+/**
+ * Runs a GET procedure: validates `input` against the def, builds the URL, and resolves the {@link ApiResponse}.
+ *
+ * **How to use:** `const res = await fetchQuery(context, apiRouter.users.list, { page: 1 }); if (res.ok) …`.
+ * **Where to use:** callers that branch on the outcome; most use `caller.fetch` / `useQuery` instead.
+ * **Design:** input validated before anything is sent (rules/28); never throws for HTTP failures.
+ */
 export function fetchQuery<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: QueryDef<Input, Resp>,
@@ -408,6 +470,13 @@ export function fetchQuery<Input extends SerializableInput, Resp extends DataVal
 	});
 }
 
+/**
+ * {@link fetchQuery}, resolving the data or throwing the failure.
+ *
+ * **How to use:** `const page = await fetchQueryOrThrow(context, def, input)`.
+ * **Where to use:** query functions (TanStack Query expects a throw).
+ * **Design:** composition of {@link fetchQuery} and `throwOnFailure`.
+ */
 export async function fetchQueryOrThrow<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: QueryDef<Input, Resp>,
@@ -417,6 +486,14 @@ export async function fetchQueryOrThrow<Input extends SerializableInput, Resp ex
 	return throwOnFailure(await fetchQuery(context, def, input, options));
 }
 
+/**
+ * Runs a mutation procedure: validates `input`, splits it into path, query and body (or the def's own `toBody`),
+ * and resolves the {@link ApiResponse}.
+ *
+ * **How to use:** `const res = await fetchMutation(context, apiRouter.rewards.create, input)`.
+ * **Where to use:** callers that branch on the outcome; most use `caller.mutate` / `useMutation`.
+ * **Design:** input validated first (rules/28); never throws for HTTP failures.
+ */
 export function fetchMutation<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: MutationDef<Input, Resp>,
@@ -441,6 +518,13 @@ export function fetchMutation<Input extends SerializableInput, Resp extends Data
 	});
 }
 
+/**
+ * {@link fetchMutation}, resolving the data or throwing the failure.
+ *
+ * **How to use:** `await fetchMutationOrThrow(context, def, input)`.
+ * **Where to use:** mutation functions (TanStack Query expects a throw).
+ * **Design:** composition of {@link fetchMutation} and `throwOnFailure`.
+ */
 export async function fetchMutationOrThrow<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: MutationDef<Input, Resp>,
@@ -453,6 +537,11 @@ export async function fetchMutationOrThrow<Input extends SerializableInput, Resp
 /**
  * Lifecycle calls (refresh / logout) that must not re-enter the 401 pipeline:
  * a mutation with no `onUnauthorized` / `onRefresh`, whatever object is passed.
+ *
+ * **How to use:** `fetchMutationUnchecked(createUncheckedApiRequestContext(baseUrl, "web"), apiRouter.auth.refresh, {})`.
+ * **Where to use:** the cookie auth facade's refresh and logout.
+ * **Design:** rebuilds a minimal context, so callbacks on the object passed can never leak in (defensive by
+ * construction).
  */
 export function fetchMutationUnchecked<Input extends SerializableInput, Resp extends DataValue>(
 	context: UncheckedApiRequestContext,
@@ -462,8 +551,19 @@ export function fetchMutationUnchecked<Input extends SerializableInput, Resp ext
 	return fetchMutation({ baseUrl: context.baseUrl, clientType: context.clientType }, def, input);
 }
 
-/** A token-transport lifecycle call was made on a client that does not use the token transport. */
+/**
+ * A token-transport lifecycle call was made on a client that does not use the token transport.
+ *
+ * **How to use:** thrown by {@link fetchBodyTokenLifecycleMutation}; it is a wiring bug, not a user error.
+ * **Where to use:** the mobile app's sign-out paths.
+ * **Design:** a named programming-error type (fail fast).
+ */
 export class TokenTransportRequiredError extends Error {
+	/**
+	 * **How to use:** `new TokenTransportRequiredError()`.
+	 * **Where to use:** this module.
+	 * **Design:** the message says which client type is needed.
+	 */
 	public constructor() {
 		super("This call presents the stored refresh token and needs a client built with the token transport (client type mobile, ADR 029).");
 		this.name = "TokenTransportRequiredError";
@@ -479,6 +579,11 @@ export class TokenTransportRequiredError extends Error {
  * API answers as it does for a signed-out device (logout succeeds idempotently,
  * logout-all is refused). The stored tokens are left alone: whether this device
  * leaves on failure is the app's decision.
+ *
+ * **How to use:** `await fetchBodyTokenLifecycleMutation(context, apiRouter.auth.logout)`.
+ * **Where to use:** the mobile app's sign-out and sign-out-everywhere.
+ * **Design:** the anonymous token transport (no access token, no refresh), so presenting the refresh token can
+ * never spend it.
  *
  * @throws {TokenTransportRequiredError} when the context does not use the token transport.
  */
@@ -501,6 +606,13 @@ export async function fetchBodyTokenLifecycleMutation<Resp extends DataValue>(
 	);
 }
 
+/**
+ * A GET procedure bound to a context: `.fetch()` and `.fetchOrThrow()`.
+ *
+ * **How to use:** `createQueryCaller(context, apiRouter.auth.me).fetchOrThrow(undefined)`.
+ * **Where to use:** {@link createCaller}, the React bindings, and one-off callers (POS).
+ * **Design:** a small Facade binding context and def once.
+ */
 export function createQueryCaller<Input extends SerializableInput, Resp extends DataValue>(context: ApiRequestContext, def: QueryDef<Input, Resp>): QueryCaller<Input, Resp> {
 	return {
 		fetch: (input, options?): Promise<ApiResponse<Resp>> => fetchQuery(context, def, input, options),
@@ -508,6 +620,13 @@ export function createQueryCaller<Input extends SerializableInput, Resp extends 
 	};
 }
 
+/**
+ * A mutation procedure bound to a context: `.mutate()`, `.fetch()` and `.fetchOrThrow()`.
+ *
+ * **How to use:** `createMutationCaller(context, posRouter.integration.checkoutRedemption).mutate(input)`.
+ * **Where to use:** {@link createCaller}, the React bindings, and one-off callers (POS).
+ * **Design:** a small Facade binding context and def once.
+ */
 export function createMutationCaller<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: MutationDef<Input, Resp>,
@@ -522,9 +641,14 @@ export function createMutationCaller<Input extends SerializableInput, Resp exten
 /**
  * Walks a router tree and binds every leaf to a tRPC-style caller.
  * `caller.auth.me.fetchOrThrow(undefined)` — no manual path/method wiring.
+ *
+ * `R extends object`, as `buildClientRouter`: the application's `apiRouter` (typed leaves) is not a `RouterTree`
+ * (erased leaves), and the narrower constraint refused it, so the caller could not be built for the real router.
+ *
+ * **How to use:** `const caller = createCaller(apiRouter, context)`.
+ * **Where to use:** server-side and non-React callers (SSR, scripts, tests).
+ * **Design:** Composite walk (`mapRouterTree`), checked complete afterwards.
  */
-// `R extends object`, as `buildClientRouter`: the application's `apiRouter` (typed leaves) is not a `RouterTree`
-// (erased leaves), and the narrower constraint refused it, so the caller could not be built for the real router.
 export function createCaller<R extends object>(router: R, context: ApiRequestContext): CallerTree<R> {
 	const { nodes, settledKeys } = mapRouterTree<R, CallerTreeBranch<RouterTreeValue>>(router, {
 		leaf: (def): CallerTreeBranch<RouterTreeValue> => (def.kind === "query" ? createQueryCaller(context, def) : createMutationCaller(context, def)),

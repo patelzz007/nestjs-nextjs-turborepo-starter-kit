@@ -1,14 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ModeTenantProvisioningGate as KitModeTenantProvisioningGate } from "@kit/tenancy";
 
 import { TenancyConfigService } from "../../../config/tenancy.config";
-import type { TenantProvisioningGate } from "../../application/tenancy/tenant-provisioning.port";
 
-/** Multi mode creates tenants from invites; single mode serves only its configured tenant. */
+/** Multi mode creates tenants from invites; single mode serves only its configured tenant (`@kit/tenancy`). */
 @Injectable()
-export class ModeTenantProvisioningGate implements TenantProvisioningGate {
-	public constructor(@Inject(TenancyConfigService) private readonly tenancy: Pick<TenancyConfigService, "mode">) {}
-
-	public isProvisioningAllowed(): boolean {
-		return this.tenancy.mode === "multi";
+export class ModeTenantProvisioningGate extends KitModeTenantProvisioningGate {
+	public constructor(@Inject(TenancyConfigService) tenancy: Pick<TenancyConfigService, "mode">) {
+		super(tenancy);
 	}
 }

@@ -2,8 +2,7 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { QUEUE_NAMES, StorageCleanupJobSchema } from "@workspace/shared";
 
-import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
 
 const MS_PER_MINUTE = 60_000;
 /** The stale-upload sweep runs hourly. */

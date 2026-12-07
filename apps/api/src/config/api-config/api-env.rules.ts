@@ -2,7 +2,7 @@
 // Part of the API environment contract; `../api-config.schema.ts` is its public entry.
 
 import { HttpUrlEnvSchema, NodeEnvSchema, GITHUB_REPOSITORIES_MAX } from "@workspace/shared";
-import { listKafkaSecurityEnvIssues } from "@workspace/messaging/kafka";
+import { listKafkaSecurityEnvIssues } from "@kit/messaging/kafka";
 import { z } from "zod";
 
 import type { StorageProviderSetting } from "../api-env.fields";
@@ -305,6 +305,38 @@ export function checkApiEnvRules(env: ApiEnv, context: z.RefinementCtx<ApiEnv>):
 	checkPaymentRules(env, context);
 	checkPasskeyRules(env, context);
 	checkWebhookRules(env, context);
+	checkSocialSignInRules(env, context);
+}
+
+/**
+ * The variables each sign-in provider needs: set together (the provider is on) or none (off). The optional ones
+ * (`SOCIAL_GOOGLE_HOSTED_DOMAIN`, `SOCIAL_MICROSOFT_TENANT`) only count when their provider is on.
+ */
+export const SOCIAL_PROVIDER_ENV_GROUPS: readonly (readonly (keyof ApiEnv)[])[] = [
+	["SOCIAL_GOOGLE_CLIENT_ID", "SOCIAL_GOOGLE_CLIENT_SECRET"],
+	["SOCIAL_APPLE_CLIENT_ID", "SOCIAL_APPLE_TEAM_ID", "SOCIAL_APPLE_KEY_ID", "SOCIAL_APPLE_PRIVATE_KEY"],
+	["SOCIAL_MICROSOFT_CLIENT_ID", "SOCIAL_MICROSOFT_CLIENT_SECRET"],
+	["SOCIAL_GITHUB_CLIENT_ID", "SOCIAL_GITHUB_CLIENT_SECRET"],
+	["SOCIAL_FACEBOOK_APP_ID", "SOCIAL_FACEBOOK_APP_SECRET"],
+];
+
+/**
+ * A provider is configured completely or not at all; Expo Go's `exp` scheme is a development tool, so a production
+ * build never sends a sign-in back to it (anyone's Expo Go project could receive the code).
+ */
+export function checkSocialSignInRules(env: ApiEnv, context: z.RefinementCtx<ApiEnv>): void {
+	for (const group of SOCIAL_PROVIDER_ENV_GROUPS) {
+		const missing = group.filter((name: keyof ApiEnv): boolean => env[name] === undefined);
+		if (missing.length === 0 || missing.length === group.length) {
+			continue;
+		}
+		for (const name of missing) {
+			context.addIssue({ code: "custom", path: [name], message: `must be set together with ${group.join(", ")}, or leave them all unset` });
+		}
+	}
+	if (env.NODE_ENV === NodeEnvSchema.enum.production && (env.SOCIAL_SIGN_IN_MOBILE_SCHEMES ?? []).includes("exp")) {
+		context.addIssue({ code: "custom", path: ["SOCIAL_SIGN_IN_MOBILE_SCHEMES"], message: "must not include exp (Expo Go) in production" });
+	}
 }
 
 /** ADR 082: loopback endpoints are a development and test convenience; a production build never calls one. */
@@ -356,6 +388,7 @@ export function checkPasskeyRules(env: ApiEnv, context: z.RefinementCtx<ApiEnv>)
 const PAYMENT_GATEWAY_SETTINGS: readonly (readonly (keyof ApiEnv)[])[] = [
 	["BILLPLZ_API_KEY", "BILLPLZ_COLLECTION_ID", "BILLPLZ_X_SIGNATURE_KEY"],
 	["CHIP_SECRET_KEY", "CHIP_BRAND_ID", "CHIP_PUBLIC_KEY"],
+	["HITPAY_API_KEY", "HITPAY_SALT"],
 ];
 
 /** ADR 020: a gateway is configured completely or not at all, and the fake gateway never runs in production. */
@@ -377,6 +410,9 @@ export function checkPaymentRules(env: ApiEnv, context: z.RefinementCtx<ApiEnv>)
 	}
 	if (env.NODE_ENV === NodeEnvSchema.enum.production && env.BILLPLZ_SANDBOX === true && !isLoopbackUrl(env.APP_URL)) {
 		context.addIssue({ code: "custom", path: ["BILLPLZ_SANDBOX"], message: "must not be on for a deployed production environment (payments would go to Billplz's sandbox)" });
+	}
+	if (env.NODE_ENV === NodeEnvSchema.enum.production && env.HITPAY_SANDBOX === true && !isLoopbackUrl(env.APP_URL)) {
+		context.addIssue({ code: "custom", path: ["HITPAY_SANDBOX"], message: "must not be on for a deployed production environment (payments would go to HitPay's sandbox)" });
 	}
 }
 

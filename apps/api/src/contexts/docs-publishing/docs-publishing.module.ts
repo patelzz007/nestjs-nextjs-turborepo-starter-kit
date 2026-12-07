@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
-import { REDIS_PUBLISHER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER } from "@kit/messaging/nest";
 import type { Redis } from "ioredis";
 
 import { TypedConfigService } from "../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { WebhooksInboundModule } from "../webhooks/inbound/public-api";

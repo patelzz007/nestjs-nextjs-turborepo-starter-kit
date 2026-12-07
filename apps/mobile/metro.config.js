@@ -11,7 +11,7 @@
 //    (invalid hook calls) and a second TanStack Query (no QueryClient in its
 //    context). These imports always resolve from this app, whose versions are
 //    the ones Expo SDK 58 pins.
-// 2. `@workspace/*` packages resolve through their `development` export
+// 2. `@workspace/*` and `@kit/*` packages resolve through their `development` export
 //    (TypeScript source), like the Next apps and `tsc` do, so no stale `dist/`
 //    is ever bundled and edits to the shared packages reload live.
 //
@@ -54,7 +54,8 @@ const APP_ORIGIN = path.join(__dirname, "package.json");
 /** The export condition that points a workspace package at its TypeScript source. */
 const WORKSPACE_SOURCE_CONDITION = "development";
 
-const WORKSPACE_SCOPE = "@workspace/";
+/** The scopes of this repository's own packages: the private workspace packages and the public kit packages. */
+const WORKSPACE_SCOPES = ["@workspace/", "@kit/"];
 
 function isSingleton(moduleName) {
 	return SINGLETON_PACKAGES.some((name) => moduleName === name || moduleName.startsWith(`${name}/`));
@@ -64,7 +65,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
 	if (isSingleton(moduleName)) {
 		return context.resolveRequest({ ...context, originModulePath: APP_ORIGIN }, moduleName, platform);
 	}
-	if (moduleName.startsWith(WORKSPACE_SCOPE)) {
+	if (WORKSPACE_SCOPES.some((scope) => moduleName.startsWith(scope))) {
 		const conditionNames = [...context.unstable_conditionNames, WORKSPACE_SOURCE_CONDITION];
 		return context.resolveRequest({ ...context, unstable_conditionNames: conditionNames }, moduleName, platform);
 	}

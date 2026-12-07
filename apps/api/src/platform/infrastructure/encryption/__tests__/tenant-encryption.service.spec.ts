@@ -7,9 +7,15 @@ import { createTestPrisma } from "../../../../../e2e/support/test-service-graph"
 import { RequestContextService } from "../../context/request-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { createTenantAuditPort } from "../../../../contexts/tenancy/public-api";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmEncrypt } from "../aes-256-gcm";
-import { LEGACY_PILOT_KEK_ID, LocalDevelopmentKeyManagementService, localKekId } from "../kms/local-development-key-management.service";
-import { TenantKekUnavailableError } from "../kms/tenant-key-management.port";
+import {
+	AES_256_KEY_BYTES,
+	formatGcmEnvelope,
+	gcmEncrypt,
+	LEGACY_PILOT_KEK_ID,
+	LocalDevelopmentKeyManagementService,
+	localKekId,
+	TenantKekUnavailableError,
+} from "@kit/encryption";
 import { TenantEncryptionKeyRepository, type NewTenantKeyRecord } from "../tenant-encryption-key.repository";
 import { TENANT_KEY_AUDIT_ACTIONS, TenantEncryptionService, TenantKeyMaintenanceActorError } from "../tenant-encryption.service";
 import { LIVE_ROW_FIELDS } from "../../persistence/__tests__/base-row-fields";

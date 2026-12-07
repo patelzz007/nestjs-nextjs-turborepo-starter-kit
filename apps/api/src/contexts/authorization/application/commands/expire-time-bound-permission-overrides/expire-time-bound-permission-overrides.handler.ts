@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EpochMs } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { ExpiredPermissionOverride, UserAuthorizationAggregate } from "../../../domain/aggregates/user-authorization.aggregate";
 import type { AuthorizationScope } from "../../authorization-scope";
 import type { PermissionAuditDraft } from "../../ports/permission-audit.port";

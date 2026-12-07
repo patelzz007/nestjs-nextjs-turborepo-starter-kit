@@ -12,8 +12,7 @@ import { ApiController } from "../../../../platform/presentation/http/versioning
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { SkipAuthThrottle } from "../../../../platform/presentation/http/security/decorators/skip-auth-throttle.decorator";
-import { ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodPaginatedResponse } from "@kit/http";
 import { TenantContextApplicationService } from "../../application/services/tenant-context.application-service";
 
 @ApiTags("Tenant memberships")

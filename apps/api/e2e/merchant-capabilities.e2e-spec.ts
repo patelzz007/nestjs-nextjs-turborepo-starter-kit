@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	API_VERSION_PREFIX,
@@ -27,8 +28,8 @@ describe("Merchant tenant-management capabilities (e2e)", () => {
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
 	});
 
 	afterAll(async () => {
@@ -58,9 +59,9 @@ describe("Merchant tenant-management capabilities (e2e)", () => {
 		expect(response.statusCode, response.body).toBe(200);
 		const roster = parseSuccessEnvelope(response, z.array(TenantMemberRosterResponseSchema)).data;
 		const emails: readonly string[] = roster.map((member) => member.email);
-		expect(emails).toContain("brew.owner@kl-rewards.demo");
+		expect(emails).toContain(MERCHANT_ACCOUNTS.klOwner.email);
 		// A co-member — the row the old tenant-scoped join could not see.
-		expect(emails).toContain("brew.cashier@kl-rewards.demo");
+		expect(emails).toContain(MERCHANT_ACCOUNTS.klCashier.email);
 		expect(roster.every((member) => member.fullName.length > 0)).toBe(true);
 	});
 

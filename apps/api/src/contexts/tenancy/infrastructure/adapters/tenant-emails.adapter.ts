@@ -10,7 +10,7 @@ import {
 } from "@workspace/shared";
 
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import type { LogService } from "../../../../platform/infrastructure/logging/logs.service";
+import type { LogService } from "@kit/logging";
 import {
 	buildEmailPreviewFromTemplate,
 	EMAIL_TEMPLATE_REGISTRY,

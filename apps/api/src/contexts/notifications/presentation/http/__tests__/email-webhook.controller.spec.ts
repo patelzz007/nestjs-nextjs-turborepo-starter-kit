@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { captureFastifyRequest } from "../../../../../../e2e/support/fastify-request";
 import { ActorContextSchema, type ActorContext } from "../../../../../platform/application/actor-context";
-import type { InboundWebhookRequest } from "../../../../webhooks/inbound/public-api";
+import type { InboundWebhookRequest } from "@kit/signature";
 import type { NotificationWebhookReception } from "../../../application/services/notification-webhook-reception";
 import { EmailWebhookController } from "../email-webhook.controller";
 import { TwilioWebhooksController } from "../notification-webhooks.controller";

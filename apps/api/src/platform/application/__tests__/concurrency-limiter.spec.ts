@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ConcurrencyLimiter } from "../concurrency-limiter";
+import { ConcurrencyLimiter } from "@kit/core";
 
 /** A task the test finishes by hand. */
 function deferred(): { readonly promise: Promise<void>; readonly finish: () => void; readonly fail: (error: Error) => void } {

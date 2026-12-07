@@ -1,39 +1,37 @@
 import { Get, Headers, HttpStatus, Inject, Patch, Post, Req, UseInterceptors } from "@nestjs/common";
 import { CommandBus, QueryBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
-import type {
-	AccessTokenPayload,
-	AdminUserBanInput,
-	AdminUserBanResult,
-	AdminUserDetail,
-	AdminUserListQuery,
-	AuthClientTypeQuery,
-	ChangePasswordInput,
-	ChangePasswordResponse,
-	ConsumerWebSignupInput,
-	ForgotPasswordInput,
-	ForgotPasswordResponse,
-	LoginInput,
-	LoginRestrictedEnrollmentResponse,
-	LoginServiceResponse,
-	LoginTwoFactorPendingResponse,
-	LoginVerificationPendingResponse,
-	MessageResponse,
-	PaginatedServiceResult,
-	ResendVerificationInput,
-	ResendVerificationResponse,
-	ResetPasswordInput,
-	ResetPasswordResponse,
-	SessionPermissionsResponse,
-	SignupResponse,
-	UserResponse,
-	ValidateResetTokenInput,
-	ValidateResetTokenResponse,
-	VerifyEmailInput,
-	VerifyEmailResponse,
-	VerifyLoginInput,
-} from "@workspace/shared";
 import {
+	type AccessTokenPayload,
+	type AdminUserBanInput,
+	type AdminUserBanResult,
+	type AdminUserDetail,
+	type AdminUserListQuery,
+	type AuthClientTypeQuery,
+	type ChangePasswordInput,
+	type ChangePasswordResponse,
+	type ConsumerWebSignupInput,
+	type ForgotPasswordInput,
+	type ForgotPasswordResponse,
+	type LoginInput,
+	type LoginRestrictedEnrollmentResponse,
+	type LoginServiceResponse,
+	type LoginTwoFactorPendingResponse,
+	type LoginVerificationPendingResponse,
+	type MessageResponse,
+	type PaginatedServiceResult,
+	type ResendVerificationInput,
+	type ResendVerificationResponse,
+	type ResetPasswordInput,
+	type ResetPasswordResponse,
+	type SessionPermissionsResponse,
+	type SignupResponse,
+	type UserResponse,
+	type ValidateResetTokenInput,
+	type ValidateResetTokenResponse,
+	type VerifyEmailInput,
+	type VerifyEmailResponse,
+	type VerifyLoginInput,
 	AdminUserBanResultSchema,
 	AdminUserBanSchema,
 	AdminUserDetailSchema,
@@ -57,7 +55,7 @@ import type { FastifyRequest } from "fastify";
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { AUTH_FLOW_RECORDER, type AuthFlowRecorder } from "../../../../platform/application/ports/access-token.port";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodBody, ZodListQuery, ZodParam, ZodQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
 import { EmailVerified } from "../../../../platform/presentation/http/security/decorators/email-verified.decorator";
@@ -73,8 +71,6 @@ import { TrackAuthFlow } from "../../../../platform/presentation/http/security/d
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { readSessionDeviceContext } from "../../../../platform/presentation/http/security/session-device-context";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParam, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { ChangePasswordCommand } from "../../application/commands/change-password/change-password.command";
 import { LogInCommand } from "../../application/commands/log-in/log-in.command";
 import { RequestPasswordResetCommand } from "../../application/commands/request-password-reset/request-password-reset.command";

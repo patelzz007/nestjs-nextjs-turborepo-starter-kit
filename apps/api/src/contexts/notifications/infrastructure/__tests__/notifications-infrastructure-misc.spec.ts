@@ -10,7 +10,7 @@ import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { systemActor } from "../../../../platform/application/actor-context";
 import { EmailAttemptFinalized } from "../../domain/events/email-log-updated.event";
 import { EmailRequested } from "../../domain/events/email-requested.event";
-import { destinationHash } from "../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import { InvalidUnsubscribeTokenError, SignedUnsubscribeLinks } from "../crypto/unsubscribe-links";
 import { NotificationsIntegrationEventsMapper } from "../outbox/notifications-integration-events.mapper";
 import { notificationsEraser } from "../personal-data/notifications-erasure";

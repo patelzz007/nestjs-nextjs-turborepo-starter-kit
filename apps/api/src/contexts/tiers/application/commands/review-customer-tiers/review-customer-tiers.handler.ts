@@ -2,8 +2,7 @@ import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueError, epochMs, MS_PER_DAY } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { CLOCK, type Clock, caughtErrorLogFields } from "@kit/core";
 import { TierReviewItemsFailedError } from "../../errors/tier-review.errors";
 import type { TierReviewCandidatesPort } from "../../ports/tier-review-candidates.port";
 import type { TiersAvailabilityPort } from "../../ports/tiers-availability.port";

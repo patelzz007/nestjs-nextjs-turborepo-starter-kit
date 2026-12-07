@@ -20,7 +20,7 @@ function captureEnvError(overrides: Readonly<Record<string, string>>): EnvValida
 }
 
 describe("buildAppMessagingConfig", () => {
-	it("passes the validated broker settings to @workspace/messaging explicitly", () => {
+	it("passes the validated broker settings to @kit/messaging explicitly", () => {
 		const config = createTestApiConfig({
 			REDIS_URL: "redis://cache:6379",
 			KAFKA_BROKERS: "k1:9092,k2:9092",

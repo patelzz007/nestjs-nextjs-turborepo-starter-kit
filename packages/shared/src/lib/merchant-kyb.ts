@@ -1,6 +1,6 @@
 import { nowEpochMs } from "../schemas/api/common";
 import type { MerchantKybSubmissionFieldsInput, MerchantOnboardingKybFieldsInput } from "../contexts/tenancy/schemas/merchant-kyb";
-import { JsonObjectSchema, type JsonObject } from "../schemas/runtime/json";
+import { JsonObjectSchema, type JsonObject } from "@kit/core/contracts";
 
 /** Builds the merchant-submitted KYB payload stored in `merchant_orgs.kyb_fields` (no document bytes). */
 export function buildMerchantSubmittedKybFields(input: MerchantKybSubmissionFieldsInput | MerchantOnboardingKybFieldsInput): JsonObject {

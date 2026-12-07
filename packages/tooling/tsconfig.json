@@ -1,5 +1,5 @@
 {
-	"extends": "@workspace/typescript-config/base.json",
+	"extends": "@kit/config/tsconfig/base.json",
 	"compilerOptions": {
 		// Scripts run on Node directly (type stripping): no build step, so erasable syntax only.
 		"allowImportingTsExtensions": true,

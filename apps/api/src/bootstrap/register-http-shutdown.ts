@@ -1,6 +1,6 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 
-import { HttpServerClosing } from "../platform/presentation/http/lifecycle/http-server-closing";
+import { HttpServerClosing } from "@kit/http";
 
 /**
  * How the HTTP server closes during `app.close()` (ADR 095): every request in flight gets its answer, and the server

@@ -137,7 +137,7 @@ than a separate Bull Board:
 | Shows | From |
 | --- | --- |
 | Waiting, running, delayed and failed jobs, and whether the queue is paused | `getJobCounts`, `isPaused` |
-| The last hour's finished and failed jobs, and the failure rate (failed ÷ finished) | BullMQ's own per-minute metrics. Every processor passes `MONITORED_WORKER_OPTIONS` (`@workspace/messaging/nest`) to turn them on; the queue e2e test checks every worker does |
+| The last hour's finished and failed jobs, and the failure rate (failed ÷ finished) | BullMQ's own per-minute metrics. Every processor passes `MONITORED_WORKER_OPTIONS` (`@kit/messaging/nest`) to turn them on; the queue e2e test checks every worker does |
 | A queue's newest 50 failed jobs: name, id, why it failed, attempts, when | The failed set. **Never the job's data**: it can hold personal data |
 
 **Retry** (attempts reset) and **Discard** act on one failed job and need a reason, which the request audit\

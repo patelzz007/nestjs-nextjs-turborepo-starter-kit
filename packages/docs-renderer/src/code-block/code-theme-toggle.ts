@@ -25,6 +25,11 @@ const STATES: readonly CodeThemeState[] = [
 /** Glyph size (px) of a state's icon: the toggle sits in the code block's 14px header text. */
 const STATE_ICON_SIZE = 14;
 
+/**
+ * One state's label: its icon, the hidden "Code theme:" prefix, and its name.
+ *
+ * **Design:** every state is always rendered; CSS picks the visible one (identical server and client trees).
+ */
 function stateLabel({ state, icon, label }: CodeThemeState): ReactElement {
 	return createElement(
 		"span",
@@ -46,6 +51,13 @@ const TOGGLE_PROPS: ComponentProps<typeof Button> = {
 	title: "Code theme: Auto follows the site, or pick light or dark",
 };
 
+/**
+ * The toggle button with all three states inside (the docs app's controller handles its clicks by class).
+ *
+ * **How to use:** `codeThemeToggleElement()` inside a code block header.
+ * **Where to use:** `docsCodeBlockElement` (build-time render and hydration alike).
+ * **Design:** a stateless element factory (no hooks), so it renders at build time and hydrates unchanged.
+ */
 export function codeThemeToggleElement(): ReactElement {
 	return createElement(Button, TOGGLE_PROPS, STATES.map(stateLabel));
 }

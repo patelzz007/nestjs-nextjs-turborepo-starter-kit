@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { AuthenticationError, NotFoundError } from "../../../platform/application/errors/app-error";
+import { AuthenticationError, NotFoundError } from "@kit/core";
 
 /** The signed-in user a tenant route acts for. */
 export type UserActor = Extract<ActorContext, { kind: "user" }>;

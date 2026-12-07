@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, MerchantTerminalPairingSchema, PosPairedTerminalSchema } from "@workspace/shared";
@@ -44,7 +45,7 @@ describe("POS pairing-code issue race (e2e, D33)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

@@ -16,8 +16,7 @@ import type { ActorContext } from "../../../../platform/application/actor-contex
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
-import { ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodFileResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodQuery, ZodFileResponse, ZodResponse } from "@kit/http";
 import { ExportPlatformReportQuery } from "../../application/queries/export-platform-report/export-platform-report.query";
 import { AnalyticsDashboardAssembler } from "../../application/assemblers/analytics-dashboard.assembler";
 import { WeeklyAnalyticsAssembler } from "../../application/assemblers/weekly-analytics.assembler";

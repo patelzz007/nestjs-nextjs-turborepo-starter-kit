@@ -1,7 +1,8 @@
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import type { DeliveryEventOutcome, EmailLogStatus } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { requireRow } from "./require-row";
 
 /**
@@ -25,7 +26,7 @@ const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 60 * MS_PER_MINUTE;
 const SEED_RECIPIENT = "demo.recipient@example.com";
 /** The admin who triggers the seeded test-send (users.ts). */
-const TEST_SEND_ADMIN_EMAIL = "admin@example.com";
+const TEST_SEND_ADMIN_EMAIL = PLATFORM_ACCOUNTS.admin.email;
 
 /** Who triggered a send — only the admin test-send records an actor. */
 type SeedTrigger = "system" | "admin-test-send";
@@ -120,6 +121,21 @@ const LOG_SPECS: readonly EmailLogSpec[] = [
 		hoursAgo: 2,
 		events: [],
 	},
+	// Accepted by Resend, then reported failed by its webhook (`email.failed`): the provider could not send it.
+	{
+		key: "welcome-provider-failed",
+		templateKey: "welcome",
+		subject: "Welcome aboard!",
+		status: "failed",
+		hasProviderId: true,
+		error: "Resend reported the email as failed",
+		trigger: "system",
+		hoursAgo: 5,
+		events: [
+			{ key: "sent", eventType: "email.sent", status: "sent", detail: null, outcome: "applied", minutesAfterSend: 0 },
+			{ key: "failed", eventType: "email.failed", status: "failed", detail: null, outcome: "applied", minutesAfterSend: 1 },
+		],
+	},
 	{
 		key: "welcome-in-flight",
 		templateKey: "welcome",
@@ -174,7 +190,7 @@ export interface EmailDeliverySeed {
 
 function eventRow(scope: string, event: EmailEventSpec, resendId: string, sentAt: number): EmailDeliveryEventSeedRow {
 	return {
-		id: deterministicUuid("email-delivery-event-seed", `${scope}:${event.key}`),
+		id: uuid.uuidFor("email-delivery-event-seed", `${scope}:${event.key}`),
 		webhookId: `msg_seed_${scope}_${event.key}`,
 		eventType: event.eventType,
 		resendId,
@@ -203,12 +219,12 @@ function metadataFor(spec: EmailLogSpec, actorUserId: string): EmailLogSeedMetad
 export function buildEmailDeliverySeed(nowMs: number, actorUserId: string): EmailDeliverySeed {
 	const logs = LOG_SPECS.map((spec: EmailLogSpec): EmailLogSeedRow => {
 		const sentAt: number = nowMs - spec.hoursAgo * MS_PER_HOUR;
-		const resendId: string = deterministicUuid("email-log-seed-resend-id", spec.key);
+		const resendId: string = uuid.uuidFor("email-log-seed-resend-id", spec.key);
 		const events = spec.events.map((event: EmailEventSpec): EmailDeliveryEventSeedRow => eventRow(spec.key, event, resendId, sentAt));
 		const applied: readonly bigint[] = events.filter((event) => event.outcome === "applied" && event.status !== null).map((event) => event.occurredAt);
 		const lastEventAt: bigint | null = applied.reduce<bigint | null>((latest, at) => (latest === null || at > latest ? at : latest), null);
 		return {
-			id: deterministicUuid("email-log-seed", spec.key),
+			id: uuid.uuidFor("email-log-seed", spec.key),
 			templateKey: spec.templateKey,
 			to: SEED_RECIPIENT,
 			subject: spec.subject,
@@ -222,7 +238,7 @@ export function buildEmailDeliverySeed(nowMs: number, actorUserId: string): Emai
 		};
 	});
 	const unmatchedEvents = UNMATCHED_EVENT_SPECS.map((event: EmailEventSpec): EmailDeliveryEventSeedRow =>
-		eventRow("unmatched", event, deterministicUuid("email-log-seed-resend-id", `unmatched:${event.key}`), nowMs - MS_PER_HOUR),
+		eventRow("unmatched", event, uuid.uuidFor("email-log-seed-resend-id", `unmatched:${event.key}`), nowMs - MS_PER_HOUR),
 	);
 	return { logs, unmatchedEvents };
 }

@@ -11,7 +11,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { apiPath, epochMs, OPS_BACKUP_DOWNLOAD_TTL_SECONDS, type DeleteSuccessData, type OpsBackup, type OpsBackupDownload, type OpsBackupSchedule } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import {
 	OpsBackupInProgressError,

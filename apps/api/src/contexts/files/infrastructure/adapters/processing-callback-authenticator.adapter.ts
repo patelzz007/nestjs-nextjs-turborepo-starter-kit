@@ -1,5 +1,5 @@
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
-import { secureEquals } from "../../../../platform/infrastructure/utils/secure-equals";
+import { AuthenticationError } from "@kit/core";
+import { secureEquals } from "@kit/encryption";
 import type { ProcessingCallbackAuthenticator } from "../../application/ports/file-processing.port";
 
 /** Checks the worker's secret against `STORAGE_PROCESSING_CALLBACK_SECRET` (null when not configured). */

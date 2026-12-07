@@ -62,8 +62,7 @@ import { ApiController } from "../../../../platform/presentation/http/versioning
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CloseLocationCommand } from "../../application/commands/close-location/close-location.command";
 import { InviteMemberCommand } from "../../application/commands/invite-member/invite-member.command";
 import { ProposeLocationCommand } from "../../application/commands/propose-location/propose-location.command";

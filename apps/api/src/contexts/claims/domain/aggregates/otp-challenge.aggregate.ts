@@ -1,7 +1,7 @@
 import { epochMs, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
-import type { DomainEvent } from "../../../../platform/domain/domain-event";
+import { AggregateRoot } from "@kit/core";
+import type { DomainEvent } from "@kit/core";
 import { OtpAttemptsExhaustedError, OtpMissingError } from "../errors/claims.errors";
 import { MAX_OTP_ATTEMPTS, OTP_TTL_MS } from "../value-objects/claim-rules.value-object";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";

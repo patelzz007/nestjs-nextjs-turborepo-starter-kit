@@ -107,7 +107,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: '"default" | "destructive" | "ghost" | "link" | "nav" | "outline" | "secondary" | null',
-				defaultValue: '"icon"',
+				defaultValue: null,
 				description:
 					"The look: a filled `default`, `secondary`, a bordered `outline`, a borderless `ghost`, a red `destructive`, a text-only `link`, or `nav` for a full-width row in a menu.",
 				required: false,

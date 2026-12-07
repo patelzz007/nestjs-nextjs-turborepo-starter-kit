@@ -84,3 +84,30 @@ export function stagedLintCommands(
 		return [`${run} oxfmt --no-error-on-unmatched-pattern ${list}`, `${run} oxlint --no-error-on-unmatched-pattern ${list}`];
 	});
 }
+
+/** The lint-staged glob for Go (apps/security-doctor). */
+export const GO_GLOB = "*.go";
+
+/**
+ * The commands for staged Go `files` (absolute paths): per owning workspace, `gofmt -w` on those files, then
+ * `golangci-lint run` over the workspace's module (Go lints whole packages, never one file alone).
+ * @param repoRoot absolute
+ * @param files absolute
+ */
+export function stagedGoCommands(
+	repoRoot: string,
+	files: readonly string[],
+	workspaceOf: (file: string) => string | undefined = (file) => owningWorkspace(repoRoot, file),
+): string[] {
+	const byWorkspace = new Map<string, string[]>();
+	for (const file of files) {
+		const workspace = workspaceOf(file);
+		if (workspace !== undefined) {
+			byWorkspace.set(workspace, [...(byWorkspace.get(workspace) ?? []), quoted(path.relative(workspace, file))]);
+		}
+	}
+	return [...byWorkspace].flatMap(([workspace, workspaceFiles]) => {
+		const run = `node ${RUN_IN_WORKSPACE} ${quoted(path.relative(repoRoot, workspace))}`;
+		return [`${run} gofmt -w ${workspaceFiles.join(" ")}`, `${run} golangci-lint run ./...`];
+	});
+}

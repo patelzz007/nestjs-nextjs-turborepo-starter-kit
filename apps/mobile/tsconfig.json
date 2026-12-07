@@ -1,7 +1,7 @@
 {
   "extends": [
     "expo/tsconfig.base",
-    "@workspace/typescript-config/base.json"
+    "@kit/config/tsconfig/base.json"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",

@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { newRowId } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import { AuditTrailService } from "../../platform/infrastructure/audit/audit-trail.service";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";

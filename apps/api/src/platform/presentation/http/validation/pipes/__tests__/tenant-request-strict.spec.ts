@@ -3,7 +3,7 @@ import { apiContract } from "@workspace/shared";
 import { z, ZodType } from "zod";
 import { describe, expect, it } from "vitest";
 
-import { ZodValidationPipe } from "../zod-validation.pipe";
+import { ZodValidationPipe } from "@kit/http";
 
 const TENANT_ID = "019b76da-a800-7a94-a198-23ad1b4cfdd9";
 

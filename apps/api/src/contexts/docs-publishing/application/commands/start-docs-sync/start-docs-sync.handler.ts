@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueError, type DocsSyncStarted } from "@workspace/shared";
 
-import { DependencyUnavailableError, ExternalServiceError } from "../../../../../platform/application/errors/app-error";
+import { DependencyUnavailableError, ExternalServiceError } from "@kit/core";
 import { DOCS_SYNC_DISPATCHER, type DocsSyncDispatcherPort } from "../../ports/docs-publishing.ports";
 import { StartDocsSyncCommand } from "./start-docs-sync.command";
 

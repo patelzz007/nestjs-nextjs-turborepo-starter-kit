@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY, type TenantMemberInviteCreatedResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { Invitation } from "../../../domain/aggregates/invitation.aggregate";
 import { TEAM_INVITE_TTL_DAYS } from "../../../domain/policies/invitation-validity.policy";

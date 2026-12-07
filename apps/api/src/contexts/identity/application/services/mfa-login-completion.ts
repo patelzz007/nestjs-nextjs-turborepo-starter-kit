@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
-import type { EpochMs, LoginRestrictedEnrollmentResponse, LoginServiceResponse, LoginVerificationPendingResponse } from "@workspace/shared";
+import type { EpochMs, LoginRestrictedEnrollmentResponse, LoginServiceResponse, LoginVerificationPendingResponse, SignInFirstFactor } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import type { TwoFactorEnrollment } from "../../domain/aggregates/two-factor-enrollment.aggregate";
 import type { TwoFactorLoginChallenge } from "../../domain/aggregates/two-factor-login-challenge.aggregate";
@@ -21,10 +21,11 @@ type MfaLoginResult = LoginServiceResponse | LoginRestrictedEnrollmentResponse |
 /** The second factor that completed a login challenge. */
 export type MfaLoginMethod = "totp" | "backup_code" | "passkey";
 
-const MFA_LOGIN_SIGN_IN_METHOD: Readonly<Record<MfaLoginMethod, PendingSignInMethod>> = {
-	totp: "PASSWORD_TOTP",
-	backup_code: "PASSWORD_BACKUP_CODE",
-	passkey: "PASSWORD_PASSKEY",
+/** The session's sign-in method by what proved the first factor and which second factor completed it. */
+const MFA_LOGIN_SIGN_IN_METHOD: Readonly<Record<SignInFirstFactor, Readonly<Record<MfaLoginMethod, PendingSignInMethod>>>> = {
+	PASSWORD: { totp: "PASSWORD_TOTP", backup_code: "PASSWORD_BACKUP_CODE", passkey: "PASSWORD_PASSKEY" },
+	MAGIC_LINK: { totp: "MAGIC_LINK_TOTP", backup_code: "MAGIC_LINK_BACKUP_CODE", passkey: "MAGIC_LINK_PASSKEY" },
+	SOCIAL: { totp: "SOCIAL_TOTP", backup_code: "SOCIAL_BACKUP_CODE", passkey: "SOCIAL_PASSKEY" },
 };
 
 /** What one completion loaded in its transaction. */
@@ -125,7 +126,7 @@ export class MfaLoginCompletion {
 			clientType: ref.clientType,
 			deviceInfo: ref.deviceInfo,
 			ipAddress: ref.ipAddress,
-			signInMethod: MFA_LOGIN_SIGN_IN_METHOD[method],
+			signInMethod: MFA_LOGIN_SIGN_IN_METHOD[ref.firstFactor][method],
 			device,
 			mfaAssured: true,
 		});

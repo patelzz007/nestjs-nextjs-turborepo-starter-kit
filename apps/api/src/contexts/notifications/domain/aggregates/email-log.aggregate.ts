@@ -1,6 +1,6 @@
 import { EmailLogStatusSchema, type EmailLogStatus, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { EmailAttemptFinalized } from "../events/email-log-updated.event";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 

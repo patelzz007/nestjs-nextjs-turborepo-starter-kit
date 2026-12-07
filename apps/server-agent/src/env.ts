@@ -24,7 +24,15 @@ const AgentEnvSchema = z
 
 export type AgentEnv = z.output<typeof AgentEnvSchema>;
 
-/** The validated configuration; a missing or malformed variable stops the agent with its name. */
+/**
+ * The validated configuration; a missing or malformed variable stops the agent with its name. With `OPS_AGENT_DEV`
+ * the local API and the seeded laptop token are the defaults.
+ *
+ * **How to use:** `const env = loadAgentEnv();` once at start-up; tests pass their own `source`.
+ * **Where to use:** `main.ts` only (the env boundary rule forbids `process.env` elsewhere).
+ * **Design:** SRP — the one reader of the environment; fail-fast Zod validation at the boundary (rules/28); the
+ * source is injectable (DIP).
+ */
 export function loadAgentEnv(source: Readonly<Record<string, string | undefined>> = process.env): AgentEnv {
 	return AgentEnvSchema.parse(source);
 }

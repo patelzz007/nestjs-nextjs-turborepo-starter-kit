@@ -55,6 +55,9 @@
 		"EMAIL_TEST_TO",
 		"EMAIL_TIMEOUT_MS",
 		"EMAIL_VERIFICATION_SECRET",
+		"HITPAY_API_KEY",
+		"HITPAY_SALT",
+		"HITPAY_SANDBOX",
 		"HOST",
 		"JWT_ACCESS_EXPIRY",
 		"JWT_ACCESS_SECRET",
@@ -220,8 +223,13 @@
 		"deps:list": {
 			"cache": false
 		},
+		// No `^build` before `dev`: every dev process reads the repository's packages from their
+		// TypeScript source through the `development` export condition (Next and Vite in dev, Metro,
+		// the API's rspack bundle, and `tsx watch --conditions=development` for the Node workers), so
+		// a package's `dist/` is only for `build`, `start` and CI. With `^build` here, `pnpm dev`
+		// waited for every kit to compile first (25 build tasks on 2026-12-04).
 		"dev": {
-			"dependsOn": ["^build"],
+			"dependsOn": [],
 			"cache": false,
 			"persistent": true
 		}

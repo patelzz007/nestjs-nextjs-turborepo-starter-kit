@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyRequest } from "fastify";
 
-import { ValidationError } from "../../../../../platform/application/errors/app-error";
+import { ValidationError } from "@kit/core";
 import type { TenantResolution, TenantSource } from "../../../../../platform/application/tenancy/tenant-source.port";
 import { setApiKeyAuthOnRequest } from "../../../../../platform/presentation/http/security/api-keys/api-key-request";
 import { SERVES_EVERY_TENANT } from "../../../../../../e2e/support/served-tenants";

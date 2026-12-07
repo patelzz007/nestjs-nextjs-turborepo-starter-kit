@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -18,8 +19,8 @@ import { createE2eApp, login, mutationHeaders, uniqueClientIp, type InjectRespon
  */
 
 const DATABASE_URL: string = getApiConfig().database.url;
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const SUPER_ADMIN_PASSWORD = "SuperAdmin@123";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const SUPER_ADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 const INITIAL_PASSWORD = "FlowTrack@123";
 const RESET_PASSWORD = "FlowTrackReset@456";
 

@@ -6,7 +6,13 @@ export interface HrefLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEleme
 	readonly href: string;
 }
 
-/** Whether a click should stay with the browser (new tab, new window, download, another button). */
+/**
+ * Whether a click should stay with the browser (new tab, new window, download, another button).
+ *
+ * **How to use:** `if (isModifiedClick(event)) return;`.
+ * **Where to use:** {@link HrefLink}; tests.
+ * **Design:** pure predicate over the event's fields.
+ */
 export function isModifiedClick(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "defaultPrevented">): boolean {
 	return event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 }
@@ -15,6 +21,10 @@ export function isModifiedClick(event: Pick<MouseEvent, "button" | "metaKey" | "
  * A link to a site path computed at run time (search results, previous / next), where the typed router
  * `Link` cannot name the route. A real `<a href>` — new tab and copy-link work — whose plain clicks the
  * router handles, so navigation stays client-side.
+ *
+ * **How to use:** `<HrefLink href={hit.entry.href}>…</HrefLink>`.
+ * **Where to use:** links whose target is only known at run time.
+ * **Design:** progressive enhancement over a plain anchor.
  */
 export function HrefLink({ href, onClick, children, ...props }: HrefLinkProps): ReactElement {
 	const router = useRouter();

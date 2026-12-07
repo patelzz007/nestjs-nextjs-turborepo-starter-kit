@@ -1,7 +1,18 @@
 // Side-effect-free seed ids (no Prisma client): importable by test fixtures and config docs.
 
+import { uuid } from "./seed-uuid";
+
+/** Namespace of the tenant seed ids derived with `uuidFor` (the older ids above them are their historical literals). */
+const TENANT_SEED_NAMESPACE = "tenant-seed";
+
 /** Fixed seed UUIDs for canonical tenants (URL slugs are the merchant entry point). */
 export const TENANT_SEED_IDS = Object.freeze({
+	/** Jonker Street Kitchen's manager (P-07: the MANAGER role seeded). */
+	mlkManagerMembership: uuid.uuidFor(TENANT_SEED_NAMESPACE, "mlk-manager-membership"),
+	/** A KL team invitation for a manager that lapsed unaccepted (EXPIRED). */
+	expiredKlManagerInvitation: uuid.uuidFor(TENANT_SEED_NAMESPACE, "kl-expired-manager-invitation"),
+	/** A KL team invitation the owner withdrew (REVOKED). */
+	revokedKlCashierInvitation: uuid.uuidFor(TENANT_SEED_NAMESPACE, "kl-revoked-cashier-invitation"),
 	klTenant: "019b76da-a800-7a94-a198-23ad1b4cfdd9",
 	mlkTenant: "019b76da-a800-72b9-80b8-91bd729eddbe",
 	klLocation: "019b76da-a800-701a-abbd-a9a411b6958b",

@@ -63,6 +63,14 @@ a **critical** indicator fails. `/health` and `/health/deep` stay as deprecated 
 Kafka, RabbitMQ) are non-critical: a shared broker failing would otherwise take every\
 instance out of rotation at once. Details: [API Routes → Health probes](../technical/api/routes.md).
 
+## Update (2026-12-06): the engine is the `@kit/health` package
+
+- `HealthService`, the `ModuleHealthIndicator` port, the probe timeout and the probes' response contracts\
+(`@kit/health/contracts`, re-exported by `@workspace/shared`) live in `packages/health`.
+- The API wires it with `HealthProbesModule.forRoot({ imports, database, indicators })`: the database probe is a\
+`SELECT 1` adapter over Prisma, and the registered indicators (with their `critical` flags) stay in the API.
+- The routes, their `@Public()` marker and their throttling stay in the API's `HealthController`.
+
 ## Consequences
 
 ### Positive

@@ -2,7 +2,7 @@ import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { PasskeyMessageResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { Passkey } from "../../../domain/aggregates/passkey.aggregate";
 import type { UserAccount } from "../../../domain/aggregates/user-account.aggregate";

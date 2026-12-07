@@ -42,7 +42,7 @@ export const MigrationDriftEnvSchema = z
 		SHADOW_DATABASE_URL: PostgresUrlEnvSchema,
 	})
 	.refine((env): boolean => !isSameDatabase(env.DATABASE_URL, env.SHADOW_DATABASE_URL), {
-		message: "SHADOW_DATABASE_URL must name a separate, throwaway database: Prisma wipes it on every run",
+		error: "SHADOW_DATABASE_URL must name a separate, throwaway database: Prisma wipes it on every run",
 		path: ["SHADOW_DATABASE_URL"],
 		// Compare only two valid URLs: zod still runs object refinements after a field failed.
 		when: (payload: z.core.ParsePayload): boolean => payload.issues.length === 0,

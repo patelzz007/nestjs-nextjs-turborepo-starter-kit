@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { collectRlsEnabledTableNames, parsePrismaSchemaModels } from "@kit/rls";
 import { describe, expect, it } from "vitest";
 
-import { buildManifestTableToProfileMap, collectRlsEnabledTableNames, computeRlsManifestDrift, listAllManifestTables, parsePrismaSchemaModels } from "../manifest-index";
+import { buildManifestTableToProfileMap, computeRlsManifestDrift, listAllManifestTables } from "../manifest-index";
 
 const apiDir = resolve(import.meta.dirname, "..", "..", "..");
 const schemaFile = resolve(apiDir, "prisma", "schema.prisma");

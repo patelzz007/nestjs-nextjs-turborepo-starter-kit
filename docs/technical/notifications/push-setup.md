@@ -66,7 +66,8 @@ can push to every install of your app. Rotate it in the same Service accounts ta
 (Google Cloud console → IAM → Service accounts → Keys) if it leaks.
 
 The API reads only `project_id`, `client_email` and `private_key` from it\
-(`infrastructure/channels/fcm-push.sender.ts`, through `firebase-admin`).
+([`@kit/fcm`](../../../packages/fcm/README.md): it signs a JWT with the key, exchanges it for an hour-long access\
+token and sends through FCM HTTP v1 — no Firebase Admin SDK).
 
 ## 3. Encryption keys for device tokens: `NOTIFICATIONS_ENCRYPTION_KEYS`
 
@@ -148,15 +149,15 @@ started and where to look on the lines under it; once the instance is back, "Rec
 | Data | The notification id, its link and its kind — tapping it opens the app's notifications |
 
 An Android phone is addressed by its **Firebase Installation ID** (FID) when it reported one, and by its\
-**FCM registration token** (from `getDevicePushTokenAsync`) otherwise (enhancement 5.3). `firebase-admin` 14\
-deprecates token addressing in favour of FIDs.
+**FCM registration token** (from `getDevicePushTokenAsync`) otherwise (enhancement 5.3). FCM prefers FIDs\
+(the Admin SDK deprecates token addressing).
 
 |  |  |
 | --- | --- |
 | The app | Reads its FID with `@react-native-firebase/installations` (`firebase-installation-id.ts`) and sends it with the token on every registration (`PUT /notifications/push-devices`, `installationId`). A build without that native module, or a failed read, sends none |
 | The API | Keeps it in `PushDevice.installationIdCiphertext`, encrypted with the same `NOTIFICATIONS_ENCRYPTION_KEYS` as the token and bound to its row under its own label. Re-registering refreshes it, so an app update starts sending it. iOS never has one (APNs goes by token); an FID with `platform: IOS` is refused |
-| Sending | `fcmTargetOf`: `{ fid }` when known, else `{ token }`, for every push and silent sync. A device still on an older app build keeps working by token |
-| Before `firebase-admin` drops tokens | Every Android install must have re-registered with an app build that reports its FID. Watch `PushDevice` rows where `platform = 'ANDROID'` and `installationIdCiphertext IS NULL`; once they're gone (or old enough to revoke), token addressing can be removed |
+| Sending | `@kit/fcm`'s `fcmTargetOf`: `{ fid }` when known, else `{ token }`, for every push and silent sync. When FCM answers 404 for an FID, the same push goes to the token, so an FID alone never marks a working phone as gone. A device still on an older app build keeps working by token |
+| Before FCM drops tokens | Every Android install must have re-registered with an app build that reports its FID. Watch `PushDevice` rows where `platform = 'ANDROID'` and `installationIdCiphertext IS NULL`; once they're gone (or old enough to revoke), token addressing can be removed |
 
 ## iOS (APNs)
 

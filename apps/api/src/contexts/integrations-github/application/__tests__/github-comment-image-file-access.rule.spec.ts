@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AuthorizationRequest, FileUploadRequest, FileCategory } from "@workspace/shared";
 
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { FileAccessSubject, FileActor } from "../../../files/public-api";
 import { GithubCommentImageFileAccessRule, type KernelAuthorizeCheck } from "../services/github-comment-image-file-access.rule";
 

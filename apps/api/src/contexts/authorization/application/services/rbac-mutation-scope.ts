@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { EpochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { SessionRevocationActor } from "../../../../platform/application/ports/identity-sessions.port";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";

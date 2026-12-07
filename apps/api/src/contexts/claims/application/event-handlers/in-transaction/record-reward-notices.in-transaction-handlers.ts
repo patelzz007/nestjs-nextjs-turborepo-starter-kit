@@ -1,5 +1,4 @@
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
+import type { InTransactionEventHandler, DomainEvent } from "@kit/core";
 import {
 	REFERRER_CREDITED_NOTIFICATION,
 	REWARD_APPROVED_NOTIFICATION,

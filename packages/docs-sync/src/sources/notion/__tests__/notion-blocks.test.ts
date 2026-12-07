@@ -176,6 +176,31 @@ describe("convertBlocks: images and links", () => {
 		expect(markdownOf(tree(block("bookmark", { bookmark: { url: "https://a.example" } })))).toBe("[https://a.example](https://a.example)");
 	});
 
+	it("escapes a bookmark's caption and encodes its address, so neither can become markup", () => {
+		const bookmark = { url: "https://a.example/a_(b)<i>", caption: [text("<b>Site</b>")] };
+
+		expect(markdownOf(tree(block("bookmark", { bookmark })))).toBe("[\\<b\\>Site\\</b\\>](https://a.example/a_%28b%29%3Ci%3E)");
+		expect(markdownOf(tree(block("bookmark", { bookmark: { url: bookmark.url } })))).toBe("[https://a.example/a\\_(b)\\<i\\>](https://a.example/a_%28b%29%3Ci%3E)");
+	});
+
+	it("holds back a bookmark whose address the site will not publish", () => {
+		const body = convertBlocks([tree(block("bookmark", { bookmark: { url: "javascript:alert(1)" } }))]);
+
+		expect(body.markdown).toBe("");
+		expect(body.issues).toEqual([expect.objectContaining({ blockType: "bookmark", fix: "Change the link to an https address, or remove it." })]);
+	});
+
+	it("holds back text whose link the site will not publish, keeping the words", () => {
+		const body = convertBlocks([tree(block("paragraph", { paragraph: { rich_text: [text("Click", {}, "javascript:alert(1)")] } }))]);
+
+		expect(body.markdown).toBe("Click");
+		expect(body.issues).toEqual([expect.objectContaining({ blockType: "paragraph" })]);
+	});
+
+	it("encodes an https image address that would end the image early", () => {
+		expect(markdownOf(tree(block("image", { image: { type: "external", external: { url: "https://a.example/b).png" } } })))).toBe("![](https://a.example/b%29.png)");
+	});
+
 	it("resolves a link to another page by id, with the title left to the engine", () => {
 		const body = convertBlocks([tree(block("link_to_page", { link_to_page: { type: "page_id", page_id: PAGE_ID } }))]);
 

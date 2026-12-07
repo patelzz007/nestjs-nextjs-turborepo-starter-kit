@@ -1,8 +1,7 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import { bindInTransactionHandler } from "../../../platform/application/events/in-transaction-event-handler";
-import { InTransactionEventRegistry } from "../../../platform/application/events/in-transaction-event-registry";
+import { bindInTransactionHandler, InTransactionEventRegistry } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../../platform/application/events/integration-event-mapper";
 import { NotificationsTransactionalPortsFactory } from "../../notifications/public-api";
 import { IssueReferrerCreditClaimOnReferrerCredited } from "../application/event-handlers/in-transaction/issue-referrer-credit-claim.in-transaction-handler";

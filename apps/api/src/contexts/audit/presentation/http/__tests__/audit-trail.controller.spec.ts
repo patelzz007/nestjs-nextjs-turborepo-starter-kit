@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { AdminAccessOnly } from "../../../../../platform/presentation/http/security/decorators/admin-access.decorator";
-import { getResponseContract } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { getResponseContract } from "@kit/http";
 import { AUDIT_TRAIL_SIGNALS, type AuditTrailSignalsPort } from "../../../application/ports/audit-trail-signals.port";
 import { AuditApplicationService } from "../../../application/services/audit.application-service";
 import { AUDIT_TRAIL_KEEPALIVE_MS, AUDIT_TRAIL_SIGNAL_THROTTLE_MS, AuditTrailController } from "../audit-trail.controller";

@@ -1,9 +1,8 @@
 import { z } from "zod";
 
-import { ApiErrorCodeSchema } from "../../../schemas/api/api-error";
+import { ApiErrorCodeSchema, defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { BULK_MUTATION_MAX_ITEMS } from "../../../schemas/api/bulk-mutation";
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
 import { OptimisticVersionSchema } from "../../catalog/schemas/catalog-fields";
 import { DocumentMimeTypeSchema } from "../../files/schemas/storage";
 
@@ -764,7 +763,7 @@ export const CreateKanbanCommentSchema = z
 			.default([]),
 	})
 	.strict()
-	.refine((comment) => comment.body.length > 0 || comment.fileIds.length > 0, { path: ["body"], message: "Write a comment or attach a file." });
+	.refine((comment) => comment.body.length > 0 || comment.fileIds.length > 0, { path: ["body"], error: "Write a comment or attach a file." });
 export type CreateKanbanCommentInput = z.output<typeof CreateKanbanCommentSchema>;
 
 /**

@@ -14,7 +14,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { AuditLogWriter } from "../../../../../platform/infrastructure/audit/audit-log.repository";
 import type { GeoChildLevel } from "../../../domain/policies/geo-cascade.policy";
 import type { GeoImportRow } from "../../../domain/policies/geo-import.policy";

@@ -5,7 +5,7 @@ import { API_VERSION_PREFIX } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { REQUIRED_PERMISSION_KEY } from "../../../../../platform/presentation/http/security/decorators/route-requirements.metadata";
-import { ResponseContract } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ResponseContract } from "@kit/http";
 import { GITHUB_CONTRIBUTIONS } from "../../../application/ports/github.tokens";
 import { GithubContributionsApplicationService } from "../../../application/services/github-contributions.application-service";
 import { FakeContributions, SUMMARY } from "../../../application/__tests__/fakes/github-contributions.fake";

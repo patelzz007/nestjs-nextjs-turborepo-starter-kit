@@ -31,8 +31,8 @@ import { CollaboratorRecorder } from "../../../../../e2e/support/controller-harn
 import { InMemoryObjectStorage } from "../../../../../e2e/support/file-lifecycle-fakes";
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
-import { StreamChunkSchema, streamChunkToBuffer } from "../../../../platform/infrastructure/storage/utils/object-stream.util";
-import { RedisNamespace } from "../../../../platform/infrastructure/redis/redis-namespace";
+import { StreamChunkSchema, streamChunkToBuffer } from "@kit/storage";
+import { RedisNamespace } from "@kit/core";
 import { dependencyPoint, instanceLive, loadTestPoint, OperationsStore, serverLiveSample } from "../../application/__tests__/fakes/operations-store.fakes";
 import { FakeClock, FakeLiveStore } from "../../application/__tests__/fakes/operations.fakes";
 import { BACKUP_QUEUE, type BackupQueuePort } from "../../application/ports/backup.ports";

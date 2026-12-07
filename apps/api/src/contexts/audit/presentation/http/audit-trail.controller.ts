@@ -5,9 +5,7 @@ import { interval, map, merge, throttleTime, type Observable } from "rxjs";
 import { apiContract, AuditTrailEntrySchema, nowEpochMs, type AuditTrailEntry, type AuditTrailListQuery, type PaginatedServiceResult } from "@workspace/shared";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
-import { ApiEventStreamResponse } from "../../../../platform/presentation/http/validation/decorators/api-event-stream.decorator";
-import { ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ApiEventStreamResponse, ZodListQuery, ZodPaginatedResponse } from "@kit/http";
 import { AdminAccessOnly } from "../../../../platform/presentation/http/security/decorators/admin-access.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";

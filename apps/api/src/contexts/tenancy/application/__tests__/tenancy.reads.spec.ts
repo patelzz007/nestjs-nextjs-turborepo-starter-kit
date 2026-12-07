@@ -18,7 +18,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError, NotFoundError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError, NotFoundError } from "@kit/core";
 import type { MerchantAdminReadPort } from "../ports/merchant-admin-read.port";
 import type { TenantContextReadPort } from "../ports/tenant-context-read.port";
 import type { MerchantInviteEmailPreviewPort } from "../ports/tenant-emails.port";

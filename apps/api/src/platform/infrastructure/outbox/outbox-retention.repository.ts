@@ -1,18 +1,20 @@
+import type { OutboxRetentionStore, SettledOutboxStatus } from "@kit/outbox";
 import { Inject, Injectable } from "@nestjs/common";
 
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
 import { OUTBOX_RETENTION_OPERATION } from "./outbox-retention.constants";
 
-/** Settled outbox states the retention job deletes; PENDING rows are never touched. */
-export type SettledOutboxStatus = "PUBLISHED" | "FAILED";
-
 /**
  * Deletes settled `OutboxEvent` rows. `OutboxEvent` is append-only for
  * app sessions and bypass-only for everything else (prisma/security/table-policies.ts), so every batch
  * runs in its own short `outbox.retention` system-operation transaction.
+ *
+ * **How to use:** `await repository.deleteSettledBefore("PUBLISHED", cutoff, 500)`.
+ * **Where to use:** `@kit/outbox`'s `OutboxRetention`, as its store.
+ * **Design:** Repository (Prisma behind the kit's `OutboxRetentionStore` port — DIP).
  */
 @Injectable()
-export class OutboxRetentionRepository {
+export class OutboxRetentionRepository implements OutboxRetentionStore {
 	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	/**

@@ -1,8 +1,15 @@
+import { reportRowCounts } from "@kit/reports";
 import { LIST_SLOT_INDEX, EpochMsSchema, type AdminAnalyticsDashboard, type MerchantAnalyticsDashboard } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { reportRowCounts } from "../analytics-report";
-import { buildMerchantReport, buildPlatformReport, PLATFORM_REPORT_SUBJECT_NAME, UNKNOWN_CITY_LABEL, UNKNOWN_STORE_LABEL } from "../analytics-report.builder";
+import {
+	buildMerchantReport,
+	buildPlatformReport,
+	PLATFORM_REPORT_SUBJECT_NAME,
+	reportCurrencyOf,
+	UNKNOWN_CITY_LABEL,
+	UNKNOWN_STORE_LABEL,
+} from "../analytics-report.builder";
 
 const START = EpochMsSchema.parse(Date.UTC(2026, 8, 1));
 const END = EpochMsSchema.parse(Date.UTC(2026, 8, 2));
@@ -56,6 +63,11 @@ describe("buildMerchantReport", () => {
 		expect(report.charts.map((chart) => chart.series.map((series) => series.points.map((point) => point.value)))).toEqual([[[5_000]], [[4], [2]]]);
 		expect(report.tables.map((table) => table.key)).toEqual(["series", "stores", "rewards", "redemptionMethods", "customerTiers"]);
 		expect(reportRowCounts(report)).toEqual({ series: 1, stores: 2, rewards: 1, redemptionMethods: 2, customerTiers: 4 });
+	});
+
+	it("states the dashboard's currency with its minor-unit exponent", () => {
+		expect(report.currency).toStrictEqual({ code: "MYR", minorUnitExponent: 2 });
+		expect(reportCurrencyOf("MYR")).toStrictEqual(report.currency);
 	});
 
 	it("lists redemptions by customer tier with each tier named for people (ADR 085)", () => {

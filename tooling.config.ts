@@ -13,6 +13,7 @@ export const toolingConfig = {
 		admin: "@workspace/admin",
 		merchant: "@workspace/merchant",
 		analyticsConsumer: "@workspace/analytics-consumer",
+		securityDoctor: "@workspace/security-doctor",
 	},
 	folders: {
 		api: "apps/api",
@@ -32,11 +33,21 @@ export const toolingConfig = {
 	securitySql: {
 		inputs: [
 			"apps/api/prisma/security/",
+			"packages/rls/src/",
+			// The data-change capture trigger is generated from the audit data policy (PII mask, payload bound).
+			"packages/audit/src/data-policy.ts",
+			// Feature packages ship their tables (prisma/ fragments) and those tables' security declarations (R4, R5).
+			"packages/privacy/prisma/",
+			"packages/privacy/src/security.ts",
+			"packages/webhook/prisma/",
+			"packages/webhook/src/security.ts",
+			"packages/feature-flag/prisma/",
 			"apps/api/prisma/rls/",
 			"apps/api/prisma/schema.prisma",
 			"apps/api/prisma/schema/",
 			"apps/api/src/prisma/system-operation.registry.ts",
 			"apps/api/src/platform/application/system-operation-names.ts",
+			"apps/api/src/platform/infrastructure/database/database-security-names.ts",
 			"packages/shared/src/authorization/",
 		],
 		workspace: "@workspace/api",
@@ -53,6 +64,9 @@ export const toolingConfig = {
 		],
 		pm2Ecosystem: "infra/pm2/ecosystem.config.cjs",
 	},
+	// The public packages (docs/history/PLAN-2026-11-22-nest-packages.md §3). `@kit/` is the WORKING scope: the real
+	// npm scope is decided before the first publish (decision P1), then renamed here and in the packages in one change.
+	publicPackages: { scope: "@kit/", privateScope: "@workspace/", folder: "packages" },
 	// The web kit (packages/ui, the shared table logic, the showcase examples) and where nextjs-admin-dashboard-layout
 	// keeps its copy. `pnpm kit:compare <path-to-that-repo>` lists every file that differs beyond these mappings.
 	kitPairs: {
@@ -106,6 +120,19 @@ export const toolingConfig = {
 		},
 	},
 	tools: [
+		{
+			name: "rewrite-imports",
+			group: "Packages",
+			description:
+				"Rename module specifiers when code moves into a package: --map <from>=<to> [--map …] <folder or file>… (imports, require, vi.mock, package.json and tsconfig names).",
+			command: "node packages/tooling/src/rewrite-imports/cli.ts",
+		},
+		{
+			name: "scaffold-package",
+			group: "Packages",
+			description: "Create a public kit package: <name> [--nestjs] [--contracts] (MIT, private, @kit/config, tests at 100%).",
+			command: "node packages/tooling/src/scaffold-package/cli.ts",
+		},
 		{
 			name: "mobile:route-types",
 			group: "Mobile",

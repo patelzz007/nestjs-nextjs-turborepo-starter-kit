@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import { Pool } from "pg";
 import { z } from "zod";
 
+import { TSX_WORKSPACE_SOURCE_ARGS } from "../../scripts/lib/tsx-workspace-source";
+
 const API_ROOT: string = resolve(import.meta.dirname, "..", "..");
 const SUBPROCESS_TIMEOUT_MS = 180_000;
 const NAME_SUFFIX_LENGTH = 12;
@@ -102,7 +104,7 @@ export async function createScratchDatabase(serverUrl: string, prefix: string): 
 	try {
 		await server.query(`CREATE DATABASE "${name}"`);
 		runInApi("prisma", ["migrate", "deploy"], url);
-		runInApi("tsx", ["scripts/db.ts", "apply-security"], url);
+		runInApi("tsx", [...TSX_WORKSPACE_SOURCE_ARGS, "scripts/db.ts", "apply-security"], url);
 	} catch (error) {
 		await pool.end();
 		await dropDatabase();

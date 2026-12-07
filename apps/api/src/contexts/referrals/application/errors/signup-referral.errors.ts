@@ -1,6 +1,6 @@
 import { SignupReferralErrorCodeSchema, type SignupReferralErrorCode } from "@workspace/shared";
 
-import { ValidationError } from "../../../../platform/application/errors/app-error";
+import { ValidationError } from "@kit/core";
 import type { SignupReferralCodeRejection } from "../../domain/policies/signup-referral-code-validity.policy";
 
 /** Path of the signup body field every referral-code error points at. */

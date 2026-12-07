@@ -8,7 +8,7 @@
 import { API_VERSION, epochMs, type EpochMs, type OpsInstanceLive, type OpsInstanceService, type OpsSlowEndpoint } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { bucketStartOf } from "../../domain/policies/history-window.policy";
 import { rollUp } from "../../domain/policies/metric-rollup.policy";

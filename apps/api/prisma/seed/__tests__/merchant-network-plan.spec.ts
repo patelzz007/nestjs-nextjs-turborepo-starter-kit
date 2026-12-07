@@ -10,11 +10,12 @@ import {
 	LOYAL_MERCHANT_COUNT,
 	LOYAL_VISITS_PER_MERCHANT,
 	NETWORK_TENANTS,
+	NETWORK_TIER_CAST_VISITS,
 	networkTenants,
 	REWARDS_PER_LOCATION,
 	type MerchantNetworkPlan,
 } from "../merchant-network-plan";
-import { SeededRandom } from "../prng";
+import { seedFaker } from "../seed-faker";
 
 const NOW = Date.UTC(2026, 10, 17, 4);
 const CUSTOMERS = Array.from({ length: 20 }, (_unused, index) => `customer-${String(index).padStart(2, "0")}`);
@@ -27,8 +28,45 @@ const YEAR_MS = 365 * DAY_MS;
 const IMAGE_DIRECTORY = join(dirname(fileURLToPath(import.meta.url)), "..", "assets", "reward-images");
 
 function plan(seed: number = SEED): MerchantNetworkPlan {
-	return buildMerchantNetworkPlan({ random: SeededRandom.derive(seed, "merchant-network"), nowMs: NOW, customerIds: CUSTOMERS, loyalCustomerIds: LOYAL });
+	return buildMerchantNetworkPlan({ random: seedFaker(seed, "merchant-network"), nowMs: NOW, customerIds: CUSTOMERS, loyalCustomerIds: LOYAL, tierCast: null });
 }
+
+describe("the network's scripted Diamond cast (P-07, ADR 085)", () => {
+	const [lapsing, lapsed] = CUSTOMERS.slice(LOYAL_MERCHANT_COUNT);
+	const lapsingId = lapsing ?? "";
+	const lapsedId = lapsed ?? "";
+	const cast = buildMerchantNetworkPlan({
+		random: seedFaker(SEED, "merchant-network"),
+		nowMs: NOW,
+		customerIds: CUSTOMERS,
+		loyalCustomerIds: LOYAL,
+		tierCast: { lapsingDiamondUserId: lapsingId, lapsedDiamondUserId: lapsedId },
+	});
+	const paidAtOf = (userId: string): readonly number[] =>
+		cast.claims.flatMap((claim) => (claim.userId === userId && claim.checkout !== null ? [claim.checkout.paidAt] : [])).sort((left, right) => left - right);
+
+	it("gives each cast member exactly their scripted visits (none from the random visits), at most 20 per merchant", () => {
+		for (const userId of [lapsingId, lapsedId]) {
+			const claims = cast.claims.filter((claim) => claim.userId === userId);
+			expect(claims).toHaveLength(NETWORK_TIER_CAST_VISITS);
+			const perMerchant = new Map<string, number>();
+			for (const claim of claims) {
+				const tenantId = cast.rewards.find((reward) => reward.key === claim.rewardKey)?.tenantId ?? "";
+				perMerchant.set(tenantId, (perMerchant.get(tenantId) ?? 0) + 1);
+			}
+			expect(perMerchant.size).toBe(LOYAL_MERCHANT_COUNT);
+			expect(Math.max(...perMerchant.values())).toBeLessThanOrEqual(20);
+		}
+	});
+
+	it("times the drop below Diamond: the lapsing one's second visit leaves the window within 14 days, the lapsed one's already left", () => {
+		const [, lapsingSecond] = paidAtOf(lapsingId);
+		const [, lapsedSecond] = paidAtOf(lapsedId);
+		expect((lapsingSecond ?? 0) + YEAR_MS - NOW).toBeGreaterThan(0);
+		expect((lapsingSecond ?? 0) + YEAR_MS - NOW).toBeLessThan(14 * DAY_MS);
+		expect((lapsedSecond ?? 0) + YEAR_MS).toBeLessThan(NOW);
+	});
+});
 
 describe("buildMerchantNetworkPlan", () => {
 	const network = plan();

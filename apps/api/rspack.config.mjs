@@ -7,14 +7,18 @@ import { RunScriptWebpackPlugin } from "run-script-webpack-plugin";
 import nodeExternals from "webpack-node-externals";
 
 /**
- * In development the API bundles `@workspace/*` from their TypeScript source, through the
- * `development` export condition — as the Next apps, Metro and `tsc` (customConditions) already do.
- * So `dev` needs no built `dist/` of those packages (no `^build` before it: apps/api/turbo.json), and
- * an edit in `packages/shared` rebuilds and restarts the API directly, being part of the bundle.
- * Their npm dependencies stay external: whatever they import at runtime must be a dependency of
- * this app too (resolved from apps/api/node_modules). Production keeps loading the built `dist/`.
+ * In development the API bundles the repository's own packages — `@workspace/*` and the `@kit/*`
+ * kits — from their TypeScript source, through the `development` export condition, as the Next apps,
+ * Metro and `tsc` (customConditions) already do. So `dev` needs no built `dist/` of those packages (no
+ * `^build` before it: apps/api/turbo.json), and an edit in `packages/shared` or a kit rebuilds and
+ * restarts the API directly, being part of the bundle. (Left external, a kit was loaded from its
+ * `dist/`, which made every `pnpm dev` wait for every kit build.) Their npm dependencies stay
+ * external: whatever they import at runtime must be a dependency of this app too (resolved from
+ * apps/api/node_modules). Production keeps loading the built `dist/`.
+ *
+ * Design: OCP — a new repository package is picked up by its scope, with no list to edit.
  */
-const WORKSPACE_PACKAGES = /^@workspace\//u;
+const WORKSPACE_PACKAGES = /^@(?:workspace|kit)\//u;
 const WORKSPACE_SOURCE_CONDITION = "development";
 
 export default defineConfig((_env, argv) => {

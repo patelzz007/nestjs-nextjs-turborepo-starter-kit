@@ -3,13 +3,10 @@ import type { Prisma } from "@prisma/client";
 
 import { getApiConfig } from "../../config/api-config";
 import { TypedConfigService } from "../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
-import { LocalTransferTokenService } from "../../platform/infrastructure/storage/adapters/local/local-transfer-token.service";
-import type { CdnCacheInvalidator } from "../../platform/infrastructure/storage/domain/cdn-cache.port";
-import type { MalwareScanner } from "../../platform/infrastructure/storage/domain/malware-scanner.port";
-import type { ObjectStorage } from "../../platform/infrastructure/storage/domain/object-storage.port";
-import type { PublicDelivery } from "../../platform/infrastructure/storage/domain/public-delivery.port";
+import { LocalTransferTokenService } from "@kit/storage/local";
+import type { CdnCacheInvalidator, MalwareScanner, ObjectStorage, PublicDelivery } from "@kit/storage";
 import { CDN_CACHE_INVALIDATOR, MALWARE_SCANNER, OBJECT_STORAGE, PUBLIC_DELIVERY } from "../../platform/infrastructure/storage/domain/storage.tokens";
 import { StorageModule } from "../../platform/infrastructure/storage/storage.module";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";

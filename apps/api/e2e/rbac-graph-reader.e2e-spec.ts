@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { Prisma } from "@prisma/client";
@@ -17,7 +18,7 @@ import { createE2eApp } from "./e2e-helpers";
  * holders of the roles it concerns, and no one else.
  */
 
-const HOLDER_EMAIL = "user@example.com";
+const HOLDER_EMAIL = PLATFORM_ACCOUNTS.customer.email;
 const IdRowSchema = z.object({ id: z.string() });
 
 describe("PrismaRbacGraphReader (e2e)", () => {

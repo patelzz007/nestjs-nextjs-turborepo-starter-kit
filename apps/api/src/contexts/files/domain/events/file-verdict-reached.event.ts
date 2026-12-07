@@ -1,6 +1,6 @@
 import type { EpochMs, FileCategory } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** The verdict a file just received. Every one is final: the file left SCANNING for good. */
 export type FileVerdictOutcome = "READY" | "QUARANTINED" | "FAILED";

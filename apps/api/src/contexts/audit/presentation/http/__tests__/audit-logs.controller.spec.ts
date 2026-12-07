@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { AdminAccessOnly } from "../../../../../platform/presentation/http/security/decorators/admin-access.decorator";
-import { getResponseContract } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { getResponseContract } from "@kit/http";
 import { AuditApplicationService } from "../../../application/services/audit.application-service";
 import { AuditLogsController } from "../audit-logs.controller";
 import { RecordingAuditService } from "./recording-audit-service";

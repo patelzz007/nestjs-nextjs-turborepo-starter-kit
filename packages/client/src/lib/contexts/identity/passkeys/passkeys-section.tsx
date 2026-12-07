@@ -29,7 +29,8 @@ import { apiRouter } from "../../../api/endpoints";
 import { resolveAuthErrorMessage } from "../../../api/error-messages";
 import { catchCaught } from "../../../caught";
 import { useAuth } from "../index";
-import { createPasskeyCredential, passkeyBrowserErrorMessage, PASSKEY_BROWSER_MESSAGES } from "./browser-passkeys";
+import { createPasskeyCredential } from "@kit/api-client/passkeys";
+import { passkeyBrowserErrorMessage, PASSKEY_BROWSER_MESSAGES } from "./passkey-browser-messages";
 import { usePasskeysSupported } from "./use-passkeys-supported";
 import { PASSKEYS_LABELS } from "./passkeys-labels";
 

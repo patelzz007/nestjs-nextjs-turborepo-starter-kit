@@ -1,7 +1,8 @@
 import { getQueueToken, WorkerHost } from "@nestjs/bullmq";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { DiscoveryService } from "@nestjs/core";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, OpsFailedJobListSchema, OpsQueueListSchema, QUEUE_NAMES, QueueNameSchema } from "@workspace/shared";
 import type { Queue } from "bullmq";
 import { Pool } from "pg";
@@ -65,9 +66,9 @@ describe("Background job queues in the operations console (e2e, real BullMQ)", (
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		await grantSeedUsersFullSession(pool, ["superadmin@example.com", "alice.johnson@example.com"]);
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		customer = await login(app, "alice.johnson@example.com", "Alice@123");
+		await grantSeedUsersFullSession(pool, [PLATFORM_ACCOUNTS.superAdmin.email, DEMO_CUSTOMERS.alice.email]);
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		customer = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {

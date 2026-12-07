@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Pool } from "pg";
@@ -50,7 +51,7 @@ describe("Merchant store requests under tenant RLS (e2e)", () => {
        VALUES ($1, $2, 'E2E rejected store', $3, '1 Jalan Ditolak, Kuala Lumpur', 'REJECTED', false, 'E2E: address could not be verified')`,
 			[rejectedLocationId, ORG_ID, rejectedCode],
 		);
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

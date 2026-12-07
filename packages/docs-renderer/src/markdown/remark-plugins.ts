@@ -59,7 +59,13 @@ const MARKER_TITLES: Readonly<Record<QuoteMarker, string>> = {
 	danger: "Danger",
 };
 
-/** Word-boundary anchored keyword detection for plain (marker-less) quotes. */
+/**
+ * Word-boundary anchored keyword detection for plain (marker-less) quotes.
+ *
+ * **How to use:** `detectQuoteKind(collectText(quote))`.
+ * **Where to use:** {@link remarkCallouts}; tests.
+ * **Design:** pure; the keyword table is data, so a new kind is a row, not a branch (OCP).
+ */
 export function detectQuoteKind(text: string): QuoteKind {
 	const lower = text.toLowerCase();
 	if (/(?:\b(?:errors?|failed?|failure|broken|danger)\b|❌)/.test(lower)) {
@@ -84,7 +90,13 @@ interface MdastNodeLike {
 	readonly children?: readonly MdastNodeLike[];
 }
 
-/** Recursively joins all text in an mdast subtree (inline code and raw html included). */
+/**
+ * Recursively joins all text in an mdast subtree (inline code and raw html included).
+ *
+ * **How to use:** `node.children.map(collectText).join("")`.
+ * **Where to use:** callouts and the gallery's row labels.
+ * **Design:** pure recursive reducer.
+ */
 export function collectText(node: MdastNodeLike): string {
 	if ((node.type === "text" || node.type === "inlineCode" || node.type === "html") && node.value !== undefined) {
 		return node.value;
@@ -94,7 +106,11 @@ export function collectText(node: MdastNodeLike): string {
 
 const MARKER_PATTERN = /^\[!(?<kind>NOTE|INFO|TIP|SUCCESS|WARNING|CAUTION|IMPORTANT|ERROR|DANGER)\]\s*/i;
 
-/** Removes the `[!KIND]` marker from the quote's first text node (dropping an emptied paragraph). */
+/**
+ * Removes the `[!KIND]` marker from the quote's first text node (dropping an emptied paragraph).
+ *
+ * **Design:** a private helper of {@link remarkCallouts}; mutates only the given quote.
+ */
 function stripMarker(node: Blockquote): void {
 	const paragraphIndex = node.children.findIndex((child) => child.type === "paragraph");
 	const paragraph = node.children[paragraphIndex];
@@ -120,6 +136,10 @@ function stripMarker(node: Blockquote): void {
  * Turns blockquotes into callouts: `<aside class="callout" data-kind="…">`,
  * with a `<p class="callout-title">` for explicit `[!KIND]` markers. Plain
  * quotes get a kind from keyword detection and no title.
+ *
+ * **How to use:** `.use(remarkCallouts)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin (Visitor); markers parsed through a Zod enum, not string checks.
  */
 export function remarkCallouts(): (tree: Root) => void {
 	return (tree: Root): void => {
@@ -171,10 +191,20 @@ export const GLOSSARY_TERMS: readonly GlossaryEntry[] = [
 /** The glossary pattern's two groups, which always take part in a match. */
 const GlossaryMatchGroupsSchema = z.object({ prefix: z.string(), term: z.string() });
 
+/**
+ * A string matched literally inside a `RegExp` (every metacharacter escaped).
+ *
+ * **Design:** pure helper, so a glossary term can never inject pattern syntax.
+ */
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+/**
+ * The mdast node of one glossary term: an emphasis that renders as `<abbr title>`.
+ *
+ * **Design:** a small factory, so every term renders the same way.
+ */
 function glossaryNode(term: string, definition: string): Emphasis {
 	return {
 		type: "emphasis",
@@ -183,7 +213,13 @@ function glossaryNode(term: string, definition: string): Emphasis {
 	};
 }
 
-/** Splits one text value into text + `<abbr>` pieces for every glossary match. */
+/**
+ * Splits one text value into text + `<abbr>` pieces for every glossary match (longest term first, whole words only).
+ *
+ * **How to use:** `splitGlossaryTerms(text.value)`; pass `entries` to test with a custom glossary.
+ * **Where to use:** {@link remarkGlossary}; tests.
+ * **Design:** pure; the glossary is injectable (DIP) with the docs' terms as the default.
+ */
 export function splitGlossaryTerms(value: string, entries: readonly GlossaryEntry[] = GLOSSARY_TERMS): readonly PhrasingContent[] {
 	const sorted = [...entries].sort((a, b) => b.term.length - a.term.length);
 	const alternation = sorted.map((entry) => escapeRegExp(entry.term)).join("|");
@@ -211,7 +247,13 @@ export function splitGlossaryTerms(value: string, entries: readonly GlossaryEntr
 	return pieces;
 }
 
-/** Wraps glossary terms found in paragraph text (never inside code, links, or headings). */
+/**
+ * Wraps glossary terms found in paragraph text (never inside code, links, or headings).
+ *
+ * **How to use:** `.use(remarkGlossary)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a thin unified plugin over the pure splitter.
+ */
 export function remarkGlossary(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "paragraph", (node: Paragraph) => {
@@ -222,7 +264,13 @@ export function remarkGlossary(): (tree: Root) => void {
 
 // ─── Images ─────────────────────────────────────────────────────────────────
 
-/** `./images/x.png`, `../images/x.png`, `images/x.png` → `/images/x.png`. */
+/**
+ * `./images/x.png`, `../images/x.png`, `images/x.png` → `/images/x.png`; anything else unchanged.
+ *
+ * **How to use:** `rewriteImageUrl(image.url)`.
+ * **Where to use:** image plugins, the gallery and media fences.
+ * **Design:** pure; one rule for every place an image URL appears (DRY).
+ */
 export function rewriteImageUrl(url: string): string {
 	if (url.startsWith("./")) {
 		return `/${url.slice(2)}`;
@@ -236,7 +284,13 @@ export function rewriteImageUrl(url: string): string {
 	return url;
 }
 
-/** Rewrites repo-relative image URLs to the `/images/…` route (repo-root `docs/images/`). */
+/**
+ * Rewrites repo-relative image URLs to the `/images/…` route (repo-root `docs/images/`).
+ *
+ * **How to use:** `.use(remarkImageUrls)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a thin unified plugin over {@link rewriteImageUrl}.
+ */
 export function remarkImageUrls(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "image", (node: Image) => {
@@ -254,6 +308,11 @@ export interface GalleryItem {
 	readonly alt: string;
 }
 
+/**
+ * The first image in an mdast subtree (depth-first), or `undefined`.
+ *
+ * **Design:** pure recursive search; a private helper of the gallery.
+ */
 function findFirstImage(node: MdastNodeLike | Image): Image | undefined {
 	if (node.type === "image" && "url" in node) {
 		return node;
@@ -270,7 +329,13 @@ function findFirstImage(node: MdastNodeLike | Image): Image | undefined {
 	return undefined;
 }
 
-/** One gallery card from a table body row, or `null` when the row has no image. */
+/**
+ * One gallery card from a table body row, or `null` when the row has no image.
+ *
+ * **How to use:** `galleryItemFromRow(row)`.
+ * **Where to use:** {@link remarkImageGallery}; tests.
+ * **Design:** pure; title from the alt text, description from the other cells.
+ */
 export function galleryItemFromRow(row: TableRow): GalleryItem | null {
 	const cells: readonly TableCell[] = row.children;
 	const imageCell = cells.find((cell) => findFirstImage(cell) !== undefined);
@@ -294,7 +359,13 @@ export function galleryItemFromRow(row: TableRow): GalleryItem | null {
 	return { title, description, src: rewriteImageUrl(image.url), alt };
 }
 
-/** Renders gallery items as static, escaped HTML. */
+/**
+ * Renders gallery items as static, escaped HTML.
+ *
+ * **How to use:** `galleryHtml(items)`.
+ * **Where to use:** {@link remarkImageGallery}; tests.
+ * **Design:** security — every value HTML-escaped; pure builder.
+ */
 export function galleryHtml(items: readonly GalleryItem[]): string {
 	const figures = items
 		.map(
@@ -306,7 +377,13 @@ export function galleryHtml(items: readonly GalleryItem[]): string {
 	return `<div class="image-gallery">${figures}</div>`;
 }
 
-/** Tables whose every body row holds an image become a screenshot gallery grid. */
+/**
+ * Tables whose every body row holds an image become a screenshot gallery grid.
+ *
+ * **How to use:** `.use(remarkImageGallery)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin; all-or-nothing per table, so a mixed table stays a table.
+ */
 export function remarkImageGallery(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "table", (node: Table, index, parent) => {
@@ -330,15 +407,33 @@ export function remarkImageGallery(): (tree: Root) => void {
 
 // ─── Diagrams ───────────────────────────────────────────────────────────────
 
-/** A diagram fence whose Mermaid source Pele cannot parse: the build stops instead of shipping a broken diagram. */
+/**
+ * A diagram fence whose Mermaid source Pele cannot parse: the build stops instead of shipping a broken diagram.
+ *
+ * **How to use:** thrown by {@link remarkDiagrams}; fix the diagram on the line it names.
+ * **Where to use:** the docs build.
+ * **Design:** a named error that keeps the parser error as its `cause`.
+ */
 export class DiagramSyntaxError extends Error {
+	/**
+	 * @param message where the diagram is and what is wrong
+	 * @param options the parser's error, kept as `cause`
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** standard `Error` cause chaining.
+	 */
 	public constructor(message: string, options: { readonly cause: Error }) {
 		super(message, options);
 		this.name = "DiagramSyntaxError";
 	}
 }
 
-/** Where in the markdown file a diagram error is, for the build error message. */
+/**
+ * Where in the markdown file a diagram error is, for the build error message.
+ *
+ * **Design:** a private helper; the file line is the fence line plus Pele's line.
+ */
 function diagramErrorMessage(node: Code, error: Error): string {
 	const fenceLine = node.position?.start.line;
 	if (error instanceof PeleError && fenceLine !== undefined) {
@@ -355,6 +450,10 @@ function diagramErrorMessage(node: Code, error: Error): string {
  * fails the build with its line instead of reaching a reader as a broken figure.
  * The source stays in the page: readers without scripts, and screen readers,
  * still get it.
+ *
+ * **How to use:** `.use(remarkDiagrams)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** fail fast at build time; the source is escaped (security) and kept for accessibility.
  */
 export function remarkDiagrams(): (tree: Root) => void {
 	return (tree: Root): void => {
@@ -382,7 +481,13 @@ const TASK_PENDING = "☐";
 /** The task pattern's two groups, which always take part in a match. */
 const TaskMarkerGroupsSchema = z.object({ state: z.enum(["x", " "]), label: z.string() });
 
-/** `[x] Label` → `✓ Label`, `[ ] Label` → `☐ Label`; `null` when the text has no marker. */
+/**
+ * `[x] Label` → `✓ Label`, `[ ] Label` → `☐ Label`; `null` when the text has no marker.
+ *
+ * **How to use:** `replaceTaskMarker(text.value) ?? text.value`.
+ * **Where to use:** {@link remarkTaskMarkers}; tests.
+ * **Design:** pure; named groups parsed with Zod.
+ */
 export function replaceTaskMarker(text: string): string | null {
 	const match = TASK_MARKER_PATTERN.exec(text);
 	if (match === null) {
@@ -392,6 +497,11 @@ export function replaceTaskMarker(text: string): string | null {
 	return `${state === "x" ? TASK_DONE : TASK_PENDING} ${label}`;
 }
 
+/**
+ * Whether a list item's paragraph already starts with a task symbol or a `[x]` marker (so none is added twice).
+ *
+ * **Design:** pure private predicate.
+ */
 function startsWithTaskMarker(paragraph: Paragraph): boolean {
 	const [first] = paragraph.children;
 	return first?.type === "text" && (first.value.startsWith(TASK_DONE) || first.value.startsWith(TASK_PENDING) || TASK_MARKER_PATTERN.test(first.value));
@@ -401,6 +511,10 @@ function startsWithTaskMarker(paragraph: Paragraph): boolean {
  * Renders task markers as static symbols: in table cells (GFM has no task
  * syntax there) and in GFM task lists (clearing `checked`, so no disabled
  * `<input>` checkbox is emitted).
+ *
+ * **How to use:** `.use(remarkTaskMarkers)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin (Visitor) over the pure marker replacer.
  */
 export function remarkTaskMarkers(): (tree: Root) => void {
 	return (tree: Root): void => {
@@ -438,7 +552,13 @@ export function remarkTaskMarkers(): (tree: Root) => void {
 
 // ─── Leading heading ────────────────────────────────────────────────────────
 
-/** Removes the first top-level H1 — the page title renders from frontmatter. */
+/**
+ * Removes the first top-level H1 — the page title renders from frontmatter.
+ *
+ * **How to use:** `.use(remarkStripFirstHeading)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin (SRP), so a page never shows its title twice.
+ */
 export function remarkStripFirstHeading(): (tree: Root) => void {
 	return (tree: Root): void => {
 		const index = tree.children.findIndex((child) => child.type === "heading" && child.depth === 1);

@@ -4,7 +4,7 @@ import { getFileCategoryPolicy, ImageRulesSchema, type StorageObjectLocator } fr
 
 import { InMemoryObjectStorage, imageRenditionsFor } from "../../../../../../e2e/support/file-lifecycle-fakes";
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { SharpImageProcessor } from "../../../../../platform/infrastructure/storage/adapters/images/sharp-image-processor";
+import { SharpImageProcessor } from "@kit/storage/sharp";
 import type { ServerFileIngest, ServerFileIngestRequest } from "../../../../files/public-api";
 import { superAdminActor } from "../../../application/__tests__/fakes/operations.fakes";
 import { LOAD_TEST_REWARD_IMAGE_LABEL, LOAD_TEST_REWARD_IMAGE_NAME, LoadTestRewardImage, renderLoadTestRewardPicture } from "../load-test-reward-image";

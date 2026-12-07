@@ -12,8 +12,8 @@ export default defineConfig({
 			// Every source file counts, loaded by a test or not; tests and test-only support (src/testing) are not source.
 			include: ["src/**/*.{ts,tsx}"],
 			exclude: ["**/__tests__/**", "src/testing/**"],
-			// 2026-11-23: 98.1% lines, 98.1% statements, 98.3% functions, 95.0% branches.
-			thresholds: { lines: 98, statements: 98, functions: 98, branches: 95 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Unmounts what each test rendered (vitest.setup.ts).

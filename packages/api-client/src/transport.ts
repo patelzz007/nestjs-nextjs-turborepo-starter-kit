@@ -11,10 +11,11 @@
 //   runs ONE shared body-token refresh, retries once, and a dead session clears
 //   the stored tokens and reports it once.
 
+import { createRefreshCooldown, createSingleFlightRefresh, type RefreshCall } from "@kit/api-client";
 import type { ApiVersion, AuthClientType } from "@workspace/shared";
 
 import { bearerAuthorizationHeader } from "./http";
-import { createBodyTokenRefresh, createRefreshCooldown, createSingleFlightRefresh, type RefreshCall } from "./refresh";
+import { createBodyTokenRefresh } from "./refresh";
 import type { TokenProvider } from "./token-provider";
 
 /** Called when the session ended for good: the refresh was refused, or the API revoked the session. */
@@ -66,7 +67,13 @@ export interface AttemptAuthorization {
 /** Every cookie-transport attempt: the browser attaches the session cookies. */
 export const COOKIE_ATTEMPT_AUTHORIZATION: AttemptAuthorization = { credentials: "include", headers: {} };
 
-/** A token-transport attempt: the bearer header when an access token is held, never cookies. */
+/**
+ * A token-transport attempt: the bearer header when an access token is held, never cookies.
+ *
+ * **How to use:** `attempt(tokenAttemptAuthorization(await provider.getAccessToken()))`.
+ * **Where to use:** the request layer's token pipeline.
+ * **Design:** credentials `omit` by construction — a mobile request can never carry a cookie.
+ */
 export function tokenAttemptAuthorization(accessToken: string | null): AttemptAuthorization {
 	return { credentials: "omit", headers: bearerAuthorizationHeader(accessToken) };
 }
@@ -88,6 +95,11 @@ export interface TokenRequestTransportOptions {
  * Builds the token transport of one client: a body-token refresh behind the
  * shared transient-failure cooldown and a single flight, plus a session end
  * that runs at most once per session however many requests see it die.
+ *
+ * **How to use:** `createTokenRequestTransport({ baseUrl, clientType: "mobile", appVersion, tokenProvider })`.
+ * **Where to use:** `createApiClientContext`, once per client.
+ * **Design:** Decorator chain (`createSingleFlightRefresh(createRefreshCooldown(refresh))`) from `@kit/api-client`;
+ * the session end is idempotent (a shared promise), so racing 401s end the session once.
  */
 export function createTokenRequestTransport(options: TokenRequestTransportOptions): TokenRequestTransport {
 	const { tokenProvider, onSessionExpired } = options;

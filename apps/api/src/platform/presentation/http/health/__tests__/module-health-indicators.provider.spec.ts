@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ModuleHealthIndicator } from "../health.service";
+import type { ModuleHealthIndicator } from "@kit/health";
 import { registeredModuleHealthIndicators } from "../module-health-indicators.provider";
 
 /** An indicator that always answers healthy (the provider only arranges them). */

@@ -2,7 +2,7 @@ import { epochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { systemActor } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { RECORD_RETENTION_MS } from "../../../../platform/domain/record-retention";
 import { PurgeExpiredAuditRecordsCommand } from "../commands/purge-expired-audit-records/purge-expired-audit-records.command";
 import { AUDIT_RETENTION_BATCH_SIZE, PurgeExpiredAuditRecordsHandler } from "../commands/purge-expired-audit-records/purge-expired-audit-records.handler";

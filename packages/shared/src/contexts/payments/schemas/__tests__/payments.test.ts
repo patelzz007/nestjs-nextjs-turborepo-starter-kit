@@ -4,7 +4,7 @@ import { PAYMENT_MAX_AMOUNT_MINOR, PAYMENT_MIN_AMOUNT_MINOR, PaymentAmountMinorS
 
 describe("the payments vocabulary", () => {
 	it("names the gateways and the statuses", () => {
-		expect(PaymentProviderNameSchema.options).toStrictEqual(["BILLPLZ", "CHIP", "FAKE"]);
+		expect(PaymentProviderNameSchema.options).toStrictEqual(["BILLPLZ", "CHIP", "HITPAY", "FAKE"]);
 		expect(PaymentStatusSchema.options).toStrictEqual(["PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED"]);
 	});
 

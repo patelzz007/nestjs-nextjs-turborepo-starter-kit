@@ -4,7 +4,7 @@
 import { KAFKA_TOPICS } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { KafkaTopicSpec } from "@workspace/messaging/kafka";
+import type { KafkaTopicSpec } from "@kit/messaging/kafka";
 
 /** What the replaced modules saw, and whether provisioning fails. */
 interface TopicsState {
@@ -16,8 +16,8 @@ interface TopicsState {
 
 const state = vi.hoisted((): TopicsState => ({ specs: [], closed: 0, flushed: 0, failure: null }));
 
-vi.mock("@workspace/messaging/kafka", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@workspace/messaging/kafka")>()),
+vi.mock("@kit/messaging/kafka", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@kit/messaging/kafka")>()),
 	provisionKafkaTopics: (_admin: object, specs: readonly KafkaTopicSpec[]): Promise<{ created: string[]; alreadyPresent: string[] }> => {
 		state.specs.push([...specs]);
 		if (state.failure !== null) {

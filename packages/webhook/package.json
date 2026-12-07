@@ -1,0 +1,61 @@
+{
+	"name": "@kit/webhook",
+	"version": "0.0.0",
+	"description": "Webhooks in both directions: the inbound path (verify, claim the delivery once, hand it over, record the outcome) and outgoing webhooks (endpoints, signed deliveries with retries and back-off, auto-disable), with their model fragment, security declarations and contracts.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"prisma",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./contracts": {
+			"development": {
+				"types": "./src/contracts/index.ts",
+				"default": "./src/contracts/index.ts"
+			},
+			"types": "./dist/contracts/index.d.ts",
+			"default": "./dist/contracts/index.js"
+		},
+		"./prisma": "./prisma/webhook.prisma"
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@kit/signature": "workspace:*"
+	},
+	"peerDependencies": {
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

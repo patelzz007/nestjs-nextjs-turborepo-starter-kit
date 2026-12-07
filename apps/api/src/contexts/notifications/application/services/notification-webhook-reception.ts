@@ -10,25 +10,24 @@
 import { BadRequestException, ForbiddenException, HttpStatus, Inject, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 import { JsonValueSchema, maskPhone, ResendWebhookEventSchema, type EmailLogStatus, type ResendWebhookEvent } from "@workspace/shared";
+import { resendDeliveryDetailOf, resendDeliveryStatusOf } from "@kit/resend";
+import { isTwilioOptOut, TwilioInboundMessageSchema, TwilioStatusCallbackSchema } from "@kit/twilio";
+import { formFields, missingStandardWebhookHeaders, type InboundWebhookRequest, type RejectedSignatureCheck } from "@kit/signature";
 import { z } from "zod";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import {
-	formFields,
 	INBOUND_WEBHOOK_RECEIVER,
-	missingStandardWebhookHeaders,
 	RESEND_WEBHOOK_PROFILE,
 	TWILIO_INBOUND_MESSAGE_PROFILE,
 	TWILIO_STATUS_CALLBACK_PROFILE,
 	type InboundWebhookEnvelope,
 	type InboundWebhookHandling,
 	type InboundWebhookReceiverPort,
-	type InboundWebhookRequest,
-	type RejectedSignatureCheck,
 } from "../../../webhooks/inbound/public-api";
 import { ApplyEmailDeliveryEventCommand } from "../commands/apply-email-delivery-event/apply-email-delivery-event.command";
 import type { DeliveryEventRecordResult } from "../../domain/repositories/email-log.repository";
-import { destinationHash } from "../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import { EMAIL_LOG_ID_TAG } from "../../domain/value-objects/email-log-id-tag.value-object";
 import { NOTIFICATION_ADMIN, NOTIFICATION_WEBHOOK_VERIFIERS } from "../ports/notifications.tokens";
 import type { NotificationWebhookVerifiersPort } from "../ports/notification-webhook-verifiers.port";
@@ -38,10 +37,6 @@ import type { NotificationAdminService } from "./notification-admin.service";
 const DELIVERY_DETAIL_MAX_LENGTH = 300;
 /** A timestamp outside Standard Webhooks' tolerance: the reason words it as Svix does. */
 const EXPIRED_SIGNATURE_PATTERN = /too old|too new/iu;
-const TwilioStatusSchema = z.object({ MessageSid: z.string(), MessageStatus: z.string(), ErrorCode: z.string().optional() });
-const TwilioInboundSchema = z.object({ From: z.string(), Body: z.string() });
-/** Twilio's standard opt-out keywords (the Messaging Service also blocks the number on its side). */
-const STOP_KEYWORDS: readonly string[] = ["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT"];
 
 /** The one CommandBus capability the Resend callback uses (the bus satisfies it). */
 export interface DeliveryEventDispatch {
@@ -52,37 +47,17 @@ export interface DeliveryEventDispatch {
 export type TwilioCallbackResult = "applied" | "ignored";
 
 /**
- * Event type → EmailLog status. Delivery events we don't track return `undefined` and are recorded as
- * ignored; the tracking events (`email.opened` / `email.clicked`) are among them, since open and click
+ * Event type → EmailLog status (`@kit/resend`'s mapping). Delivery events we don't track return `undefined` and are
+ * recorded as ignored; the tracking events (`email.opened` / `email.clicked`) are among them, since open and click
  * tracking was removed from the system.
  */
 function webhookStatusFor(eventType: string): EmailLogStatus | undefined {
-	switch (eventType) {
-		case "email.sent":
-			return "sent";
-		case "email.delivered":
-			return "delivered";
-		case "email.bounced":
-			return "bounced";
-		case "email.complained":
-			return "complained";
-		case "email.failed":
-			return "failed";
-		default:
-			return undefined;
-	}
+	return resendDeliveryStatusOf(eventType) ?? undefined;
 }
 
 /** A short reason out of a bounce or complaint (`permanent — 550 5.1.1 user unknown`), capped for the `error` column. */
 function deliveryDetailOf(event: ResendWebhookEvent): string | undefined {
-	// The event schema already parsed `bounce` and `complaint` as delivery details.
-	const detail = event.type === "email.bounced" ? event.data.bounce : event.type === "email.complained" ? event.data.complaint : undefined;
-	if (detail === undefined) {
-		return undefined;
-	}
-	const { bounce_type: bounceType, complaint_type: complaintType, type, message, reason } = detail;
-	const parts = [bounceType ?? complaintType ?? type ?? "", message ?? reason ?? ""].filter((part: string): boolean => part.length > 0);
-	return parts.length > 0 ? parts.join(" — ").slice(0, DELIVERY_DETAIL_MAX_LENGTH) : undefined;
+	return resendDeliveryDetailOf(event, DELIVERY_DETAIL_MAX_LENGTH) ?? undefined;
 }
 
 /** A verified body read as JSON; anything else reads as nothing (and fails the event's schema). */
@@ -151,7 +126,7 @@ export class NotificationWebhookReception {
 			notConfigured: twilioNotConfigured,
 			rejected: twilioSignatureRejected,
 			handle: async (): Promise<InboundWebhookHandling<TwilioCallbackResult>> => {
-				const status = TwilioStatusSchema.safeParse(Object.fromEntries(formFields(request.rawBody)));
+				const status = TwilioStatusCallbackSchema.safeParse(Object.fromEntries(formFields(request.rawBody)));
 				if (!status.success) {
 					throw new BadRequestException("The callback is not a Twilio status callback.");
 				}
@@ -173,11 +148,11 @@ export class NotificationWebhookReception {
 			notConfigured: twilioNotConfigured,
 			rejected: twilioSignatureRejected,
 			handle: async (): Promise<InboundWebhookHandling<TwilioCallbackResult>> => {
-				const message = TwilioInboundSchema.safeParse(Object.fromEntries(formFields(request.rawBody)));
+				const message = TwilioInboundMessageSchema.safeParse(Object.fromEntries(formFields(request.rawBody)));
 				if (!message.success) {
 					throw new BadRequestException("The callback is not a Twilio inbound message.");
 				}
-				if (!STOP_KEYWORDS.includes(message.data.Body.trim().toUpperCase())) {
+				if (!isTwilioOptOut(message.data.Body)) {
 					return { outcome: "IGNORED", result: "ignored" };
 				}
 				await this.admin.applyTwilioStop(actor, destinationHash(message.data.From), maskPhone(message.data.From));

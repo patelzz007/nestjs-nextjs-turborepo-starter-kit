@@ -12,7 +12,7 @@ import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { GithubPullRequestsOffError, GithubStoredTokenUnreadableError } from "../../application/errors/github.errors";
 import type { EncryptedGithubToken, GithubTokenCipherPort } from "../../application/ports/github-credentials.port";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "../../../../platform/infrastructure/encryption/aes-256-gcm";
+import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "@kit/encryption";
 
 /** Binds a ciphertext to its owner. */
 function ownerContext(userId: string): Buffer {

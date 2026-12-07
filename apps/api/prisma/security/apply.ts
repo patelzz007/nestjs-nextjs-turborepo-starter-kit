@@ -1,6 +1,22 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	buildRlsApplyPlan,
+	buildRowAuditSql,
+	planRowAudit,
+	policyDropsAllowed,
+	PRISMA_MIGRATIONS_TABLE,
+	ROW_AUDIT_TRIGGER,
+	runSqlInTransaction,
+	runSqlScripts as runKitSqlScripts,
+	stripPrismaQueryParams,
+	type RlsApplyLayout,
+	type RowAuditPlan,
+	type SqlScript,
+	type SqlTransactionOptions,
+	type WithheldPrivilegeEntry,
+} from "@kit/rls";
 import { NodeEnvSchema, PostgresUrlEnvSchema } from "@workspace/shared";
 import { Pool } from "pg";
 import { z } from "zod";
@@ -10,16 +26,19 @@ import {
 	DATA_CHANGE_ROW_TRIGGER,
 	DATA_CHANGE_TRUNCATE_TRIGGER,
 	planDataChangeCapture,
-	PRISMA_MIGRATIONS_TABLE,
 	type DataChangeCatalogTable,
 	type DataChangeCapturePlan,
 } from "./data-change-capture.js";
-import { buildRowAuditSql, planRowAudit, ROW_AUDIT_TRIGGER, type RowAuditPlan } from "./row-audit.js";
-import { APP_RUNTIME_ROLE, buildWithheldPrivilegeRevocationSql, listWithheldPrivileges, type WithheldPrivilegeEntry } from "./withheld-privileges.js";
-import { buildRlsApplyPlan } from "./apply-plan.js";
-import { ALLOW_POLICY_DROPS_SETTING } from "./generator/index.js";
+import { APP_RUNTIME_ROLE, buildWithheldPrivilegeRevocationSql, listWithheldPrivileges } from "./withheld-privileges.js";
+import { ALLOW_POLICY_DROPS_SETTING, GENERATED_SQL_PATHS } from "./generator/index.js";
 
 const apiDir = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+/** The generated SQL folder and its apply order (the generator's five files). */
+export const RLS_APPLY_LAYOUT: RlsApplyLayout = { folder: "prisma/rls", order: GENERATED_SQL_PATHS };
+
+/** The roles whose statements stamp the row audit columns (they EXECUTE `app_current_actor()`). */
+export const ROW_AUDIT_EXECUTE_ROLES: readonly string[] = ["app_runtime", "app_enumerator", "analytics_consumer"];
 
 /** Where the apply reports its progress, one line at a time. */
 export type RlsApplyLog = (line: string) => void;
@@ -61,85 +80,9 @@ export function getDatabaseUrl(): string {
 	return readDatabaseToolEnv().DATABASE_URL;
 }
 
-function stripPrismaQueryParams(databaseUrl: string): string {
-	const questionMarkIndex = databaseUrl.indexOf("?");
-
-	if (questionMarkIndex === -1) {
-		return databaseUrl;
-	}
-
-	return databaseUrl.slice(0, questionMarkIndex);
-}
-
-/** Deadlock (`40P01`) and lock-timeout (`55P03`) are transient when another session holds table locks. */
-const RETRYABLE_SQLSTATES: ReadonlySet<string> = new Set(["40P01", "55P03"]);
-const MAX_ATTEMPTS = 6;
-const LOCK_TIMEOUT = "10s";
-
-const PgErrorSchema = z.object({ code: z.string(), message: z.string() });
-
-/** How the generated 04-policies.sql reports a policy it drops because table-policies.ts no longer declares it. */
-export const UNDECLARED_POLICY_NOTICE = "Dropping undeclared policy";
-
-function readRetryableError(error: Error): string | null {
-	const parsed = PgErrorSchema.safeParse(error);
-	return parsed.success && RETRYABLE_SQLSTATES.has(parsed.data.code) ? parsed.data.message : null;
-}
-
-async function delay(ms: number): Promise<void> {
-	await new Promise<void>((resolveDelay) => {
-		setTimeout(resolveDelay, ms);
-	});
-}
-
-/**
- * Apply one SQL file atomically on a dedicated connection.
- *
- * `ALTER TABLE … ENABLE ROW LEVEL SECURITY` / `CREATE POLICY` take ACCESS
- * EXCLUSIVE locks table by table. A concurrently running API (queue workers,
- * cron jobs, Prisma Studio) touching the same tables in another order can
- * deadlock with it. The file runs in one explicit transaction with a bounded
- * lock wait; on a deadlock or lock timeout the whole transaction rolls back,
- * so retrying the (idempotent) file is safe.
- */
-async function runSqlInTransaction(pool: Pool, sql: string, log: RlsApplyLog, allowPolicyDrops = false): Promise<void> {
-	for (let attempt = 1; ; attempt += 1) {
-		const client = await pool.connect();
-		// The generated policy cleanup names every undeclared policy it drops (its RAISE NOTICE); PostgreSQL's own
-		// "does not exist, skipping" notices from the idempotent DROP … IF EXISTS statements are left out.
-		const reportNotice = (notice: { readonly message?: string | undefined }): void => {
-			if (notice.message?.startsWith(UNDECLARED_POLICY_NOTICE) === true) {
-				log(`    ${notice.message}`);
-			}
-		};
-		client.on("notice", reportNotice);
-		try {
-			await client.query("BEGIN");
-			await client.query(`SET LOCAL lock_timeout = '${LOCK_TIMEOUT}'`);
-			await client.query("SELECT set_config($1, $2, true)", [ALLOW_POLICY_DROPS_SETTING, allowPolicyDrops ? "on" : "off"]);
-			await client.query(sql);
-			await client.query("COMMIT");
-			return;
-		} catch (error) {
-			await client.query("ROLLBACK");
-			const retryable = error instanceof Error ? readRetryableError(error) : null;
-			if (retryable === null || attempt >= MAX_ATTEMPTS) {
-				throw error;
-			}
-			const backoffMs = 500 * 2 ** (attempt - 1);
-			log(`    ${retryable} — retrying in ${String(backoffMs)}ms (attempt ${String(attempt + 1)}/${String(MAX_ATTEMPTS)}). Stop the running API to avoid lock contention.`);
-			await delay(backoffMs);
-		} finally {
-			client.off("notice", reportNotice);
-			client.release();
-		}
-	}
-}
-
-/** One SQL script to run: a name for the progress log, and its text. */
-export interface SqlScript {
-	readonly path: string;
-	readonly sql: string;
+/** The transaction-local drop switch the generated policy cleanup reads. */
+function policyDrops(allowPolicyDrops: boolean): SqlTransactionOptions {
+	return { setting: ALLOW_POLICY_DROPS_SETTING, value: allowPolicyDrops ? "on" : "off" };
 }
 
 /**
@@ -150,10 +93,7 @@ export interface SqlScript {
 export async function runSqlScripts(databaseUrl: string, scripts: readonly SqlScript[], log: RlsApplyLog = writeLine): Promise<void> {
 	const pool = new Pool({ connectionString: stripPrismaQueryParams(databaseUrl) });
 	try {
-		for (const script of scripts) {
-			log(`  → ${script.path}`);
-			await runSqlInTransaction(pool, script.sql, log);
-		}
+		await runKitSqlScripts(pool, scripts, log, policyDrops(false));
 	} finally {
 		await pool.end();
 	}
@@ -287,17 +227,6 @@ async function assertRowAuditInstalled(pool: Pool, plan: RowAuditPlan): Promise<
 	}
 }
 
-/** The flag that lets a production apply drop policies table-policies.ts no longer declares. */
-export const ALLOW_POLICY_DROPS_FLAG = "--allow-policy-drops";
-
-/**
- * Whether this apply may drop undeclared policies: always outside production (a renamed policy is routine
- * there), in production only when the operator passes {@link ALLOW_POLICY_DROPS_FLAG}.
- */
-export function policyDropsAllowed(args: readonly string[], nodeEnv: string | undefined): boolean {
-	return nodeEnv !== "production" || args.includes(ALLOW_POLICY_DROPS_FLAG);
-}
-
 export interface ApplySecurityOptions {
 	/** Drop policies on listed tables that table-policies.ts no longer declares (otherwise the apply fails on one). */
 	readonly allowPolicyDrops: boolean;
@@ -306,15 +235,12 @@ export interface ApplySecurityOptions {
 /**
  * Apply the generated security SQL (`prisma/rls/*.sql`) via the Node `pg` driver.
  *
- * The file list comes from `buildRlsApplyPlan` (`RLS_APPLY_ORDER` in
- * `prisma/security/apply-plan.ts`), which validates disk drift and helper
- * use-before-definition BEFORE any SQL runs — so ordering bugs fail here
- * instead of against a fresh database. The privileges withheld from
- * `app_runtime` (`prisma/security/withheld-privileges.ts`) are revoked with the
- * final grants file and then verified against the live catalog. Then the
- * row-level data-change capture triggers (`prisma/security/data-change-capture.ts`)
- * and the base-model row audit (`prisma/security/row-audit.ts`) are planned
- * against the live catalog, installed, and verified.
+ * The file list comes from `@kit/rls`'s `buildRlsApplyPlan` ({@link RLS_APPLY_LAYOUT}), which validates disk
+ * drift and helper use-before-definition BEFORE any SQL runs — so ordering bugs fail here instead of against a
+ * fresh database. The privileges withheld from `app_runtime` (`prisma/security/withheld-privileges.ts`) are
+ * revoked with the final grants file and then verified against the live catalog. Then the row-level data-change
+ * capture triggers (`prisma/security/data-change-capture.ts`) and the base-model row audit (`@kit/rls`'s
+ * `buildRowAuditSql`) are planned against the live catalog, installed, and verified.
  *
  * No local `psql` binary required — only a reachable `DATABASE_URL` (Docker Postgres on localhost is fine).
  * Progress lines go to `log` (stdout by default). Run it with `pnpm db:apply-security`.
@@ -325,7 +251,7 @@ export async function applyRowLevelSecurity(
 	options: ApplySecurityOptions = { allowPolicyDrops: policyDropsAllowed([], readDatabaseToolEnv().NODE_ENV) },
 ): Promise<void> {
 	const databaseUrl = stripPrismaQueryParams(targetDatabaseUrl);
-	const sqlFiles = buildRlsApplyPlan(apiDir);
+	const sqlFiles = buildRlsApplyPlan(apiDir, RLS_APPLY_LAYOUT);
 	const withheld: WithheldPrivilegeEntry[] = listWithheldPrivileges();
 	const pool = new Pool({ connectionString: databaseUrl });
 
@@ -335,7 +261,7 @@ export async function applyRowLevelSecurity(
 		for (const [index, sqlFile] of sqlFiles.entries()) {
 			const relative = sqlFile.startsWith(apiDir) ? sqlFile.slice(apiDir.length + 1) : sqlFile;
 			log(`  → ${relative}`);
-			await runSqlInTransaction(pool, sqlForPlanFile(sqlFile, index === sqlFiles.length - 1, withheld), log, options.allowPolicyDrops);
+			await runSqlInTransaction(pool, sqlForPlanFile(sqlFile, index === sqlFiles.length - 1, withheld), log, policyDrops(options.allowPolicyDrops));
 		}
 
 		await assertPrivilegesWithheld(pool, withheld);
@@ -345,18 +271,18 @@ export async function applyRowLevelSecurity(
 		// created by a migration since the last apply is captured now — or the apply fails on its unclassified columns.
 		const capturePlan: DataChangeCapturePlan = planDataChangeCapture(await readDataChangeCatalog(pool));
 		log("  → data-change capture triggers");
-		await runSqlInTransaction(pool, buildDataChangeCaptureSql(capturePlan), log);
+		await runSqlInTransaction(pool, buildDataChangeCaptureSql(capturePlan), log, policyDrops(false));
 		await assertDataChangeCaptureInstalled(pool, capturePlan);
 		log(`  ✓ ${String(capturePlan.captured.length)} tables capture every row change (${String(capturePlan.exempt.length)} declared exempt)`);
 
-		// Base-model audit columns (prisma/security/row-audit.ts): every table must carry them; the trigger fills them.
+		// Base-model audit columns (@kit/rls's row audit): every table must carry them; the trigger fills them.
 		const auditPlan: RowAuditPlan = planRowAudit(await readDataChangeCatalog(pool));
 		if (auditPlan.missing.length > 0) {
 			const gaps = auditPlan.missing.map((gap): string => `${gap.table} (${gap.columns.join(", ")})`).join("; ");
 			throw new Error(`Tables without the base model's audit columns: ${gaps}. Every model must extend BaseModel (prisma/models) — run \`pnpm db:schema\`, then migrate.`);
 		}
 		log("  → row audit triggers");
-		await runSqlInTransaction(pool, buildRowAuditSql(auditPlan), log);
+		await runSqlInTransaction(pool, buildRowAuditSql(auditPlan, ROW_AUDIT_EXECUTE_ROLES), log, policyDrops(false));
 		await assertRowAuditInstalled(pool, auditPlan);
 		log(`  ✓ ${String(auditPlan.audited.length)} tables stamp who and when on every write`);
 		log("RLS applied successfully.");

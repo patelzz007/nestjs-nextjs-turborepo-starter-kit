@@ -25,8 +25,7 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { CLOCK, type Clock, NotFoundError } from "@kit/core";
 import { TENANT_ACCESS_WRITE_OPERATION } from "../../../../platform/application/shared-system-operations";
 import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";

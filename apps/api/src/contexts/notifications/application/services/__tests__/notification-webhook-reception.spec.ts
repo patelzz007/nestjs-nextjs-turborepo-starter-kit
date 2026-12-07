@@ -13,10 +13,10 @@ import {
 	TwilioSignatureVerifier,
 	type InboundWebhookRequest,
 	type WebhookSignatureVerifier,
-} from "../../../../webhooks/inbound/public-api";
+} from "@kit/signature";
 import type { ApplyEmailDeliveryEventCommand, DeliveryWebhookEvent } from "../../commands/apply-email-delivery-event/apply-email-delivery-event.command";
 import type { DeliveryEventRecordResult } from "../../../domain/repositories/email-log.repository";
-import { destinationHash } from "../../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import { EMAIL_LOG_ID_TAG } from "../../../domain/value-objects/email-log-id-tag.value-object";
 import type { NotificationWebhookVerifiersPort, TwilioCallbackKind } from "../../ports/notification-webhook-verifiers.port";
 import type { NotificationAdminService } from "../notification-admin.service";

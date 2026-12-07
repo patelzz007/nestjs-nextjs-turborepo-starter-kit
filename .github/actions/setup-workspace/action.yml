@@ -28,6 +28,17 @@ runs:
         node-version: ${{ inputs.node-version }}
         cache: pnpm
 
+    # The security doctor (apps/security-doctor) is Go: format, lint, typecheck and test run it through turbo.
+    - name: Install Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: apps/security-doctor/go.mod
+        cache-dependency-path: apps/security-doctor/go.sum
+
+    - name: Install golangci-lint
+      shell: bash
+      run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+
     - name: Install dependencies (frozen lockfile)
       shell: bash
       run: pnpm install --frozen-lockfile

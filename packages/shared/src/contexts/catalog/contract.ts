@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { defineContract } from "../../contracts/define-contract";
 import { paginatedResponse, singleResponse } from "../../contracts/response";
-import { DeleteSuccessDataSchema } from "../../schemas/api/api-response";
+import { DeleteSuccessDataSchema } from "@kit/core/contracts";
 import { BulkDeleteIdsSchema, BulkDeleteResultSchema } from "../../schemas/api/bulk-mutation";
 import { productRoutes, sampleCategoryRoutes } from "./routes";
 import {

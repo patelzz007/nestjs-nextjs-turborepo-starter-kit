@@ -5,9 +5,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getApiConfig } from "../../../src/config/api-config";
 import { TenancyConfigService } from "../../../src/config/tenancy.config";
 import { TypedConfigService } from "../../../src/config/typed-config.service";
-import { NotFoundError } from "../../../src/platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { RequestContextService } from "../../../src/platform/infrastructure/context/request-context";
-import { DefaultTenantMissingError, DefaultTenantService } from "../../../src/platform/infrastructure/tenancy/default-tenant.service";
+import { DefaultTenantMissingError } from "@kit/tenancy";
+
+import { DefaultTenantService } from "../../../src/platform/infrastructure/tenancy/default-tenant.service";
 import { FixedTenantSource } from "../../../src/platform/infrastructure/tenancy/fixed-tenant.source";
 import { PrismaTenantRouteLookup } from "../../../src/platform/infrastructure/tenancy/prisma-tenant-route.lookup";
 import { PrismaService } from "../../../src/prisma/prisma.service";

@@ -14,10 +14,10 @@ import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
-import { mapWithConcurrency } from "../../src/platform/infrastructure/utils/map-with-concurrency";
+import { mapWithConcurrency } from "@kit/core";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { createSeedFileWriter } from "./stored-file-seed-writer";
 
 /** Where the committed photos live. */
@@ -76,7 +76,7 @@ const NAMESPACE = "reward-image-seed";
 
 /** The stored-file id of one seeded photo — stable across re-seeds, so e2e fixtures can name it. */
 export function rewardImageSeedId(file: string): string {
-	return deterministicUuid(NAMESPACE, file);
+	return uuid.uuidFor(NAMESPACE, file);
 }
 
 /** The id of a set's cover (`<slug>/01.webp`). */

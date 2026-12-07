@@ -1,7 +1,8 @@
+import { rowsToJson, type PersonalDataSectionContent } from "@kit/personal-data";
+
 import type { PersonalDataEraser } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
-import type { PersonalDataExporter, PersonalDataSectionContent, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
+import type { PersonalDataExporter, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
 import { systemOperationEraser, type ErasureSystemTransactions } from "../../../../platform/infrastructure/personal-data/erasure-helpers";
-import { rowsToJson } from "../../../../platform/infrastructure/personal-data/read-as-person";
 import { FEATURE_FLAGS_READ_OPERATION } from "../../application/ports/feature-flags.operations";
 import type { FlagTransactions } from "../persistence/flag-transactions";
 

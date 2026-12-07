@@ -1,0 +1,679 @@
+{
+  "version": 1,
+  "generatedBy": "apps/api/prisma/security — pnpm --filter @workspace/api db:generate-security; do not edit",
+  "roles": [
+    "app_runtime",
+    "app_enumerator",
+    "app_retention",
+    "app_erasure",
+    "analytics_consumer",
+    "app_backup"
+  ],
+  "runtimeRole": "app_runtime",
+  "unfilteredPrivileges": [
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER"
+  ],
+  "withheldPrivileges": [
+    {
+      "table": "AccountErasure",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "AuditLegalHold",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "AuditLog",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "City",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "Country",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "DataChangeGroup",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "DataChangeLog",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "ImpersonationAuditLog",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "ImpersonationSession",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanChecklistItem",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanColumn",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanConversionStage",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanExecutionColumn",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanLevelCounter",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanPlanningColumn",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTask",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTaskActivity",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTaskAttachment",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTaskComment",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTaskLink",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "KanbanTaskWatcher",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "MarketingConsent",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "MfaRecoveryAuditLog",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "OpsRestoreDrill",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "PaymentEvent",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "PaymentIntent",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "Region",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "RetentionRun",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "State",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "StatusIncidentUpdate",
+      "privileges": [
+        "UPDATE",
+        "DELETE"
+      ]
+    },
+    {
+      "table": "Subregion",
+      "privileges": [
+        "DELETE"
+      ]
+    },
+    {
+      "table": "UserPreference",
+      "privileges": [
+        "DELETE"
+      ]
+    }
+  ],
+  "tenantTables": [
+    {
+      "table": "AuditLegalHold",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "audit_legal_hold_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('AuditLegalHold')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "AuditLog",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "audit_log_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('AuditLog')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "AuthorizationAudit",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "authorization_audit_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('AuthorizationAudit')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Broadcast",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "broadcast_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Broadcast')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "BroadcastReport",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "broadcast_report_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('BroadcastReport')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "DataChangeLog",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "data_change_log_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('DataChangeLog')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "FeatureFlagOverride",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "feature_flag_override_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('FeatureFlagOverride')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "InAppNotification",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "in_app_notification_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('InAppNotification')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Location",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "location_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Location')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "MarketingConsent",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "marketing_consent_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('MarketingConsent')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Membership",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "membership_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Membership')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "MembershipLocationScope",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "membership_location_scope_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('MembershipLocationScope')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Notification",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "notification_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Notification')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "NotificationDelivery",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "notification_delivery_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('NotificationDelivery')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "PaymentEvent",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "payment_event_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('PaymentEvent')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "PaymentIntent",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "payment_intent_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('PaymentIntent')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "ResourceAcl",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "resource_acl_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('ResourceAcl')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Reward",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "reward_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Reward')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardAudienceMember",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "reward_audience_member_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardAudienceMember')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardAuditLog",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "reward_audit_log_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardAuditLog')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardImage",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "reward_image_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardImage')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardLocationScope",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "reward_location_scope_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardLocationScope')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardRedemption",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "reward_redemption_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardRedemption')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "RewardSale",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "reward_sale_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('RewardSale')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Role",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "role_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Role')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "StoredFile",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "stored_file_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('StoredFile')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "SupportAccessGrant",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "support_access_grant_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('SupportAccessGrant')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "Tenant",
+      "column": "id",
+      "mode": "bound",
+      "policy": "tenant_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('Tenant')) OR (SELECT app_current_tenant_id()) IS NULL OR \"id\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": false
+    },
+    {
+      "table": "TenantAccessRequest",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "tenant_access_request_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantAccessRequest')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantApiKey",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_api_key_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantApiKey')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantAsset",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_asset_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantAsset')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantAuditLog",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "tenant_audit_log_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantAuditLog')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantBroadcastStrike",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_broadcast_strike_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantBroadcastStrike')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantCustomer",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "tenant_customer_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantCustomer')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantCustomerBan",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_customer_ban_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantCustomerBan')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantEncryptionKey",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_encryption_key_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantEncryptionKey')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantInvitation",
+      "column": "tenantId",
+      "mode": "bindingRequiredOrPlatform",
+      "policy": "tenant_invitation_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantInvitation')) OR \"tenantId\" IS NULL OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantInvitationLocationScope",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_invitation_location_scope_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantInvitationLocationScope')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantKybFile",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_kyb_file_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantKybFile')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantLifecycleEvent",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_lifecycle_event_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantLifecycleEvent')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantMerchantProfile",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_merchant_profile_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantMerchantProfile')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantPlacement",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_placement_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantPlacement')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantRateLimitOverride",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_rate_limit_override_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantRateLimitOverride')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantSlugHistory",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_slug_history_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantSlugHistory')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantSuspensionAppeal",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_suspension_appeal_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantSuspensionAppeal')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "TenantTerminal",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "tenant_terminal_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('TenantTerminal')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "UserPermission",
+      "column": "tenantId",
+      "mode": "boundOrPlatform",
+      "policy": "user_permission_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('UserPermission')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "WebhookDelivery",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "webhook_delivery_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('WebhookDelivery')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "WebhookEndpoint",
+      "column": "tenantId",
+      "mode": "bindingRequired",
+      "policy": "webhook_endpoint_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('WebhookEndpoint')) OR ((SELECT app_current_tenant_id()) IS NOT NULL AND \"tenantId\" = (SELECT app_current_tenant_id()))",
+      "requiresLeadingIndex": true
+    },
+    {
+      "table": "WebhookEvent",
+      "column": "tenantId",
+      "mode": "bound",
+      "policy": "webhook_event_tenant_boundary",
+      "role": "app_runtime",
+      "condition": "(SELECT app_rls_bypass_on('WebhookEvent')) OR (SELECT app_current_tenant_id()) IS NULL OR \"tenantId\" = (SELECT app_current_tenant_id())",
+      "requiresLeadingIndex": true
+    }
+  ],
+  "tenantBoundaryExemptions": [],
+  "pooledLogin": {
+    "role": "app_pooled_login",
+    "memberOf": "app_runtime",
+    "defaultRole": "app_runtime"
+  }
+}

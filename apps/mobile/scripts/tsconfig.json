@@ -1,5 +1,5 @@
 {
-	"extends": "@workspace/typescript-config/base.json",
+	"extends": "@kit/config/tsconfig/base.json",
 	"compilerOptions": {
 		// The app's Node scripts (the showcase generator's entry) run on Node directly (type stripping), unlike the
 		// app's own code, which the app's tsconfig checks for React Native: Node types here, none of React Native's.

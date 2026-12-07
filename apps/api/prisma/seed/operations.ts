@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
-import type { OpsDependency, OpsResolution, Prisma } from "@prisma/client";
+import type { OpsDependency, OpsResolution, OpsServerProvider, Prisma } from "@prisma/client";
 import { DEV_LAPTOP_AGENT_TOKEN, LOAD_TEST_DEFAULT_CAPS, OPS_DEFAULT_ALERT_SETTINGS, OPS_DEFAULT_BACKUP_SCHEDULE, OPS_HOUR_MS, OPS_MINUTE_MS } from "@workspace/shared";
 import { z } from "zod";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 // ---------------------------------------------------------------------------
 // The operations console (ADR 068), so every screen and every column has realistic data after
@@ -26,6 +26,22 @@ import { deterministicUuid } from "./deterministic-uuid";
 // ---------------------------------------------------------------------------
 
 const NAMESPACE = "seed.operations";
+
+/** A server registered on one of the other supported hosts whose agent has not reported yet. */
+interface SeedOtherHost {
+	readonly key: string;
+	readonly name: string;
+	readonly provider: OpsServerProvider;
+	readonly providerServerId: string | null;
+	readonly hostname: string;
+}
+
+/** One server per remaining provider, so every `OpsServerProvider` value is seeded (each provider's console link differs). */
+const SEED_OTHER_HOSTS: readonly SeedOtherHost[] = [
+	{ key: "linode", name: "db-replica", provider: "LINODE", providerServerId: "71234567", hostname: "db-replica" },
+	{ key: "vultr", name: "worker-02", provider: "VULTR", providerServerId: "vultr-worker-02", hostname: "worker-02" },
+	{ key: "other", name: "office-nas", provider: "OTHER", providerServerId: null, hostname: "office-nas" },
+];
 
 /** The laptop agent's token in development (only its digest is stored, as for every server). */
 export const SEED_LOCAL_AGENT_TOKEN = DEV_LAPTOP_AGENT_TOKEN;
@@ -120,7 +136,7 @@ function serverPoint(profile: ServerProfile, resolution: OpsResolution, bucketSt
 	const age = clamp((now - bucketStart) / YEAR_MS, 0, 1);
 	const diskPercent = round2(profile.diskToPercent - (profile.diskToPercent - profile.diskFromPercent) * age);
 	return {
-		id: deterministicUuid(NAMESPACE, `server-sample:${profile.serverId}:${resolution}:${String(index)}`),
+		id: uuid.uuidFor(NAMESPACE, `server-sample:${profile.serverId}:${resolution}:${String(index)}`),
 		serverId: profile.serverId,
 		resolution,
 		bucketStart: BigInt(bucketStart),
@@ -209,9 +225,9 @@ export async function seedOperations(
 	});
 
 	// ── Servers ────────────────────────────────────────────────────────────
-	const laptopId = deterministicUuid(NAMESPACE, "server:laptop");
-	const dropletId = deterministicUuid(NAMESPACE, "server:droplet");
-	const revokedId = deterministicUuid(NAMESPACE, "server:revoked");
+	const laptopId = uuid.uuidFor(NAMESPACE, "server:laptop");
+	const dropletId = uuid.uuidFor(NAMESPACE, "server:droplet");
+	const revokedId = uuid.uuidFor(NAMESPACE, "server:revoked");
 	const servers: Prisma.OpsServerUncheckedCreateInput[] = [
 		{
 			id: laptopId,
@@ -267,6 +283,24 @@ export async function seedOperations(
 			deletedAt: BigInt(minuteNow - 29 * HOURS_PER_DAY * OPS_HOUR_MS),
 			deletedBy: input.superAdminId,
 		},
+		// Registered on the other supported hosts, agents not reporting yet (each provider's console link differs).
+		...SEED_OTHER_HOSTS.map((host): Prisma.OpsServerUncheckedCreateInput => ({
+			id: uuid.uuidFor(NAMESPACE, `server:${host.key}`),
+			name: host.name,
+			provider: host.provider,
+			providerServerId: host.providerServerId,
+			agentTokenHash: sha256(`opsagent_seed-${host.key}-token`),
+			agentTokenPrefix: `opsagent_seed-${host.key}`.slice(0, 16),
+			lastSeenAt: null,
+			agentVersion: null,
+			hostname: host.hostname,
+			os: null,
+			kernel: null,
+			cpuModel: null,
+			cpuCores: null,
+			memoryTotalBytes: null,
+			uptimeSeconds: null,
+		})),
 	];
 	for (const server of servers) {
 		await prisma.opsServer.upsert({ where: { id: server.id ?? "" }, update: {}, create: server });
@@ -296,7 +330,7 @@ export async function seedOperations(
 			const errorBurst = noise(at, instance.salt + 1) < SPIKE_CHANCE;
 			const p95 = byLoad(at, instance.salt + 2, 28, 140, 0.15) + (errorBurst ? 300 : 0);
 			return {
-				id: deterministicUuid(NAMESPACE, `instance-sample:${instance.instanceId}:${resolution}:${String(index)}`),
+				id: uuid.uuidFor(NAMESPACE, `instance-sample:${instance.instanceId}:${resolution}:${String(index)}`),
 				instanceId: instance.instanceId,
 				service: "api",
 				hostname: instance.hostname,
@@ -327,7 +361,7 @@ export async function seedOperations(
 	}
 	for (const [salt, parsed] of DEPENDENCIES.entries()) {
 		const dependencyRow = (resolution: OpsResolution, at: number, index: number): Prisma.OpsDependencySampleUncheckedCreateInput => ({
-			id: deterministicUuid(NAMESPACE, `dependency-sample:${parsed}:${resolution}:${String(index)}`),
+			id: uuid.uuidFor(NAMESPACE, `dependency-sample:${parsed}:${resolution}:${String(index)}`),
 			dependency: parsed,
 			resolution,
 			bucketStart: BigInt(at),
@@ -348,7 +382,7 @@ export async function seedOperations(
 	// ── Alerts ─────────────────────────────────────────────────────────────
 	const alerts: Prisma.OpsAlertUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "alert:disk"),
+			id: uuid.uuidFor(NAMESPACE, "alert:disk"),
 			subjectKind: "SERVER",
 			subjectId: dropletId,
 			subjectName: "web-01",
@@ -363,7 +397,7 @@ export async function seedOperations(
 			resolveNotifiedAt: null,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "alert:cpu"),
+			id: uuid.uuidFor(NAMESPACE, "alert:cpu"),
 			subjectKind: "SERVER",
 			subjectId: laptopId,
 			subjectName: "This laptop",
@@ -378,7 +412,7 @@ export async function seedOperations(
 			resolveNotifiedAt: BigInt(minuteNow - 3 * OPS_HOUR_MS + 14 * OPS_MINUTE_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "alert:memory"),
+			id: uuid.uuidFor(NAMESPACE, "alert:memory"),
 			subjectKind: "SERVER",
 			subjectId: dropletId,
 			subjectName: "web-01",
@@ -393,7 +427,7 @@ export async function seedOperations(
 			resolveNotifiedAt: BigInt(minuteNow - 2 * DAY_MS + 47 * OPS_MINUTE_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "alert:kafka"),
+			id: uuid.uuidFor(NAMESPACE, "alert:kafka"),
 			subjectKind: "DEPENDENCY",
 			subjectId: "KAFKA",
 			subjectName: "KAFKA",
@@ -408,7 +442,7 @@ export async function seedOperations(
 			resolveNotifiedAt: BigInt(minuteNow - 5 * DAY_MS + 6 * OPS_MINUTE_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "alert:instance-silent"),
+			id: uuid.uuidFor(NAMESPACE, "alert:instance-silent"),
 			subjectKind: "INSTANCE",
 			subjectId: "web-01:1:1767225600000",
 			subjectName: "api on web-01",
@@ -423,7 +457,7 @@ export async function seedOperations(
 			resolveNotifiedAt: BigInt(minuteNow - 6 * DAY_MS + 3 * OPS_MINUTE_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "alert:tls"),
+			id: uuid.uuidFor(NAMESPACE, "alert:tls"),
 			subjectKind: "ENDPOINT",
 			subjectId: "https://api.example.com",
 			subjectName: "https://api.example.com",
@@ -437,6 +471,21 @@ export async function seedOperations(
 			openNotifiedAt: BigInt(minuteNow - 9 * OPS_HOUR_MS),
 			resolveNotifiedAt: null,
 		},
+		{
+			id: uuid.uuidFor(NAMESPACE, "alert:endpoint-down"),
+			subjectKind: "ENDPOINT",
+			subjectId: "https://merchant.example.com",
+			subjectName: "https://merchant.example.com",
+			rule: "ENDPOINT_DOWN",
+			openedAt: BigInt(minuteNow - 4 * DAY_MS),
+			resolvedAt: BigInt(minuteNow - 4 * DAY_MS + 4 * OPS_MINUTE_MS),
+			thresholdValue: null,
+			peakValue: null,
+			lastValue: null,
+			message: "https://merchant.example.com is down: HTTP 502",
+			openNotifiedAt: BigInt(minuteNow - 4 * DAY_MS),
+			resolveNotifiedAt: BigInt(minuteNow - 4 * DAY_MS + 4 * OPS_MINUTE_MS),
+		},
 	];
 	for (const alert of alerts) {
 		await prisma.opsAlert.upsert({ where: { id: alert.id ?? "" }, update: {}, create: alert });
@@ -446,7 +495,7 @@ export async function seedOperations(
 	const dayAgo = now - HOURS_PER_DAY * OPS_HOUR_MS;
 	const backups: Prisma.OpsBackupUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "backup:pinned"),
+			id: uuid.uuidFor(NAMESPACE, "backup:pinned"),
 			status: "SUCCEEDED",
 			trigger: "MANUAL",
 			requestedById: input.superAdminId,
@@ -462,7 +511,7 @@ export async function seedOperations(
 			error: null,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "backup:failed"),
+			id: uuid.uuidFor(NAMESPACE, "backup:failed"),
 			status: "FAILED",
 			trigger: "SCHEDULED",
 			requestedById: null,
@@ -474,7 +523,7 @@ export async function seedOperations(
 			error: 'pg_dump: error: connection to server failed: FATAL: password authentication failed for user "app_backup"',
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "backup:deleted"),
+			id: uuid.uuidFor(NAMESPACE, "backup:deleted"),
 			status: "SUCCEEDED",
 			trigger: "SCHEDULED",
 			requestedById: null,
@@ -495,7 +544,7 @@ export async function seedOperations(
 		...Array.from({ length: 7 }, (_unused, night): Prisma.OpsBackupUncheckedCreateInput => {
 			const started = hourNow - (night + 2) * DAY_MS;
 			return {
-				id: deterministicUuid(NAMESPACE, `backup:nightly:${String(night)}`),
+				id: uuid.uuidFor(NAMESPACE, `backup:nightly:${String(night)}`),
 				status: "SUCCEEDED",
 				trigger: "SCHEDULED",
 				requestedById: null,
@@ -518,7 +567,7 @@ export async function seedOperations(
 
 	// ── The public status page (enhancement 4.5): a resolved incident from yesterday (shown publicly for a week),
 	// one from last quarter (staff only), and one opened by mistake and removed. Updates are append-only.
-	const incidentOf = (name: string): string => deterministicUuid(NAMESPACE, `status-incident:${name}`);
+	const incidentOf = (name: string): string => uuid.uuidFor(NAMESPACE, `status-incident:${name}`);
 	const yesterday = hourNow - DAY_MS;
 	const lastQuarter = hourNow - 90 * DAY_MS;
 	const incidents: Prisma.StatusIncidentUncheckedCreateInput[] = [
@@ -560,6 +609,33 @@ export async function seedOperations(
 			deletedAt: BigInt(lastQuarter + DAY_MS + 60_000),
 			deletedBy: input.superAdminId,
 		},
+		// Happening now: push notifications slow for a while, the cause fixed, being watched.
+		{
+			id: incidentOf("push-delays"),
+			title: "Push notifications delayed",
+			impact: "MAJOR",
+			state: "MONITORING",
+			components: ["background-jobs"],
+			startedAt: BigInt(hourNow - 2 * OPS_HOUR_MS),
+			openedById: input.developerId,
+			createdBy: input.developerId,
+			updatedBy: input.developerId,
+		},
+		// A duplicate of it, opened while the cause was being identified, then removed.
+		{
+			id: incidentOf("push-delays-duplicate"),
+			title: "Push notifications late",
+			impact: "MINOR",
+			state: "IDENTIFIED",
+			components: ["background-jobs"],
+			startedAt: BigInt(hourNow - OPS_HOUR_MS),
+			openedById: input.superAdminId,
+			createdBy: input.superAdminId,
+			updatedBy: input.superAdminId,
+			isDeleted: true,
+			deletedAt: BigInt(hourNow - OPS_HOUR_MS + 60_000),
+			deletedBy: input.developerId,
+		},
 	];
 	for (const incident of incidents) {
 		await prisma.statusIncident.upsert({ where: { id: incident.id ?? "" }, update: {}, create: incident });
@@ -572,7 +648,7 @@ export async function seedOperations(
 		postedById: string,
 		at: number,
 	): Prisma.StatusIncidentUpdateUncheckedCreateInput => ({
-		id: deterministicUuid(NAMESPACE, `status-incident:${incident}:update:${String(index)}`),
+		id: uuid.uuidFor(NAMESPACE, `status-incident:${incident}:update:${String(index)}`),
 		incidentId: incidentOf(incident),
 		state,
 		message,
@@ -612,17 +688,21 @@ export async function seedOperations(
 				lastQuarter + 40 * 60_000,
 			),
 			update("opened-by-mistake", 0, "INVESTIGATING", "Opened to try the status page; removed.", input.developerId, lastQuarter + DAY_MS),
+			update("push-delays", 0, "INVESTIGATING", "Push notifications are arriving late. We're looking into it.", input.developerId, hourNow - 2 * OPS_HOUR_MS),
+			update("push-delays", 1, "IDENTIFIED", "A slow queue worker was holding the push batch; it has been restarted.", input.developerId, hourNow - OPS_HOUR_MS),
+			update("push-delays", 2, "MONITORING", "Pushes are flowing again. We're watching the queue before closing this.", input.developerId, hourNow - 30 * 60_000),
+			update("push-delays-duplicate", 0, "IDENTIFIED", "Duplicate of the push-delay incident; removed.", input.superAdminId, hourNow - OPS_HOUR_MS),
 		],
 	});
 
 	// ── Restore drills (enhancement 2.6): last week's passed; the week before failed (RLS missing on a table) ──
-	const drillOf = (night: number): string => deterministicUuid(NAMESPACE, `backup:nightly:${String(night)}`);
+	const drillOf = (night: number): string => uuid.uuidFor(NAMESPACE, `backup:nightly:${String(night)}`);
 	// Append-only: inserted once, never updated.
 	await prisma.opsRestoreDrill.createMany({
 		skipDuplicates: true,
 		data: [
 			{
-				id: deterministicUuid(NAMESPACE, "restore-drill:passed"),
+				id: uuid.uuidFor(NAMESPACE, "restore-drill:passed"),
 				backupId: drillOf(0),
 				startedAt: BigInt(hourNow - 2 * DAY_MS + OPS_HOUR_MS),
 				finishedAt: BigInt(hourNow - 2 * DAY_MS + OPS_HOUR_MS + 214_000),
@@ -633,7 +713,7 @@ export async function seedOperations(
 				migration: "20261103083410_init",
 			},
 			{
-				id: deterministicUuid(NAMESPACE, "restore-drill:failed"),
+				id: uuid.uuidFor(NAMESPACE, "restore-drill:failed"),
 				backupId: drillOf(6),
 				startedAt: BigInt(hourNow - 9 * DAY_MS + OPS_HOUR_MS),
 				finishedAt: BigInt(hourNow - 9 * DAY_MS + OPS_HOUR_MS + 198_000),
@@ -649,7 +729,7 @@ export async function seedOperations(
 	// ── Load tests ─────────────────────────────────────────────────────────
 	const runs: Prisma.LoadTestRunUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "run:browse"),
+			id: uuid.uuidFor(NAMESPACE, "run:browse"),
 			name: "Marketplace browse, 200 rps",
 			target: "SCENARIO",
 			scenario: "browse-marketplace",
@@ -671,7 +751,7 @@ export async function seedOperations(
 			peakRps: 204,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "run:mix"),
+			id: uuid.uuidFor(NAMESPACE, "run:mix"),
 			name: "Whole platform, spike to 600 rps",
 			target: "MIX",
 			mixWeights: { "sign-in": 10, "browse-marketplace": 50, "claim-reward": 20, "merchant-dashboard": 15, "merchant-rewards": 5 },
@@ -693,7 +773,7 @@ export async function seedOperations(
 			peakRps: 597,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "run:endpoint"),
+			id: uuid.uuidFor(NAMESPACE, "run:endpoint"),
 			name: "GET /rewards soak",
 			target: "ENDPOINT",
 			endpoint: "/rewards",
@@ -718,7 +798,7 @@ export async function seedOperations(
 			error: "The runner stopped k6 after the abort; the seconds before it are kept.",
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "run:sign-in"),
+			id: uuid.uuidFor(NAMESPACE, "run:sign-in"),
 			name: "Sign-in burst before launch",
 			target: "SCENARIO",
 			scenario: "sign-in",
@@ -740,7 +820,7 @@ export async function seedOperations(
 			peakRps: 302,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "run:merchant-dashboard"),
+			id: uuid.uuidFor(NAMESPACE, "run:merchant-dashboard"),
 			name: "Merchant dashboard, steady 150 rps",
 			target: "SCENARIO",
 			scenario: "merchant-dashboard",
@@ -762,7 +842,7 @@ export async function seedOperations(
 			peakRps: 151,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "run:claim-error"),
+			id: uuid.uuidFor(NAMESPACE, "run:claim-error"),
 			name: "Claim reward ramp (runner crashed)",
 			target: "SCENARIO",
 			scenario: "claim-reward",
@@ -791,7 +871,7 @@ export async function seedOperations(
 		const started = Number(run.startedAt ?? 0);
 		await prisma.loadTestPoint.createMany({
 			data: Array.from({ length: SECONDS_PER_RUN }, (_unused, second) => ({
-				id: deterministicUuid(NAMESPACE, `point:${runId}:${String(second)}`),
+				id: uuid.uuidFor(NAMESPACE, `point:${runId}:${String(second)}`),
 				runId,
 				second,
 				at: BigInt(started + second * 1_000),
@@ -807,7 +887,7 @@ export async function seedOperations(
 		const steps = run.target === "ENDPOINT" ? ["GET /rewards"] : ["login", "marketplace", "reward", "claim"];
 		await prisma.loadTestStepStat.createMany({
 			data: steps.map((step, index) => ({
-				id: deterministicUuid(NAMESPACE, `step:${runId}:${step}`),
+				id: uuid.uuidFor(NAMESPACE, `step:${runId}:${step}`),
 				runId,
 				step,
 				requests: Math.round((run.totalRequests ?? 0) / steps.length),

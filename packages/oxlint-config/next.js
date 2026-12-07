@@ -1,5 +1,6 @@
-import { SOURCE_FILES } from "./base.js";
-import { composeConfigs } from "./compose.js";
+import { SOURCE_FILES } from "@kit/config/oxlint/base";
+import { composeConfigs } from "@kit/config/oxlint/compose";
+
 import { NEXT_PLUGIN } from "./js-plugins.js";
 import { config as reactConfig } from "./react-internal.js";
 import { nextRules } from "./rules/next.js";

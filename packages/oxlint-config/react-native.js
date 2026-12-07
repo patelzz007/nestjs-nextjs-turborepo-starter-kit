@@ -1,9 +1,11 @@
-import { config as baseConfig, SOURCE_FILES } from "./base.js";
-import { composeConfigs } from "./compose.js";
+import { SOURCE_FILES } from "@kit/config/oxlint/base";
+import { composeConfigs } from "@kit/config/oxlint/compose";
+import { restrictedSyntaxRules } from "@kit/config/oxlint/restricted-syntax-rules";
+
+import { config as baseConfig } from "./base.js";
 import { mobileContextBoundaryConfigs, mobileImportBoundaryConfig } from "./import-boundaries.js";
 import { REACT_HOOKS_PLUGIN, REACT_NATIVE_PLUGIN, REACT_PLUGIN } from "./js-plugins.js";
 import { installedReactVersion } from "./react-version.js";
-import { restrictedSyntaxRules } from "./restricted-syntax-rules.js";
 import { reactNativeRules } from "./rules/react-native.js";
 import { reactRules } from "./rules/react.js";
 

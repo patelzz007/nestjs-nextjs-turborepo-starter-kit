@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { defineContract, defineFileContract } from "../../contracts/define-contract";
 import { fileResponse, singleResponse } from "../../contracts/response";
-import { DeleteSuccessDataSchema } from "../../schemas/api/api-response";
+import { DeleteSuccessDataSchema } from "@kit/core/contracts";
 import { OkResponseSchema } from "../../schemas/api/message";
 import { operationsRoutes } from "./routes";
 import {

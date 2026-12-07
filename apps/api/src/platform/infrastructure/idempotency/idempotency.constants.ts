@@ -1,5 +1,5 @@
-/** Response header set to `true` when the body is a stored replay rather than a fresh execution. */
-export const IDEMPOTENT_REPLAYED_HEADER = "Idempotent-Replayed";
+// This API's idempotency timings and limits. The replay header, the in-progress `Retry-After` hint, the route
+// metadata key and the route options are @kit/idempotency's (import them from `@kit/idempotency` / `/nest`).
 
 /** How long a COMPLETED response is replayed for the same key (24 hours). */
 export const IDEMPOTENCY_RETENTION_MS: number = 24 * 60 * 60 * 1000;
@@ -10,9 +10,6 @@ export const IDEMPOTENCY_RETENTION_MS: number = 24 * 60 * 60 * 1000;
  * forever. Must comfortably exceed the slowest idempotent handler.
  */
 export const IDEMPOTENCY_IN_PROGRESS_LEASE_MS: number = 60 * 1000;
-
-/** `Retry-After` hint (seconds) sent with 409 IDEMPOTENCY_REQUEST_IN_PROGRESS. */
-export const IDEMPOTENCY_IN_PROGRESS_RETRY_AFTER_SECONDS = 1;
 
 /**
  * How long a concurrent duplicate waits for the in-flight identical request
@@ -65,12 +62,3 @@ export const IDEMPOTENCY_PURGE_SCHEDULER_ID = "idempotency-retention";
 
 /** Max length of the `scope` column (`@db.VarChar(200)`). */
 export const IDEMPOTENCY_SCOPE_MAX_LENGTH = 200;
-
-/** Reflector metadata key written by `@Idempotent()` and read by `IdempotencyInterceptor`. */
-export const IDEMPOTENT_OPTIONS_METADATA = "platform:idempotent-options";
-
-/** Per-endpoint idempotency behaviour. */
-export interface IdempotentOptions {
-	/** When true, requests without an `Idempotency-Key` header are rejected with 400 IDEMPOTENCY_KEY_REQUIRED. */
-	readonly required: boolean;
-}

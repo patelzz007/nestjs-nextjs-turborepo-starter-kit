@@ -6,7 +6,7 @@ import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createBullMqConnection } from "@workspace/messaging";
+import { createBullMqConnection } from "@kit/messaging";
 import { itemAt, LoadTestJobSchema, QUEUE_NAMES, type LoadTestOutcome } from "@workspace/shared";
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
@@ -21,6 +21,13 @@ const offsets = new Map<string, number>();
 /** A partial line at the end of the last read, completed by the next. */
 const remainders = new Map<string, string>();
 
+/**
+ * The complete lines k6 appended to `path` since the last call (a trailing partial line waits for the next call);
+ * none while the file does not exist yet.
+ *
+ * **Design:** SRP — incremental tailing only; the read position lives in this module's maps, which `forget` clears
+ * when the run's files are removed.
+ */
 async function readNewLines(path: string): Promise<readonly string[]> {
 	const handle = await open(path, "r").catch(() => null);
 	if (handle === null) {
@@ -45,6 +52,23 @@ async function readNewLines(path: string): Promise<readonly string[]> {
 	}
 }
 
+/**
+ * Drops the read position of `path` (its run is over and its directory removed), so a long-lived runner does not
+ * keep one entry per finished run.
+ *
+ * **Design:** SRP — the counterpart of `readNewLines`' bookkeeping.
+ */
+function forget(path: string): void {
+	offsets.delete(path);
+	remainders.delete(path);
+}
+
+/**
+ * Starts k6 on the run's script and plan, writing its measurements to `outputPath`.
+ *
+ * **Design:** Adapter — a child process behind the `K6Process` port `runLoadTest` depends on (DIP); a spawn failure
+ * settles `exited` with 1 instead of throwing, so the run reports an error outcome.
+ */
 function startK6(paths: { readonly scriptPath: string; readonly configPath: string; readonly outputPath: string }): K6Process {
 	const child = spawn(
 		env.K6_BINARY,
@@ -81,7 +105,16 @@ const worker = new Worker(
 				const configPath = join(directory, "config.json");
 				await writeFile(scriptPath, script);
 				await writeFile(configPath, config);
-				return { scriptPath, configPath, outputPath: join(directory, "results.jsonl"), cleanup: (): Promise<void> => rm(directory, { recursive: true, force: true }) };
+				const outputPath = join(directory, "results.jsonl");
+				return {
+					scriptPath,
+					configPath,
+					outputPath,
+					cleanup: async (): Promise<void> => {
+						forget(outputPath);
+						await rm(directory, { recursive: true, force: true });
+					},
+				};
 			},
 			startK6,
 			readNewLines,
@@ -96,6 +129,11 @@ const worker = new Worker(
 	{ connection: createBullMqConnection(env.REDIS_URL), prefix: env.BULLMQ_PREFIX, concurrency: 1 },
 );
 
+/**
+ * Stops taking jobs (the run in flight finishes first), then closes Redis.
+ *
+ * **Design:** SRP — graceful shutdown on SIGINT / SIGTERM, wired once below.
+ */
 async function shutdown(): Promise<void> {
 	await worker.close();
 	redis.disconnect();

@@ -66,7 +66,9 @@ function NewPaymentContent({ tenantSlug }: MerchantNewPaymentPageViewProps): Rea
 		body = (
 			<Alert variant="warning">
 				<AlertTitle>Payments aren&apos;t set up yet</AlertTitle>
-				<AlertDescription>The platform hasn&apos;t connected a payment gateway (Billplz or CHIP). Ask the platform team to add its keys, then come back.</AlertDescription>
+				<AlertDescription>
+					The platform hasn&apos;t connected a payment gateway (Billplz, CHIP or HitPay). Ask the platform team to add its keys, then come back.
+				</AlertDescription>
 			</Alert>
 		);
 	} else {

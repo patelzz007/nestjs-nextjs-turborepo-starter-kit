@@ -6,7 +6,8 @@ export default defineConfig({
 			provider: "v8",
 			reporter: ["text-summary"],
 			include: ["src/**/*.ts"],
-			thresholds: { lines: 95, statements: 95, functions: 95, branches: 90 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

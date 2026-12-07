@@ -8,7 +8,7 @@ import { PROFILE_UPDATE_DURING_IMPERSONATION_MESSAGE } from "../../src/contexts/
 import { OWN_PROFILE_UPDATE_OPERATION, OWN_PROFILE_UPDATE_REASON } from "../../src/contexts/identity/application/ports/identity.tokens";
 import { withSeedAttribution } from "./attributed-session";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { entry, NO_MACHINE_PRINCIPAL, NO_TENANT, seedAuditCorrelationId } from "./http-audit";
 
 // ---------------------------------------------------------------------------
@@ -88,7 +88,7 @@ export async function seedOwnProfileHistory(actors: OwnProfileSeedActors): Promi
 		updatedAt: Number(customer.updatedAt),
 	});
 
-	const impersonationSessionId: string = deterministicUuid(OWN_PROFILE_NAMESPACE, "impersonation-session");
+	const impersonationSessionId: string = uuid.uuidFor(OWN_PROFILE_NAMESPACE, "impersonation-session");
 	const rows = [
 		entry(OWN_PROFILE_EDIT_REQUEST, {
 			method: "PATCH",
@@ -163,7 +163,7 @@ async function seedImpersonationSession(sessionId: string, superAdminId: string,
 		[ImpersonationAuditAction.START, startedAt],
 		[ImpersonationAuditAction.STOP, endedAt],
 	] satisfies [string, number][]) {
-		const id: string = deterministicUuid(OWN_PROFILE_NAMESPACE, `impersonation-audit-${action}`);
+		const id: string = uuid.uuidFor(OWN_PROFILE_NAMESPACE, `impersonation-audit-${action}`);
 		const row = { impersonatorId: superAdminId, targetUserId, sessionId, action, ipAddress: null, userAgent: null, createdAt: at };
 		await prisma.impersonationAuditLog.upsert({ where: { id }, create: { id, ...row }, update: {} });
 	}

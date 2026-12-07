@@ -21,6 +21,16 @@ export interface GeneratedStylesheet {
 	readonly contents: string | Uint8Array;
 }
 
+/**
+ * Every generated file from the token source: the palette, web and mobile stylesheets, the favicons (SVG, ICO, Apple
+ * touch icon per variant), the mobile app and splash icons, and the launch colours. Throws when the source does not
+ * parse, a theme lacks a variable, or a block declares one twice.
+ *
+ * **How to use:** `for (const file of generateTokenStylesheets(TOKENS)) await writeFile(…file.fileName, file.contents)`.
+ * **Where to use:** `scripts/generate.ts` (writes) and the staleness test (compares); nothing else.
+ * **Design:** pure Facade over the renderers — validates once at the boundary (Zod), writes nothing (SRP; I/O stays
+ * in the script), so the same source always gives the same bytes.
+ */
 export function generateTokenStylesheets(input: TokenSource): readonly GeneratedStylesheet[] {
 	const source = TokenSourceSchema.parse(input);
 	return [

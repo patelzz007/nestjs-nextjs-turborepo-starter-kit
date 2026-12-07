@@ -44,8 +44,7 @@ import { PlatformOperation } from "../../../../platform/presentation/http/securi
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CreateLocationAsAdminCommand } from "../../application/commands/create-location-as-admin/create-location-as-admin.command";
 import { DecideKybCommand } from "../../application/commands/decide-kyb/decide-kyb.command";
 import {

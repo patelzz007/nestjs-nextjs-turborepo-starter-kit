@@ -1,6 +1,6 @@
 import type { CustomerTier, EpochMs, RewardRedemptionMethodSchema, SaleCurrency } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import {
 	CheckoutIdempotencyKeyReusedError,
 	DuplicateRewardCodeError,

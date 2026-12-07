@@ -4,21 +4,19 @@ import { LIST_SLOT_INDEX } from "@workspace/shared";
 import type { JsonValue, KafkaTopic, PlatformEventMessage } from "@workspace/shared";
 
 import {
-	OUTBOX_DISPATCH_LIMITS,
-	OUTBOX_RETRY_POLICY,
-	OutboxDispatcher,
 	OutboxPublisherUnavailableError,
 	computeOutboxRetryDelayMs,
-	prepareOutboxRow,
 	type ClaimedOutboxRow,
 	type OutboxBacklog,
 	type OutboxClock,
 	type OutboxDispatchStore,
 	type OutboxLogEntry,
 	type OutboxLogSink,
-	type OutboxPublisher,
 	type OutboxRetryPolicy,
-} from "../outbox-dispatcher";
+} from "@kit/outbox";
+
+import { OUTBOX_DISPATCH_LIMITS, OUTBOX_RETRY_POLICY, PlatformEventDispatcher, prepareOutboxRow, type PlatformOutboxPublisher } from "../outbox-dispatcher";
+import type { ApiOutboxRoute } from "../outbox-routes";
 
 const START_MS = 1_790_812_800_000;
 const NO_JITTER = (): number => 0.5;
@@ -39,7 +37,7 @@ interface StoredRow {
 }
 
 /** In-memory outbox table with the same claim/lease semantics as `OutboxDispatchRepository`. */
-class InMemoryOutboxStore implements OutboxDispatchStore {
+class InMemoryOutboxStore implements OutboxDispatchStore<ApiOutboxRoute> {
 	public readonly rows: StoredRow[] = [];
 	public failNextMarkPublished = false;
 	/** The id batches `markPublished` received, one entry per call. */
@@ -120,7 +118,7 @@ class InMemoryOutboxStore implements OutboxDispatchStore {
 	}
 }
 
-class RecordingPublisher implements OutboxPublisher {
+class RecordingPublisher implements PlatformOutboxPublisher {
 	public readonly published: { readonly topic: KafkaTopic; readonly message: PlatformEventMessage; readonly partitionKey: string | null }[] = [];
 	public failuresRemaining = 0;
 	/** Broker not connected: nothing is sent (KafkaProducerNotConnectedError upstream). */
@@ -192,14 +190,14 @@ describe("OutboxDispatcher", () => {
 	let publisher: RecordingPublisher;
 	let clock: ManualClock;
 	let logger: CapturingLogger;
-	let dispatcher: OutboxDispatcher;
+	let dispatcher: PlatformEventDispatcher;
 
 	beforeEach(() => {
 		store = new InMemoryOutboxStore();
 		publisher = new RecordingPublisher();
 		clock = new ManualClock();
 		logger = new CapturingLogger();
-		dispatcher = new OutboxDispatcher(store, publisher, clock, logger, OUTBOX_RETRY_POLICY, OUTBOX_DISPATCH_LIMITS, NO_JITTER);
+		dispatcher = new PlatformEventDispatcher(store, publisher, clock, logger, OUTBOX_RETRY_POLICY, OUTBOX_DISPATCH_LIMITS, NO_JITTER);
 	});
 
 	it("publishes due rows in creation order with the row id as the stable eventId, then marks them published", async () => {

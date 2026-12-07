@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY, type MerchantTerminalSummary } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../../platform/application/ports/authorization.port";
 import { MERCHANT_ACCESS } from "../../../../tenancy/public-api";
 import { actingInTenant } from "../../acting-member";

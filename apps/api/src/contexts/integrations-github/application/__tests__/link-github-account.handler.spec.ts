@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AppError } from "../../../../platform/application/errors/app-error";
+import { AppError } from "@kit/core";
 import { LinkGithubAccountCommand } from "../commands/link-github-account/link-github-account.command";
 import { LinkGithubAccountHandler } from "../commands/link-github-account/link-github-account.handler";
 import { UnlinkGithubAccountCommand } from "../commands/unlink-github-account/unlink-github-account.command";

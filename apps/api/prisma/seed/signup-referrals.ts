@@ -1,4 +1,5 @@
 import type { User } from "@prisma/client";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 import { DAY_MS, SIGNUP_REFERRAL_CODE_TTL_MS } from "@workspace/shared";
 
 import { issueSignupReferralCode } from "../../src/contexts/referrals/infrastructure/persistence/signup-referral-code.issuer";
@@ -8,7 +9,7 @@ import { seedInboxNotification } from "./inbox-notifications";
 import { seedLog } from "./seed-log";
 
 /** The demo referrer: a consumer account whose Referrals screen shows every state. */
-const DEMO_REFERRER_EMAIL = "alice.johnson@example.com";
+const DEMO_REFERRER_EMAIL = DEMO_CUSTOMERS.alice.email;
 
 /** Days ago the demo referrer's retired code expired. */
 const RETIRED_CODE_EXPIRED_DAYS_AGO = 10;

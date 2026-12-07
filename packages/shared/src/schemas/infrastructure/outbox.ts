@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { JsonObjectSchema } from "../runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
 import { KafkaTopicSchema } from "./kafka";
 import { EmailSendJobSchema } from "./queue";
 

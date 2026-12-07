@@ -2,11 +2,13 @@
 // Part of the API environment contract; `../api-config.schema.ts` is its public entry.
 
 import { DeploymentEnvironmentSchema, type NodeEnv, NodeEnvSchema, TenantIdSchema } from "@workspace/shared";
-import { toKafkaSecurityOptions } from "@workspace/messaging/kafka";
+import { toKafkaSecurityOptions } from "@kit/messaging/kafka";
 
 import { resolveApiPublicUrl } from "../api-public-url";
 import type { StorageProviderSetting } from "../api-env.fields";
 import {
+	DEFAULT_MOBILE_SCHEME,
+	EXPO_GO_SCHEME,
 	DEFAULT_SMS_ALLOWED_COUNTRIES,
 	DEFAULT_STORAGE_DOWNLOAD_TTL_SECONDS,
 	hostTimeZone,
@@ -29,6 +31,8 @@ import {
 	resolveRedisNamespace,
 	resolveStorageProvider,
 } from "./api-config.derivations";
+import type { SocialSignInClientOptions } from "@kit/social-sign-in";
+
 import type { ApiConfig, PaymentsConfig, TenancyConfig } from "./api-config.types";
 import type { ApiEnv } from "./api-env.input";
 
@@ -104,6 +108,10 @@ export function toApiConfig(env: ApiEnv): ApiConfig {
 					? null
 					: { packageName: env.WEBAUTHN_ANDROID_PACKAGE_NAME, certFingerprints: env.WEBAUTHN_ANDROID_CERT_FINGERPRINTS },
 			appleAppIds: env.WEBAUTHN_APPLE_APP_IDS ?? [],
+		},
+		socialSignIn: {
+			providers: socialProvidersOf(env),
+			mobileReturnSchemes: env.SOCIAL_SIGN_IN_MOBILE_SCHEMES ?? (isProduction ? [DEFAULT_MOBILE_SCHEME] : [DEFAULT_MOBILE_SCHEME, EXPO_GO_SCHEME]),
 		},
 		mfa: {
 			encryptionKeys: env.MFA_ENCRYPTION_KEYS,
@@ -248,6 +256,24 @@ export function toApiConfig(env: ApiEnv): ApiConfig {
 	};
 }
 
+/** Each sign-in provider is configured when all of its settings are set (the rules refuse a half-configured one). */
+export function socialProvidersOf(env: ApiEnv): SocialSignInClientOptions {
+	const { SOCIAL_GOOGLE_CLIENT_ID: googleId, SOCIAL_GOOGLE_CLIENT_SECRET: googleSecret } = env;
+	const { SOCIAL_APPLE_CLIENT_ID: appleId, SOCIAL_APPLE_TEAM_ID: teamId, SOCIAL_APPLE_KEY_ID: keyId, SOCIAL_APPLE_PRIVATE_KEY: privateKey } = env;
+	const { SOCIAL_MICROSOFT_CLIENT_ID: microsoftId, SOCIAL_MICROSOFT_CLIENT_SECRET: microsoftSecret } = env;
+	const { SOCIAL_GITHUB_CLIENT_ID: githubId, SOCIAL_GITHUB_CLIENT_SECRET: githubSecret } = env;
+	const { SOCIAL_FACEBOOK_APP_ID: appId, SOCIAL_FACEBOOK_APP_SECRET: appSecret } = env;
+	return {
+		google:
+			googleId !== undefined && googleSecret !== undefined ? { clientId: googleId, clientSecret: googleSecret, hostedDomain: env.SOCIAL_GOOGLE_HOSTED_DOMAIN } : undefined,
+		apple: appleId !== undefined && teamId !== undefined && keyId !== undefined && privateKey !== undefined ? { clientId: appleId, teamId, keyId, privateKey } : undefined,
+		microsoft:
+			microsoftId !== undefined && microsoftSecret !== undefined ? { clientId: microsoftId, clientSecret: microsoftSecret, tenant: env.SOCIAL_MICROSOFT_TENANT } : undefined,
+		github: githubId !== undefined && githubSecret !== undefined ? { clientId: githubId, clientSecret: githubSecret } : undefined,
+		facebook: appId !== undefined && appSecret !== undefined ? { appId, appSecret } : undefined,
+	};
+}
+
 /** Each gateway is configured when all of its settings are set (the rules refuse a half-configured one). */
 function resolvePaymentsConfig(env: ApiEnv, isProduction: boolean): PaymentsConfig {
 	const { BILLPLZ_API_KEY: apiKey, BILLPLZ_COLLECTION_ID: collectionId, BILLPLZ_X_SIGNATURE_KEY: xSignatureKey } = env;
@@ -258,6 +284,10 @@ function resolvePaymentsConfig(env: ApiEnv, isProduction: boolean): PaymentsConf
 				? { apiKey, collectionId, xSignatureKey, sandbox: env.BILLPLZ_SANDBOX ?? !isProduction }
 				: null,
 		chip: secretKey !== undefined && brandId !== undefined && publicKey !== undefined ? { secretKey, brandId, publicKeyPem: publicKey.replaceAll("\\n", "\n") } : null,
+		hitpay:
+			env.HITPAY_API_KEY !== undefined && env.HITPAY_SALT !== undefined
+				? { apiKey: env.HITPAY_API_KEY, salt: env.HITPAY_SALT, sandbox: env.HITPAY_SANDBOX ?? !isProduction }
+				: null,
 		fakeSecret: isProduction ? null : (env.PAYMENTS_FAKE_SECRET ?? null),
 	};
 }

@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { PosTerminalIdSchema, type PosPairedTerminal } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { TenantNotActiveError, PairingCodeInvalidError } from "../../../domain/errors/pos.errors";
 import type { PosScope } from "../../pos-scope";

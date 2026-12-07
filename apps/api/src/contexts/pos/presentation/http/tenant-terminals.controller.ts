@@ -35,8 +35,7 @@ import { SkipAuthThrottle } from "../../../../platform/presentation/http/securit
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { ChangePosSettingsCommand } from "../../application/commands/change-pos-settings/change-pos-settings.command";
 import { IssuePairingCodeCommand } from "../../application/commands/issue-pairing-code/issue-pairing-code.command";
 import { PairTerminalCommand } from "../../application/commands/pair-terminal/pair-terminal.command";

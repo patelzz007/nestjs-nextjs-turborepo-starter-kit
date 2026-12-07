@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 
 import { CommandBus } from "@nestjs/cqrs";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -20,7 +21,7 @@ import { getApiConfig } from "../src/config/api-config";
 import { ClaimRewardCommand } from "../src/contexts/claims/application/commands/claim-reward/claim-reward.command";
 import { createClaimsTransactionalPorts } from "../src/contexts/claims/public-api";
 import { ActorContextSchema } from "../src/platform/application/actor-context";
-import { TransactionalEventCollector } from "../src/platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { RewardCodeHasher } from "../src/platform/infrastructure/crypto/reward-code-hasher";
 import {
 	createE2eApp,
@@ -113,8 +114,8 @@ describe("Consumer claims (e2e)", () => {
 			}),
 		);
 		// Fixture: both customers have full sessions, and Alice has a verified phone (a fresh seed gives her none).
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		await markSeedUserEmailVerified(pool, "bob.smith@example.com");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.bob.email);
 		aliceStoredPhone = StoredPhoneSchema.parse(
 			(await pool.query(`SELECT phone, "phoneVerifiedAt"::text AS "phoneVerifiedAt" FROM public."User" WHERE email = 'alice.johnson@example.com'`)).rows.at(0),
 		);
@@ -123,8 +124,8 @@ describe("Consumer claims (e2e)", () => {
 			alicePhone,
 			Date.now(),
 		]);
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
-		bob = await login(app, "bob.smith@example.com", "Bob@123");
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
+		bob = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 	});
 
 	afterAll(async () => {

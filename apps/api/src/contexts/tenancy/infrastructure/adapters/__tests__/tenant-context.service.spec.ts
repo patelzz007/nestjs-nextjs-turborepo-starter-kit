@@ -2,7 +2,7 @@ import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DependencyUnavailableError } from "../../../../../platform/application/errors/app-error";
+import { DependencyUnavailableError } from "@kit/core";
 import { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
 import { mapMembershipLocationScope } from "../../persistence/tenant-membership.mapper";
 import { TenantContextService } from "../tenant-context.service";

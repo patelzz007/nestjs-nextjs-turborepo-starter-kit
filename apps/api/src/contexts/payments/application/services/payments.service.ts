@@ -17,15 +17,16 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { ConflictError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { type Clock, ConflictError, NotFoundError, ValidationError } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../platform/application/ports/authorization.port";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { PaymentIntent } from "../../domain/aggregates/payment-intent.aggregate";
 import { PaymentStatusChanged } from "../../domain/events/payment.events";
 import type { PaymentEventEffect, PaymentEventSource } from "../../domain/repositories/payment-intent.repository";
 import type { PaymentsScope } from "../payments-scope";
-import type { CheckoutSession, PaymentProviderPort, ProviderCallback, ProviderPaymentUpdate } from "../ports/payment-provider.port";
+import type { CheckoutSession, GatewayCallback, GatewayPaymentUpdate, PaymentGatewayPort } from "@kit/payment-gateway";
+
+import { paymentStatusOf } from "./gateway-payment-status";
 import type { PaymentIdsPort } from "../ports/payment-ids.port";
 import type { PaymentProvidersPort } from "../ports/payment-providers.port";
 import { PAYMENT_CALLBACK_OPERATION, PAYMENT_CREATE_OPERATION, PAYMENT_RECONCILE_OPERATION, PAYMENT_REFUND_OPERATION } from "../payments.tokens";
@@ -207,8 +208,13 @@ export class PaymentsService {
 	 * a callback for a payment this platform doesn't know, or whose amount differs from the payment's, changes
 	 * nothing either (the second is logged as an error: it would be a tampered or mismatched payment).
 	 */
-	public async applyCallback(actor: ActorContext, providerName: PaymentProviderName, callback: ProviderCallback): Promise<"applied" | "rejected"> {
+	public async applyCallback(actor: ActorContext, providerName: PaymentProviderName, callback: GatewayCallback): Promise<"applied" | "ignored" | "rejected"> {
 		const provider = this.deps.providers.get(providerName);
+		// A genuine event that is not about a payment (a HitPay payout, transfer, invoice…) is acknowledged and
+		// recorded, never refused: a refusal would make the gateway retry it for nothing.
+		if (provider !== null && provider.verifyCallback(callback) && !provider.concernsPayment(callback)) {
+			return "ignored";
+		}
 		const update = provider === null ? null : await provider.readCallback(callback);
 		if (update === null) {
 			return "rejected";
@@ -252,9 +258,10 @@ export class PaymentsService {
 		operation: typeof PAYMENT_CALLBACK_OPERATION,
 		actor: ActorContext,
 		providerName: PaymentProviderName,
-		update: ProviderPaymentUpdate,
+		update: GatewayPaymentUpdate,
 		source: PaymentEventSource,
 	): Promise<PaymentEventEffect | "UNKNOWN"> {
+		const status = paymentStatusOf(update.status);
 		return this.deps.uow.runSystemOperation(operation, actor, async (scope: PaymentsScope): Promise<PaymentEventEffect | "UNKNOWN"> => {
 			const intent = await scope.payments.findByProviderPaymentId(providerName, update.providerPaymentId);
 			if (intent === null) {
@@ -262,16 +269,16 @@ export class PaymentsService {
 				return "UNKNOWN";
 			}
 			const now = this.deps.clock.now();
-			const amountMismatch = update.status === "PAID" && update.amountMinor !== null && update.amountMinor !== intent.snapshot.amountMinor;
+			const amountMismatch = status === "PAID" && update.amountMinor !== null && update.amountMinor !== intent.snapshot.amountMinor;
 			if (amountMismatch) {
 				this.logger.error({ event: "payments.callback.amount_mismatch", paymentId: intent.snapshot.id, expected: intent.snapshot.amountMinor, reported: update.amountMinor });
 			}
-			const effect: PaymentEventEffect = amountMismatch ? "IGNORED" : effectOf(intent.applyProviderStatus(update.status, now));
+			const effect: PaymentEventEffect = amountMismatch ? "IGNORED" : effectOf(intent.applyProviderStatus(status, now));
 			if (effect === "APPLIED") {
 				await scope.payments.update(intent, systemActorIdOf(source));
 				collectSettledPayment(scope, intent, now);
 			}
-			await this.appendEvent(scope, intent, source, update.providerStatus, effect, update.amountMinor, now, systemActorIdOf(source), update.status);
+			await this.appendEvent(scope, intent, source, update.providerStatus, effect, update.amountMinor, now, systemActorIdOf(source), status);
 			return effect;
 		});
 	}
@@ -331,7 +338,7 @@ export class PaymentsService {
 		return intent;
 	}
 
-	private requireProvider(name: PaymentProviderName): PaymentProviderPort {
+	private requireProvider(name: PaymentProviderName): PaymentGatewayPort {
 		const provider = this.deps.providers.get(name);
 		if (provider === null) {
 			throw new ValidationError({ message: "This payment gateway isn't set up on this platform.", details: { provider: name } });

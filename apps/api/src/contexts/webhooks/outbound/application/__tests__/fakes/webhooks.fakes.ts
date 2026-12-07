@@ -1,15 +1,15 @@
 import { epochMs, JsonObjectSchema, type JsonObject, WEBHOOK_API_VERSION, type EpochMs, type WebhookDeliveryStatus, type WebhookEventType } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { MerchantAccessGrant, MerchantAccessPort, MerchantAccessRequest } from "../../../../../../platform/application/ports/authorization.port";
 import type { SystemOperationName } from "../../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../../platform/application/unit-of-work.port";
 import type { NotifyRequest, NotifyResult, NotifyTransactionalPort } from "../../../../../notifications/public-api";
 import type { RedeemedRewardFacts, RewardOfferFacts, RewardRedemptionFacts, RewardRedemptionFactsPort } from "../../../../../rewards/public-api";
 import type { ReviewNoticeFacts, ReviewNoticeFactsPort } from "../../../../../tenancy/public-api";
-import { WebhookEndpoint, type WebhookEndpointState } from "../../../domain/aggregates/webhook-endpoint.aggregate";
+import { registerWebhookEndpoint, restoreWebhookEndpoint, type WebhookEndpoint, type WebhookEndpointState } from "../../../domain/aggregates/webhook-endpoint.aggregate";
 import type { DeliveryTransition } from "../../../domain/policies/delivery-retry.policy";
 import type {
 	DeliveryAttemptRecord,
@@ -172,12 +172,12 @@ export class InMemoryWebhooksStore implements WebhookEndpointRepository, Webhook
 
 	public findLive(tenantId: string, endpointId: string): Promise<WebhookEndpoint | null> {
 		const row = this.endpointRows.get(endpointId);
-		return Promise.resolve(row === undefined || row.tenantId !== tenantId || row.isDeleted ? null : WebhookEndpoint.restore(row));
+		return Promise.resolve(row === undefined || row.tenantId !== tenantId || row.isDeleted ? null : restoreWebhookEndpoint(row));
 	}
 
 	public findById(id: string): Promise<WebhookEndpoint | null> {
 		const row = this.endpointRows.get(id);
-		return Promise.resolve(row === undefined ? null : WebhookEndpoint.restore(row));
+		return Promise.resolve(row === undefined ? null : restoreWebhookEndpoint(row));
 	}
 
 	public save(endpoint: WebhookEndpoint): Promise<boolean> {
@@ -427,7 +427,7 @@ export class InMemoryWebhooksUnitOfWork implements UnitOfWork<WebhooksScope> {
 
 /** Registers an active endpoint of `TENANT_ID` subscribed to `eventTypes`. */
 export function seedEndpoint(store: InMemoryWebhooksStore, secrets: FakeWebhookSecrets, id: string, overrides: Partial<WebhookEndpointState> = {}): WebhookEndpointState {
-	const endpoint = WebhookEndpoint.register(
+	const endpoint = registerWebhookEndpoint(
 		{
 			id,
 			tenantId: TENANT_ID,

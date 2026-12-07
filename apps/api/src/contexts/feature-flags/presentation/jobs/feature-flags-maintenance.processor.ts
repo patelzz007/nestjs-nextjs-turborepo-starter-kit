@@ -1,6 +1,6 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Inject, Injectable } from "@nestjs/common";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { FeatureFlagsMaintenanceJobSchema, QUEUE_NAMES } from "@workspace/shared";
 import type { Job } from "bullmq";
 

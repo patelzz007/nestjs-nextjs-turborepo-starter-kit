@@ -1,7 +1,8 @@
+import type { InboxDeadLetterReason } from "@prisma/client";
 import { DAY_MS } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { sha256BytesHex } from "./helpers";
 
 /**
@@ -12,7 +13,7 @@ import { sha256BytesHex } from "./helpers";
  * and the `analytics-warehouse` consumer id its RLS policies are scoped to.
  */
 
-/** ANALYTICS_CONSUMER_ID in packages/messaging/src/inbox/message-handler.ts. */
+/** ANALYTICS_CONSUMER_ID in packages/analytics-inbox/src/message-handler.ts. */
 export const DEAD_LETTER_SEED_CONSUMER = "analytics-warehouse";
 
 const SEED_TOPIC = "platform.rewards";
@@ -24,7 +25,7 @@ export interface DeadLetterSeedRow {
 	readonly partition: number;
 	readonly offset: string;
 	readonly eventId: string | null;
-	readonly reason: "MALFORMED_JSON" | "RETRIES_EXHAUSTED";
+	readonly reason: InboxDeadLetterReason;
 	readonly error: string;
 	readonly attempts: number;
 	readonly rawValue: Uint8Array<ArrayBuffer>;
@@ -45,7 +46,8 @@ interface DeadLetterSeedSpec {
 	readonly daysAgo: number;
 }
 
-const RETRIED_EVENT_ID = deterministicUuid("dead-letter-seed-event", "retries-exhausted");
+const RETRIED_EVENT_ID = uuid.uuidFor("dead-letter-seed-event", "retries-exhausted");
+const PERMANENT_FAILURE_EVENT_ID = uuid.uuidFor("dead-letter-seed-event", "permanent-processing-error");
 
 const SPECS: readonly DeadLetterSeedSpec[] = [
 	{
@@ -74,6 +76,36 @@ const SPECS: readonly DeadLetterSeedSpec[] = [
 		}),
 		daysAgo: 1,
 	},
+	// A tombstone (null value) on the topic: nothing to parse.
+	{ key: "empty-message", offset: "9000000003", eventId: null, reason: "EMPTY_MESSAGE", error: "Message has no value", attempts: 1, value: "", daysAgo: 3 },
+	// JSON, but not an event envelope (no eventId / type).
+	{
+		key: "schema-violation",
+		offset: "9000000004",
+		eventId: null,
+		reason: "SCHEMA_VIOLATION",
+		error: 'Invalid envelope: "eventId" is required; "type" is required',
+		attempts: 1,
+		value: JSON.stringify({ hello: "world" }),
+		daysAgo: 4,
+	},
+	// A valid event the projection can never apply: retrying cannot help, so it is parked at once.
+	{
+		key: "permanent-processing-error",
+		offset: "9000000005",
+		eventId: PERMANENT_FAILURE_EVENT_ID,
+		reason: "PERMANENT_PROCESSING_ERROR",
+		error: 'insert or update on table "AnalyticsEvent" violates check constraint "AnalyticsEvent_occurredAt_check"',
+		attempts: 1,
+		value: JSON.stringify({
+			eventId: PERMANENT_FAILURE_EVENT_ID,
+			type: "reward.platform",
+			correlationId: "seed-dead-letter-permanent",
+			occurredAt: -1,
+			payload: { event: "reward.auto_published", actorUserId: null, tenantId: null, metadata: {} },
+		}),
+		daysAgo: 5,
+	},
 ];
 
 /** Pure, deterministic rows (except `receivedAt`, relative to `nowMs` so retention keeps them). */
@@ -81,7 +113,7 @@ export function buildDeadLetterSeedRows(nowMs: number): readonly DeadLetterSeedR
 	return SPECS.map((spec: DeadLetterSeedSpec): DeadLetterSeedRow => {
 		const bytes = Buffer.from(spec.value, "utf8");
 		return {
-			id: deterministicUuid("inbox-dead-letter", spec.key),
+			id: uuid.uuidFor("inbox-dead-letter", spec.key),
 			consumer: DEAD_LETTER_SEED_CONSUMER,
 			topic: SEED_TOPIC,
 			partition: 0,

@@ -23,6 +23,11 @@ export interface ApiReferenceInputs {
 const COVER_FOLDER = "/images/covers/technical/api-reference";
 const INDEX_PAGE = "README";
 
+/**
+ * The cover image path of one generated page.
+ *
+ * **Design:** one naming rule for every page's cover (DRY).
+ */
 function coverImageOf(pageFile: string): string {
 	return `${COVER_FOLDER}/${pageFile}.webp`;
 }
@@ -56,7 +61,13 @@ const TEXT_BODY_SCHEMA = z.string();
 /** Separates a policy name from its explanation in an access description. */
 const POLICY_DESCRIPTION_SEPARATOR = " — ";
 
-/** Same anchor rules as GitHub and the docs link checker (`scripts/check-links.ts`). */
+/**
+ * Same anchor rules as GitHub and the docs link checker (`scripts/check-links.ts`).
+ *
+ * **How to use:** `` `#${headingAnchor(endpointHeading(endpoint))}` ``.
+ * **Where to use:** links to an endpoint's heading (index page, endpoint index).
+ * **Design:** one anchor rule shared with the link checker, so generated links never break.
+ */
 export function headingAnchor(text: string): string {
 	return text
 		.toLowerCase()
@@ -65,15 +76,31 @@ export function headingAnchor(text: string): string {
 		.replace(/^-+|-+$/g, "");
 }
 
+/**
+ * An endpoint's heading text: `GET /api/v1/…`.
+ *
+ * **How to use:** `endpointHeading(endpoint)`.
+ * **Where to use:** the endpoint's `###` heading and every link to it.
+ * **Design:** one heading format (DRY between the heading and its anchors).
+ */
 export function endpointHeading(endpoint: Endpoint): string {
 	return `${endpoint.method.toUpperCase()} ${endpoint.path}`;
 }
 
-/** Escapes text for a Markdown table cell. */
+/**
+ * Escapes text for a Markdown table cell.
+ *
+ * **Design:** pure helper (pipes escaped, newlines folded).
+ */
 function cell(text: string): string {
 	return text.replace(/\|/g, "\\|").replace(/\n+/g, " ").trim();
 }
 
+/**
+ * Inline code, with backticks inside replaced so the span cannot break.
+ *
+ * **Design:** pure helper.
+ */
 function code(text: string): string {
 	return `\`${text.replace(/`/g, "'")}\``;
 }
@@ -82,7 +109,13 @@ function code(text: string): string {
 export const API_REFERENCE_FIRST_PUBLISHED = 1791072000000;
 const API_REFERENCE_CATEGORY = "API reference";
 
-/** A generated page is published with the reference, and updated and edited whenever the samples are captured. */
+/**
+ * A generated page's front matter and do-not-edit notice: published with the reference, updated and edited whenever
+ * the samples are captured.
+ *
+ * **Design:** deterministic (dates come from the inputs, never the clock), so re-rendering unchanged inputs is a
+ * no-op diff.
+ */
 function frontmatter(title: string, description: string, capturedAt: number, order: number, pageFile: string): string {
 	return [
 		"---",
@@ -103,6 +136,11 @@ function frontmatter(title: string, description: string, capturedAt: number, ord
 	].join("\n");
 }
 
+/**
+ * A schema's rows as a Markdown table (or "No fields.").
+ *
+ * **Design:** pure formatter.
+ */
 function fieldTable(rows: readonly FieldRow[]): string {
 	if (rows.length === 0) return "_No fields._\n";
 	const lines = ["| Field | Type | Required | Notes |", "| --- | --- | --- | --- |"];
@@ -112,6 +150,11 @@ function fieldTable(rows: readonly FieldRow[]): string {
 	return `${lines.join("\n")}\n`;
 }
 
+/**
+ * An operation's parameters as a Markdown table (name, location, type, required, notes).
+ *
+ * **Design:** pure formatter; types resolved through the shared schema registry.
+ */
 function parameterTable(parameters: readonly Parameter[], registry: SchemaRegistry): string {
 	const lines = ["| Name | In | Type | Required | Notes |", "| --- | --- | --- | --- | --- |"];
 	for (const parameter of parameters) {
@@ -122,7 +165,14 @@ function parameterTable(parameters: readonly Parameter[], registry: SchemaRegist
 	return `${lines.join("\n")}\n`;
 }
 
-/** Who may call the endpoint, as bullet points. */
+/**
+ * Who may call the endpoint, as bullet points: the authentication, any role, permission or policy, tenant
+ * membership, and extra requirements.
+ *
+ * **How to use:** `accessLines(endpoint, access.get(operationId)).map((line) => `- ${line}`)`.
+ * **Where to use:** each endpoint's section; tests.
+ * **Design:** derived from the extracted decorators (the code is the source of truth).
+ */
 export function accessLines(endpoint: Endpoint, access: EndpointAccess | undefined): readonly string[] {
 	if (access === undefined) return ["Not found in the controller sources — check the controller decorators."];
 	const lines: string[] = [];
@@ -156,6 +206,11 @@ export function accessLines(endpoint: Endpoint, access: EndpointAccess | undefin
 	return lines;
 }
 
+/**
+ * What else a caller must know: rate limits, idempotency, a system-operation bypass, the CSRF header.
+ *
+ * **Design:** derived from the extracted decorators.
+ */
 function behaviourLines(access: EndpointAccess | undefined, method: string): readonly string[] {
 	if (access === undefined) return [];
 	const lines: string[] = [];
@@ -169,7 +224,12 @@ function behaviourLines(access: EndpointAccess | undefined, method: string): rea
 	return lines;
 }
 
-/** Status + description of each declared error response, plus codes quoted in the description. */
+/**
+ * Status + description of each declared error response, plus codes quoted in the description, plus the errors every
+ * endpoint of its kind can answer (validation, session, key, permission, rate limit).
+ *
+ * **Design:** declared errors first, implied ones after — derived, never hand-listed per endpoint.
+ */
 function errorRows(endpoint: Endpoint, access: EndpointAccess | undefined): readonly string[] {
 	const rows: string[] = [];
 	for (const [status, response] of Object.entries(endpoint.operation.responses)) {
@@ -203,12 +263,21 @@ interface SuccessResponse {
 	readonly mediaTypes: readonly string[];
 }
 
-/** The tag an operation is filed under on its page: its first OpenAPI tag (see {@link pageForTags}). */
+/**
+ * The tag an operation is filed under on its page: its first OpenAPI tag (see {@link pageForTags}).
+ *
+ * **Design:** same "first tag" rule as the page placement (consistent grouping).
+ */
 function pageTagOf(endpoint: Endpoint): string | undefined {
 	const [tag] = endpoint.operation.tags;
 	return tag;
 }
 
+/**
+ * The first 2xx response of an operation, with its media types and (first) schema.
+ *
+ * **Design:** pure query over the operation.
+ */
 function successResponse(endpoint: Endpoint): SuccessResponse | undefined {
 	const entry = Object.entries(endpoint.operation.responses).find(([status]) => SUCCESS_STATUS.test(status));
 	if (entry === undefined) return undefined;
@@ -219,7 +288,11 @@ function successResponse(endpoint: Endpoint): SuccessResponse | undefined {
 	return { status, description: response.description, schema, mediaType, mediaTypes };
 }
 
-/** Rows of the `data` part of a `{ success, data, meta }` envelope (and any list `meta` beyond the envelope's own). */
+/**
+ * Rows of the `data` part of a `{ success, data, meta }` envelope (and any list `meta` beyond the envelope's own).
+ *
+ * **Design:** documents the payload, not the envelope (described once on the index page).
+ */
 function responseRows(schema: JsonSchema, registry: SchemaRegistry): readonly FieldRow[] {
 	const resolved = resolveSchema(schema, registry);
 	const properties = resolved.properties;
@@ -243,6 +316,11 @@ function responseRows(schema: JsonSchema, registry: SchemaRegistry): readonly Fi
 	return rows;
 }
 
+/**
+ * A captured request as an HTTP message (request line, headers, body).
+ *
+ * **Design:** pure formatter.
+ */
 function sampleRequest(sample: CapturedSample): string {
 	const query = sample.request.query === undefined ? "" : `?${new URLSearchParams(sample.request.query).toString()}`;
 	const lines = [`${sample.request.method} ${sample.request.path}${query}`];
@@ -256,6 +334,11 @@ function sampleRequest(sample: CapturedSample): string {
 	return lines.join("\n");
 }
 
+/**
+ * An endpoint's captured example (request and response), or a callout saying why there is none.
+ *
+ * **Design:** a missing sample is visible on the page (never silently absent).
+ */
 function renderSample(endpoint: Endpoint, inputs: ApiReferenceInputs): string {
 	const sample = inputs.samples.samples[endpoint.operation.operationId];
 	if (sample === undefined) {
@@ -281,6 +364,10 @@ function renderSample(endpoint: Endpoint, inputs: ApiReferenceInputs): string {
  * What an endpoint accepts and returns. JSON unless the operation says
  * otherwise: the API reads and writes `application/json` everywhere (errors
  * included), so only a file upload or download names another type.
+ *
+ * **How to use:** `` `- ${contentTypeLine(endpoint)}` ``.
+ * **Where to use:** each endpoint's section; tests.
+ * **Design:** derived from the OpenAPI document (JSON as the stated default).
  */
 export function contentTypeLine(endpoint: Endpoint): string {
 	const requestTypes = Object.keys(endpoint.operation.requestBody?.content ?? {});
@@ -290,6 +377,12 @@ export function contentTypeLine(endpoint: Endpoint): string {
 	return `Content type: ${accepts}; returns ${returns} (errors are always ${code(JSON_MEDIA_TYPE)})`;
 }
 
+/**
+ * One endpoint's section: heading, summary, access and behaviour bullets, parameters, request body, response,
+ * errors, example.
+ *
+ * **Design:** a Composite of the small renderers above (each SRP).
+ */
 function renderEndpoint(endpoint: Endpoint, inputs: ApiReferenceInputs): string {
 	const registry: SchemaRegistry = inputs.document.components.schemas;
 	const { operation } = endpoint;
@@ -333,6 +426,12 @@ function renderEndpoint(endpoint: Endpoint, inputs: ApiReferenceInputs): string 
 	return parts.join("\n");
 }
 
+/**
+ * Every endpoint grouped by its page (pages in `REFERENCE_PAGES` order); throws for an endpoint no page takes,
+ * naming the file to change.
+ *
+ * **Design:** fail generation rather than drop an endpoint from the reference.
+ */
 function endpointsByPage(inputs: ApiReferenceInputs): ReadonlyMap<ReferencePage, readonly Endpoint[]> {
 	const byPage = new Map<ReferencePage, Endpoint[]>(REFERENCE_PAGES.map((page) => [page, []]));
 	for (const endpoint of listEndpoints(inputs.document)) {
@@ -347,6 +446,11 @@ function endpointsByPage(inputs: ApiReferenceInputs): ReadonlyMap<ReferencePage,
 	return byPage;
 }
 
+/**
+ * One reference page: front matter, intro and guide link, then each tag's endpoints.
+ *
+ * **Design:** pure renderer; blank-line runs collapsed for stable output.
+ */
 function renderPage(page: ReferencePage, endpoints: readonly Endpoint[], inputs: ApiReferenceInputs, order: number): string {
 	const parts = [frontmatter(`API reference — ${page.title}`, page.description, inputs.samples.capturedAt, order, page.slug), `# API reference — ${page.title}`, ""];
 	parts.push(
@@ -367,6 +471,11 @@ function renderPage(page: ReferencePage, endpoints: readonly Endpoint[], inputs:
 		.trimEnd()}\n`;
 }
 
+/**
+ * The reference's index page: totals, conventions, the page table, and every endpoint linked to its heading.
+ *
+ * **Design:** pure renderer; counts derived from the inputs.
+ */
 function renderIndex(byPage: ReadonlyMap<ReferencePage, readonly Endpoint[]>, inputs: ApiReferenceInputs): string {
 	const total = [...byPage.values()].reduce((sum, endpoints) => sum + endpoints.length, 0);
 	const captured = Object.values(inputs.samples.samples).filter((sample) => isCapturedSample(sample)).length;
@@ -405,7 +514,13 @@ function renderIndex(byPage: ReadonlyMap<ReferencePage, readonly Endpoint[]>, in
 	return `${parts.join("\n")}\n`;
 }
 
-/** Every generated file: `README.md` (index) plus one page per {@link REFERENCE_PAGES} entry. */
+/**
+ * Every generated file: `README.md` (index) plus one page per {@link REFERENCE_PAGES} entry.
+ *
+ * **How to use:** `for (const [name, markdown] of renderApiReference(inputs)) await writeFile(…, markdown)`.
+ * **Where to use:** `pnpm tools docs:api` (writes) and the artifact test (compares).
+ * **Design:** pure Facade over the page renderers — inputs in, files out, no I/O.
+ */
 export function renderApiReference(inputs: ApiReferenceInputs): ReadonlyMap<string, string> {
 	const byPage = endpointsByPage(inputs);
 	const files = new Map<string, string>([["README.md", renderIndex(byPage, inputs)]]);

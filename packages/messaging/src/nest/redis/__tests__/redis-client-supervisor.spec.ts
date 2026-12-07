@@ -11,7 +11,7 @@ class FakeClient extends EventEmitter implements SupervisedRedisClient {
 	public status = "ready";
 	public quitCalls = 0;
 
-	public constructor(private readonly onQuit: () => void = (): void => undefined) {
+	public constructor(private readonly _onQuit: () => void = (): void => undefined) {
 		super();
 	}
 
@@ -22,7 +22,7 @@ class FakeClient extends EventEmitter implements SupervisedRedisClient {
 		}
 		await Promise.resolve();
 		this.status = "end";
-		this.onQuit();
+		this._onQuit();
 		return "OK";
 	}
 }

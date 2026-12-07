@@ -21,7 +21,13 @@ import { escapeHtml } from "./html";
 /** The fence language that marks a QR code. */
 export const QR_FENCE_LANGUAGE = "qr";
 
-/** The accessible name of a QR code: the fence's `title`, or one naming what it encodes. */
+/**
+ * The accessible name of a QR code: the fence's `title`, or one naming what it encodes.
+ *
+ * **How to use:** `qrCodeLabel(text, title)`.
+ * **Where to use:** {@link qrCodeFigureHtml}; tests.
+ * **Design:** accessibility by default (a QR image always has a name).
+ */
 export function qrCodeLabel(text: string, title: string | null): string {
 	return title ?? `QR code of ${text}`;
 }
@@ -30,6 +36,10 @@ export function qrCodeLabel(text: string, title: string | null): string {
  * The HTML of one docs QR code: a `<figure>` holding an inline `<svg>` (one path, the standard
  * 4-module quiet zone on a light background, dark modules from the docs' `--qr-*` tokens) and
  * the encoded text as its caption.
+ *
+ * **How to use:** `qrCodeFigureHtml("pos-pair:v1:ABCD2345", "Terminal pairing QR")`.
+ * **Where to use:** {@link remarkQrCode}; tests.
+ * **Design:** reuses the apps' QR encoder from `@workspace/shared` (one encoder everywhere); text escaped.
  */
 export function qrCodeFigureHtml(text: string, title: string | null): string {
 	const { path, viewBoxSize } = qrMatrixToSvgPath(encodeQr(text), { quietZoneModules: DEFAULT_QR_QUIET_ZONE_MODULES });
@@ -43,7 +53,13 @@ export function qrCodeFigureHtml(text: string, title: string | null): string {
 	);
 }
 
-/** Replaces every `qr` fence with its QR code figure (before `rehypeCodeBlock`, so it is never highlighted as code). */
+/**
+ * Replaces every `qr` fence with its QR code figure (before `rehypeCodeBlock`, so it is never highlighted as code).
+ *
+ * **How to use:** `.use(remarkQrCode)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a thin unified plugin over the pure HTML builder.
+ */
 export function remarkQrCode(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "code", (node: Code, index, parent) => {

@@ -1,0 +1,73 @@
+{
+	"name": "@kit/api-client",
+	"version": "0.0.0",
+	"description": "The product-free engine of an API client: session refresh cooldown and single flight, a transient-failure breaker, a token store port, response contract parsing, and the browser's half of redirect and passkey sign-ins.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./auth": {
+			"development": {
+				"types": "./src/auth/index.ts",
+				"default": "./src/auth/index.ts"
+			},
+			"types": "./dist/auth/index.d.ts",
+			"default": "./dist/auth/index.js"
+		},
+		"./passkeys": {
+			"development": {
+				"types": "./src/passkeys/index.ts",
+				"default": "./src/passkeys/index.ts"
+			},
+			"types": "./dist/passkeys/index.d.ts",
+			"default": "./dist/passkeys/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@kit/passkeys": "workspace:*"
+	},
+	"peerDependencies": {
+		"@simplewebauthn/browser": "^14.0.0",
+		"zod": "^4.6.7"
+	},
+	"peerDependenciesMeta": {
+		"@simplewebauthn/browser": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@kit/config": "workspace:*",
+		"@simplewebauthn/browser": "^14.0.0",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

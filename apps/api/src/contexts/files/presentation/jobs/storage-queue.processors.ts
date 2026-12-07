@@ -1,5 +1,5 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Job } from "bullmq";
 import { QUEUE_NAMES, StorageCdnInvalidationJobSchema, StorageCleanupJobSchema, StorageDeleteJobSchema, StorageScanJobSchema } from "@workspace/shared";

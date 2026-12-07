@@ -8,6 +8,7 @@
  * The page is {@link COVER_WIDTH} × {@link COVER_HEIGHT} (a sharing-image shape). The docs site shows the
  * middle band, {@link COVER_BAND_HEIGHT} tall (its 3.6:1 cover ratio), so the card sits wholly inside it.
  */
+import { escapeHtml } from "@workspace/docs-renderer/markdown/html";
 import { highlightCode, type CodeBlockLine, type CodeBlockThemes } from "@workspace/ui/components/code-block-highlight";
 import { renderStaticDiagram } from "@workspace/ui/lib/diagram/static-diagram";
 import { createColorLookups, formatSrgbHex, resolveColorValue, TOKEN_SOURCE, type ColorTokenName } from "@workspace/tokens";
@@ -50,20 +51,34 @@ const STATUS_TONES: Readonly<Record<string, ColorTokenName>> = {
 };
 const NEUTRAL_STATUS_TONE: ColorTokenName = "muted-foreground";
 
-export function escapeHtml(text: string): string {
-	return text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
-}
-
-/** A token's literal colour in the dark theme, as `#rrggbb`. */
+/**
+ * A token's literal colour in the dark theme, as `#rrggbb`.
+ *
+ * **How to use:** `darkTokenHex("tone-blue")`.
+ * **Where to use:** cover colours (the cover is always dark).
+ * **Design:** every colour from the design tokens, never a literal.
+ */
 export function darkTokenHex(token: ColorTokenName): string {
 	return formatSrgbHex(resolveColorValue({ kind: "token", name: token }, createColorLookups(TOKEN_SOURCE, "dark")));
 }
 
+/**
+ * Escaped text in a colour; nothing for empty text.
+ *
+ * **Design:** pure helper; text always escaped.
+ */
 function span(color: string, text: string): string {
 	return text.length === 0 ? "" : `<span style="color:${color}">${escapeHtml(text)}</span>`;
 }
 
-/** Highlighted lines as cover HTML: one paragraph per line, each token in its colour (the text colour without one) and style. */
+/**
+ * Highlighted lines as cover HTML: one paragraph per line, each token in its colour (the text colour without one)
+ * and style.
+ *
+ * **How to use:** `linesHtml(await highlightCode(code, options))`.
+ * **Where to use:** code cards.
+ * **Design:** pure; token text escaped.
+ */
 export function linesHtml(lines: readonly CodeBlockLine[]): string {
 	return lines
 		.map(
@@ -73,12 +88,22 @@ export function linesHtml(lines: readonly CodeBlockLine[]): string {
 		.join("");
 }
 
-/** Code highlighted like the docs' code blocks. */
+/**
+ * Code highlighted like the docs' code blocks.
+ *
+ * **How to use:** `await highlightedCode(code, "typescript")`.
+ * **Where to use:** code and HTTP cards.
+ * **Design:** reuses the shared highlighter and themes (one look everywhere).
+ */
 export async function highlightedCode(code: string, language: string): Promise<string> {
 	return linesHtml(await highlightCode(code, { language, themes: CODE_THEMES }));
 }
 
-/** One line of an HTTP request's head: the request line, a header, or plain text. */
+/**
+ * One line of an HTTP request's head: the request line, a header, or plain text.
+ *
+ * **Design:** Zod-parsed regex groups; escaped through `span`.
+ */
 function httpHeadLine(line: string, isFirst: boolean): string {
 	const request = RequestLineGroupsSchema.safeParse(isFirst ? REQUEST_LINE_PATTERN.exec(line)?.groups : undefined);
 	if (request.success) {
@@ -92,7 +117,13 @@ function httpHeadLine(line: string, isFirst: boolean): string {
 	return `<p>${span(HTTP_COLORS.text, line)}</p>`;
 }
 
-/** An HTTP request: its head coloured part by part, its body (after the first blank line) highlighted as JSON. */
+/**
+ * An HTTP request: its head coloured part by part, its body (after the first blank line) highlighted as JSON.
+ *
+ * **How to use:** `await httpCode("POST /api/v1/x HTTP/1.1\nHost: …\n\n{…}")`.
+ * **Where to use:** HTTP cards.
+ * **Design:** the head has no highlighter grammar, so it is coloured here; the body reuses the JSON one.
+ */
 export async function httpCode(code: string): Promise<string> {
 	const [head = "", ...bodyParts] = code.split(/\n\s*\n/u);
 	const body = bodyParts.join("\n\n");
@@ -103,19 +134,40 @@ export async function httpCode(code: string): Promise<string> {
 	return body.length === 0 ? headHtml : `${headHtml}<p>&nbsp;</p>${await highlightedCode(body, JSON_LANGUAGE)}`;
 }
 
+/**
+ * Terminal lines: comments dimmed, commands after a `$` prompt.
+ *
+ * **Design:** pure; text escaped.
+ */
 function terminalHtml(lines: readonly TerminalLine[]): string {
 	return lines.map((line) => (line.tone === "comment" ? `<p class="comment">${escapeHtml(line.text)}</p>` : `<p><b>$</b> ${escapeHtml(line.text)}</p>`)).join("");
 }
 
+/**
+ * A row of `#tag` chips; nothing when there are none.
+ *
+ * **Design:** pure; text escaped.
+ */
 function tagsHtml(tags: readonly string[]): string {
 	return tags.length === 0 ? "" : `<div class="tags">${tags.map((tag) => `<span>#${escapeHtml(tag)}</span>`).join("")}</div>`;
 }
 
+/**
+ * A window title bar with traffic lights.
+ *
+ * **Design:** shared by every card and the browser frame (DRY).
+ */
 function windowBar(title: string): string {
 	return `<div class="bar"><i></i><i></i><i></i><span>${escapeHtml(title)}</span></div>`;
 }
 
-/** The card in front: what the guide is about. */
+/**
+ * The card in front: what the guide is about.
+ *
+ * **How to use:** `await cardHtml(spec.detail, spec.label)`.
+ * **Where to use:** {@link coverHtml}; tests.
+ * **Design:** an exhaustive switch over the card kinds (the compiler flags a new kind with no case).
+ */
 export async function cardHtml(detail: CoverDetail, label: string): Promise<string> {
 	switch (detail.kind) {
 		case "code":
@@ -144,7 +196,13 @@ export async function cardHtml(detail: CoverDetail, label: string): Promise<stri
 	}
 }
 
-/** The screenshot behind the card: a phone screen in a phone frame, any other in a browser window. */
+/**
+ * The screenshot behind the card: a phone screen in a phone frame, any other in a browser window.
+ *
+ * **How to use:** `screenshotHtml(spec.screenshot, assets)`.
+ * **Where to use:** {@link coverHtml}; tests.
+ * **Design:** pure; the asset URL comes from the injected `CoverAssets`.
+ */
 export function screenshotHtml(screenshot: string, assets: CoverAssets): string {
 	const image = `<img src="${escapeHtml(assets.screenshot(screenshot))}" alt="">`;
 	return isPhoneScreenshot(screenshot) ? `<figure class="shot phone">${image}</figure>` : `<figure class="shot window">${windowBar("localhost")}${image}</figure>`;
@@ -152,7 +210,13 @@ export function screenshotHtml(screenshot: string, assets: CoverAssets): string 
 
 const GRAIN = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}")`;
 
-/** A guide's whole cover page. */
+/**
+ * A guide's whole cover page.
+ *
+ * **How to use:** `writeFileSync(file, await coverHtml(spec, assets))`, then photograph it.
+ * **Where to use:** `scripts/covers.ts`.
+ * **Design:** a self-contained page (fonts and images by URL), so the screenshot needs no server.
+ */
 export async function coverHtml(spec: CoverSpec, assets: CoverAssets): Promise<string> {
 	const [fromAccent, toAccent] = spec.accents;
 	const from = darkTokenHex(fromAccent);

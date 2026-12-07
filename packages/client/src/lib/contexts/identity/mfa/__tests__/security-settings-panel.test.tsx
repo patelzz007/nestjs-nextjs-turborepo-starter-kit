@@ -88,6 +88,16 @@ vi.mock("../../index", () => {
 					error: null,
 				}),
 			},
+			// Linked accounts (@kit/social-sign-in): no provider configured and nothing linked, so no section (its own suite drives it).
+			socialProviders: { useQuery: (): { readonly data: Envelope<{ readonly providers: readonly [] }> } => ({ data: envelopeFixture({ providers: [] }) }) },
+			socialIdentities: {
+				useQuery: (): { readonly data: Envelope<{ readonly identities: readonly [] }>; readonly isPending: boolean } => ({
+					data: envelopeFixture({ identities: [] }),
+					isPending: false,
+				}),
+			},
+			socialLinkStart: { useMutation: idleMutation },
+			unlinkSocialIdentity: { useMutation: idleMutation },
 			passkeyRegistrationOptions: { useMutation: idleMutation },
 			passkeyRegistration: { useMutation: idleMutation },
 			renamePasskey: { useMutation: idleMutation },

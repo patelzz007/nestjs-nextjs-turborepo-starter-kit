@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { TestingModuleBuilder } from "@nestjs/testing";
@@ -44,13 +45,13 @@ import {
 
 const ACCOUNT_URL = `${API_VERSION_PREFIX}/github/account`;
 const LIST_URL = `${API_VERSION_PREFIX}/github/pull-requests`;
-const ADMIN_EMAIL = "admin@example.com";
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
+const ADMIN_EMAIL = PLATFORM_ACCOUNTS.admin.email;
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
 /**
  * Staff without GitHub pull requests: a seed account given, for this spec only, a platform role with the
  * admin panel and GitHub reads but no pull-request permission (ADR 067 retired the seeded Manager).
  */
-const STAFF_EMAIL = "jack.anderson@example.com";
+const STAFF_EMAIL = DEMO_CUSTOMERS.jack.email;
 const STAFF_PERMISSIONS: TestPermissionPairs = [
 	["READ", "ADMIN_DASHBOARD"],
 	["READ", "GITHUB"],
@@ -226,9 +227,9 @@ describe("GitHub pull requests (e2e, real Postgres + RLS + audit trail)", () => 
 		for (const email of [ADMIN_EMAIL, SUPER_ADMIN_EMAIL, STAFF_EMAIL]) {
 			await markSeedUserEmailVerified(pool, email);
 		}
-		admin = await login(app, ADMIN_EMAIL, "Admin@123");
-		superAdmin = await login(app, SUPER_ADMIN_EMAIL, "SuperAdmin@123");
-		manager = await login(app, STAFF_EMAIL, "Jack@123");
+		admin = await login(app, ADMIN_EMAIL, PLATFORM_ACCOUNTS.admin.password);
+		superAdmin = await login(app, SUPER_ADMIN_EMAIL, PLATFORM_ACCOUNTS.superAdmin.password);
+		manager = await login(app, STAFF_EMAIL, DEMO_CUSTOMERS.jack.password);
 	});
 
 	afterAll(async () => {

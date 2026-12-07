@@ -1,4 +1,5 @@
 import type { User } from "@prisma/client";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { seedAccountSecurity, type AccountSecurityCastEmails } from "../account-security";
 import { seedAuthorizationKernel } from "../authorization-kernel";
@@ -12,12 +13,13 @@ import { seedSavedViews } from "../saved-views";
 import { seedFeatureFlags } from "../feature-flags";
 import { seedCustomerTiers } from "../customer-tiers";
 import { printMerchantNetworkCredentials, seedMerchantNetwork } from "../merchant-network";
+import { REWARDS_PER_LOCATION } from "../merchant-network-plan";
 import { seedAuditRetention } from "../audit-retention";
 import { seedPayments } from "../payments";
 import { seedAttachmentNotices } from "../notification-attachments";
 import { seedNotificationsDemo } from "../notifications-demo";
 import { alignCustomerAccountAges } from "../customer-account-age";
-import { SeededRandom } from "../prng";
+import { seedFaker } from "../seed-faker";
 import type { SeedRunOptions } from "../seed-options";
 import { seedFileLifecycle } from "../files";
 import { seedKanbanBoard } from "../kanban";
@@ -44,7 +46,8 @@ import { cleanupRewardSeedData, printRewardSeedCredentials, REWARD_SEED_IDS, see
 import { seedSamplePlatform } from "../sample-platform";
 import { seedLocationRoles } from "../location-roles";
 import { seedTenantAccess } from "../tenant-access";
-import { createPasswordResetTokens, createRefreshTokens } from "../tokens";
+import { createSocialIdentities, createSocialSignInAttempts } from "../social-sign-in";
+import { createMagicLinkTokens, createPasswordResetTokens, createRefreshTokens } from "../tokens";
 import { seedRbacDemo } from "../rbac-demo";
 import { seedSignupReferralCodes, seedSignupReferralDemo } from "../signup-referrals";
 import { assignAdditionalPermissions, assignRolesToUsers, createUsers } from "../users";
@@ -54,24 +57,37 @@ import { seedLog } from "../seed-log";
 /** Demo accounts for the account-security history (none is used by the e2e suites' logins). */
 const DEVELOPMENT_ACCOUNT_SECURITY_CAST: AccountSecurityCastEmails = {
 	namespace: "seed.account-security",
-	superAdmin: "superadmin@example.com",
-	recoveredUser: "bob.smith@example.com",
-	mfaUser: "david.lee@example.com",
-	enrollingUser: "henry.moore@example.com",
-	lockedUser: "grace.wilson@example.com",
-	supportAccess: { tenantId: TENANT_SEED_IDS.klTenant, ownerEmail: "brew.owner@kl-rewards.demo" },
+	superAdmin: PLATFORM_ACCOUNTS.superAdmin.email,
+	recoveredUser: DEMO_CUSTOMERS.bob.email,
+	mfaUser: DEMO_CUSTOMERS.david.email,
+	enrollingUser: DEMO_CUSTOMERS.henry.email,
+	lockedUser: DEMO_CUSTOMERS.grace.email,
+	supportAccess: { tenantId: TENANT_SEED_IDS.klTenant, ownerEmail: MERCHANT_ACCOUNTS.klOwner.email },
 };
 
 /** Seed accounts that never shop as customers (platform staff); every other seeded user may appear in the analytics history. */
-const NON_CUSTOMER_SEED_EMAILS: readonly string[] = ["superadmin@example.com", "admin@example.com", "manager@example.com"];
+const NON_CUSTOMER_SEED_EMAILS: readonly string[] = [PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.manager.email];
 
 /**
  * The extra customers whose year is scripted for the customer tiers (analytics-history.ts `TierCast`): two active ones
  * (extra users 0–16 are active). A missing one fails the seed at `requireRow`.
  */
-const TIER_CAST_EXTRA_USER_POSITION: { readonly lapsing: number; readonly lapsed: number } = { lapsing: 14, lapsed: 15 };
+const TIER_CAST_EXTRA_USER_POSITION: { readonly lapsing: number; readonly lapsed: number; readonly lapsingGold: number } = { lapsing: 14, lapsed: 15, lapsingGold: 16 };
 const TIER_CAST_LAPSING_EMAIL: string = EXTRA_SEED_USER_EMAILS.at(TIER_CAST_EXTRA_USER_POSITION.lapsing) ?? "";
 const TIER_CAST_LAPSED_EMAIL: string = EXTRA_SEED_USER_EMAILS.at(TIER_CAST_EXTRA_USER_POSITION.lapsed) ?? "";
+const TIER_CAST_LAPSING_GOLD_EMAIL: string = EXTRA_SEED_USER_EMAILS.at(TIER_CAST_EXTRA_USER_POSITION.lapsingGold) ?? "";
+/** The merchant network's Diamond cast (merchant-network-plan.ts `NetworkTierCast`): two more active extra customers. */
+const NETWORK_TIER_CAST_EXTRA_USER_POSITION: { readonly lapsingDiamond: number; readonly lapsedDiamond: number } = { lapsingDiamond: 17, lapsedDiamond: 18 };
+const NETWORK_TIER_CAST_LAPSING_EMAIL: string = EXTRA_SEED_USER_EMAILS.at(NETWORK_TIER_CAST_EXTRA_USER_POSITION.lapsingDiamond) ?? "";
+const NETWORK_TIER_CAST_LAPSED_EMAIL: string = EXTRA_SEED_USER_EMAILS.at(NETWORK_TIER_CAST_EXTRA_USER_POSITION.lapsedDiamond) ?? "";
+/** Every customer whose year is scripted for the tiers: none of them appears in any random visit. */
+const TIER_CAST_EMAILS: readonly string[] = [
+	TIER_CAST_LAPSING_EMAIL,
+	TIER_CAST_LAPSED_EMAIL,
+	TIER_CAST_LAPSING_GOLD_EMAIL,
+	NETWORK_TIER_CAST_LAPSING_EMAIL,
+	NETWORK_TIER_CAST_LAPSED_EMAIL,
+];
 
 /**
  * The customers who return to five of the merchant network's merchants all year, and so reach Diamond (ADR 085):
@@ -85,9 +101,7 @@ const LOYAL_CUSTOMER_EMAILS: readonly string[] = EXTRA_SEED_USER_EMAILS.slice(0,
  * accounts (alice, bob, …) are left out, because the e2e suites pin their tiers. So are the tier cast, whose year is
  * scripted to the day.
  */
-const NETWORK_VISITOR_EMAILS: readonly string[] = ACTIVE_EXTRA_SEED_USER_EMAILS.filter(
-	(email) => !LOYAL_CUSTOMER_EMAILS.includes(email) && email !== TIER_CAST_LAPSING_EMAIL && email !== TIER_CAST_LAPSED_EMAIL,
-);
+const NETWORK_VISITOR_EMAILS: readonly string[] = ACTIVE_EXTRA_SEED_USER_EMAILS.filter((email) => !LOYAL_CUSTOMER_EMAILS.includes(email) && !TIER_CAST_EMAILS.includes(email));
 
 /**
  * `development` scenario (the default): reference data plus the full demo
@@ -97,12 +111,16 @@ const NETWORK_VISITOR_EMAILS: readonly string[] = ACTIVE_EXTRA_SEED_USER_EMAILS.
  * Re-running converges: the two demo tenants are upserted and only THEIR
  * re-creatable rows are replaced (cleanupRewardSeedData). Other tenants
  * (including the `enterprise` scenario's) and every audit table are never
- * touched. Demo data is drawn from the `--seed` PRNG stream (deterministic).
+ * touched. Demo data is drawn from `@faker-js/faker`, seeded by `--seed` (deterministic).
  */
 async function cleanVolatileSeedRows(primaryUsers: readonly User[]): Promise<void> {
 	const extraUsers = await prisma.user.findMany({ where: { email: { in: [...EXTRA_SEED_USER_EMAILS] }, isDeleted: false }, select: { id: true } });
 	const userId = { in: [...primaryUsers.map((user) => user.id), ...extraUsers.map((user) => user.id)] };
 	await prisma.passwordResetToken.deleteMany({ where: { userId } });
+	await prisma.magicLinkToken.deleteMany({ where: { userId } });
+	await prisma.socialIdentity.deleteMany({ where: { userId } });
+	// A sign-in attempt names no account; they live ten minutes, so clearing them with the seed's own loses nothing.
+	await prisma.socialSignInAttempt.deleteMany({ where: { OR: [{ userId }, { userId: null }] } });
 	await prisma.refreshToken.deleteMany({ where: { userId } });
 }
 
@@ -159,6 +177,18 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	const passwordResetCount = await prisma.passwordResetToken.count();
 	seedLog(`✅ ${String(passwordResetCount)} password reset tokens`);
 
+	seedLog("Creating magic links...");
+	await createMagicLinkTokens(users);
+	const magicLinkCount = await prisma.magicLinkToken.count();
+	seedLog(`✅ ${String(magicLinkCount)} magic links`);
+
+	seedLog("Creating social sign-in identities and attempts...");
+	await createSocialIdentities(users);
+	await createSocialSignInAttempts(users);
+	const socialIdentityCount = await prisma.socialIdentity.count();
+	const socialAttemptCount = await prisma.socialSignInAttempt.count();
+	seedLog(`✅ ${String(socialIdentityCount)} linked identities, ${String(socialAttemptCount)} social sign-in attempts`);
+
 	seedLog("Seeding geo data (regions, countries, states, cities)...");
 	await seedGeo();
 
@@ -183,13 +213,13 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	seedLog("✅ Rewards seed cleanup done");
 
 	const adminUser = requireRow(
-		users.find((u) => u.email === "admin@example.com"),
-		"user admin@example.com",
+		users.find((u) => u.email === PLATFORM_ACCOUNTS.admin.email),
+		`user ${PLATFORM_ACCOUNTS.admin.email}`,
 	);
 
 	const superAdminUser = requireRow(
-		users.find((u) => u.email === "superadmin@example.com"),
-		"user superadmin@example.com",
+		users.find((u) => u.email === PLATFORM_ACCOUNTS.superAdmin.email),
+		`user ${PLATFORM_ACCOUNTS.superAdmin.email}`,
 	);
 
 	seedLog("Seeding rewards platform (tenants, merchants, rewards, claims)...");
@@ -199,9 +229,12 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	);
 	seedLog("Seeding a year of POS activity for the analytics dashboards and exports...");
 	const history = await seedAnalyticsHistory({
-		random: SeededRandom.derive(options.seed, "analytics-history"),
+		random: seedFaker(options.seed, "analytics-history"),
 		nowMs: Date.now(),
-		customerIds: allUsers.filter((user) => !NON_CUSTOMER_SEED_EMAILS.includes(user.email)).map((user) => user.id),
+		// The network's Diamond cast is scripted there to the day: a random bill here would move its tier dates.
+		customerIds: allUsers
+			.filter((user) => !NON_CUSTOMER_SEED_EMAILS.includes(user.email) && user.email !== NETWORK_TIER_CAST_LAPSING_EMAIL && user.email !== NETWORK_TIER_CAST_LAPSED_EMAIL)
+			.map((user) => user.id),
 		// Two of the extra customers live a scripted year, so the tiers show a pending warning and a demotion (ADR 085).
 		tierCast: {
 			lapsingUserId: requireRow(
@@ -212,13 +245,17 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 				allUsers.find((user) => user.email === TIER_CAST_LAPSED_EMAIL),
 				TIER_CAST_LAPSED_EMAIL,
 			).id,
+			lapsingGoldUserId: requireRow(
+				allUsers.find((user) => user.email === TIER_CAST_LAPSING_GOLD_EMAIL),
+				TIER_CAST_LAPSING_GOLD_EMAIL,
+			).id,
 		},
 		createdByUserId: REWARD_SEED_IDS.mlkOwnerUser,
 	});
 	seedLog(`✅ Analytics history: ${String(history.rewards)} campaign rewards, ${String(history.claims)} claims, ${String(history.sales)} paid bills`);
-	seedLog("Seeding the merchant network (six more merchants, their branches, 50 rewards a branch, loyal customers)...");
+	seedLog(`Seeding the merchant network (six more merchants, their branches, ${String(REWARDS_PER_LOCATION)} rewards a branch, loyal customers)...`);
 	const network = await seedMerchantNetwork({
-		random: SeededRandom.derive(options.seed, "merchant-network"),
+		random: seedFaker(options.seed, "merchant-network"),
 		nowMs: Date.now(),
 		customerIds: NETWORK_VISITOR_EMAILS.map(
 			(email) =>
@@ -234,6 +271,16 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 					email,
 				).id,
 		),
+		tierCast: {
+			lapsingDiamondUserId: requireRow(
+				allUsers.find((user) => user.email === NETWORK_TIER_CAST_LAPSING_EMAIL),
+				NETWORK_TIER_CAST_LAPSING_EMAIL,
+			).id,
+			lapsedDiamondUserId: requireRow(
+				allUsers.find((user) => user.email === NETWORK_TIER_CAST_LAPSED_EMAIL),
+				NETWORK_TIER_CAST_LAPSED_EMAIL,
+			).id,
+		},
 		adminUser,
 		userRole,
 	});
@@ -243,7 +290,7 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	seedLog("Seeding merchant customer bans (one active, one lifted)...");
 	const customerBans = await seedCustomerBans(Date.now());
 	seedLog(`✅ ${String(customerBans)} customer bans`);
-	seedLog("Seeding payments (Billplz, CHIP and the fake gateway, every status)...");
+	seedLog("Seeding payments (Billplz, CHIP, HitPay and the fake gateway, every status)...");
 	const payments = await seedPayments(Date.now());
 	seedLog(`✅ ${String(payments.payments)} payments with ${String(payments.events)} events`);
 	seedLog("Seeding audit retention (legal holds, the retention run log)...");
@@ -277,7 +324,7 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	seedLog("Seeding tenant access (role copies, a 48-hour and a permanent grant, a reward share)...");
 	const tenantAccess = await seedTenantAccess();
 	seedLog(
-		`✅ Tenant access: ${String(tenantAccess.tenantsProvisioned)} tenants with role copies, ${String(tenantAccess.grants)} grants, ${String(tenantAccess.shares)} share`,
+		`✅ Tenant access: ${String(tenantAccess.tenantsProvisioned)} tenants with role copies, ${String(tenantAccess.grants)} grants, ${String(tenantAccess.shares)} shares`,
 	);
 	seedLog("Seeding location roles...");
 	const locationRoles = await seedLocationRoles(roles);
@@ -294,8 +341,8 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 	);
 
 	const customerUser = requireRow(
-		users.find((u) => u.email === "user@example.com"),
-		"user user@example.com",
+		users.find((u) => u.email === PLATFORM_ACCOUNTS.customer.email),
+		`user ${PLATFORM_ACCOUNTS.customer.email}`,
 	);
 	seedLog("Seeding notifications, broadcasts, rate-limit overrides and a reward for chosen customers...");
 	const notificationsDemo = await seedNotificationsDemo({ customerId: customerUser.id, adminId: adminUser.id, superAdminId: superAdminUser.id }, Date.now());
@@ -353,8 +400,8 @@ export async function runDevelopmentScenario(options: SeedRunOptions): Promise<v
 
 	seedLog("Seeding the operations console (servers, metric history, alerts, backups, load tests)...");
 	const developerUser = requireRow(
-		allUsers.find((user) => user.email === "developer@example.com"),
-		"developer@example.com",
+		allUsers.find((user) => user.email === PLATFORM_ACCOUNTS.developer.email),
+		PLATFORM_ACCOUNTS.developer.email,
 	);
 	const operations = await seedOperations({ superAdminId: superAdminUser.id, developerId: developerUser.id }, Date.now());
 	seedLog(

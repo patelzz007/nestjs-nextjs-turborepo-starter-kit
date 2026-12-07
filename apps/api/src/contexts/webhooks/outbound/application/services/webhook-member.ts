@@ -1,7 +1,7 @@
 import { MERCHANT_CAPABILITY, type MerchantCapability } from "@workspace/shared";
 
 import { actingInTenant, type ActorContext } from "../../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../../platform/application/ports/authorization.port";
 
 /** A member allowed to work with the tenant's webhooks: their id, and the actor re-bound to that tenant. */

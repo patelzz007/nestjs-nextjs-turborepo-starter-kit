@@ -46,8 +46,7 @@ import { PublicOperation } from "../../../../platform/presentation/http/security
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodFileResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodQuery, ZodFileResponse, ZodResponse } from "@kit/http";
 import {
 	CreateOpsBackupCommand,
 	DeleteOpsBackupCommand,

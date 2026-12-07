@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { GithubAccountNotLinkedError, GithubLinkedTokenRejectedError, GithubPullRequestsOffError } from "../errors/github.errors";
 import { GetContentEditHistoryHandler } from "../queries/get-content-edit-history/get-content-edit-history.handler";
 import { GetContentEditHistoryQuery } from "../queries/get-content-edit-history/get-content-edit-history.query";

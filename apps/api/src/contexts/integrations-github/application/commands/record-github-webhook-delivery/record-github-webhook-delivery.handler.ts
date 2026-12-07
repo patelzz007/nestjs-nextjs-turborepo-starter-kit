@@ -1,13 +1,8 @@
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
+import type { InboundWebhookRequest } from "@kit/signature";
 
-import {
-	GITHUB_WEBHOOK_PROFILE,
-	INBOUND_WEBHOOK_RECEIVER,
-	type InboundWebhookHandling,
-	type InboundWebhookReceiverPort,
-	type InboundWebhookRequest,
-} from "../../../../webhooks/inbound/public-api";
+import { GITHUB_WEBHOOK_PROFILE, INBOUND_WEBHOOK_RECEIVER, type InboundWebhookHandling, type InboundWebhookReceiverPort } from "../../../../webhooks/inbound/public-api";
 import { GITHUB_SIGNATURE_SCHEME, githubSignatureVerifier } from "../../../domain/policies/github-webhook-signature.policy";
 import { readGithubDelivery } from "../../../domain/policies/webhook-delivery.policy";
 import { githubLiveUpdatesOff, githubWebhookSignatureInvalid } from "../../errors/github.errors";

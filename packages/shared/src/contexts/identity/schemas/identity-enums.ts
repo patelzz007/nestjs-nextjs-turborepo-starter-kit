@@ -4,8 +4,8 @@ import { z } from "zod";
 
 // ── Device Type ───────────────────────────────────────────────────────────
 
-export const DeviceTypeSchema = z.enum(["DESKTOP", "MOBILE", "TABLET", "BOT", "UNKNOWN"]);
-export type DeviceType = z.output<typeof DeviceTypeSchema>;
+/** Device class of a User-Agent (mirrors the Prisma enum `DeviceType`; defined by `@kit/http`'s User-Agent parser). */
+export { DeviceTypeSchema, type DeviceType } from "@kit/http/contracts";
 
 // ── Audience Type (for admin/client auth audience feature) ────────────────
 

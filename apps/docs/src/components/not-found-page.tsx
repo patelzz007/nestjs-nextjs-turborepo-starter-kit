@@ -6,7 +6,13 @@ import type { ReactElement } from "react";
 
 import { useOpenSearch } from "./search-provider";
 
-/** 404: the shared not-found content, with the guides and search as the ways back. */
+/**
+ * 404: the shared not-found content, with the guides and search as the ways back.
+ *
+ * **How to use:** `notFoundComponent: NotFoundPage`.
+ * **Where to use:** the root route.
+ * **Design:** reuses the shared kit's not-found content (one look across apps).
+ */
 export function NotFoundPage(): ReactElement {
 	const openSearch = useOpenSearch();
 	return (

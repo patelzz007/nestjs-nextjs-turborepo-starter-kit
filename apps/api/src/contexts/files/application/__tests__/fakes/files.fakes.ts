@@ -15,7 +15,7 @@ import type {
 import { DocumentMimeTypeSchema, epochMs } from "@workspace/shared";
 
 import { ActorContextSchema, actingUserId, systemActor, type ActorContext } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import {
 	AWAITING_VERDICT_STATUSES,
 	StoredFileAggregate,

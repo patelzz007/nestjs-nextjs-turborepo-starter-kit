@@ -121,7 +121,12 @@ const ACCOUNTS = {
 
 /** @typedef {{ name: string, label: string, client: string, ip: string, cookies: Map<string, string> }} Session */
 
-/** @param {string} name @param {{ email: string, client: string, ip: string }} account @returns {Session} */
+/**
+ * A fresh cookie jar for one seed account, labelled for the sample's "as" line.
+ *
+ * **Design:** a plain value object; each persona keeps its own cookies and client IP.
+ * @param {string} name @param {{ email: string, client: string, ip: string }} account @returns {Session}
+ */
 function newSession(name, account) {
 	const appName = { web: "web app", admin: "admin panel", merchant: "merchant portal" }[account.client];
 	return { name, label: `${account.email} (${appName})`, client: account.client, ip: account.ip, cookies: new Map() };
@@ -129,7 +134,12 @@ function newSession(name, account) {
 
 const anonymous = { name: "anonymous", label: "no session", client: "web", ip: "203.0.113.99", cookies: new Map() };
 
-/** @param {Session} session @param {Response} response */
+/**
+ * Keeps the cookies a response set (and forgets the ones it cleared), as a browser would.
+ *
+ * **Design:** mutates only the session's own jar.
+ * @param {Session} session @param {Response} response
+ */
 function storeCookies(session, response) {
 	for (const cookie of response.headers.getSetCookie()) {
 		const [pair] = cookie.split(";");
@@ -147,6 +157,9 @@ function storeCookies(session, response) {
 const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**
+ * One HTTP call as `session` would make it (client type, origin, mutation intent, cookies), or as a machine client.
+ *
+ * **Design:** the single HTTP path of the run, so every sample is sent the same way the real apps send it.
  * @param {Session | null} session  null = machine call (POS / callbacks)
  * @param {{ method: string, path: string, query?: Record<string, string>, body?: object, headers?: Record<string, string>, form?: FormData }} request
  */
@@ -200,7 +213,11 @@ const SECRET_KEYS = new Set(["token", "tempToken", "secret", "otpauthUrl", "qrCo
 /** Seed constants that are already public in the seed source may stay in samples. */
 const PUBLIC_SEED_VALUES = new Set([SEED.klPosKey, SEED.pendingQrToken, SEED.pendingBackupCode, SEED.teamInviteToken]);
 
-/** The MFA demo user's TOTP secret and unused backup code, as printed by `pnpm db:seed`. */
+/**
+ * The MFA demo user's TOTP secret and unused backup code, as printed by `pnpm db:seed`.
+ *
+ * **Design:** reads the seed's own output, so nothing secret is hard-coded here.
+ */
 function readSeedMfaDemo() {
 	if (SEED_LOG_FILE === undefined) {
 		throw new Error("SEED_LOG_FILE is required: the seed prints the MFA demo user's TOTP secret and backup code");
@@ -210,7 +227,13 @@ function readSeedMfaDemo() {
 	return { totpSecret: match[1], backupCode: match[2] };
 }
 
-/** @param {string} value */
+/**
+ * A string made safe to commit: outside emails neutralised, tokens, keys, signed URLs and inline data redacted, long
+ * text shortened.
+ *
+ * **Design:** security — an allow-list of public seed values, everything secret-shaped redacted.
+ * @param {string} value
+ */
 function redactString(value) {
 	// The capture API reads the developer's own apps/api/.env: never publish their addresses.
 	value = neutralizeEmailAddresses(value);
@@ -224,7 +247,11 @@ function redactString(value) {
 	return value;
 }
 
-/** Recursively makes a JSON value safe and short enough to commit. */
+/**
+ * Recursively makes a JSON value safe and short enough to commit.
+ *
+ * **Design:** security — secret-named keys are redacted whatever their value; arrays cut to a sample.
+ */
 function sanitize(value, key = "") {
 	if (Array.isArray(value)) {
 		if (SECRET_KEYS.has(key)) return value.map(() => "<redacted: one-time secret>").slice(0, MAX_SAMPLE_ARRAY_ITEMS);
@@ -240,7 +267,11 @@ function sanitize(value, key = "") {
 	return value;
 }
 
-/** Request headers worth showing in a sample (never cookies, never X-Forwarded-For). */
+/**
+ * Request headers worth showing in a sample (never cookies, never X-Forwarded-For).
+ *
+ * **Design:** security — real credentials are replaced by where to get them.
+ */
 function shownHeaders(session, request) {
 	const headers = {};
 	if (session !== null) {
@@ -264,7 +295,10 @@ function shownHeaders(session, request) {
 }
 
 /**
- * Calls one endpoint and records it as the sample of `operationId`.
+ * Calls one endpoint and records it as the sample of `operationId`; an unexpected status is recorded as a failure
+ * and as "not captured" with the reason.
+ *
+ * **Design:** one recorder for every sample, sanitised on the way in.
  * @param {string} operationId
  * @param {Session | null} session
  * @param {{ method: string, path: string, query?: Record<string, string>, body?: object, headers?: Record<string, string>, form?: FormData, formDescription?: object }} request
@@ -305,7 +339,11 @@ async function capture(operationId, session, request, options = {}) {
 	return response.json?.data ?? response.json;
 }
 
-/** Records an endpoint that this run deliberately does not call, with the reason. */
+/**
+ * Records an endpoint that this run deliberately does not call, with the reason.
+ *
+ * **Design:** every endpoint ends up with a sample or a stated reason, never silently missing.
+ */
 function notCaptured(operationId, reason) {
 	samples[operationId] = { notCaptured: reason };
 }
@@ -316,7 +354,11 @@ const EXPORT_SAMPLE_DAY_MS = 86_400_000;
 const EXPORT_SAMPLE_NOTE =
 	"The body is the file itself (Content-Type of the format, Content-Disposition: attachment; filename=…); errors keep the JSON error envelope. See docs/technical/api/analytics.md.";
 
-/** `from` / `to` (epoch ms, as query strings) of the 30 days before now — exports require both. */
+/**
+ * `from` / `to` (epoch ms, as query strings) of the 30 days before now — exports require both.
+ *
+ * **Design:** pure apart from the clock.
+ */
 function analyticsExportRange() {
 	const to = Date.now();
 	return { from: String(to - EXPORT_SAMPLE_DAYS * EXPORT_SAMPLE_DAY_MS), to: String(to) };
@@ -324,12 +366,21 @@ function analyticsExportRange() {
 
 // ── Helpers: login, log scraping, TOTP, files ───────────────────────────────
 
-/** The credentials request every sign-in sends (`POST /auth/login`) for a seed account. */
+/**
+ * The credentials request every sign-in sends (`POST /auth/login`) for a seed account.
+ *
+ * **Design:** pure request builder.
+ */
 function loginRequest(name) {
 	const account = ACCOUNTS[name];
 	return { method: "POST", path: api("/auth/login"), body: { email: account.email, password: account.password } };
 }
 
+/**
+ * A signed-in session for a seed account; throws when the sign-in fails.
+ *
+ * **Design:** fail fast — every later step depends on it.
+ */
 async function login(name) {
 	const account = ACCOUNTS[name];
 	const session = newSession(name, account);
@@ -340,6 +391,11 @@ async function login(name) {
 	return session;
 }
 
+/**
+ * The API's log so far, without colour codes.
+ *
+ * **Design:** the run's "inbox": emailed tokens are read from here.
+ */
 function readLog() {
 	if (API_LOG_FILE === undefined) {
 		throw new Error("API_LOG_FILE is required: the run reads emailed one-time tokens from the API's log-only output");
@@ -348,9 +404,18 @@ function readLog() {
 	return stripVTControlCharacters(readFileSync(API_LOG_FILE, "utf8"));
 }
 
+/**
+ * Waits `ms` milliseconds.
+ *
+ * **Design:** promise wrapper over `setTimeout`.
+ */
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Waits for the next log match after `offset` (emails are written right after the response). */
+/**
+ * Waits for the next log match after `offset` (emails are written right after the response).
+ *
+ * **Design:** bounded polling; throws rather than wait forever.
+ */
 async function nextFromLog(pattern, offset) {
 	for (let attempt = 0; attempt < LOG_POLL_ATTEMPTS; attempt += 1) {
 		const matches = [...readLog().slice(offset).matchAll(pattern)];
@@ -361,10 +426,19 @@ async function nextFromLog(pattern, offset) {
 	throw new Error(`no ${String(pattern)} in the API log`);
 }
 
+/**
+ * Where the log ends now, so the next search only sees what comes after.
+ *
+ * **Design:** pure read.
+ */
 const logOffset = () => readLog().length;
 
-/** Verifies a seed account's email the way its owner would: resend, then open the emailed link. */
 let verificationCount = 0;
+/**
+ * Verifies a seed account's email the way its owner would: resend, then open the emailed link.
+ *
+ * **Design:** each call uses its own client IP, so the per-IP resend throttle never stalls the run.
+ */
 async function verifyEmailOf(email) {
 	// Its own client IP: resend-verification is throttled per IP.
 	verificationCount += 1;
@@ -375,6 +449,11 @@ async function verifyEmailOf(email) {
 	await send(visitor, { method: "POST", path: api("/auth/verify-email"), body: { token } });
 }
 
+/**
+ * RFC 4648 base32 → bytes (the encoding of TOTP secrets).
+ *
+ * **Design:** pure, dependency-free.
+ */
 function base32Decode(input) {
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 	let bits = "";
@@ -388,11 +467,20 @@ function base32Decode(input) {
 	return Buffer.from(bytes);
 }
 
-/** TOTP time step of `atMs`. */
+/**
+ * TOTP time step of `atMs`.
+ *
+ * **Design:** pure.
+ */
 const totpStep = (atMs) => Math.floor(atMs / MS_PER_SECOND / TOTP_STEP_SECONDS);
 /** Last step each secret was used in: the API rejects a code replayed within its step. */
 const lastTotpStep = new Map();
 
+/**
+ * The current RFC 6238 code for a secret, waiting for a fresh step when this secret was just used.
+ *
+ * **Design:** a real authenticator, so 2FA samples go through the API's real checks (no bypass).
+ */
 async function totp(secret) {
 	while (lastTotpStep.get(secret) === totpStep(Date.now())) {
 		await sleep(LOG_POLL_DELAY_MS);
@@ -421,6 +509,11 @@ const REWARD_IMAGE_HEIGHT = 1080;
 /** The brand green the seed's own images use. */
 const SAMPLE_RGB = [0, 122, 77];
 
+/**
+ * One PNG chunk: length, type, data and CRC.
+ *
+ * **Design:** pure byte builder.
+ */
 function pngChunk(type, data) {
 	const length = Buffer.alloc(4);
 	length.writeUInt32BE(data.length);
@@ -430,7 +523,11 @@ function pngChunk(type, data) {
 	return Buffer.concat([length, typed, checksum]);
 }
 
-/** A solid-colour PNG of `width` × `height` — real image bytes the API's dimension checks accept. */
+/**
+ * A solid-colour PNG of `width` × `height` — real image bytes the API's dimension checks accept.
+ *
+ * **Design:** pure; generated, so no binary fixture is committed.
+ */
 function solidPng(width, height) {
 	const header = Buffer.alloc(13);
 	header.writeUInt32BE(width, 0);
@@ -442,7 +539,11 @@ function solidPng(width, height) {
 	return Buffer.concat([PNG_SIGNATURE, pngChunk("IHDR", header), pngChunk("IDAT", deflateSync(pixels)), pngChunk("IEND", Buffer.alloc(0))]);
 }
 
-/** The upload request fields of `bytes` as `fileName`. */
+/**
+ * The upload request fields of `bytes` as `fileName`.
+ *
+ * **Design:** pure; the checksum is computed, never typed.
+ */
 function pngFileInfo(fileName, bytes) {
 	return { fileName, mimeType: "image/png", sizeBytes: bytes.length, checksumSha256: createHash("sha256").update(bytes).digest("hex") };
 }
@@ -453,7 +554,11 @@ const sampleChecksum = sampleFileInfo.checksumSha256;
 const rewardImageBytes = solidPng(REWARD_IMAGE_WIDTH, REWARD_IMAGE_HEIGHT);
 const rewardImageInfo = pngFileInfo("reward.png", rewardImageBytes);
 
-/** Sends the bytes to an upload ticket (local provider: the API's /files/:id/local-upload). */
+/**
+ * The multipart request that sends the bytes to an upload ticket (local provider: the API's /files/:id/local-upload).
+ *
+ * **Design:** builds the request; the caller sends and records it.
+ */
 async function uploadToTicket(ticket, bytes = sampleBytes, fileName = sampleFileInfo.fileName) {
 	const form = new FormData();
 	for (const [name, value] of Object.entries(ticket.fields ?? {})) form.set(name, value);
@@ -462,14 +567,27 @@ async function uploadToTicket(ticket, bytes = sampleBytes, fileName = sampleFile
 	return { path: `${url.pathname}${url.search}`, form, fields: ticket.fields ?? {} };
 }
 
+/**
+ * A versioned API path.
+ *
+ * **Design:** one place for the prefix.
+ */
 const api = (path) => `${API_PREFIX}${path}`;
 
-/** The list inside a response `data` (a bare array, or the first array property of an object). */
-/** Ids of the rows a bulk-create answered with (a bare array, or `{ items }` / `{ created }`). */
+/**
+ * Ids of the rows a bulk-create answered with (a bare array, or `{ items }` / `{ created }`).
+ *
+ * **Design:** tolerant reader over the response shapes.
+ */
 function idsOf(created) {
 	return (Array.isArray(created) ? created : (created?.items ?? created?.created ?? [])).map((item) => item.id).filter(Boolean);
 }
 
+/**
+ * The list inside a response `data` (a bare array, or the first array property of an object).
+ *
+ * **Design:** tolerant reader over the response shapes.
+ */
 function firstArray(value) {
 	if (Array.isArray(value)) return value;
 	if (value !== null && typeof value === "object") return Object.values(value).find((child) => Array.isArray(child)) ?? [];
@@ -478,6 +596,11 @@ function firstArray(value) {
 
 // ── The run ─────────────────────────────────────────────────────────────────
 
+/**
+ * Health and version samples (no session).
+ *
+ * **Design:** one function per API area (SRP), run in dependency order by `main`.
+ */
 async function captureSystem() {
 	await capture("HealthController_getHello", anonymous, { method: "GET", path: "/" });
 	await capture("HealthController_getHealth", anonymous, { method: "GET", path: "/health" });
@@ -488,6 +611,12 @@ async function captureSystem() {
 	await capture("VersionController_getVersion", anonymous, { method: "GET", path: "/version" });
 }
 
+/**
+ * Sign-in, profile, sessions, email verification, password reset, sign-up, 2FA, MFA recovery and sign-out samples;
+ * leaves the SuperAdmin session and user ids in `context`.
+ *
+ * **Design:** one area per function; real emailed tokens and real TOTP codes, never shortcuts.
+ */
 async function captureAuth(context) {
 	const superAdmin = await capture("AuthController_login", newSession("superAdmin", ACCOUNTS.superAdmin), loginRequest("superAdmin"));
 	void superAdmin;
@@ -595,6 +724,11 @@ async function captureAuth(context) {
 	await capture("SessionsController_logoutAll", leavingEverywhere, { method: "POST", path: api("/auth/logout-all") });
 }
 
+/**
+ * Permissions, roles, authorization decisions, capabilities and audit samples.
+ *
+ * **Design:** one area per function; what it creates it also removes and restores.
+ */
 async function captureRbac(context) {
 	const { admin } = context;
 	const permissions = await capture("PermissionsController_list", admin, { method: "GET", path: api("/admin/permissions"), query: { limit: "3" } });
@@ -688,6 +822,11 @@ async function captureRbac(context) {
 	await capture("AuditController_list", admin, { method: "GET", path: api("/admin/audit"), query: { limit: "2" } });
 }
 
+/**
+ * Geography reads, a create → update → delete of each level, and import samples.
+ *
+ * **Design:** one area per function; every value copied from a seeded row.
+ */
 async function captureGeo(context) {
 	const { admin } = context;
 	await capture("GeoController_getStats", admin, { method: "GET", path: api("/geo/stats") });
@@ -772,6 +911,11 @@ async function captureGeo(context) {
 	await capture("GeoController_importData", admin, { method: "POST", path: api("/geo/import"), body: { entity: "region", data: [regionRow], upsert: true } });
 }
 
+/**
+ * Sample category and product samples (CRUD, restore, bulk).
+ *
+ * **Design:** one area per function; copies of seeded rows.
+ */
 async function captureCatalog(context) {
 	const { admin } = context;
 	const categories = await capture("SampleCategoryController_list", admin, { method: "GET", path: api("/sample-category"), query: { limit: "2" } });
@@ -831,6 +975,11 @@ async function captureCatalog(context) {
 	await capture("ProductController_bulkDelete", admin, { method: "POST", path: api("/product/bulk-delete"), body: { ids: [newProduct?.id, ...productBulkIds] } });
 }
 
+/**
+ * GitHub samples: the (empty) repository list; the rest are stated as not captured.
+ *
+ * **Design:** security — never reads the developer's real repositories.
+ */
 async function captureGithub(context) {
 	const { admin } = context;
 	// The capture API runs without GITHUB_REPOSITORIES, so the list is empty and every per-repository route is a 404.
@@ -842,6 +991,11 @@ async function captureGithub(context) {
 	notCaptured("GithubController_getContributorStats", needsGithub);
 }
 
+/**
+ * Email log, preview and webhook samples (the webhook signed when the secret is given).
+ *
+ * **Design:** one area per function; signs exactly as the provider does.
+ */
 async function captureEmail(context) {
 	const { admin } = context;
 	await capture("EmailLogController_list", admin, { method: "GET", path: api("/notifications/email-log"), query: { limit: "2" } });
@@ -875,6 +1029,11 @@ async function captureEmail(context) {
 	);
 }
 
+/**
+ * File upload-ticket, transfer, completion, scan callback and delete samples.
+ *
+ * **Design:** one area per function; real image bytes the API's checks accept.
+ */
 async function captureFiles(context) {
 	const { admin } = context;
 	const ticket = await capture("FilesController_createUploadUrl", admin, {
@@ -943,6 +1102,11 @@ async function captureFiles(context) {
 	await capture("FilesController_deleteFile", admin, { method: "DELETE", path: api(`/files/${publicFileId}`) });
 }
 
+/**
+ * Platform-admin merchant samples (tenants, invites); leaves the onboarding token in `context`.
+ *
+ * **Design:** one area per function.
+ */
 async function captureMerchantAdmin(context) {
 	const { admin } = context;
 	const merchants = await capture("RewardsAdminMerchantsController_listMerchants", admin, { method: "GET", path: api("/admin/merchants"), query: { limit: "2" } });
@@ -995,6 +1159,11 @@ async function captureMerchantAdmin(context) {
 	});
 }
 
+/**
+ * Merchant onboarding samples, using the invite the admin just sent.
+ *
+ * **Design:** one area per function; depends on `captureMerchantAdmin`.
+ */
 async function captureOnboarding(context) {
 	const token = context.onboardingToken;
 	await capture("MerchantOnboardingController_validateInvite", anonymous, { method: "POST", path: api("/tenants/onboarding/validate"), body: { token } });
@@ -1058,6 +1227,8 @@ async function captureOnboarding(context) {
  * The integration API (`/integration/*`): the same reward, analytics and redemption reads and reward
  * writes a member has, called with the integration key the owner just created. The key names its own
  * tenant, so no path carries a slug.
+ *
+ * **Design:** one area per function; machine calls, no session.
  */
 async function captureIntegration(owner, apiKey) {
 	const viaKey = { as: "an integration API key (the key names its tenant)" };
@@ -1100,6 +1271,11 @@ async function captureIntegration(owner, apiKey) {
 	await capture("IntegrationRedemptionsController_listRedemptions", null, { method: "GET", path: api("/integration/redemptions"), query: { limit: "2" }, headers }, viaKey);
 }
 
+/**
+ * Tenant-scoped merchant samples (team, locations, settings, API keys, files, analytics) for the seed merchants.
+ *
+ * **Design:** one area per function.
+ */
 async function captureTenant(context) {
 	const { admin } = context;
 	const owner = await login("brewOwner");
@@ -1250,6 +1426,8 @@ async function captureTenant(context) {
 /**
  * Uploads one 16:9 Full HD reward image as `session` (a merchant member) and returns its file id: a reward
  * needs at least one, uploaded before the draft names it.
+ *
+ * **Design:** the same upload flow the merchant portal runs.
  */
 async function uploadRewardImage(session) {
 	const imageTicket = await capture("TenantFilesController_createUploadUrl", session, {
@@ -1266,7 +1444,11 @@ async function uploadRewardImage(session) {
 	return rewardImageFileId;
 }
 
-/** The draft reward body the samples create, naming one uploaded image. */
+/**
+ * The draft reward body the samples create, naming one uploaded image.
+ *
+ * **Design:** pure apart from the clock.
+ */
 function rewardDraftBody(imageFileId) {
 	const DAY_MS = 86_400_000;
 	const now = Date.now();
@@ -1289,6 +1471,11 @@ function rewardDraftBody(imageFileId) {
 	};
 }
 
+/**
+ * Reward lifecycle samples: draft, submit, admin approve and reject; leaves the approved reward in `context`.
+ *
+ * **Design:** one area per function.
+ */
 async function captureRewards(context) {
 	const { admin, brewOwner: owner } = context;
 	const slug = SEED.klSlug;
@@ -1324,6 +1511,11 @@ async function captureRewards(context) {
 	context.approvedRewardId = draft?.id;
 }
 
+/**
+ * Consumer samples: browse rewards, claim, issue QR codes; leaves the customer session in `context`.
+ *
+ * **Design:** one area per function.
+ */
 async function captureCustomer(context) {
 	await capture("ConsumerRewardsController_listRewards", anonymous, { method: "GET", path: api("/rewards"), query: { limit: "2" } });
 	await capture("ConsumerRewardsController_getReward", anonymous, { method: "GET", path: api(`/rewards/${context.approvedRewardId}`) });
@@ -1354,6 +1546,11 @@ async function captureCustomer(context) {
 	context.customer = customer;
 }
 
+/**
+ * Point-of-sale samples (pairing, redemption) and the customer's analytics and notifications afterwards.
+ *
+ * **Design:** one area per function; machine calls with the seed's till key.
+ */
 async function capturePos(context) {
 	const { brewOwner: owner } = context;
 	const slug = SEED.klSlug;
@@ -1440,6 +1637,11 @@ async function capturePos(context) {
 	await capture("RewardNotificationsController_markRead", customer, { method: "POST", path: api("/reward-notifications/read"), body: { markAll: true } });
 }
 
+/**
+ * Support-access samples: the admin requests, the owner approves, the admin revokes.
+ *
+ * **Design:** one area per function.
+ */
 async function captureSupportAccess(context) {
 	const { admin, brewOwner: owner } = context;
 	const grant = await capture("SupportAccessController_requestGrant", admin, {
@@ -1452,6 +1654,11 @@ async function captureSupportAccess(context) {
 	await capture("SupportAccessController_revoke", admin, { method: "POST", path: api(`/support-access/${grantId}/revoke`) });
 }
 
+/**
+ * Impersonation samples, after a real 2FA step-up.
+ *
+ * **Design:** one area per function; no bypass of the step-up rule.
+ */
 async function captureImpersonation(context) {
 	// Impersonation needs a SuperAdmin with 2FA who passed it in the last MFA_STEP_UP_TTL_MS (5 min):
 	// enroll the seed SuperAdmin, sign in again with the second factor, then impersonate.
@@ -1466,6 +1673,11 @@ async function captureImpersonation(context) {
 	await capture("ImpersonationController_stopImpersonation", stepped, { method: "POST", path: api("/auth/stop-impersonation") });
 }
 
+/**
+ * Runs every area in order, writes the samples file, and exits non-zero when any expected sample failed.
+ *
+ * **Design:** a script entry point; areas share one `context` of sessions and ids.
+ */
 async function main() {
 	const context = {};
 	const steps = [

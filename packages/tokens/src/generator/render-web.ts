@@ -41,13 +41,21 @@ const DEFAULT_THEME_SELECTOR = ":root";
 /** The admin panel's body class: its own theme layer applies inside it only (ADMIN_THEME_OVERRIDES). */
 const ADMIN_APP_SELECTOR = ".admin-app";
 
-/** Where an app's re-maps for `theme` apply: light only while no theme class is set, the others under their class. */
+/**
+ * Where an app's re-maps for `theme` apply: light only while no theme class is set, the others under their class.
+ *
+ * **Design:** pure selector builder (SRP).
+ */
 function appThemeSelector(theme: ThemeName, appSelector: string): string {
 	const themeSelector = WEB_THEME_SELECTORS[theme];
 	return themeSelector === DEFAULT_THEME_SELECTOR ? `:root:not(.dark):not(.nord) ${appSelector}` : `${themeSelector} ${appSelector}`;
 }
 
-/** The admin panel's own theme rules, in theme order (none for a theme it doesn't re-map). */
+/**
+ * The admin panel's own theme rules, in theme order (none for a theme it doesn't re-map).
+ *
+ * **Design:** an app's overrides are data (`adminThemeOverrides`), so another app's layer is new data, not code (OCP).
+ */
 function adminThemeRules(source: TokenSource): readonly CssRule[] {
 	return ThemeNameSchema.options.flatMap((theme): readonly CssRule[] => {
 		const overrides = source.adminThemeOverrides[theme];
@@ -62,12 +70,21 @@ function adminThemeRules(source: TokenSource): readonly CssRule[] {
 	});
 }
 
+/**
+ * Every role of `theme` as a declaration, in role order.
+ *
+ * **Design:** pure mapper; the role list comes from the schema, so a new role is declared everywhere at once.
+ */
 function themeDeclarations(source: TokenSource, theme: ThemeName): readonly CssDeclaration[] {
 	const values = source.themes[theme];
 	return ThemeRoleSchema.options.map((role) => declaration(role, formatWebColor(values[role])));
 }
 
-/** Tokens that are the same in every theme — written once, in `:root`. */
+/**
+ * Tokens that are the same in every theme — written once, in `:root`.
+ *
+ * **Design:** pure mapper (stack levels, sizes, fonts, text sizes, easings, shared colours, radii).
+ */
 function themeIndependentDeclarations(source: TokenSource): readonly CssDeclaration[] {
 	const { layout, typography, motion, sharedColors, radius } = source;
 	return [
@@ -81,16 +98,30 @@ function themeIndependentDeclarations(source: TokenSource): readonly CssDeclarat
 	];
 }
 
+/**
+ * A multi-layer `box-shadow` value.
+ *
+ * **Design:** pure formatter.
+ */
 function formatShadow(shadow: Shadow): string {
 	return shadow.layers.map(formatShadowLayer).join(", ");
 }
 
-/** `var(--radius)` for the base step, `calc(var(--radius) * <factor>)` for the rest. */
+/**
+ * `var(--radius)` for the base step, `calc(var(--radius) * <factor>)` for the rest.
+ *
+ * **Design:** every step follows the base radius, so a theme changes one value to re-round everything.
+ */
 function formatRadiusStep(factor: number): string {
 	const base = formatVariableReference(BASE_RADIUS);
 	return factor === 1 ? base : `calc(${base} * ${formatNumber(factor)})`;
 }
 
+/**
+ * The `@theme inline` block that maps tokens to Tailwind utilities (colours, shadows, radii, fonts, aliases).
+ *
+ * **Design:** references only (`var(--…)`), so themes switch by class without regenerating utilities.
+ */
 function tailwindThemeRule(source: TokenSource): CssRule {
 	const { aliases, colors, shadows, radiusScale, fonts } = source.tailwindTheme;
 	return rule("@theme inline", [
@@ -102,6 +133,14 @@ function tailwindThemeRule(source: TokenSource): CssRule {
 	]);
 }
 
+/**
+ * `web.css`: `:root` (palette, theme-independent tokens, light theme), one rule per other theme, the admin panel's
+ * re-maps, and the Tailwind `@theme inline` mapping. Theme parity is enforced before printing.
+ *
+ * **How to use:** `renderWebStylesheet(source)` → the file's text.
+ * **Where to use:** `generateTokenStylesheets` (imported by `packages/ui`'s globals).
+ * **Design:** pure renderer composed of small mappers (SRP each), printed by the one printer.
+ */
 export function renderWebStylesheet(source: TokenSource): string {
 	const themed = ThemeNameSchema.options.map((theme) => ({ theme, declarations: themeDeclarations(source, theme) }));
 	assertThemeParity("web.css", new Map(themed.map(({ theme, declarations }) => [theme, declarations.map(({ name }) => name)])));

@@ -2,8 +2,7 @@ import { epochMs, type EpochMs, type PermissionPair, type ShareableResource, typ
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
-import type { Clock } from "../../../../../platform/application/clock.port";
+import { NotFoundError, type Clock } from "@kit/core";
 import type { TenantMemberRow } from "../../../application/ports/tenant-access-store.port";
 import { StoreScope } from "../../../domain/access/store-scope";
 import { PrismaAccessFactsReader } from "../prisma-access-facts.reader";

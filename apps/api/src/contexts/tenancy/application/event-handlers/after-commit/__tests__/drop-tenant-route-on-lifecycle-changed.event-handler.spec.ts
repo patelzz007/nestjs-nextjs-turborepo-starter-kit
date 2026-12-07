@@ -2,7 +2,7 @@ import { Logger } from "@nestjs/common";
 import { epochMs } from "@workspace/shared";
 import { describe, expect, it, vi } from "vitest";
 
-import type { TenantRouteCachePort } from "../../../../../../platform/application/tenancy/tenant-route-cache.port";
+import type { TenantRouteCachePort } from "@kit/tenancy";
 import { TenantLifecycleChanged } from "../../../../domain/events/tenants.events";
 import { DropTenantRouteOnLifecycleChangedHandler } from "../drop-tenant-route-on-lifecycle-changed.event-handler";
 

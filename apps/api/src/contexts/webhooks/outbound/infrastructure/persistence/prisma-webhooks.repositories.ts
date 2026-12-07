@@ -9,7 +9,7 @@ import {
 	type WebhookEventType,
 } from "@workspace/shared";
 
-import { WebhookEndpoint, type WebhookEndpointState } from "../../domain/aggregates/webhook-endpoint.aggregate";
+import { restoreWebhookEndpoint, type WebhookEndpoint, type WebhookEndpointState } from "../../domain/aggregates/webhook-endpoint.aggregate";
 import type { DeliveryTransition } from "../../domain/policies/delivery-retry.policy";
 import type {
 	DeliveryAttemptRecord,
@@ -59,7 +59,7 @@ export function webhookEndpointOf(row: EndpointRow): WebhookEndpoint {
 		isDeleted: row.isDeleted,
 		deletedAt: epochOrNull(row.deletedAt),
 	};
-	return WebhookEndpoint.restore(state);
+	return restoreWebhookEndpoint(state);
 }
 
 /** Endpoints, under the member's session (tenant RLS) or the webhooks' system operations. */

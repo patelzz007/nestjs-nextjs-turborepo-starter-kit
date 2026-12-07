@@ -1,0 +1,13 @@
+{
+	// The program `tsx` runs the API's scripts, seed and their spawned children under (scripts/lib/tsx-workspace-source.ts
+	// passes `--tsconfig=tsconfig.tsx.json`). Never typechecked: tsconfig.json and tsconfig.typecheck.json are.
+	//
+	// Why it exists: tsx gives a tsconfig's compiler options only to the files its `include` covers. With tsconfig.json
+	// alone, the kits' TypeScript source (loaded through `--conditions=development`) lies outside that include, so it was
+	// compiled without `experimentalDecorators`, and the first Nest parameter decorator in a kit
+	// (`@kit/messaging/nest`'s BullMQ module) stopped the seed with "Parameter decorators only work when experimental
+	// decorators are enabled". Covering the workspace packages' `src/` gives them the API's own NestJS flags, exactly
+	// as the rspack bundle compiles them.
+	"extends": "./tsconfig.json",
+	"include": ["src/**/*.ts", "e2e/**/*.ts", "prisma/**/*.ts", "scripts/**/*.ts", "prisma.config.ts", "../../packages/*/src/**/*.ts"]
+}

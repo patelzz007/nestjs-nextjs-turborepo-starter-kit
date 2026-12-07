@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { ACCOUNT_ERASE_OPERATION } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
 import type { CustomerTierAccessPort } from "../../../../platform/application/ports/customer-tier-access.port";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";

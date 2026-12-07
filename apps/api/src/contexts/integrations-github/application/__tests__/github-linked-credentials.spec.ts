@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { GithubAccountNotLinkedError, GithubLinkedTokenRejectedError, GithubPullRequestsOffError, GithubUnavailableError } from "../errors/github.errors";
 import { anonymousActor, AT, USER_ID, userActor } from "./fakes/github-contract.fixtures";
 import { tokenRejected } from "./fakes/github-fakes";

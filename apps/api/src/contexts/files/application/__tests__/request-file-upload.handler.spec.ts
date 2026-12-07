@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ZodError } from "zod";
 
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import { FileTooLargeError, FileUploadForbiddenError } from "../../domain/errors/files.errors";
 import { RequestFileUploadCommand } from "../commands/request-file-upload/request-file-upload.command";
 import { prepareFileUpload } from "../commands/request-file-upload/request-file-upload";

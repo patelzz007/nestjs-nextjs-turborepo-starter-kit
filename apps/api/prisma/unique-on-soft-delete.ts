@@ -24,6 +24,8 @@ export type FullUniqueReason =
 export const REVIEWED_FULL_UNIQUES: Readonly<Record<string, FullUniqueReason>> = {
 	"PasswordResetToken.token": "SECRET_OR_GENERATED",
 	"PasswordResetToken.tokenDigest": "SECRET_OR_GENERATED",
+	"MagicLinkToken.tokenDigest": "SECRET_OR_GENERATED",
+	"SocialSignInAttempt.stateDigest": "SECRET_OR_GENERATED",
 	"TwoFactorPendingSetup.userId": "ONE_PER_OWNER",
 	"WebAuthnCredential.credentialId": "SECRET_OR_GENERATED",
 	"UserAvatar.userId": "ONE_PER_OWNER",

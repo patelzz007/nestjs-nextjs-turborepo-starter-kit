@@ -129,13 +129,24 @@ const CALLOUT_MARKER_PATTERN = /^\[!(?<kind>[A-Z]+)\]\s*/u;
 const CalloutMarkerGroupsSchema = z.object({ kind: z.string() });
 
 const MAILTO_PREFIX = "mailto:";
+/** How much of a raw HTML block the review list quotes: enough to find it in the file. */
+const RAW_HTML_PREVIEW_LENGTH = 60;
 
-/** An email address written bare, which GitHub-flavoured Markdown turns into a link to itself. */
+/**
+ * An email address written bare, which GitHub-flavoured Markdown turns into a link to itself.
+ *
+ * **Design:** pure predicate.
+ */
 function isAutolinkedEmail(node: Link): boolean {
 	const [only, ...rest] = node.children;
 	return rest.length === 0 && only?.type === "text" && node.url === `${MAILTO_PREFIX}${only.value}`;
 }
 
+/**
+ * Text split into Notion's per-item length limit.
+ *
+ * **Design:** pure helper; nothing is truncated.
+ */
 function chunks(text: string): readonly string[] {
 	const parts: string[] = [];
 	for (let start = 0; start < text.length; start += RICH_TEXT_MAX_LENGTH) {
@@ -146,18 +157,38 @@ function chunks(text: string): readonly string[] {
 
 type Annotations = NonNullable<NotionRichTextInput["annotations"]>;
 
+/**
+ * One page's Markdown → Notion conversion, collecting what a person should review.
+ *
+ * **Design:** Collecting Parameter (the review list) with one method per node type (SRP).
+ */
 class Conversion {
 	public readonly reviews: string[] = [];
 	private readonly _context: ConversionContext;
 
+	/**
+	 * @param context how a repository link becomes a Notion address
+	 *
+	 * **Design:** constructor injection of the link resolver (DIP).
+	 */
 	public constructor(context: ConversionContext) {
 		this._context = context;
 	}
 
+	/**
+	 * Markdown nodes as Notion blocks.
+	 *
+	 * **Design:** the recursive entry point.
+	 */
 	public blocks(nodes: readonly RootContent[]): readonly NotionBlockInput[] {
 		return nodes.flatMap((node) => this.block(node));
 	}
 
+	/**
+	 * One node as Notion blocks; anything without a Notion block is listed for review, never dropped silently.
+	 *
+	 * **Design:** a dispatcher over the node type.
+	 */
 	private block(node: RootContent): readonly NotionBlockInput[] {
 		switch (node.type) {
 			case "heading":
@@ -175,7 +206,7 @@ class Conversion {
 			case "thematicBreak":
 				return [{ type: "divider", content: {}, children: [] }];
 			case "html":
-				this.reviews.push(`Raw HTML kept as text: ${node.value.slice(0, 60)}`);
+				this.reviews.push(`Raw HTML kept as text: ${node.value.slice(0, RAW_HTML_PREVIEW_LENGTH)}`);
 				return [this.textBlock("paragraph", [{ type: "text", text: { content: node.value } }])];
 			default:
 				this.reviews.push(`A ${node.type} node has no Notion block.`);
@@ -183,6 +214,11 @@ class Conversion {
 		}
 	}
 
+	/**
+	 * A Notion text block of `type` with optional extra fields and children.
+	 *
+	 * **Design:** one factory for every text block type.
+	 */
 	private textBlock(
 		type: string,
 		richText: readonly NotionRichTextInput[],
@@ -192,12 +228,21 @@ class Conversion {
 		return { type, content: { rich_text: richText, ...extra }, children };
 	}
 
+	/**
+	 * A heading, deeper levels capped at Notion's deepest.
+	 *
+	 * **Design:** one method for every level.
+	 */
 	private heading(node: Heading): NotionBlockInput {
 		const level = Math.min(node.depth, MAX_NOTION_HEADING);
 		return this.textBlock(`heading_${String(level)}`, this.richText(node.children));
 	}
 
-	/** An image alone on its line is a block of its own; one inside a sentence cannot stay there. */
+	/**
+	 * An image alone on its line is a block of its own; one inside a sentence cannot stay there.
+	 *
+	 * **Design:** images lifted out after the paragraph (Notion has no inline images).
+	 */
 	private paragraph(children: readonly PhrasingContent[]): readonly NotionBlockInput[] {
 		const images = children.flatMap((child) => (child.type === "image" ? [child] : []));
 		const words = children.filter((child) => child.type !== "image");
@@ -206,6 +251,11 @@ class Conversion {
 		return hasWords ? [this.textBlock("paragraph", this.richText(words)), ...blocks] : blocks;
 	}
 
+	/**
+	 * An image block: an external URL as is, a repository image marked for upload.
+	 *
+	 * **Design:** uploads are left to the writer (SRP); this only marks them.
+	 */
 	private image(url: string, alt: string): NotionBlockInput {
 		const caption = alt.length === 0 ? [] : [{ type: "text", text: { content: alt } }];
 		if (url.startsWith(EXTERNAL_URL_PREFIX)) {
@@ -214,10 +264,20 @@ class Conversion {
 		return { type: "image", content: { caption }, children: [], localImage: url };
 	}
 
+	/**
+	 * A list as one block per item.
+	 *
+	 * **Design:** Notion has no list container; items carry their kind.
+	 */
 	private list(node: List): readonly NotionBlockInput[] {
 		return node.children.map((item) => this.listItem(item, node.ordered === true));
 	}
 
+	/**
+	 * One list item (bulleted, numbered or to-do), its nested content as children.
+	 *
+	 * **Design:** the first paragraph is the item's text; the rest nests.
+	 */
 	private listItem(item: ListItem, isOrdered: boolean): NotionBlockInput {
 		const [first, ...rest] = item.children;
 		const richText = first?.type === "paragraph" ? this.richText(first.children) : [];
@@ -228,6 +288,11 @@ class Conversion {
 		return this.textBlock(isOrdered ? "numbered_list_item" : "bulleted_list_item", richText, {}, children);
 	}
 
+	/**
+	 * A quote; one starting with `[!KIND]` becomes a callout with that kind's icon.
+	 *
+	 * **Design:** the inverse of the sync's callout mapping, so a round trip keeps the kind.
+	 */
 	private quote(children: readonly (BlockContent | DefinitionContent)[]): NotionBlockInput {
 		const [first, ...rest] = children;
 		if (first?.type !== "paragraph") {
@@ -244,6 +309,12 @@ class Conversion {
 		return this.textBlock("callout", this.richText(remaining), { icon: { type: "emoji", emoji } }, this.blocks(rest));
 	}
 
+	/**
+	 * A code block in Notion's language (plain text, listed for review, when it has none); flowcharts get the Notion
+	 * style block.
+	 *
+	 * **Design:** language mapping is data; unknown languages are reported, not guessed.
+	 */
 	private code(node: Code): NotionBlockInput {
 		const fence = node.lang ?? "";
 		const name = fence.toLowerCase();
@@ -261,6 +332,8 @@ class Conversion {
 	 * Notion refuses a table whose rows differ in length. GitHub-flavoured Markdown takes the width from the header
 	 * row: a row with fewer cells shows empty ones, and cells past the width are not shown. The same rule here keeps
 	 * Notion's table what the repository's page shows; a cell dropped that way is listed for review.
+	 *
+	 * **Design:** GFM's own width rule, applied explicitly.
 	 */
 	private table(node: Table): NotionBlockInput {
 		// The header row's width (GFM tables always have one; `slice` keeps this free of an impossible "no header" case).
@@ -269,7 +342,7 @@ class Conversion {
 			if (row.children.length > width) {
 				this.reviews.push(`A table row has ${String(row.children.length)} cells under a ${String(width)}-column header; the extra cells are not imported.`);
 			}
-			const cells = Array.from({ length: width }, (_unused, column): readonly NotionRichTextInput[] => {
+			const cells = Array.from(new Array<number>(width).keys(), (column): readonly NotionRichTextInput[] => {
 				const cell = row.children.at(column);
 				return cell === undefined ? [] : this.richText(cell.children);
 			});
@@ -278,6 +351,11 @@ class Conversion {
 		return { type: "table", content: { table_width: width, has_column_header: true, has_row_header: false }, children: rows };
 	}
 
+	/**
+	 * Inline Markdown as Notion rich text, styles and links carried down to each text run.
+	 *
+	 * **Design:** recursive, accumulating annotations immutably.
+	 */
 	private richText(nodes: readonly PhrasingContent[], annotations: Annotations = {}, link: string | null = null): readonly NotionRichTextInput[] {
 		return nodes.flatMap((node): readonly NotionRichTextInput[] => {
 			switch (node.type) {
@@ -304,6 +382,11 @@ class Conversion {
 		});
 	}
 
+	/**
+	 * A repository link's Notion address; `null` (text kept, link listed for review) when it has none.
+	 *
+	 * **Design:** delegates to the injected resolver.
+	 */
 	private linkOf(url: string): string | null {
 		const target = this._context.linkTarget(url);
 		if (target === null) {
@@ -312,6 +395,11 @@ class Conversion {
 		return target;
 	}
 
+	/**
+	 * A text run as Notion rich text items, split at Notion's length limit.
+	 *
+	 * **Design:** the one place rich text items are built.
+	 */
 	private text(value: string, annotations: Annotations, link: string | null): readonly NotionRichTextInput[] {
 		return chunks(value).map((content): NotionRichTextInput => ({
 			type: "text",
@@ -324,12 +412,23 @@ class Conversion {
 const MAX_NOTION_HEADING = 4;
 const DEFAULT_CALLOUT_ICON = "💡";
 
+/**
+ * The tree's nodes without a leading `# Title`.
+ *
+ * **Design:** pure helper.
+ */
 function withoutPageTitle(tree: Root): readonly RootContent[] {
 	const [first, ...rest] = tree.children;
 	return first?.type === "heading" && first.depth === 1 ? rest : tree.children;
 }
 
-/** A page's Markdown body as Notion blocks. A leading `# Title` is dropped: the page has its own title. */
+/**
+ * A page's Markdown body as Notion blocks. A leading `# Title` is dropped: the page has its own title.
+ *
+ * **How to use:** `markdownToNotion(page.body, { linkTarget })` → `{ blocks, reviews }`.
+ * **Where to use:** the import, when filling a page.
+ * **Design:** Facade over the {@link Conversion} object; parsing by remark (GFM), never by hand.
+ */
 export function markdownToNotion(markdown: string, context: ConversionContext): ConvertedMarkdown {
 	const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown);
 	const conversion = new Conversion(context);

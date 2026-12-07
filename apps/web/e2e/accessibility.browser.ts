@@ -2,11 +2,12 @@
 // (enhancement 3.2): no serious or critical accessibility problems, colour contrast and landmarks included.
 
 import { expect, test, type Page } from "@playwright/test";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 import { pageAccessibilityViolations } from "@workspace/ui/testing/axe-page";
 
-/** A development-seed member with a verified email (apps/api/prisma/seed/users.ts). */
-const MEMBER_EMAIL = "frank.miller@example.com";
-const MEMBER_PASSWORD = "Frank@123";
+/** A development-seed member with a verified email (`@workspace/demo-accounts`). */
+const MEMBER_EMAIL = DEMO_CUSTOMERS.frank.email;
+const MEMBER_PASSWORD = DEMO_CUSTOMERS.frank.password;
 
 const PUBLIC_PAGES: readonly string[] = ["/", "/auth/login", "/auth/signup", "/status"];
 const SIGNED_IN_PAGES: readonly string[] = ["/dashboard", "/dashboard/account", "/dashboard/notifications"];

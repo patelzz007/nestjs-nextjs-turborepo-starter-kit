@@ -3,8 +3,8 @@ import { epochMs, type CustomerTier, type EmailSendResult, type EpochMs, type Js
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { reachesMinimumTier, type CustomerTierAccess } from "../../../../../platform/domain/customer-tier-access";
 import { FakeCustomerTierAccess } from "../../../../../platform/application/__tests__/fake-customer-tier-access";
-import type { Clock } from "../../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { SystemOperationName } from "../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type {

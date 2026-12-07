@@ -1,7 +1,7 @@
 import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { WEB_AUTHN_CHALLENGE_RETENTION_MS } from "../../../domain/aggregates/web-authn-challenge.aggregate";
 import type { IdentityScope } from "../../identity-scope";

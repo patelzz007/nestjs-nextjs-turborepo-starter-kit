@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { checkOutboundUrl } from "../../../../../platform/infrastructure/http/outbound/outbound-target-policy";
+import { checkOutboundUrl } from "@kit/outbound-guard";
 import type { WebhookUrlCheck, WebhookUrlPolicyPort } from "../../application/ports/webhook-url-policy.port";
 
 /** The platform's outbound target rule (HTTPS, no credentials, no private host), with this deployment's loopback setting. */

@@ -2,17 +2,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { stripSqlComments } from "../apply-plan";
-import { parsePrismaSchemaModels } from "../manifest-index";
+import { findUnknownWithheldPrivilegeTables, parsePrismaSchemaModels, stripSqlComments, WithheldPrivilegeDeclarationError } from "@kit/rls";
+
 import type { TableName } from "../table-types";
-import {
-	APP_RUNTIME_WITHHELD_PRIVILEGES,
-	buildWithheldPrivilegeRevocationSql,
-	findHandWrittenAppRuntimeRevokes,
-	findUnknownWithheldPrivilegeTables,
-	listWithheldPrivileges,
-	WithheldPrivilegeDeclarationError,
-} from "../withheld-privileges";
+import { APP_RUNTIME_WITHHELD_PRIVILEGES, buildWithheldPrivilegeRevocationSql, findHandWrittenAppRuntimeRevokes, listWithheldPrivileges } from "../withheld-privileges";
 
 const prismaDir = resolve(import.meta.dirname, "..", "..");
 

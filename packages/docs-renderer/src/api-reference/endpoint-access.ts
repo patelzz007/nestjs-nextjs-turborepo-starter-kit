@@ -56,11 +56,20 @@ const DESCRIPTION_ARGUMENT_PATTERN = /description:\s*"(?<description>[^"]*)"/;
 const DECORATOR_START = /^\s*@\w+/;
 const MS_PER_SECOND = 1000;
 
-/** Collapses a (possibly multi-line) decorator to one line. */
+/**
+ * Collapses a (possibly multi-line) decorator to one line.
+ *
+ * **Design:** pure helper, so every later pattern matches one line.
+ */
 function normalize(text: string): string {
 	return text.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Open minus closed parentheses in `text` (positive while a decorator call is still open).
+ *
+ * **Design:** pure helper — how the scanner knows a decorator spans more lines.
+ */
 function parenthesisBalance(text: string): number {
 	let balance = 0;
 	for (const character of text) {
@@ -70,7 +79,12 @@ function parenthesisBalance(text: string): number {
 	return balance;
 }
 
-/** Splits a controller file into class names, each with its class decorators and its methods' decorators. */
+/**
+ * Splits a controller file into class names, each with its class decorators and its methods' decorators.
+ *
+ * **Design:** a line scanner over the source text (no TypeScript parser dependency); decorators are collected until
+ * the class or method they belong to.
+ */
 function scanControllers(source: string): Map<string, { readonly classDecorators: readonly string[]; readonly methods: Map<string, DecoratorSet> }> {
 	const classes = new Map<string, { readonly classDecorators: readonly string[]; readonly methods: Map<string, DecoratorSet> }>();
 	const lines = source.split("\n");
@@ -115,6 +129,11 @@ const NumericConstantGroupsSchema = z.object({ name: z.string(), value: z.string
 const AliasConstantGroupsSchema = z.object({ name: z.string(), target: z.string() });
 const PolicyGetterGroupsSchema = z.object({ key: z.string(), throttler: z.string(), tracker: z.string(), limit: z.string(), window: z.string().optional() });
 
+/**
+ * The string-literal arguments of a decorator, in order.
+ *
+ * **Design:** named regex groups validated by a schema (no index reads).
+ */
 function stringArguments(decorator: string): readonly string[] {
 	return [...decorator.matchAll(STRING_ARGUMENT_PATTERN)].map((match) => StringArgumentGroupsSchema.parse(match.groups).value);
 }
@@ -135,6 +154,10 @@ const POLICY_GETTER_PATTERN =
  * The human-readable rule of every named policy (`RATE_LIMIT_POLICY.<key>`), read from the SOURCE of
  * `rate-limit-policy.ts`: its throttler, tracker, limit and window, with named constants resolved and
  * config-driven values shown by their environment variable — so the reference follows the code.
+ *
+ * **How to use:** `extractRateLimitPolicies(await readFile(policyPath, "utf8")).get("login")`.
+ * **Where to use:** {@link extractEndpointAccess}; tests.
+ * **Design:** derived documentation (single source of truth: the policy file), pure over its text.
  */
 export function extractRateLimitPolicies(policySource: string): ReadonlyMap<string, string> {
 	const constants = new Map<string, number>();
@@ -167,12 +190,21 @@ export function extractRateLimitPolicies(policySource: string): ReadonlyMap<stri
 	return policies;
 }
 
+/**
+ * The rule of a `@RateLimit(RATE_LIMIT_POLICY.<name>)` decorator, or `null` for another decorator or an unknown name.
+ *
+ * **Design:** lookup into the extracted policies (no duplicated policy text).
+ */
 function describeNamedPolicy(decorator: string, policies: ReadonlyMap<string, string>): string | null {
 	const name = /@RateLimit\(RATE_LIMIT_POLICY\.(?<name>\w+)\)/.exec(decorator)?.groups?.name;
 	return name === undefined ? null : (policies.get(name) ?? null);
 }
 
-/** `{ strict: { ttl: 60000, limit: 5 } }` → "5 per 60 s per client IP (strict limiter)". */
+/**
+ * `{ strict: { ttl: 60000, limit: 5 } }` → "5 per 60 s per client IP (strict limiter)".
+ *
+ * **Design:** pure text rendering of an inline `@Throttle`; non-literal values are shown as code.
+ */
 function describeThrottle(decorator: string): readonly string[] {
 	const limits: string[] = [];
 	for (const match of decorator.matchAll(/(\w+):\s*\{\s*ttl:\s*([\w.]+),\s*limit:\s*([\w.]+)\s*\}/g)) {
@@ -185,10 +217,21 @@ function describeThrottle(decorator: string): readonly string[] {
 	return limits;
 }
 
+/**
+ * Whether `@<name>(` is among the decorators.
+ *
+ * **Design:** pure helper (keeps `toAccess` declarative).
+ */
 function has(decorators: readonly string[], name: string): boolean {
 	return decorators.some((decorator) => decorator.startsWith(`@${name}(`));
 }
 
+/**
+ * One method's access rules from its class's and its own decorators: auth kind, permissions, policies, flags and
+ * rate limits.
+ *
+ * **Design:** a mapper from decorator text to the `EndpointAccess` value object (SRP: rendering happens elsewhere).
+ */
 function toAccess(sourceFile: string, decorators: readonly string[], rateLimitPolicies: ReadonlyMap<string, string>): EndpointAccess {
 	const guards = decorators.filter((decorator) => decorator.startsWith("@UseGuards(")).join(" ");
 	const required = decorators.filter((decorator) => decorator.startsWith("@RequirePermission("));
@@ -232,6 +275,10 @@ function toAccess(sourceFile: string, decorators: readonly string[], rateLimitPo
 /**
  * Access rules of every controller method, keyed by OpenAPI operation id (`Controller_method`).
  * `policySource` is the text of `rate-limit-policy.ts`, which defines the named `@RateLimit` policies.
+ *
+ * **How to use:** `extractEndpointAccess(controllerFiles, policySource).get("AuthController_login")`.
+ * **Where to use:** the API reference generator (`pnpm tools docs:api`) and its tests.
+ * **Design:** derived from the controllers' own decorators, so the reference can never drift from the code.
  */
 export function extractEndpointAccess(files: readonly ControllerSource[], policySource: string): ReadonlyMap<string, EndpointAccess> {
 	const rateLimitPolicies = extractRateLimitPolicies(policySource);

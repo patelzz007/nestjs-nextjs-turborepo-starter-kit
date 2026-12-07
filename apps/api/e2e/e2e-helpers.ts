@@ -24,9 +24,9 @@ import { z } from "zod";
 import { AppModule } from "../src/app.module";
 import { userRlsContext } from "../src/prisma/rls-context";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
-import { TrustedProxies } from "../src/platform/infrastructure/http/client-ip";
+import { TrustedProxies } from "@kit/http/request-info";
 import { getApiConfig } from "../src/config/api-config";
-import { HealthService } from "../src/platform/presentation/http/health/health.service";
+import { HealthService } from "@kit/health";
 import { enableApiVersioning } from "../src/platform/presentation/http/versioning/enable-api-versioning";
 import { registerHttpShutdown } from "../src/bootstrap/register-http-shutdown";
 

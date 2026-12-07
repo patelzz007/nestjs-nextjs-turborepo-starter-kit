@@ -12,7 +12,14 @@ export const CAPABILITY_REFUSAL_CODES: ReadonlySet<string> = new Set(["PERMISSIO
 /** HTTP 403 Forbidden. */
 const FORBIDDEN_STATUS = 403;
 
-/** Whether `error` is the API refusing an action because of the member's capabilities. */
+/**
+ * Whether `error` is the API refusing an action because of the member's capabilities.
+ *
+ * **How to use:** `if (isCapabilityRefusal(error)) void queryClient.invalidateQueries({ queryKey: sessionKey })`.
+ * **Where to use:** the apps' global mutation/query error handlers.
+ * **Design:** a pure predicate over the typed `ApiError`; the codes are one shared set (OCP: a new refusal code is
+ * data).
+ */
 export function isCapabilityRefusal(error: Error): boolean {
 	return error instanceof ApiError && error.statusCode === FORBIDDEN_STATUS && error.code !== undefined && CAPABILITY_REFUSAL_CODES.has(error.code);
 }

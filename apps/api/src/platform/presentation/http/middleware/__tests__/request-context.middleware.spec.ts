@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestTypedConfig, TEST_E2E_PROXY } from "../../../../../../e2e/support/test-api-env";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { RequestContextService, type RequestContext } from "../../../../infrastructure/context/request-context";
-import { MAX_USER_AGENT_LENGTH, readUserAgent } from "../../../../infrastructure/http/user-agent-header";
+import { MAX_USER_AGENT_LENGTH, readUserAgent } from "@kit/http/request-info";
 import { RequestContextMiddleware } from "../request-context.middleware";
 
 const requestContext = new RequestContextService();

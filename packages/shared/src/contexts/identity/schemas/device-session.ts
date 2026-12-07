@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, LIST_DEFAULT_LIMIT } from "../../../schemas/api/list-query";
+import { defineListQuery, LIST_DEFAULT_LIMIT } from "@kit/core/contracts";
 import { DeviceTypeSchema } from "./identity-enums";
 import { UuidParamSchema } from "../../../schemas/domain/platform/param-schemas";
 import { PlainMessageResponseSchema } from "../../../schemas/api/message";
@@ -94,7 +94,9 @@ export const SessionDeviceNameHeaderSchema = sessionDeviceHeaderSchema(SessionDe
  * (mirrors the Prisma enum `SessionSignInMethod`). The `_NEW_DEVICE_CODE`
  * variants add the emailed new-device code that login verification asks for.
  * `PASSWORD_PASSKEY` is a password with a passkey as the second factor;
- * `PASSKEY` a passwordless passkey sign-in (ADR 080).
+ * `PASSKEY` a passwordless passkey sign-in (ADR 080). `MAGIC_LINK*` replace the
+ * password with an emailed link or its code (@kit/magic-link); the second factor
+ * and the new-device code follow as after a password.
  */
 export const SessionSignInMethodSchema = z.enum([
 	"PASSWORD",
@@ -109,6 +111,22 @@ export const SessionSignInMethodSchema = z.enum([
 	"PASSWORD_PASSKEY_NEW_DEVICE_CODE",
 	"PASSKEY",
 	"PASSKEY_NEW_DEVICE_CODE",
+	"MAGIC_LINK",
+	"MAGIC_LINK_NEW_DEVICE_CODE",
+	"MAGIC_LINK_TOTP",
+	"MAGIC_LINK_TOTP_NEW_DEVICE_CODE",
+	"MAGIC_LINK_BACKUP_CODE",
+	"MAGIC_LINK_BACKUP_CODE_NEW_DEVICE_CODE",
+	"MAGIC_LINK_PASSKEY",
+	"MAGIC_LINK_PASSKEY_NEW_DEVICE_CODE",
+	"SOCIAL",
+	"SOCIAL_NEW_DEVICE_CODE",
+	"SOCIAL_TOTP",
+	"SOCIAL_TOTP_NEW_DEVICE_CODE",
+	"SOCIAL_BACKUP_CODE",
+	"SOCIAL_BACKUP_CODE_NEW_DEVICE_CODE",
+	"SOCIAL_PASSKEY",
+	"SOCIAL_PASSKEY_NEW_DEVICE_CODE",
 ]);
 
 export type SessionSignInMethod = z.output<typeof SessionSignInMethodSchema>;

@@ -31,11 +31,23 @@ export interface ReadingState {
 
 const PERCENT = 100;
 
+/**
+ * A value kept within 0 … 1.
+ *
+ * **Design:** pure helper.
+ */
 function clamp(value: number): number {
 	return Math.min(1, Math.max(0, value));
 }
 
-/** Where the reader is, given every section's heading position and the article's extent. */
+/**
+ * Where the reader is, given every section's heading position and the article's extent: the active section, how far
+ * into it, the page percentage and the words left.
+ *
+ * **How to use:** `readingState(sections, bounds, readingLine, window.innerHeight)`.
+ * **Where to use:** `useReadingProgress`.
+ * **Design:** pure (measurements in, state out), so it is tested without a DOM.
+ */
 export function readingState(sections: readonly SectionMark[], article: ArticleBounds, readingLine: number, viewportHeight: number): ReadingState {
 	// Sections are in document order, so the last one whose heading is above the line is the one being read.
 	const activeIndex = sections.reduce((found, section, index) => (section.top <= readingLine ? index : found), -1);

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { callHandler, describeRoutes, mountWithRecorder, sent, type Mounted } from "../../../../../../e2e/support/controller-harness";
 import { RecordingReply } from "../../../../../../e2e/support/fake-reply";
 import { accessToken, refreshToken } from "../../../../../../e2e/support/http-execution-context";
-import { AuthorizationError } from "../../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import {
 	CreateOpsBackupCommand,
 	DeleteOpsBackupCommand,

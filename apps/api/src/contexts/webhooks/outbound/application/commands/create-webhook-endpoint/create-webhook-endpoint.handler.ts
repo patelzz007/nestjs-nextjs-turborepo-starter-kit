@@ -2,11 +2,11 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MAX_WEBHOOK_ENDPOINTS_PER_TENANT, type WebhookEndpointWithSecret } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../../../platform/application/ports/authorization.port";
 import type { UnitOfWork } from "../../../../../../platform/application/unit-of-work.port";
 import { MERCHANT_ACCESS } from "../../../../../tenancy/public-api";
-import { WebhookEndpoint } from "../../../domain/aggregates/webhook-endpoint.aggregate";
+import { registerWebhookEndpoint } from "../../../domain/aggregates/webhook-endpoint.aggregate";
 import { WebhookEndpointLimitReachedError, WebhookEndpointUrlRefusedError, WebhooksNotConfiguredError } from "../../../domain/errors/webhooks.errors";
 import type { WebhookIdGenerator } from "../../ports/webhook-ids.port";
 import type { WebhookSecretsPort } from "../../ports/webhook-secrets.port";
@@ -44,7 +44,7 @@ export class CreateWebhookEndpointHandler implements ICommandHandler<CreateWebho
 		}
 		const id = this.ids.next();
 		const secret = this.secrets.create(id);
-		const endpoint = WebhookEndpoint.register(
+		const endpoint = registerWebhookEndpoint(
 			{ id, tenantId: input.tenantId, url: input.url, description: input.description, eventTypes: input.eventTypes, secret: secret.sealed, createdByUserId: member.userId },
 			this.clock.now(),
 		);

@@ -151,7 +151,8 @@ pnpm setup:db         # build shared → prisma generate → migrate deploy → 
 
 Check: `pnpm setup:db` ends by printing the seeded demo accounts. It is safe to repeat: the seed converges\
 instead of duplicating. Other datasets: `pnpm db:seed -- --scenario empty` (permissions and roles only)\
-and `pnpm db:seed -- --scenario enterprise --seed 123` (one large tenant, deterministic). Details:\
+and `pnpm db:seed -- --scenario enterprise --seed 123` (one large tenant; the same for a given seed). Without\
+`--seed` every run draws a random seed and prints it, so `FAKER_SEED=<n> pnpm db:seed` replays it. Details:\
 [Database](database.md) and [Local infrastructure](operations/local-infrastructure.md).
 
 Redis is optional in development (queues then run inline) but **required in production**. Kafka is\

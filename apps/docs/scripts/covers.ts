@@ -32,7 +32,12 @@ const ASSETS: CoverAssets = {
 	screenshot: (name: string): string => pathToFileURL(`${DOCS_ROOT}images/readme/${name}.webp`).href,
 };
 
-/** Every cover to draw: each guide's, then the Notion home page's; only those under `prefixes` when any are given. */
+/**
+ * Every cover to draw: each guide's, then the Notion home page's; only those under `prefixes` when any are given.
+ * Throws when a guide names a cover other than its own.
+ *
+ * **Design:** validates before drawing anything.
+ */
 function coverSpecs(prefixes: readonly string[]): readonly CoverSpec[] {
 	const guides = readCoverGuides(DOCS_ROOT);
 	const misnamed = guides.filter((guide) => guide.cover !== coverUrl(guide.slug));
@@ -43,6 +48,11 @@ function coverSpecs(prefixes: readonly string[]): readonly CoverSpec[] {
 	return prefixes.length === 0 ? specs : specs.filter((spec) => prefixes.some((prefix) => spec.slug.startsWith(prefix)));
 }
 
+/**
+ * Draws each cover's HTML in a headless browser and saves it as WebP under `docs/images/covers/`.
+ *
+ * **Design:** script entry point; the browser is always closed.
+ */
 async function main(prefixes: readonly string[]): Promise<void> {
 	const specs = coverSpecs(prefixes);
 	const renderDirectory = mkdtempSync(path.join(tmpdir(), "docs-covers-"));

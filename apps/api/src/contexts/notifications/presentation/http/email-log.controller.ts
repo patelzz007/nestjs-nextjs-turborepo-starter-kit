@@ -1,5 +1,4 @@
-import { Get, Inject, Sse } from "@nestjs/common";
-import type { MessageEvent } from "@nestjs/common";
+import { Get, Inject, Sse, type MessageEvent } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { interval, map, merge, type Observable } from "rxjs";
 
@@ -11,9 +10,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { AdminAccessOnly } from "../../../../platform/presentation/http/security/decorators/admin-access.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
-import { ApiEventStreamResponse } from "../../../../platform/presentation/http/validation/decorators/api-event-stream.decorator";
-import { ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ApiEventStreamResponse, ZodListQuery, ZodPaginatedResponse } from "@kit/http";
 import type { EmailLogSignalPort } from "../../application/ports/email-log-signal.port";
 import { EMAIL_LOG_LIST_OPERATION, EMAIL_LOG_SIGNAL } from "../../application/ports/notifications.tokens";
 import { EmailLogApplicationService } from "../../application/services/email-log.application-service";

@@ -9,7 +9,7 @@
 // run's job and in this store, and expires with the run.
 
 import { Inject, Injectable } from "@nestjs/common";
-import { REDIS_PUBLISHER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER } from "@kit/messaging/nest";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
 

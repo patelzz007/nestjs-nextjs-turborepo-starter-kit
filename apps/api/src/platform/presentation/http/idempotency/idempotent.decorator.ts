@@ -1,15 +1,18 @@
-import { applyDecorators, SetMetadata } from "@nestjs/common";
+import { IdempotentRoute, type IdempotentOptions } from "@kit/idempotency/nest";
+import { applyDecorators } from "@nestjs/common";
 import { ApiHeader } from "@nestjs/swagger";
 import { IDEMPOTENCY_KEY_HEADER } from "@workspace/shared";
-
-import { IDEMPOTENT_OPTIONS_METADATA, type IdempotentOptions } from "../../../infrastructure/idempotency/idempotency.constants";
 
 /**
  * Make a non-idempotent endpoint (typically a `POST` create) safe to retry
  * with an `Idempotency-Key` request header. The global
- * `IdempotencyInterceptor` (registered in `AppModule`) reads this
- * metadata; see it for the exact semantics, and docs/technical/api/routes.md →
- * "Idempotency".
+ * `IdempotencyInterceptor` from `@kit/idempotency/nest` (registered in `AppModule`) reads the
+ * kit's `@IdempotentRoute()` metadata; see it for the exact semantics, and docs/technical/api/routes.md →
+ * "Idempotency". This decorator adds the API's own OpenAPI text (its timings and error codes).
+ *
+ * **How to use:** `@Idempotent()` (key optional) or `@Idempotent({ required: true })` on a handler.
+ * **Where to use:** every retry-safe state-changing API route (creates, claims, payments, uploads).
+ * **Design:** Composite decorator (the kit's marker + the API's OpenAPI header — OCP: the kit stays product-free).
  *
  * Works for user-authenticated AND API-key-authenticated (POS) endpoints;
  * the request body must be JSON (or absent).
@@ -25,7 +28,7 @@ import { IDEMPOTENT_OPTIONS_METADATA, type IdempotentOptions } from "../../../in
 export function Idempotent(options: Partial<IdempotentOptions> = {}): MethodDecorator & ClassDecorator {
 	const resolved: IdempotentOptions = { required: options.required ?? false };
 	return applyDecorators(
-		SetMetadata(IDEMPOTENT_OPTIONS_METADATA, resolved),
+		IdempotentRoute(resolved),
 		ApiHeader({
 			name: IDEMPOTENCY_KEY_HEADER,
 			required: resolved.required,

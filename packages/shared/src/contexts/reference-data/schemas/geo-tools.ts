@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { CitySchema } from "./geo-city";
 
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
 import { GeoIdSchema } from "./geo-shared";
 
 /** Every geo hierarchy level an import, export or autocomplete hit can name. */

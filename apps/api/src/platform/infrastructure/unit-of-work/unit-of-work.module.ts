@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 import { EventBus } from "@nestjs/cqrs";
 import type { Prisma } from "@prisma/client";
 
-import { InTransactionEventRegistry } from "../../application/events/in-transaction-event-registry";
+import { InTransactionEventRegistry } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../application/events/integration-event-mapper";
 import { OutboxModule } from "../outbox/outbox.module";
 import { PlatformOutboxService } from "../outbox/platform-outbox.service";

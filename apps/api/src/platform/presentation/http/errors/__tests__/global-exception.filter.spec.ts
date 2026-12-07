@@ -10,11 +10,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { z } from "zod";
 
 import { AuthorizationException } from "../../../../../contexts/authorization/public-api";
-import { LogService } from "../../../../infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../infrastructure/logging/logs.module";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { RequestContextMiddleware } from "../../middleware/request-context.middleware";
-import { ZodValidationPipe } from "../../validation/pipes/zod-validation.pipe";
-import { ConflictError, DependencyUnavailableError, RateLimitError } from "../../../../application/errors/app-error";
+import { ZodValidationPipe } from "@kit/http";
+import { ConflictError, DependencyUnavailableError, RateLimitError } from "@kit/core";
 import { DomainError } from "../../../../domain/errors/domain-error";
 import { GlobalExceptionFilter } from "../global-exception.filter";
 import { createAuditTrailDouble } from "../../../../../../e2e/support/audit-trail-double";
@@ -106,7 +107,7 @@ Module({ controllers: [ProbeController], providers: [RequestContextService, { pr
 
 describe("GlobalExceptionFilter (Fastify integration)", () => {
 	let app: NestFastifyApplication;
-	const logService = new LogService(new RequestContextService());
+	const logService = new LogService(requestLogFieldsSource(new RequestContextService()));
 	// Spy WITHOUT replacing LogService.error so its option validation really runs
 	// (a strict-schema bug there once made every error log throw); only the
 	// underlying Nest logger is silenced.
@@ -309,7 +310,7 @@ describe("GlobalExceptionFilter (Fastify integration)", () => {
 });
 
 describe("GlobalExceptionFilter after a stream has started", () => {
-	const logService = new LogService(new RequestContextService());
+	const logService = new LogService(requestLogFieldsSource(new RequestContextService()));
 	const warnLog = vi.spyOn(logService, "warn");
 	const errorLog = vi.spyOn(logService, "error");
 	vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);

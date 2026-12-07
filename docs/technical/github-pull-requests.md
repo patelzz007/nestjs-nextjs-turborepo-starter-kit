@@ -435,7 +435,8 @@ pull request's screens reloads its scope. Route params are parsed with the share
 | --- | --- |
 | Contract (shared with the apps) | `packages/shared/src/schemas/domain/github/github-pull-requests.ts` |
 | The one HTTP client for GitHub (both integrations) | `apps/api/src/contexts/integrations-github/infrastructure/github-api/github-http.transport.ts` |
-| Pull-request reads and writes | `apps/api/src/contexts/integrations-github/infrastructure/github-api/github-pull-request.client.ts`, `…queries.ts`, `…wire-schemas.ts`, `…mappers.ts` |
+| Pull-request reads and writes | `apps/api/src/contexts/integrations-github/infrastructure/github-api/github-pull-request.client.ts`, `github-pull-request.queries.ts` (binds the product's page sizes), `github-pull-requests.mappers.ts` |
+| GitHub's side: wire schemas, GraphQL documents, constants, the response cache | `packages/github` (`@kit/github`): `src/wire/`, `src/queries/` (`createPullRequestQueries(limits)` for the documents whose page sizes a product sets), `src/constants.ts`, `src/cache/response-cache.ts` |
 | Link, encryption, storage | `github-credentials.service.ts`, `github-credential.cipher.ts`, `github-account-link.repository.ts` |
 | Per-user cache | `github-pull-request.cache.ts` |
 | Routes | `github-account.controller.ts`, `github-pull-requests.controller.ts`, `github-content-edits.controller.ts` |

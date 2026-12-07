@@ -16,8 +16,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { AuthenticationError, NotFoundError, ValidationError, TransactionalEventCollector } from "@kit/core";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { GEO_WRITE_OPERATION } from "../ports/reference-data.tokens";

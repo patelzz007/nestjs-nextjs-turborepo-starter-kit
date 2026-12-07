@@ -1,7 +1,7 @@
 import { Command } from "@nestjs/cqrs";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { InboundWebhookRequest } from "../../../../webhooks/inbound/public-api";
+import type { InboundWebhookRequest } from "@kit/signature";
 
 /** `handshake` (the token was kept for an operator), `dispatched` (a sync started), `duplicate` or `ignored`. */
 export type NotionWebhookOutcome = "handshake" | "dispatched" | "duplicate" | "ignored";

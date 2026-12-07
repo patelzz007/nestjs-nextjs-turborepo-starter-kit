@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /**
  * The signed-in user an admin GitHub request acts for. Every GitHub route but

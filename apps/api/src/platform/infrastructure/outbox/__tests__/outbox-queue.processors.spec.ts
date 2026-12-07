@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { MessageEnvelopeSchema } from "@workspace/messaging";
-import { DEFAULT_KAFKA_CONNECT_BACKOFF, KAFKA_PLAINTEXT_SECURITY } from "@workspace/messaging/kafka";
-import { KafkaProducerNotConnectedError, KafkaProducerService } from "@workspace/messaging/nest";
+import { MessageEnvelopeSchema } from "@kit/messaging";
+import { OutboxPublisherUnavailableError } from "@kit/outbox";
+import { DEFAULT_KAFKA_CONNECT_BACKOFF, KAFKA_PLAINTEXT_SECURITY } from "@kit/messaging/kafka";
+import { KafkaProducerNotConnectedError, KafkaProducerService } from "@kit/messaging/nest";
 import { PlatformEventMessageSchema, type PlatformEventMessage } from "@workspace/shared";
 
-import { OutboxPublisherUnavailableError } from "../outbox-dispatcher";
 import { KafkaOutboxPublisher, toKafkaMessageEnvelope } from "../outbox-queue.processors";
 
 const KAFKA_DELIVERY_TIMEOUT_MS = 30_000;

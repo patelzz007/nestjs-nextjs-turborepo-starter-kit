@@ -240,7 +240,7 @@ function GlyphShapes({ shapes }: { readonly shapes: readonly GlyphShape[] }): Re
 					return <Path key={key} d={shape.d} />;
 				}
 				if (shape.kind === "rect") {
-					return <Rect key={key} x={shape.x} y={shape.y} width={shape.width} height={shape.height} rx={shape.rx} />;
+					return <Rect key={key} transform={`translate(${String(shape.x)} ${String(shape.y)})`} width={shape.width} height={shape.height} rx={shape.rx} />;
 				}
 				return <Circle key={key} cx={shape.cx} cy={shape.cy} r={shape.r} />;
 			})}

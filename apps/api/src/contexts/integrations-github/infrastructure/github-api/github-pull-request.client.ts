@@ -8,6 +8,47 @@
 
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
+	GITHUB_CONTENT_EDITS_QUERY,
+	GITHUB_LINK_HEADER,
+	GITHUB_NODE_BODY_HTML_QUERY,
+	GITHUB_PULL_REQUEST_CHECKS_QUERY,
+	GITHUB_PULL_REQUEST_COMMITS_QUERY,
+	GITHUB_PULL_REQUEST_HEAD_QUERY,
+	GITHUB_PULL_REQUEST_MERGEABILITY_QUERY,
+	GITHUB_PULL_REQUEST_REVIEW_THREADS_QUERY,
+	GITHUB_REST_API_URL,
+	GithubAuthenticatedUserWireSchema,
+	GithubCommitDetailWireSchema,
+	GithubContentEditsResponseWireSchema,
+	GithubMergedWireSchema,
+	GithubNodeBodyHtmlResponseWireSchema,
+	GithubPostedCommentWireSchema,
+	GithubPullRequestChecksResponseWireSchema,
+	GithubPullRequestCommitsResponseWireSchema,
+	GithubPullRequestDetailResponseWireSchema,
+	GithubPullRequestFilesWireSchema,
+	GithubPullRequestHeadResponseWireSchema,
+	GithubPullRequestMergeabilityResponseWireSchema,
+	GithubPullRequestSearchResponseWireSchema,
+	GithubPullRequestTimelineResponseWireSchema,
+	GithubRestReactionListWireSchema,
+	GithubRestReactionWireSchema,
+	GithubReviewThreadsResponseWireSchema,
+	GithubSubmittedReviewWireSchema,
+	type GithubAuthenticatedUserWire,
+	type GithubCheckRollupWire,
+	type GithubCommitFileWire,
+	type GithubContentEditsWire,
+	type GithubMergeStateWire,
+	type GithubPostedCommentWire,
+	type GithubPullRequestCommitsWire,
+	type GithubPullRequestDetailWire,
+	type GithubPullRequestSearchWire,
+	type GithubReviewThreadsWire,
+	type GithubSubmittedReviewWire,
+	type GithubTimelineConnectionWire,
+} from "@kit/github";
+import {
 	GITHUB_COMMIT_FILES_MAX,
 	GITHUB_CONTENT_EDITS_MAX,
 	GITHUB_PULL_REQUEST_COMMIT_PAGE_SIZE,
@@ -25,7 +66,6 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { GITHUB_LINK_HEADER, GITHUB_REST_API_URL } from "./github.constants";
 import type { GithubCommitDetailResult } from "./github-api.client";
 import {
 	commitTarget,
@@ -41,49 +81,7 @@ import {
 	type GithubReadTarget,
 } from "../../application/errors/github.errors";
 import { GithubHttpTransport, type GithubCredential } from "./github-http.transport";
-import { GithubCommitDetailWireSchema, type GithubCommitFileWire } from "./github.wire-schemas";
-import {
-	GITHUB_CONTENT_EDITS_QUERY,
-	GITHUB_NODE_BODY_HTML_QUERY,
-	GITHUB_PULL_REQUEST_COMMITS_QUERY,
-	GITHUB_PULL_REQUEST_DETAIL_QUERY,
-	GITHUB_PULL_REQUEST_CHECKS_QUERY,
-	GITHUB_PULL_REQUEST_HEAD_QUERY,
-	GITHUB_PULL_REQUEST_MERGEABILITY_QUERY,
-	GITHUB_PULL_REQUEST_REVIEW_THREADS_QUERY,
-	GITHUB_PULL_REQUEST_SEARCH_QUERY,
-	GITHUB_PULL_REQUEST_TIMELINE_QUERY,
-} from "./github-pull-requests.queries";
-import {
-	GithubAuthenticatedUserWireSchema,
-	GithubPostedCommentWireSchema,
-	GithubContentEditsResponseWireSchema,
-	GithubNodeBodyHtmlResponseWireSchema,
-	GithubPullRequestCommitsResponseWireSchema,
-	GithubPullRequestDetailResponseWireSchema,
-	GithubPullRequestFilesWireSchema,
-	GithubPullRequestChecksResponseWireSchema,
-	GithubPullRequestHeadResponseWireSchema,
-	GithubPullRequestMergeabilityResponseWireSchema,
-	GithubMergedWireSchema,
-	GithubPullRequestSearchResponseWireSchema,
-	GithubPullRequestTimelineResponseWireSchema,
-	GithubReviewThreadsResponseWireSchema,
-	GithubSubmittedReviewWireSchema,
-	GithubRestReactionListWireSchema,
-	GithubRestReactionWireSchema,
-	type GithubAuthenticatedUserWire,
-	type GithubCheckRollupWire,
-	type GithubContentEditsWire,
-	type GithubPullRequestCommitsWire,
-	type GithubPullRequestDetailWire,
-	type GithubMergeStateWire,
-	type GithubPostedCommentWire,
-	type GithubPullRequestSearchWire,
-	type GithubSubmittedReviewWire,
-	type GithubReviewThreadsWire,
-	type GithubTimelineConnectionWire,
-} from "./github-pull-requests.wire-schemas";
+import { GITHUB_PULL_REQUEST_DETAIL_QUERY, GITHUB_PULL_REQUEST_SEARCH_QUERY, GITHUB_PULL_REQUEST_TIMELINE_QUERY } from "./github-pull-request.queries";
 
 /**
  * The header GitHub sets on every answer to a token that expires:

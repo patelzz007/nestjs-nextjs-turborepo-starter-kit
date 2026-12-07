@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EmailSendResult } from "@workspace/shared";
 
-import { AuthorizationError } from "../../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { EMAIL_TEMPLATE_REGISTRY } from "../../../domain/templates/email-template.registry";
 import { EMAIL_LOG_WRITE_OPERATION, type NotificationsScope } from "../../notifications-scope";

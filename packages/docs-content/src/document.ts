@@ -81,12 +81,24 @@ const PAGE_SCHEME = "docs-sync-page://";
 /** Stands in for a link's text when only the engine can know the linked document's title. */
 export const PAGE_TITLE_TOKEN = "docs-sync-title";
 
-/** What a source writes where an asset's final path belongs. */
+/**
+ * What a source writes where an asset's final path belongs (the engine swaps it for the synced file's path).
+ *
+ * **How to use:** `` `![${alt}](${assetLink(block.id)})` ``.
+ * **Where to use:** every source's Markdown converter, for images and files.
+ * **Design:** a placeholder keeps sources ignorant of the site's layout (DIP); `resolvePlaceholders` is its inverse.
+ */
 export function assetLink(assetKey: string): string {
 	return `${ASSET_SCHEME}${encodeURIComponent(assetKey)}`;
 }
 
-/** What a source writes where a link to another document belongs. */
+/**
+ * What a source writes where a link to another document belongs (the engine swaps it for the page's path).
+ *
+ * **How to use:** `` `[${PAGE_TITLE_TOKEN}](${pageLink(targetId)})` `` to let the engine fill in the title too.
+ * **Where to use:** every source's Markdown converter, for links between documents.
+ * **Design:** same placeholder scheme as {@link assetLink}; a retitled or moved target needs no change at the source.
+ */
 export function pageLink(sourceId: string): string {
 	return `${PAGE_SCHEME}${encodeURIComponent(sourceId)}`;
 }
@@ -102,13 +114,24 @@ export interface PlaceholderResolver {
 	pageTitle(sourceId: string): string;
 }
 
-/** A replace callback's first capture group, decoded: the arguments are the whole match, then the groups. */
+/**
+ * A replace callback's first capture group, decoded: the arguments are the whole match, then the groups.
+ *
+ * **Design:** one decoder for the three patterns below (DRY).
+ */
 function placeholderValue(match: readonly string[]): string {
 	const [, value = ""] = match;
 	return decodeURIComponent(value);
 }
 
-/** The finished Markdown of a body: every placeholder replaced. */
+/**
+ * The finished Markdown of a body: every placeholder replaced — titled page links first, then bare page links,
+ * then assets.
+ *
+ * **How to use:** `resolvePlaceholders(body.markdown, { assetPath, pagePath, pageTitle })`.
+ * **Where to use:** the sync engine, when it writes a generated file.
+ * **Design:** Strategy — the engine supplies the resolver (`PlaceholderResolver`), so this module never knows paths.
+ */
 export function resolvePlaceholders(markdown: string, resolver: PlaceholderResolver): string {
 	return markdown
 		.replace(PAGE_TITLE_LINK_PATTERN, (...match: string[]): string => {

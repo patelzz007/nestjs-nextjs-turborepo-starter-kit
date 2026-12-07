@@ -23,6 +23,7 @@ const INBOUND = { rawBody: CALLBACK.rawBody, headers: { "x-signature": "abc" } }
 describeRoutes(PaymentCallbacksController, "controller", [
 	{ handler: "billplz", args: [CALLBACK, ACTOR], calls: "receive", with: [ACTOR, "BILLPLZ", INBOUND], replies: RECEIVED },
 	{ handler: "chip", args: [CALLBACK, ACTOR], calls: "receive", with: [ACTOR, "CHIP", INBOUND], replies: RECEIVED },
+	{ handler: "hitpay", args: [CALLBACK, ACTOR], calls: "receive", with: [ACTOR, "HITPAY", INBOUND], replies: RECEIVED },
 	{ handler: "fake", args: [CALLBACK, ACTOR], calls: "receive", with: [ACTOR, "FAKE", INBOUND], replies: RECEIVED },
 ]);
 

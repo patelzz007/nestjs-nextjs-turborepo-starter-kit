@@ -4,7 +4,8 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { Pool, type PoolConfig } from "pg";
 
 import { TypedConfigService } from "../config/typed-config.service";
-import { DATABASE_APPLICATION_NAME, DATABASE_CONNECT_TIMEOUT_MS } from "./database-pool.constants";
+import { DATABASE_CONNECT_TIMEOUT_MS } from "@kit/database";
+import { DATABASE_APPLICATION_NAME } from "./database-pool.constants";
 import { closePrismaConnections, databasePoolBudget, logPrismaError, logPrismaQuery, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "./prisma-client-setup";
 
 /**

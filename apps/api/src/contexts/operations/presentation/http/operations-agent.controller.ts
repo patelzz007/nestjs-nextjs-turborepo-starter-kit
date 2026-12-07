@@ -18,8 +18,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { RecordAgentReportCommand } from "../../application/commands/record-agent-report/record-agent-report.command";
 import { OPS_AGENT_REPORT_OPERATION } from "../../application/ports/operations.tokens";
 import { bearerToken } from "../../domain/policies/agent-token.policy";

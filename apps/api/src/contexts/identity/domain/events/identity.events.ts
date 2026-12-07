@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /**
  * Why an account's credentials changed. Every reason bumps `tokenVersion` in the same transaction,

@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The signed-in staff member behind a board change: tasks, comments and attachments are always someone's. */
 export function actingStaffUserId(actor: ActorContext): string {

@@ -1,6 +1,5 @@
 import { FileDeleted } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import { STORE_ASSET_SLOT_OF, type TenantFileScope } from "../../ports/tenant-file-bindings.port";
 
 /** A deleted store logo or banner stops being the tenant's asset, in the deletion transaction. */

@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { SeedCoverageExemption } from "@kit/seed-coverage";
 
 /**
  * The ONLY places `pnpm db:check-seed-coverage` (scripts/db.ts check-seed-coverage)
@@ -16,26 +16,12 @@ import { z } from "zod";
  * be data no correct database holds.
  *
  * The checker fails on a stale entry too (unknown table/column, or a gap that
- * the seed now fills), so this list can only shrink back to what is still true.
+ * the seed now fills), so this list can only shrink back to what is still true. The entry shape and the checker are
+ * `@kit/seed-coverage`'s; this list, the soft-delete pair and the minimum rows are the API's.
  */
-
-/** A reason must be a real sentence a reviewer can judge, not a placeholder like "n/a". */
-export const MIN_EXEMPTION_REASON_LENGTH = 40;
 
 /** The base model's soft-delete columns a `never-soft-deleted` entry covers (`isDeleted` is NOT NULL, so never a gap). */
 export const SOFT_DELETE_COLUMNS: readonly string[] = ["deletedAt", "deletedBy"];
-
-const ExemptionReasonSchema = z.string().trim().min(MIN_EXEMPTION_REASON_LENGTH);
-/** A Postgres table/column name as the catalog reports it (models and fields: PascalCase tables, camelCase columns). */
-const IdentifierSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/);
-
-export const SeedCoverageExemptionSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal("empty-table"), table: IdentifierSchema, reason: ExemptionReasonSchema }),
-	z.object({ kind: z.literal("null-column"), table: IdentifierSchema, column: IdentifierSchema, reason: ExemptionReasonSchema }),
-	z.object({ kind: z.literal("never-soft-deleted"), table: IdentifierSchema, reason: ExemptionReasonSchema }),
-]);
-
-export type SeedCoverageExemption = z.infer<typeof SeedCoverageExemptionSchema>;
 
 const APPEND_ONLY_RECORD =
 	"An append-only record: every row is written once and never edited or retracted, and retention (where it exists) purges whole rows — no endpoint, job or admin action soft-deletes one, so no correct database holds a soft-deleted row.";
@@ -253,4 +239,209 @@ export const SEED_COVERAGE_EXEMPTIONS: readonly SeedCoverageExemption[] = [
 		"LoadTestRun",
 		"A load test ends through its status and is kept as the run's record (the purge removes what it created, never the run); nothing soft-deletes one.",
 	),
+	// ── Enum values (P-07): only values no correct seeded database holds in that column ──
+	...enumValues(
+		"StoredFile",
+		"storageProvider",
+		["s3", "firebase"],
+		"A deployment stores every file with its ONE configured provider (STORAGE_PROVIDER), and the seed writes real bytes through it; a row naming another provider would point at an object that does not exist.",
+	),
+	...enumValues(
+		"FileVariant",
+		"storageProvider",
+		["s3", "firebase"],
+		"Renditions are written through the deployment's ONE configured storage provider, like their file; a rendition naming another provider would point at an object that does not exist.",
+	),
+	...enumValues(
+		"FileVariant",
+		"kind",
+		["ORIGINAL"],
+		"ORIGINAL names the uploaded object itself, which is the StoredFile row; renditions are only the policy's sized kinds (THUMBNAIL … UHD), so no FileVariant row is ever an ORIGINAL.",
+	),
+	...enumValues(
+		"StoredFile",
+		"scanStatus",
+		["CLEAN"],
+		"CLEAN is only ever the verdict of a configured malware scanner; CI and local development run MALWARE_SCANNER=none, where the same pipeline records NOT_SCANNED, never CLEAN.",
+	),
+	...enumValues(
+		"StoredFile",
+		"status",
+		["UPLOADED"],
+		"No code path writes or reads UPLOADED: the pipeline goes PENDING → SCANNING/PROCESSING → READY/FAILED/QUARANTINED → DELETED. A dead enum value, tracked for removal in docs/history (P-07 follow-up).",
+	),
+	...enumValues(
+		"Membership",
+		"status",
+		["SUSPENDED", "PENDING"],
+		"The membership aggregate is only ever created ACTIVE and has no transition to SUSPENDED or PENDING (a member leaves or is removed instead); the lifecycle policy only reads them. Dead in writes, tracked for removal (P-07 follow-up).",
+	),
+	...enumValues(
+		"KanbanChecklistItem",
+		"list",
+		["SUBTASKS"],
+		"Retired: subtasks became items; the conversion script turned every SUBTASKS row into SUBTASK items and their steps, and the schema's second migration drops the value. No write path creates one.",
+	),
+	...enumValues(
+		"KanbanTaskActivity",
+		"field",
+		["SUBTASKS"],
+		"An activity's field names the checklist it changed; the SUBTASKS checklist is retired (subtasks are items, recorded as their own CREATED/MOVED rows), so no write path records a SUBTASKS field.",
+	),
+	...enumValues(
+		"Notification",
+		"category",
+		["PRODUCT"],
+		"No notification type in the catalogue is in the PRODUCT category (the category exists for preferences and future product-update notices), so no fan-out writes a PRODUCT notification.",
+	),
+	...enumValues(
+		"InAppNotification",
+		"category",
+		["PRODUCT"],
+		"An in-app row copies its notification's category, and no catalogue type is in PRODUCT, so no fan-out writes a PRODUCT in-app row.",
+	),
+	...enumValues(
+		"NotificationSuppression",
+		"channel",
+		["IN_APP", "PUSH"],
+		"Suppressions are written only for an address the person can stop: an email (unsubscribe) or a phone number (SMS STOP). In-app rows have no destination, and a rejected push token revokes its device instead.",
+	),
+	...enumValues(
+		"NotificationSuppression",
+		"cause",
+		["COMPLAINT", "INVALID_NUMBER"],
+		"Only UNSUBSCRIBED (unsubscribe link) and SMS_STOP (support) are ever written: no provider event is turned into a COMPLAINT or INVALID_NUMBER suppression yet. A real gap, logged in docs/history (P-07 finding), not seeded as fiction.",
+	),
+	...enumValues(
+		"Broadcast",
+		"category",
+		["SECURITY", "TRANSACTIONAL", "OPERATIONS"],
+		"A tenant broadcast is always MARKETING and a platform broadcast PRODUCT or ACCOUNT (PlatformBroadcastCategorySchema); the API refuses any other category, so no broadcast row holds one.",
+	),
+	...enumValues(
+		"Broadcast",
+		"channels",
+		["SMS"],
+		"Broadcasts never go by SMS (BroadcastChannelSchema: cost per message, and the channel most abused for spam); the API refuses it, so no broadcast lists SMS.",
+	),
+	// In-flight states: each exists only while a worker or request holds it, and a seeded one would be work nobody is doing.
+	...enumValues(
+		"OpsBackup",
+		"status",
+		["QUEUED", "RUNNING"],
+		"Held only while the backup worker runs pg_dump (seconds to minutes); a seeded one would be a backup no worker is taking, and it would block the one-at-a-time backup the console starts.",
+	),
+	...enumValues(
+		"LoadTestRun",
+		"status",
+		["QUEUED", "RUNNING"],
+		"Held only while the load runner drives k6; a seeded one would be a run no runner is executing, and it would block the one-at-a-time run the console starts.",
+	),
+	...enumValues(
+		"PlatformResourceIdempotencyRecord",
+		"status",
+		["IN_PROGRESS"],
+		"The lock a request holds for the milliseconds it runs; a seeded one would be a stuck lock that refuses every retry of that key until it expires.",
+	),
+	...enumValues(
+		"RewardClaimHold",
+		"status",
+		["ACTIVE"],
+		"A live hold takes a unit from the reward's stock for the few minutes between asking for a claim code and claiming; a seeded one would hide a unit with no customer holding it (rewards.ts seeds only finished holds).",
+	),
+	...enumValues(
+		"Permission",
+		"scope",
+		["TENANT", "RESOURCE"],
+		"Catalogue permissions come from the code registry, which declares none at these scopes, and an admin-created permission is always GLOBAL (the create command has no scope); tenant and record access are separate tables (UserPermission, ResourceAcl).",
+	),
+	...enumValues(
+		"ResourceAcl",
+		"scope",
+		["RESOURCE", "OWN"],
+		"The only write path today is a tenant share (createShare), which leaves scope empty: a share is already about one record. These PermissionScope values belong to the retired legacy-ACL model.",
+	),
+	...enumValues(
+		"CapabilityDefinition",
+		"scope",
+		["ADMIN"],
+		"The capability catalogue is synced from code in two sections only, PLATFORM and MERCHANT; no capability is defined at ADMIN scope, so the sync never writes one.",
+	),
+	...enumValues(
+		"SupportAccessGrant",
+		"status",
+		["PENDING_APPROVAL", "DENIED"],
+		"SUPPORT_ACCESS_GRANT_LIFECYCLE marks both as entered outside the machine: nothing sets PENDING_APPROVAL any more (rows from before owner approval existed) and no command denies a grant (an unapproved grant expires).",
+	),
+	...enumValues(
+		"MfaRecoveryAuditLog",
+		"fromStatus",
+		["DENIED", "COMPLETED"],
+		"DENIED and COMPLETED are terminal in the recovery lifecycle (PENDING → APPROVED | DENIED, APPROVED → COMPLETED): no transition leaves them, so no audit row starts from them.",
+	),
+	...enumValues(
+		"TenantLifecycleEvent",
+		"fromState",
+		["DELETED"],
+		"DELETED is the lifecycle's terminal state (TENANT_LIFECYCLE): no transition leaves a deleted tenant, so no event starts from it.",
+	),
+	...enumValues(
+		"TenantAccessRequest",
+		"status",
+		["CANCELLED"],
+		"The access-request aggregate only decides APPROVED or REJECTED; no command cancels a request, so no row is CANCELLED. Dead in writes, tracked for removal (P-07 follow-up).",
+	),
+	...enumValues(
+		"TenantEncryptionKey",
+		"status",
+		["ROTATING", "REVOKED"],
+		"Data keys are only ever created ACTIVE (TenantEncryptionKeyRepository); key rotation and revocation are not built yet (a KEK re-wrap keeps the key ACTIVE), so no key holds these states.",
+	),
+	...enumValues(
+		"TenantPlacement",
+		"kind",
+		["DEDICATED"],
+		"Every tenant is placed SHARED (the tenant repository's default placement); a DEDICATED placement must name a tenant database that exists, and no code path provisions one yet.",
+	),
+	...enumValues(
+		"CustomerTierStanding",
+		"demotionWarningTier",
+		["DIAMOND"],
+		"A demotion warning names the lower tier a customer would drop to; Diamond is the top tier, so no customer can ever be warned of dropping to it.",
+	),
+	...enumValues(
+		"EmailDeliveryEvent",
+		"status",
+		["pending"],
+		"An event records what the provider reported, and Resend's webhooks only report sent, delivered, bounced, complained or failed (resendDeliveryStatusOf); pending is the email log's own state before any event arrives.",
+	),
+	...enumValues(
+		"DataChangeLog",
+		"operation",
+		["TRUNCATE"],
+		"No API path, job or seed truncates a business table: rows are soft-deleted or purged row by row, so the change trail only ever records INSERT, UPDATE and DELETE.",
+	),
+	...enumValues(
+		"DataChangeLog",
+		"actorKind",
+		["UNATTRIBUTED"],
+		"Every write the API, its jobs and the seed make sets app.actor; UNATTRIBUTED marks a change made outside them (a manual psql session), which a correctly seeded database never contains.",
+	),
+	...enumValues(
+		"OutboxEvent",
+		"status",
+		["PENDING"],
+		"The relay publishes a pending event within seconds of its commit; a seeded one would be published again by the next relay run and counted twice downstream (the seed replays only PUBLISHED events).",
+	),
 ];
+
+/**
+ * One `enum-value` exemption per value of one column, sharing one reason.
+ *
+ * **How to use:** `...enumValues("StoredFile", "storageProvider", ["s3", "firebase"], reason)`.
+ * **Where to use:** this list only.
+ * **Design:** DRY — a column's structural reason is written once for all its values.
+ */
+function enumValues(table: string, column: string, values: readonly string[], reason: string): SeedCoverageExemption[] {
+	return values.map((value: string): SeedCoverageExemption => ({ kind: "enum-value", table, column, value, reason }));
+}

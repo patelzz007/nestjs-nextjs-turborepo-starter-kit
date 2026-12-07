@@ -143,7 +143,7 @@ security, decoded key copies, broker/cache/storage switches).
 the rule, and are documented in `.env.example`.
 - Environment checks use `config.runtime.isProduction` / `isDevelopment` / `isTest`,\
 never string comparisons.
-- Libraries receive explicit values. `@workspace/messaging` no longer reads\
+- Libraries receive explicit values. `@kit/messaging` no longer reads\
 `REDIS_URL` / `KAFKA_BROKERS` / `RABBITMQ_URL` itself — the API passes them via\
 `buildAppMessagingConfig(config.messaging)`.
 
@@ -172,7 +172,7 @@ missing). Summary, grouped as in the schema:
 | Email | `EMAIL_MODE`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `MAILPIT_URL`, `EMAIL_FROM_ADDRESS`, `EMAIL_REPLY_TO`, `EMAIL_TEST_TO`, `EMAIL_MAX_ATTEMPTS`, `EMAIL_TIMEOUT_MS`, `EMAIL_RATE_LIMIT_PER_MINUTE`, `RESEND_WEBHOOK_SECRET`, `WEBHOOK_RATE_LIMIT_PER_MINUTE` | `send`; `resend` (`resend` \| `mailpit`, `mailpit` only when `APP_URL` is localhost); key required with `send` + `resend`; `http://localhost:8025`; from address **required**; 1–10 (3), ≥ 100 ms (10000), 0; webhook 120/min |
 | Rate limits / caches | `THROTTLE_*`, `SECURITY_COUNTER_MAX_KEYS`, `AUTHORIZATION_CACHE_*`, `USER_SESSION_CACHE_*`, `ACCESS_TOKEN_STATE_CACHE_*` | positive integers with the historical defaults; backends `memory`/`redis`/`auto` |
 | Brokers | `REDIS_URL`, `BULLMQ_PREFIX`, `REDIS_NAMESPACE`, `KAFKA_BROKERS`, `RABBITMQ_URL`, `MESSAGING_CLIENT_ID`, `MESSAGING_CONNECTION_NAME` | `redis(s)://`, `host:port` list, `amqp(s)://`; Redis **required in production** |
-| Kafka security / delivery | `KAFKA_SSL`, `KAFKA_SSL_CA_LOCATION`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_DELIVERY_TIMEOUT_MS` | `true`/`false`; CA PEM path (needs `KAFKA_SSL=true`); `plain` (needs TLS) / `scram-sha-256` / `scram-sha-512` with username + password; publish budget ms (≥ 1000, default 30000). Schema: `KafkaSecurityEnvShape` from `@workspace/messaging/kafka` |
+| Kafka security / delivery | `KAFKA_SSL`, `KAFKA_SSL_CA_LOCATION`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME`, `KAFKA_SASL_PASSWORD`, `KAFKA_DELIVERY_TIMEOUT_MS` | `true`/`false`; CA PEM path (needs `KAFKA_SSL=true`); `plain` (needs TLS) / `scram-sha-256` / `scram-sha-512` with username + password; publish budget ms (≥ 1000, default 30000). Schema: `KafkaSecurityEnvShape` from `@kit/messaging/kafka` |
 | Storage | `STORAGE_PROVIDER`, `STORAGE_PRIVATE_CONTAINER` (+ aliases), `STORAGE_PUBLIC_CONTAINER` (+ alias), `STORAGE_CLOUDFRONT_PUBLIC_DOMAIN`, `FIREBASE_*`, `AWS_*`, `STORAGE_DOWNLOAD_TTL_SECONDS` (+ legacy alias), `STORAGE_PHYSICAL_DELETE_DELAY_MS`, `STORAGE_PROCESSING_CALLBACK_SECRET` | provider auto-detect; s3/firebase need a private container; AWS keys both-or-neither; callback secret optional (callbacks rejected when unset) |
 | Observability | `LOG_LEVEL`, `MEMORY_MONITORING`, `MEMORY_LEAK_WARMUP_MS`, `MEMORY_LEAK_WINDOW_MS`, `MEMORY_LEAK_GROWTH_THRESHOLD_MB`, `TRANSACTION_LOG_ENABLED`, `TRANSACTION_LOG_DIR`, `TRANSACTION_LOG_RETENTION_DAYS`, `TRANSACTION_LOG_TIME_ZONE`, `OBSERVE_ENABLED`, `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET`, `OBSERVE_SERVICE_ID` | THE log level for pino, every Nest logger (info → LOG, debug → DEBUG, trace → VERBOSE; `silent` turns Nest logging off) and Prisma events (`warn`; same in every environment — `info` shows the route map, `debug` developer detail); memory monitoring always on in production — leak check on the heap measured after each major GC: warm-up ≥ 0 ms (300000), window ≥ 300000 ms (1800000, also the minimum gap between two `memory.leak_suspected` warnings), floor rise between the window halves ≥ 1 MB (64); the [transaction log](../operations/transaction-log.md) is on except under `NODE_ENV=test` (`.artifacts/logs/transactions`, 3653 days — the ten-year record retention — ≥ 1; times and day files in `TRANSACTION_LOG_TIME_ZONE`, an IANA zone, default the server's own — production sets `Asia/Kuala_Lumpur`); Observe needs both credentials |
 | Tenancy | `TENANCY_ENABLED`, `DEFAULT_TENANT_ID` | `.env.example` sets `true` (multi-tenant, no default tenant; setting `DEFAULT_TENANT_ID` then fails boot). In single-tenant mode (`false`) the tenant id is **required** (a real tenant, verified at boot — `pnpm db:seed` creates `019b76da-a800-7a94-a198-23ad1b4cfdd9`). The retired `DEFAULT_ORGANIZATION_ID` fails boot and names the new variable. |
@@ -188,12 +188,12 @@ peer and `X-Forwarded-For` is ignored. Otherwise a comma-separated list of the\
 proxies in front of the API (IPs, CIDRs, `loopback`/`linklocal`/`uniquelocal`);\
 the client IP is the first address in `X-Forwarded-For`, read right to left,\
 that is not a trusted proxy. `1`/`true` (trust everyone) is rejected at boot.\
-`cf-connecting-ip` is never read. One resolver (`common/http/client-ip.ts`)\
+`cf-connecting-ip` is never read. One resolver (`@kit/http/request-info`'s `resolveClientIp`)\
 feeds `request.ip`, rate-limit trackers, sessions and the audit log.\
 `TRUST_PROXY` also gates the client's **location** in the audit log: the CDN\
 geo headers (CloudFront `CloudFront-Viewer-Country` / `-City` / `-Time-Zone`,\
 Cloudflare `CF-IPCountry` / `CF-IPCity`, Vercel `X-Vercel-IP-*`) are read only\
-when the TCP peer is a trusted proxy (`common/http/edge-location.ts`), so list\
+when the TCP peer is a trusted proxy (`@kit/http/request-info`'s `readEdgeLocation`), so list\
 your CDN / load balancer there to get country, region, city and time zone on\
 every audit row ([ADR 025](../../adr/025-global-http-audit-log.md)).
 
@@ -253,7 +253,7 @@ else fails boot instead of being guessed.
 | `TENANT_JOB_HMAC_SECRET` has no default; signing fails closed without it | Set it (≥ 32 chars) before signing tenant job contexts |
 | `POST /files/processing-callback` is rejected in **every** environment without `STORAGE_PROCESSING_CALLBACK_SECRET` (dev used to accept unauthenticated callbacks) | Set the secret for custom processing workers |
 | New `API_PUBLIC_URL` (default `http://HOST:PORT`) replaces the old `APP_URL`-based local-storage link base (which pointed at the web app) | Set it when the API sits behind a proxy |
-| `@workspace/messaging` no longer reads env; `MessagingModuleOptions.redisUrl` / `kafkaBrokers` / `rabbitmqUrl` are required keys (`undefined` = disabled); `envKeys` and `resolveMessagingEnv` were removed | Pass values from your app's config |
+| `@kit/messaging` (formerly `@workspace/messaging`) no longer reads env; `MessagingModuleOptions.redisUrl` / `kafkaBrokers` / `rabbitmqUrl` are required keys (`undefined` = disabled); `envKeys` and `resolveMessagingEnv` were removed | Pass values from your app's config |
 | Removed: `validateApiEnv`, `validateEnv`, `apiEnvSchema`, `sharedEnvSchema` (`runtime/env-validation.ts`) and the unused `EnvSchema`/`parseEnv` (`schemas/api/env.ts`) from `@workspace/shared` | Use `parseEnvOrThrow` with your own schema |
 
 `FORCE_LOGIN_VERIFICATION` (`true`/`false`) was replaced by `LOGIN_VERIFICATION_MODE`\

@@ -18,8 +18,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { TillPoint } from "../../../../platform/presentation/http/security/decorators/till-point.decorator";
 import { MerchantApiKeyGuard } from "../../../../platform/presentation/http/security/guards/merchant-api-key.guard";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { CheckoutSaleCommand } from "../../application/commands/checkout-sale/checkout-sale.command";
 import { ValidateRedemptionCodesCommand } from "../../application/commands/validate-redemption-codes/validate-redemption-codes.command";
 import type { CheckoutPoint } from "../../domain/aggregates/reward-sale.aggregate";

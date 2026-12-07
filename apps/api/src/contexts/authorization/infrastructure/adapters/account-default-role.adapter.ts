@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 
 import { ActorContextSchema, type ActorContext } from "../../../../platform/application/actor-context";
-import { generateCorrelationId } from "../../../../platform/infrastructure/context/correlation-id";
+import { generateCorrelationId } from "@kit/core/node";
 import { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
 import { AssignDefaultRoleCommand } from "../../application/commands/assign-default-role/assign-default-role.command";
 import type { AccountDefaultRolePort } from "../../application/ports/default-role-assignment.port";

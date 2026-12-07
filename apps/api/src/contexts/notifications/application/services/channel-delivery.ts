@@ -9,7 +9,8 @@
 import type { NotificationChannel } from "@workspace/shared";
 
 import { systemActor } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
+import { channelDeliveryOutcome } from "@kit/notifications";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import type { NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
 import type { NotificationsScope } from "../notifications-scope";
@@ -63,40 +64,40 @@ export class ChannelDelivery {
 			return;
 		}
 		const result: ChannelSendResult = prepared.kind === "push" ? await this.deps.push.send(prepared.message) : await this.deps.sms.send(prepared.message);
+		const outcome = channelDeliveryOutcome(result, prepared.attempts, CHANNEL_DELIVERY_MAX_ATTEMPTS);
 		await this.inTransaction(async (scope) => {
 			const store = scope.notificationStore;
 			const now = this.deps.clock.now();
-			switch (result.kind) {
+			switch (outcome.kind) {
 				case "sent":
-					await store.completeDelivery(deliveryId, { status: "SENT", reason: null, providerMessageId: result.providerMessageId, error: null }, now);
+					await store.completeDelivery(deliveryId, { status: "SENT", reason: null, providerMessageId: outcome.providerMessageId, error: null }, now);
 					break;
-				case "disabled":
+				case "provider-disabled":
 					await store.completeDelivery(deliveryId, { status: "SUPPRESSED", reason: "provider-disabled", providerMessageId: null, error: null }, now);
 					break;
 				case "invalid-destination":
 					await store.completeDelivery(
 						deliveryId,
-						{ status: "FAILED", reason: prepared.kind === "push" ? "no-device" : "suppressed-destination", providerMessageId: null, error: result.error },
+						{ status: "FAILED", reason: prepared.kind === "push" ? "no-device" : "suppressed-destination", providerMessageId: null, error: outcome.error },
 						now,
 					);
 					if (prepared.kind === "push") {
 						await store.revokePushDevice(prepared.message.deviceId, "invalid-token", now);
 					}
 					break;
+				case "retry":
+					await store.completeDelivery(deliveryId, { status: "QUEUED", reason: null, providerMessageId: null, error: outcome.error }, now);
+					break;
 				case "failed":
-					if (result.retryable && prepared.attempts < CHANNEL_DELIVERY_MAX_ATTEMPTS) {
-						await store.completeDelivery(deliveryId, { status: "QUEUED", reason: null, providerMessageId: null, error: result.error }, now);
-						break;
-					}
-					await store.completeDelivery(deliveryId, { status: "FAILED", reason: null, providerMessageId: null, error: result.error }, now);
+					await store.completeDelivery(deliveryId, { status: "FAILED", reason: null, providerMessageId: null, error: outcome.error }, now);
 					break;
 			}
 			if (prepared.sensitive) {
 				await store.scrubPayloadWhenDone(prepared.notificationId, now);
 			}
 		});
-		if (result.kind === "failed" && result.retryable && prepared.attempts < CHANNEL_DELIVERY_MAX_ATTEMPTS) {
-			throw new RetryableChannelFailure(result.error);
+		if (outcome.kind === "retry") {
+			throw new RetryableChannelFailure(outcome.error);
 		}
 	}
 

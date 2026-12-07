@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-import { CorrelationIdSchema } from "../platform/infrastructure/context/correlation-id";
+import { CorrelationIdSchema } from "@kit/core/node";
 
 /** The transaction delegate the correlation id is read through (the caller's interactive transaction). */
 export type CorrelationTransaction = Pick<Prisma.TransactionClient, "$queryRaw">;

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { GITHUB_HISTORY_PAGE_MAX, GithubResponseCache, type GithubContributionCommitWire, type GithubResponseCacheOptions } from "@kit/github";
 import {
 	GITHUB_CONTRIBUTORS_HISTORY_MAX_COMMITS,
 	toGithubFullName,
@@ -15,7 +16,7 @@ import {
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { GithubApiClient } from "../github-api/github-api.client";
-import { GITHUB_CACHE_MAX_ENTRIES, GITHUB_COMMIT_CACHE_MAX_ENTRIES, GITHUB_HISTORY_PAGE_MAX, GITHUB_STALE_FALLBACK_MS } from "../github-api/github.constants";
+import { GITHUB_CACHE_MAX_ENTRIES, GITHUB_COMMIT_CACHE_MAX_ENTRIES, GITHUB_STALE_FALLBACK_MS } from "../github-api/github-cache.constants";
 import { GithubRepositoryNotConfiguredError } from "../../application/errors/github.errors";
 import {
 	GITHUB_INTEGRATION_OFF,
@@ -27,8 +28,7 @@ import {
 	toRepositorySummary,
 	toStatisticsContributors,
 } from "../github-api/github.mappers";
-import type { GithubContributionCommitWire } from "../github-api/github.wire-schemas";
-import { GithubResponseCache, type GithubResponseCacheOptions } from "../github-api/github-response.cache";
+import { githubResponseCacheDependencies } from "../github-api/github-response-cache.dependencies";
 import type { GithubClock } from "../../application/ports/github-clock.port";
 import type { GithubContributionsPort } from "../../application/ports/github-contributions.port";
 import { GITHUB_CLOCK } from "../../application/ports/github.tokens";
@@ -67,11 +67,12 @@ export class GithubContributionsAdapter implements GithubContributionsPort {
 		@Inject(GITHUB_CLOCK) clock: GithubClock,
 	) {
 		const cacheOptions: GithubResponseCacheOptions = { freshMs: config.github.cacheTtlMs, staleFallbackMs: GITHUB_STALE_FALLBACK_MS, maxEntries: GITHUB_CACHE_MAX_ENTRIES };
-		this.discoveredLists = new GithubResponseCache<GithubRepositoryList>(cacheOptions, clock, this.logger);
-		this.summaries = new GithubResponseCache<GithubRepositorySummary>(cacheOptions, clock, this.logger);
-		this.commitPages = new GithubResponseCache<GithubCommitPage>(cacheOptions, clock, this.logger);
-		this.commits = new GithubResponseCache<GithubCommitDetail>({ ...cacheOptions, maxEntries: GITHUB_COMMIT_CACHE_MAX_ENTRIES }, clock, this.logger);
-		this.contributorStats = new GithubResponseCache<GithubContributorStats>(cacheOptions, clock, this.logger);
+		const dependencies = githubResponseCacheDependencies(clock, this.logger);
+		this.discoveredLists = new GithubResponseCache<GithubRepositoryList>(cacheOptions, dependencies);
+		this.summaries = new GithubResponseCache<GithubRepositorySummary>(cacheOptions, dependencies);
+		this.commitPages = new GithubResponseCache<GithubCommitPage>(cacheOptions, dependencies);
+		this.commits = new GithubResponseCache<GithubCommitDetail>({ ...cacheOptions, maxEntries: GITHUB_COMMIT_CACHE_MAX_ENTRIES }, dependencies);
+		this.contributorStats = new GithubResponseCache<GithubContributorStats>(cacheOptions, dependencies);
 	}
 
 	/**

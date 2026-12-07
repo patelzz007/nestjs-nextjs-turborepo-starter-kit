@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, CreateFileUploadUrlResponseSchema, FileDetailResponseSchema, FileDownloadResponseSchema, type FileStatus } from "@workspace/shared";
@@ -7,7 +8,7 @@ import { z } from "zod";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { getApiConfig } from "../src/config/api-config";
-import { LocalTransferTokenService } from "../src/platform/infrastructure/storage/adapters/local/local-transfer-token.service";
+import { LocalTransferTokenService } from "@kit/storage/local";
 import { MALWARE_SCANNER } from "../src/platform/infrastructure/storage/domain/storage.tokens";
 import { EICAR_TEST_SIGNATURE, EicarSignatureTestScanner } from "./support/eicar-signature-test-scanner";
 import { createE2eApp, login, mutationHeaders, parseSuccessEnvelope, uniqueClientIp, type InjectResponse, type LoginResult } from "./e2e-helpers";
@@ -19,8 +20,8 @@ import { AVATAR_PNG_BYTES } from "./support/avatar-png-fixture";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const FILES = `${API_VERSION_PREFIX}/files`;
-const ADMIN_EMAIL = "admin@example.com";
-const ADMIN_PASSWORD = "Admin@123";
+const ADMIN_EMAIL = PLATFORM_ACCOUNTS.admin.email;
+const ADMIN_PASSWORD = PLATFORM_ACCOUNTS.admin.password;
 /** A queued scan (Redis configured) completes asynchronously: poll this long at most. */
 const VERDICT_POLL_ATTEMPTS = 100;
 const VERDICT_POLL_INTERVAL_MS = 100;

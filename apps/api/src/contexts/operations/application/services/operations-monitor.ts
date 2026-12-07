@@ -11,7 +11,7 @@
 import { type EpochMs, type OpsAlert, type OpsDependencyStatus, type OpsHealth } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import {
 	findBreaches,

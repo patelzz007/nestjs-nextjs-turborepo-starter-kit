@@ -42,8 +42,17 @@ describe("buildEmailDeliverySeed", () => {
 
 	it("gives provider ids only to attempts the provider accepted", () => {
 		for (const row of seed.logs) {
-			expect(row.resendId === null).toBe(row.status === "pending" || row.status === "failed");
+			// Not yet sent: never an id. Without an id: only a pending email, or one that failed before the provider took it.
+			if (row.status === "pending") {
+				expect(row.resendId).toBeNull();
+			}
+			if (row.resendId === null) {
+				expect(["pending", "failed"]).toContain(row.status);
+			}
 		}
+		// A failure the provider reported (`email.failed`) keeps the id the provider gave it.
+		expect(seed.logs.some((row) => row.status === "failed" && row.resendId !== null)).toBe(true);
+		expect(seed.logs.some((row) => row.status === "failed" && row.resendId === null)).toBe(true);
 	});
 
 	it("records the full audit context on the admin test-send, and nowhere else", () => {

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Prisma, type IdempotencyRecordStatus } from "@prisma/client";
-import { JsonValueSchema, type JsonObject, type JsonValue } from "@workspace/shared";
+import type { IdempotencyLease, IdempotencyRecordKey, IdempotencyRecordSnapshot, IdempotencyRecordStore } from "@kit/idempotency";
+import { Prisma } from "@prisma/client";
+import { JsonValueSchema, type JsonObject } from "@workspace/shared";
 
 import { parsePrismaInputJson } from "../utils/prisma-json";
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
@@ -12,34 +13,8 @@ type SystemTransactionClient = Parameters<Parameters<TenantTransactionService["w
 /** Prisma: unique constraint violated — another request inserted the same (scope, key) first. */
 const PRISMA_UNIQUE_CONSTRAINT_VIOLATION = "P2002";
 
-/** Persistence-agnostic view of one idempotency record. */
-export interface IdempotencyRecordSnapshot {
-	readonly requestHash: string;
-	readonly status: IdempotencyRecordStatus;
-	/** Stored response (null while IN_PROGRESS). */
-	readonly responseBody: JsonValue | null;
-	readonly expiresAtEpochMs: number;
-}
-
-/** Identifies one key inside one scope. */
-export interface IdempotencyRecordKey {
-	readonly scope: string;
-	readonly idempotencyKey: string;
-}
-
 /**
- * The lease one request holds on a key: its fencing token and the request
- * fingerprint it acquired the key with. `complete` / `release` only succeed
- * for the CURRENT holder, so a request whose lease expired (and was taken over
- * by a retry) can never overwrite or free its successor's record.
- */
-export interface IdempotencyLease {
-	readonly token: string;
-	readonly requestHash: string;
-}
-
-/**
- * Prisma access for `PlatformResourceIdempotencyRecord`.
+ * Prisma access for `PlatformResourceIdempotencyRecord`: @kit/idempotency's record store (ADR 061).
  *
  * The table is RLS bypass-only (prisma/security/manifest-index.ts), so every
  * statement runs in its own transaction under the allowlisted
@@ -49,7 +24,7 @@ export interface IdempotencyLease {
  * for longer than its grace period, under `idempotency.retention`.
  */
 @Injectable()
-export class IdempotencyRecordRepository {
+export class IdempotencyRecordRepository implements IdempotencyRecordStore {
 	public constructor(@Inject(TenantTransactionService) private readonly tenantTx: Pick<TenantTransactionService, "withSystemOperation">) {}
 
 	/** Insert an IN_PROGRESS row owned by `lease`. Returns `false` when the (scope, key) row already exists. */

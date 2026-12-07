@@ -2,12 +2,12 @@ import { Logger } from "@nestjs/common";
 import { SessionPermissionsResponseSchema, UserResponseSchema, type SessionPermissionsResponse, type UserResponse } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { InMemoryCacheStore } from "../../../../../../e2e/support/in-memory-cache-store";
+import { cacheInvalidationChannel, GcmCacheCipher, TieredAppCache } from "@kit/cache";
+import { CacheInvalidationBus } from "@kit/cache/redis";
+import { InMemoryCacheStore } from "@kit/cache/testing";
+import { RedisNamespace } from "@kit/core";
+
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import { GcmCacheCipher } from "../../../../../platform/infrastructure/cache/cache-cipher";
-import { CacheInvalidationBus } from "../../../../../platform/infrastructure/cache/cache-invalidation-bus";
-import { TieredAppCache } from "../../../../../platform/infrastructure/cache/tiered-app-cache";
-import { RedisNamespace } from "../../../../../platform/infrastructure/redis/redis-namespace";
 import { AppCacheUserSessionCache } from "../app-cache-user-session-cache";
 
 const CACHE_KEYS = { 1: "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" };
@@ -39,11 +39,14 @@ const PERMISSIONS: SessionPermissionsResponse = SessionPermissionsResponseSchema
 
 /** One API instance's session cache on the shared store. */
 function instance(store: InMemoryCacheStore): AppCacheUserSessionCache {
-	const cache = new TieredAppCache({ namespace: new RedisNamespace("test"), client: store.client(), cipher: new GcmCacheCipher(CACHE_KEYS), logger: new Logger("AppCache") });
-	const bus = new CacheInvalidationBus(createTestTypedConfig(), null);
+	const namespace = new RedisNamespace("test");
+	const cache = new TieredAppCache({ namespace, client: store.client(), cipher: new GcmCacheCipher(CACHE_KEYS), logger: new Logger("AppCache") });
+	const bus = new CacheInvalidationBus({ subscriber: null, channel: cacheInvalidationChannel(namespace), logger: new Logger("CacheInvalidationBus") });
 	cache.listen(bus);
-	store.subscribe((_channel: string, payload: string): void => {
-		bus.deliver(payload);
+	store.subscribe((channel: string, payload: string): void => {
+		if (channel === cacheInvalidationChannel(namespace)) {
+			bus.deliver(payload);
+		}
 	});
 	return new AppCacheUserSessionCache(createTestTypedConfig(), cache);
 }

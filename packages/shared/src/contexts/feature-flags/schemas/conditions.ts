@@ -72,8 +72,8 @@ export const ConditionSchema = z.discriminatedUnion("attribute", [
 	z.object({ attribute: z.literal("FLAG_GROUP"), operator: GroupOperatorSchema, groupKey: FlagGroupKeySchema }),
 	z
 		.object({ attribute: z.literal("TIME"), from: EpochMsSchema.nullable(), until: EpochMsSchema.nullable() })
-		.refine((condition) => condition.from !== null || condition.until !== null, { message: "A time condition needs a start, an end or both" })
-		.refine((condition) => condition.from === null || condition.until === null || condition.from < condition.until, { message: "The start must come before the end" }),
+		.refine((condition) => condition.from !== null || condition.until !== null, { error: "A time condition needs a start, an end or both" })
+		.refine((condition) => condition.from === null || condition.until === null || condition.from < condition.until, { error: "The start must come before the end" }),
 	z.object({ attribute: z.literal("ENVIRONMENT"), operator: ListOperatorSchema, values: listOf(DeploymentEnvironmentSchema) }),
 ]);
 export type Condition = z.output<typeof ConditionSchema>;

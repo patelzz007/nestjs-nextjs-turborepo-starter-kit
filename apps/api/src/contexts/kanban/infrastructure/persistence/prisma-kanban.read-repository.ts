@@ -35,10 +35,18 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { fetchListPage, fetchOffsetListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaEqualityFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+import {
+	fetchListPage,
+	fetchOffsetListPage,
+	mapListResult,
+	toPaginatedServiceResult,
+	timestampIdKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type SortColumns,
+	fieldWhere,
+	toPrismaEqualityFilter,
+} from "@kit/database";
 import type { PrismaReadExecutor } from "../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import type { KanbanAttachedFile, KanbanReadPort } from "../../application/ports/kanban-read.port";
 import { KANBAN_READ_OPERATION } from "../../application/ports/kanban.tokens";
@@ -61,6 +69,9 @@ const ANCESTOR_SELECT = { id: true, key: true, type: true, title: true, startAt:
 const PARENT_CHAIN_SELECT = {
 	select: { ...ANCESTOR_SELECT, parent: { select: { ...ANCESTOR_SELECT, parent: { select: { ...ANCESTOR_SELECT, parent: { select: ANCESTOR_SELECT } } } } } },
 } satisfies Prisma.KanbanTaskDefaultArgs;
+
+/** Thrown for an item on neither board: one the conversion has not placed yet (kanban migration 2 waits for it). */
+const KANBAN_ITEM_UNPLACED_MESSAGE = "A kanban item is on neither board: run `pnpm db:kanban-convert`.";
 
 /** An item sits in a column of one of the two boards; an item the conversion has not placed yet is on neither and is never read. */
 const PLACED_WHERE = { OR: [{ planningColumnId: { not: null } }, { executionColumnId: { not: null } }] } satisfies Prisma.KanbanTaskWhereInput;
@@ -261,14 +272,14 @@ function columnOf(row: PlacementRow): KanbanColumnSummary {
 	if (row.planningColumn !== null) {
 		return { ...row.planningColumn, board: "PLANNING" };
 	}
-	throw new Error("A kanban item is on neither board: run `pnpm db:kanban-convert`.");
+	throw new Error(KANBAN_ITEM_UNPLACED_MESSAGE);
 }
 
 /** The id of the column a card sits in. */
 function columnIdOf(row: Pick<TaskCardRow, "planningColumnId" | "executionColumnId">): string {
 	const columnId = row.executionColumnId ?? row.planningColumnId;
 	if (columnId === null) {
-		throw new Error("A kanban item is on neither board: run `pnpm db:kanban-convert`.");
+		throw new Error(KANBAN_ITEM_UNPLACED_MESSAGE);
 	}
 	return columnId;
 }

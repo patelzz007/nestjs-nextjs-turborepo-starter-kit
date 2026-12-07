@@ -8,11 +8,11 @@ import { interval, map, type Observable } from "rxjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { LogService } from "../src/platform/infrastructure/logging/logs.service";
-import { runGracefulShutdown, type GracefulShutdownDependencies } from "../src/platform/infrastructure/lifecycle/graceful-shutdown";
-import { HealthService } from "../src/platform/presentation/http/health/health.service";
+import { LogService } from "@kit/logging";
+import { runGracefulShutdown, type GracefulShutdownDependencies } from "@kit/core/node";
+import { HealthService } from "@kit/health";
 import { Public } from "../src/platform/presentation/http/security/decorators/public.decorator";
-import { ZodResponse } from "../src/platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodResponse } from "@kit/http";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { createE2eAppWith } from "./e2e-helpers";
 

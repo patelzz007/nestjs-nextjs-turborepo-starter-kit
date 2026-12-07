@@ -11,7 +11,13 @@ export interface SearchResultProps {
 	readonly onSelect: (href: string) => void;
 }
 
-/** One search result: a page or a heading, its context, and the excerpt around the match. */
+/**
+ * One search result: a page or a heading, its context, and the excerpt around the match.
+ *
+ * **How to use:** `<SearchResult hit={hit} terms={terms} onSelect={go} />`.
+ * **Where to use:** the search dialog and page.
+ * **Design:** presentational; matches highlighted as React nodes (no HTML injection).
+ */
 export function SearchResult({ hit, terms, onSelect }: SearchResultProps): ReactElement {
 	const { entry, excerpt } = hit;
 	const Icon = entry.kind === "page" ? FileText : Hash;

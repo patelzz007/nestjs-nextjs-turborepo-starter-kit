@@ -1,7 +1,7 @@
 import { PENDING_REVISION_TTL_DAYS, type DeploymentEnvironment, type Revision, type RevisionContent, type RevisionSource } from "@workspace/shared";
 
 import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import {
 	FlagRevisionConflictError,
 	FlagRevisionNotFoundError,

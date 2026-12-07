@@ -1,11 +1,15 @@
 // What one device session row shows (§10.11): the server's label, the app, the
 // platform line, and the details — every value as plain text.
 
-import type { Session } from "@workspace/shared";
+import {
+	SESSION_CLIENT_TYPE_LABELS as CLIENT_TYPE_LABELS,
+	SESSION_SIGN_IN_METHOD_LABELS as SIGN_IN_METHOD_LABELS,
+	SESSION_UNKNOWN_CLIENT_TYPE_LABEL as UNKNOWN_CLIENT_TYPE_LABEL,
+	type Session,
+} from "@workspace/shared";
 
 import type { DetailItem } from "@workspace/ui-native/components/detail-list";
 import { formatDateTime, formatRelativeTime } from "../../../lib/time-format";
-import { CLIENT_TYPE_LABELS, SIGN_IN_METHOD_LABELS, UNKNOWN_CLIENT_TYPE_LABEL } from "./labels";
 
 /** "Chrome 141" from "Chrome" + "141.0.0.0". */
 function withMajorVersion(name: string | null, version: string | null): string | null {

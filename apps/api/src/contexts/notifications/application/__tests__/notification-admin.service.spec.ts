@@ -13,7 +13,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import { AuthorizationError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError, NotFoundError, ValidationError } from "@kit/core";
 import type { MerchantAccessGrant, MerchantAccessPort, MerchantAccessRequest } from "../../../../platform/application/ports/authorization.port";
 import { NOTIFICATION_CATALOG } from "../../domain/catalog/notification-catalog";
 import { TEST_NOTIFICATION } from "../../domain/catalog/types/platform.types";

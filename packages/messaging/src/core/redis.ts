@@ -5,7 +5,6 @@ export interface RedisClientOptionsInput {
 	readonly connectionName: string;
 }
 
-/** Shared ioredis options for cache pub/sub and BullMQ. */
 /**
  * Options for `new Redis(url, options)`. `replyMapping` is left out on purpose:
  * ioredis types it `ReplyMappingMode | undefined` on `RedisOptions` but its
@@ -15,6 +14,13 @@ export interface RedisClientOptionsInput {
  */
 export type RedisClientOptions = Omit<RedisOptions, "replyMapping">;
 
+/**
+ * Shared ioredis options for cache pub/sub and BullMQ: lazy connect, one retry per request, TLS for `rediss://`.
+ *
+ * **How to use:** `new Redis(url, createRedisClientOptions({ redisUrl: url, connectionName: "my-api" }))`.
+ * **Where to use:** every shared Redis client the service opens.
+ * **Design:** pure function (one client configuration, DRY).
+ */
 export function createRedisClientOptions(input: RedisClientOptionsInput): RedisClientOptions {
 	return {
 		lazyConnect: true,
@@ -26,7 +32,13 @@ export function createRedisClientOptions(input: RedisClientOptionsInput): RedisC
 	};
 }
 
-/** BullMQ connection block derived from the same Redis URL. */
+/**
+ * BullMQ connection block derived from the same Redis URL (BullMQ needs `maxRetriesPerRequest: null`).
+ *
+ * **How to use:** `BullModule.forRoot({ connection: createBullMqConnection(url) })`.
+ * **Where to use:** the BullMQ root module.
+ * **Design:** pure function.
+ */
 export function createBullMqConnection(redisUrl: string): { url: string; maxRetriesPerRequest: null } {
 	return {
 		url: redisUrl,

@@ -55,6 +55,20 @@ export const MFA_RECOVERY_REQUEST_OPERATION: SystemOperationName = "auth.mfa_rec
 export const MFA_RECOVERY_REVIEW_OPERATION: SystemOperationName = "auth.mfa_recovery.review";
 export const MFA_RECOVERY_UNLOCK_OPERATION: SystemOperationName = "maintenance.mfa_recovery_unlock";
 export const PASSWORD_RESET_CLEANUP_OPERATION: SystemOperationName = "maintenance.password_reset_token_cleanup";
+/** Expire the account's open magic links, store a new one, and request the sign-in email. */
+export const MAGIC_LINK_REQUEST_OPERATION: SystemOperationName = "auth.magic_link.request";
+/** Consume a magic link (or count a wrong code against it) and read its account. */
+export const MAGIC_LINK_REDEEM_OPERATION: SystemOperationName = "auth.magic_link.redeem";
+/** Cron: soft-delete used and expired magic links. */
+export const MAGIC_LINK_CLEANUP_OPERATION: SystemOperationName = "maintenance.magic_link_cleanup";
+/** Store a started social sign-in or link. */
+export const SOCIAL_START_OPERATION: SystemOperationName = "auth.social.start";
+/** Read a started social sign-in by its state digest (the provider's redirect). */
+export const SOCIAL_RETURN_OPERATION: SystemOperationName = "auth.social.return";
+/** Consume a started social sign-in, find or link the identity, and read the account. */
+export const SOCIAL_COMPLETE_OPERATION: SystemOperationName = "auth.social.complete";
+/** Cron: soft-delete used and expired social sign-in attempts. */
+export const SOCIAL_CLEANUP_OPERATION: SystemOperationName = "maintenance.social_sign_in_cleanup";
 export const AUTHORIZATION_CHANGE_SWEEP_OPERATION: SystemOperationName = "maintenance.authorization_change_sweep";
 export const SUPERADMIN_BOOTSTRAP_OPERATION: SystemOperationName = "auth.superadmin.bootstrap";
 
@@ -65,6 +79,12 @@ export const BREACHED_PASSWORD_CHECK = Symbol("BREACHED_PASSWORD_CHECK");
 export const IDENTITY_TOKENS = Symbol("IDENTITY_TOKENS");
 export const AUTHENTICATOR = Symbol("AUTHENTICATOR");
 export const TOTP_SECRET_CIPHER = Symbol("TOTP_SECRET_CIPHER");
+/** `@kit/magic-link`'s `MagicLinkIssuer`: a link's secrets, hashed with the configured bcrypt cost. */
+export const MAGIC_LINK_ISSUER = Symbol("MAGIC_LINK_ISSUER");
+/** `SocialSignInPort`: the configured sign-in providers (`@kit/social-sign-in`). */
+export const SOCIAL_SIGN_IN = Symbol("SOCIAL_SIGN_IN");
+/** `SocialReturnUrls`: where a social sign-in sends the person back to. */
+export const SOCIAL_RETURN_URLS = Symbol("SOCIAL_RETURN_URLS");
 /** `WebAuthnPort`: the passkey relying party (ADR 080). */
 export const WEB_AUTHN = Symbol("WEB_AUTHN");
 export const LOGIN_VERIFICATION_STORE = Symbol("LOGIN_VERIFICATION_STORE");

@@ -4,7 +4,7 @@
 // Every outside thing (the Kafka clients, the database pool, the schedulers, the process) is injected, so the
 // lifecycle is tested without a broker; `main.ts` wires the real ones.
 
-import type { ConsumerLogger, HandleOutcome } from "@workspace/messaging/inbox";
+import type { ConsumerLogger, HandleOutcome } from "@workspace/analytics-inbox";
 import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import type { ConsumerEnv } from "./infrastructure/env";
@@ -76,6 +76,15 @@ export interface AnalyticsWorker {
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 
+/**
+ * The worker's lifecycle: verify the topics, subscribe, consume (commit after handle), start the hourly jobs; on
+ * SIGINT / SIGTERM stop in order (stream, consumer, jobs, pool) under a timeout, then exit 0, or 1 on any failure.
+ *
+ * **How to use:** `createAnalyticsWorker(deps).run()`.
+ * **Where to use:** `main.ts`; tests pass fakes for every dependency, the process included.
+ * **Design:** SRP — lifecycle only (projection, inbox and jobs live elsewhere); DIP — Kafka, the pool, the jobs and
+ * the process itself are injected, so start-up and shutdown are tested without a broker or a real exit.
+ */
 export function createAnalyticsWorker(deps: AnalyticsWorkerDependencies): AnalyticsWorker {
 	const { env, logger, kafka, consumer } = deps;
 	let stream: WorkerSubscription | null = null;

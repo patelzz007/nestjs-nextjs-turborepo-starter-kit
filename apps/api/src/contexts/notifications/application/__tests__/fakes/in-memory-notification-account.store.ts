@@ -16,7 +16,8 @@ import {
 
 import type { ConsentRecord, NewPushDevice, PushDeviceTouch, NotificationAccountStore, TenantLink } from "../../ports/notification-account-store.port";
 import type { ActivePushDevice, StoredSchedule } from "../../ports/notification-store.port";
-import { PLATFORM_PREFERENCE_KEY, type StoredPreference } from "../../../domain/policies/notification-rules";
+import { PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
+import type { StoredPreference } from "../../../domain/policies/notification-rules";
 
 export interface FakeInboxRow {
 	readonly id: string;

@@ -1,6 +1,6 @@
 import type { CustomerTier, EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** A customer reached a higher tier (ADR 085). Their tier hold runs until `holdUntil`. */
 export class CustomerTierPromoted extends DomainEvent {

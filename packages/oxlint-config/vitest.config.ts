@@ -8,11 +8,10 @@ export default defineConfig({
 		coverage: {
 			provider: "v8",
 			reporter: ["text-summary"],
-			// Every source file counts, loaded by a test or not. The plugin rules run in-process through oxlint's own
-			// RuleTester (`*.rule.test.js`), so their branches are measured; the binary-driven canaries prove the wiring.
-			include: ["*.js", "plugin/**/*.js", "rules/**/*.js"],
+			// Every source file counts, loaded by a test or not. The kit's rules and plugin are measured in @kit/config.
+			include: ["*.js", "rules/**/*.js"],
 			exclude: ["__tests__/**"],
-			thresholds: { lines: 98, statements: 98, functions: 99, branches: 96 },
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 	},
 });

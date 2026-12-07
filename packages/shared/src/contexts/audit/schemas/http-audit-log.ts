@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
-import { JsonValueSchema } from "../../../schemas/runtime/json";
+import { defineListQuery, listFilter, ListSearchSchema, JsonValueSchema } from "@kit/core/contracts";
 import { DeviceTypeSchema } from "../../identity/schemas/identity-enums";
 import { IpAddressScopeSchema } from "./audit-enums";
 import { AuditErrorDetailSchema, AuditRequestHeadersSchema } from "./audit-request-facts";

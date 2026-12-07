@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, PersonalDataManifestSchema } from "@workspace/shared";
 import { unzipSync } from "fflate";
 import { Pool } from "pg";
@@ -40,8 +41,8 @@ describe("Personal-data export (e2e)", () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
 		// A restricted session (email not verified) can't export: the export needs a fully verified sign-in.
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 		aliceId = z
 			.object({ id: z.string() })
 			.parse((await pool.query(`SELECT id FROM public."User" WHERE email = 'alice.johnson@example.com' AND "isDeleted" = false`)).rows.at(0)).id;
@@ -75,7 +76,7 @@ describe("Personal-data export (e2e)", () => {
 		]);
 
 		const account = z.object({ profile: z.object({ id: z.string(), email: z.string() }) }).parse(JSON.parse(text("account.json")));
-		expect(account.profile).toMatchObject({ id: aliceId, email: "alice.johnson@example.com" });
+		expect(account.profile).toMatchObject({ id: aliceId, email: DEMO_CUSTOMERS.alice.email });
 		const everything = Object.keys(files).map(text).join("\n");
 		for (const secret of SECRET_COLUMNS) {
 			expect(everything, `the export must not contain ${secret}`).not.toContain(secret);

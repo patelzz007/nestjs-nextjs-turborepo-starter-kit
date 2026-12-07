@@ -15,7 +15,7 @@ import { FEATURE_FLAGS_EVALUATE_OPERATION } from "../../../feature-flags/public-
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { OptionalAuth } from "../../../../platform/presentation/http/security/decorators/optional-auth.decorator";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodResponse } from "@kit/http";
 import { TIER_READ_SERVICE } from "../../application/ports/tiers.tokens";
 import type { TierReadService } from "../../application/services/tier-read.service";
 

@@ -3,7 +3,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EpochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { DeviceSessionSignedOut, DeviceSessionsRevoked } from "../../../domain/events/identity.events";
 import type { OwnSessionRevocation } from "../../../domain/repositories/device-session.repository";

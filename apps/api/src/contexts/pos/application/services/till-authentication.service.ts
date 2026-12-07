@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantApiKeyAuthContext, PairedTerminal } from "../../../../platform/application/ports/api-key-verification.port";
 import type { TillResolution, TillResolverPort } from "../../../../platform/application/ports/till-resolution.port";
 import type { TillTerminalsPort } from "../ports/till-terminals.port";

@@ -1,7 +1,7 @@
 import { Command } from "@nestjs/cqrs";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { InboundWebhookRequest } from "../../../../webhooks/inbound/public-api";
+import type { InboundWebhookRequest } from "@kit/signature";
 
 /** What a delivery came to: `recorded`, `duplicate` (a redelivery), `ping` (GitHub testing the hook) or `ignored` (an event this server does not use). */
 export type GithubWebhookOutcome = "recorded" | "duplicate" | "ping" | "ignored";

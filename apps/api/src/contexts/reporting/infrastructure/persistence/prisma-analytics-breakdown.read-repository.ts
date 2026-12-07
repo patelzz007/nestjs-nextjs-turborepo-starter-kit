@@ -15,7 +15,7 @@ import type {
 } from "../../application/ports/analytics-breakdown.port";
 import type { AnalyticsScope, AnalyticsTimeRange, AnalyticsWindow, TenantAnalyticsScope } from "../../domain/value-objects/analytics-scope.value-object";
 import { allOf, claimConditions, claimSource, redemptionConditions, salesConditions, withinRange } from "./analytics-sql-conditions";
-import { minorUnitsToNumber } from "../../../../platform/infrastructure/persistence/minor-units";
+import { minorUnitsToNumber } from "@kit/database";
 import { type AnalyticsSqlRunner, averageSql, bucketsCte, localBucketOf } from "./analytics-sql";
 
 const BigIntColumn = z.bigint();

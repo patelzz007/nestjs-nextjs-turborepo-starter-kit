@@ -6,7 +6,8 @@ import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma"
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { NodeOperatorIdentityProvider } from "../../../../../platform/infrastructure/operator-identity";
 import type { TelemetryRecordResult } from "../../../../../platform/infrastructure/outbox/platform-outbox.service";
-import { parseExpiryToMilliseconds } from "../../../../../platform/infrastructure/utils/expiry";
+import { expiryToMilliseconds as parseExpiryToMilliseconds } from "@kit/auth-session";
+import { DEFAULT_MAGIC_LINK_TTL_MS } from "@kit/magic-link";
 import { AuthFlowTrackingError } from "../../../../../platform/presentation/http/security/decorators/track-auth-flow.decorator";
 import type { UserInvalidationScope } from "../../../../authorization/public-api";
 import type { BaseEmailProps, BaseEmailTemplate, EmailRequestTransactionalPort } from "../../../../notifications/public-api";
@@ -15,7 +16,7 @@ import { AccessTokenInvalidationAdapter } from "../access-token-invalidation.ada
 import { OutboxAuthFlowRecorder, TrackedAuthFlowSubject } from "../auth-flow.adapters";
 import { IdentityEmailAdapter } from "../identity-email.adapter";
 import { emailDomainOf, identityFlagFacts } from "../identity-flag-facts";
-import { identitySettingsFrom } from "../identity-settings.provider";
+import { identitySettingsFrom, magicLinkIssuerFrom } from "../identity-settings.provider";
 import { LoginVerificationStore } from "../login-verification.store";
 import { NodeOperatorIdentity } from "../operator-identity.adapter";
 import { OutboxIdentityTelemetry } from "../outbox-identity-telemetry";
@@ -108,6 +109,14 @@ describe("identity's small adapters", () => {
 		});
 	});
 
+	it("builds the magic-link issuer with the kit's 15-minute links and the configured bcrypt cost", async () => {
+		const issuer = magicLinkIssuerFrom(createTestTypedConfig());
+		const secrets = await issuer.secrets();
+
+		expect(issuer.ttlMs).toBe(DEFAULT_MAGIC_LINK_TTL_MS);
+		await expect(issuer.codeMatches(issuer.linkFor(secrets, { id: "ml-1", userId: "u-1" }, NOW), secrets.code)).resolves.toBe(true);
+	});
+
 	it("writes the request's audit row on the unit-of-work transaction", async () => {
 		const prisma = new RecordingPrisma();
 		const bodies: JsonValue[] = [];
@@ -167,6 +176,7 @@ describe("IdentityEmailAdapter", () => {
 
 		await emails.sendVerificationEmail("ann@acme.test", "token", "web");
 		await emails.sendPasswordResetEmail("ann@acme.test", "token", undefined);
+		await emails.sendMagicLinkEmail("ann@acme.test", { token: "ab".repeat(32), code: "048213", expiresInMinutes: 15 }, "admin");
 		await emails.sendAccountLockedEmail("ann@acme.test", NOW);
 		await emails.sendPasswordChangedEmail("ann@acme.test");
 		await emails.sendTwoFactorEnabledEmail("ann@acme.test");
@@ -181,6 +191,7 @@ describe("IdentityEmailAdapter", () => {
 		expect(sent).toEqual([
 			"VerificationEmailTemplate",
 			"PasswordResetEmailTemplate",
+			"MagicLinkEmailTemplate",
 			"AccountLockedEmailTemplate",
 			"PasswordChangedEmailTemplate",
 			"TwoFactorEnabledEmailTemplate",

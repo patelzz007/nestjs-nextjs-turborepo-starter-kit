@@ -1,14 +1,13 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import type { TenantEncryptionKey } from "@prisma/client";
-import { CaughtValueSchema, caughtValueMessage, nowEpochMs } from "@workspace/shared";
+import { nowEpochMs } from "@workspace/shared";
 import { randomBytes } from "node:crypto";
 
 import { RequestContextService } from "../context/request-context";
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
 import type { SystemOperation } from "../../../prisma/system-operation.registry";
 import { TENANT_AUDIT, type TenantAuditEntry, type TenantAuditPort, type TenantAuditTransaction } from "../../../contexts/tenancy/public-api";
-import { AES_256_KEY_BYTES } from "./aes-256-gcm";
-import { TENANT_KEY_MANAGEMENT, type TenantKeyManagementPort, type WrappedDataKey } from "./kms/tenant-key-management.port";
+import { AES_256_KEY_BYTES, rewrapDataKeys, TENANT_KEY_MANAGEMENT, type RewrapSwapOutcome, type TenantKeyManagementPort, type WrappedDataKey } from "@kit/encryption";
 import { TenantEncryptionKeyRepository, type TenantEncryptionKeyDbClient } from "./tenant-encryption-key.repository";
 
 /** First data-key version of a tenant. */
@@ -120,50 +119,33 @@ export class TenantEncryptionService {
 			throw new TenantKeyMaintenanceActorError(actorUserId);
 		}
 
-		const targetKmsKeyId: string = this.kms.currentKeyId();
-		const failures: TenantKeyRewrapFailure[] = [];
-		let rewrapped = 0;
-		let concurrentlyUpdated = 0;
-		let cursor: string | null = null;
-		for (;;) {
-			const afterId: string | null = cursor;
-			const page: TenantEncryptionKey[] = await this.system("encryption.tenant_key.rewrap", "List tenant keys to re-wrap", actorUserId, (db) =>
-				this.keys.listKeysNotWrappedWith(targetKmsKeyId, afterId, REWRAP_PAGE_SIZE, db),
-			);
-			for (const row of page) {
-				const outcome = await this.rewrapOne(row, actorUserId);
-				if (outcome === "rewrapped") {
-					rewrapped += 1;
-				} else if (outcome === "concurrently-updated") {
-					concurrentlyUpdated += 1;
-				} else {
-					failures.push({ tenantKeyId: row.id, tenantId: row.tenantId, kmsKeyId: row.kmsKeyId, reason: outcome.reason });
-				}
-			}
-			const last: TenantEncryptionKey | undefined = page.at(-1);
-			if (last === undefined || page.length < REWRAP_PAGE_SIZE) {
-				break;
-			}
-			cursor = last.id;
-		}
-		return { targetKmsKeyId, rewrapped, concurrentlyUpdated, failures };
+		// The paging, unwrap/re-wrap outside any transaction and per-key failure reporting are @kit/encryption's.
+		const summary = await rewrapDataKeys<TenantEncryptionKey>(
+			this.kms,
+			{
+				listNotWrappedWith: (kmsKeyId: string, afterId: string | null, pageSize: number): Promise<TenantEncryptionKey[]> =>
+					this.system("encryption.tenant_key.rewrap", "List tenant keys to re-wrap", actorUserId, (db) => this.keys.listKeysNotWrappedWith(kmsKeyId, afterId, pageSize, db)),
+				swap: (row: TenantEncryptionKey, next: WrappedDataKey): Promise<RewrapSwapOutcome> => this.swapRewrapped(row, next, actorUserId),
+			},
+			REWRAP_PAGE_SIZE,
+		);
+		return {
+			targetKmsKeyId: summary.targetKmsKeyId,
+			rewrapped: summary.rewrapped,
+			concurrentlyUpdated: summary.concurrentlyUpdated,
+			failures: summary.failures.map(({ key, reason }): TenantKeyRewrapFailure => ({ tenantKeyId: key.id, tenantId: key.tenantId, kmsKeyId: key.kmsKeyId, reason })),
+		};
 	}
 
-	private async rewrapOne(row: TenantEncryptionKey, actorUserId: string): Promise<"rewrapped" | "concurrently-updated" | { readonly reason: string }> {
-		let next: WrappedDataKey;
-		try {
-			next = await this.kms.wrapDataKey(await this.kms.unwrapDataKey(row));
-		} catch (error) {
-			// Reported per key, never thrown: one unreadable key must not stop the others being re-wrapped.
-			return { reason: caughtValueMessage(CaughtValueSchema.safeParse(error).data) };
-		}
-		return this.system("encryption.tenant_key.rewrap", "Swap in the re-wrapped tenant key", actorUserId, async (db) => {
+	/** Compare-and-swap one re-wrapped key and audit it, in one transaction. */
+	private swapRewrapped(row: TenantEncryptionKey, next: WrappedDataKey, actorUserId: string): Promise<RewrapSwapOutcome> {
+		return this.system("encryption.tenant_key.rewrap", "Swap in the re-wrapped tenant key", actorUserId, async (db): Promise<RewrapSwapOutcome> => {
 			const swapped: number = await this.keys.swapWrappedKey(row.id, row, next, nowEpochMs(), db);
 			if (swapped !== 1) {
 				return "concurrently-updated";
 			}
 			await this.audit.recordInTx(db, this.auditEntry(row, actorUserId, TENANT_KEY_AUDIT_ACTIONS.rewrapped, { fromKmsKeyId: row.kmsKeyId, toKmsKeyId: next.kmsKeyId }));
-			return "rewrapped";
+			return "swapped";
 		});
 	}
 

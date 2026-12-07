@@ -1,8 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { RATE_LIMITER, type RateLimiter } from "../../../../platform/application/ports/rate-limiter.port";
-import { destinationSubject } from "../../../../platform/infrastructure/rate-limiting/destination-subject";
+import { RATE_LIMITER, type RateLimiter, destinationSubject } from "@kit/rate-limit";
 
 /** Length of the per-recipient counting window. */
 export const EMAIL_RATE_WINDOW_MS = 60_000;

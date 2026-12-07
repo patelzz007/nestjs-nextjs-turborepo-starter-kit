@@ -6,9 +6,8 @@ import { InMemoryObjectStorage, storedFile } from "../../../../../../e2e/support
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { MaintenanceSchedulerQueue } from "../../../../../platform/infrastructure/jobs/maintenance-scheduler";
-import type { MaintenanceSchedulerRegistry } from "../../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
-import type { CdnInvalidationRequest } from "../../../../../platform/infrastructure/storage/domain/cdn-cache.port";
+import type { MaintenanceSchedulerQueue, MaintenanceSchedulerRegistry } from "@kit/jobs";
+import type { CdnInvalidationRequest } from "@kit/storage";
 import type { RlsTransactionScope } from "../../../../../platform/infrastructure/unit-of-work/actor-to-rls-context";
 import type { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
 import { CHECKSUM, FakeFileObjectStorage, FILE_ID, ORG_ID, RecordingStorageTaskDispatcher, UPLOADER_ID } from "../../../application/__tests__/fakes/files.fakes";

@@ -22,8 +22,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { GetMerchantActor } from "../../../../platform/presentation/http/security/decorators/get-merchant-actor.decorator";
 import { SkipAuthThrottle } from "../../../../platform/presentation/http/security/decorators/skip-auth-throttle.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
-import { ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodFileResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodParams, ZodQuery, ZodFileResponse, ZodResponse } from "@kit/http";
 import type { MerchantActor } from "../../../../platform/presentation/http/security/api-keys/merchant-actor";
 import { ExportMerchantReportQuery } from "../../application/queries/export-merchant-report/export-merchant-report.query";
 import { GetMerchantAnalyticsQuery } from "../../application/queries/get-merchant-analytics/get-merchant-analytics.query";

@@ -10,7 +10,7 @@
 // the refresh, the timer) is injected, so the policy is unit-testable and the
 // class is reused by every live stream (email log, audit trail, the notification bell).
 
-import type { RefreshResult } from "../../api/api-request";
+import type { RefreshResult } from "@kit/api-client";
 import { z } from "zod";
 
 /**

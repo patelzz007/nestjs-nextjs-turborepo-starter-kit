@@ -35,7 +35,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { LoadTestNotFoundError, OpsBackupNotFoundError, OpsInstanceNotFoundError, OpsServerNotFoundError } from "../../domain/errors/operations.errors";
 import { nextScheduledBackupAt } from "../../domain/policies/backup-schedule.policy";
 import { percentOf } from "../../domain/policies/health.policy";

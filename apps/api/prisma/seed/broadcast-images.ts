@@ -6,11 +6,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { TENANT_SEED_IDS } from "./tenants";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { createSeedFileWriter } from "./stored-file-seed-writer";
 
 /** The seeded picture's file id (the draft broadcast's body names it). */
-export const BROADCAST_SEED_IMAGE_ID: string = deterministicUuid("broadcast-images", "kl:thank-you");
+export const BROADCAST_SEED_IMAGE_ID: string = uuid.uuidFor("broadcast-images", "kl:thank-you");
 const PICTURE = join(dirname(fileURLToPath(import.meta.url)), "assets", "reward-images", "cake", "01.webp");
 const UPLOADED_DAYS_AGO = 1;
 

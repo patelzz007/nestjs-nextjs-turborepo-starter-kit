@@ -1,9 +1,7 @@
 import type { Prisma, RewardClaim } from "@prisma/client";
 import { rewardClaimListQuery, type RewardClaimListQuery, type RewardClaimListSortField } from "@workspace/shared";
 
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaEqualityFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+import { timestampIdKeyset, type ListKeyset, buildListOrder, type ListOrder, type SortColumns, fieldWhere, toPrismaEqualityFilter } from "@kit/database";
 
 // ── List queries → Prisma (explicit field → column mapping; see docs/technical/api/list-queries.md) ──
 

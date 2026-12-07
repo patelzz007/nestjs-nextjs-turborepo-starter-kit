@@ -1,20 +1,23 @@
-# `@workspace/messaging`
+# `@kit/messaging`
 
-Portable **Redis, BullMQ, Kafka, and RabbitMQ (placeholder)** wiring for NestJS apps in this monorepo — or any other repo you copy this package into.
+Portable **Redis, BullMQ, Kafka, and RabbitMQ (placeholder)** wiring for Node and NestJS: connection supervision, health, Kafka client configuration, TLS / SASL, topic provisioning and the outbox message envelope.
 
-**No domain logic lives here.** Queue names, event schemas, and processors belong in your application.
+**No domain logic lives here.** Queue names, event schemas, processors and inbox projections belong in your application (this repository's analytics inbox is [`@workspace/analytics-inbox`](../analytics-inbox/README.md)).
+
+| | |
+|---|---|
+| **Runtime** | Node; NestJS 12 for `./nest` (optional peer) |
+| **Licence** | MIT. `"private": true` until the first publish (decision P4) |
+| **Forbidden consumers** | Browser bundles and mobile apps |
 
 ---
 
-## Install in another project
-
-1. Copy the entire `packages/messaging` folder into your monorepo (or publish it privately).
-2. Add workspace dependency:
+## Install
 
 ```json
 {
   "dependencies": {
-    "@workspace/messaging": "workspace:*"
+    "@kit/messaging": "workspace:*"
   }
 }
 ```
@@ -23,7 +26,7 @@ Portable **Redis, BullMQ, Kafka, and RabbitMQ (placeholder)** wiring for NestJS 
 
 ```typescript
 // apps/api/src/messaging/app-messaging.config.ts
-import type { MessagingModuleOptions } from "@workspace/messaging/nest";
+import type { MessagingModuleOptions } from "@kit/messaging/nest";
 
 // Values come from YOUR app's validated config — this package never reads process.env.
 export function buildAppMessagingConfig(config: MyAppConfig["messaging"]): MessagingModuleOptions {
@@ -45,7 +48,7 @@ export function buildAppMessagingConfig(config: MyAppConfig["messaging"]): Messa
 4. Register in `AppModule`:
 
 ```typescript
-import { registerMessagingInfrastructureModule } from "@workspace/messaging/nest";
+import { registerMessagingInfrastructureModule } from "@kit/messaging/nest";
 import { buildAppMessagingConfig } from "./messaging/app-messaging.config";
 
 @Module({
@@ -74,9 +77,9 @@ export class EmailSendProcessor extends WorkerHost {
 
 | Export | Purpose |
 |--------|---------|
-| `@workspace/messaging` | Redis/Bull helpers, outbox schemas |
-| `@workspace/messaging/nest` | `MessagingInfrastructureModule`, health indicators, tokens |
-| `@workspace/messaging/kafka` | Framework-free Kafka building blocks: TLS / SASL env contract (`KafkaSecurityEnvShape`, `listKafkaSecurityEnvIssues`, `toKafkaSecurityOptions`), `buildKafkaClientConfig` (logger + level in one place), `createKafkaLogger`, `AggregatingKafkaLogSink` (retry-storm aggregation with repeat counts), `provisionKafkaTopics` |
+| `@kit/messaging` | Redis/Bull helpers, outbox schemas |
+| `@kit/messaging/nest` | `MessagingInfrastructureModule`, health indicators, tokens |
+| `@kit/messaging/kafka` | Framework-free Kafka building blocks: TLS / SASL env contract (`KafkaSecurityEnvShape`, `listKafkaSecurityEnvIssues`, `toKafkaSecurityOptions`), `buildKafkaClientConfig` (logger + level in one place), `createKafkaLogger`, `AggregatingKafkaLogSink` (retry-storm aggregation with repeat counts), `provisionKafkaTopics` |
 
 ### Nest modules (all via `registerMessagingInfrastructureModule`)
 
@@ -108,7 +111,7 @@ through `MessagingModuleOptions`:
 ## Core schemas (framework-agnostic)
 
 ```typescript
-import { MessageEnvelopeSchema, EmptyQueuePayloadSchema } from "@workspace/messaging";
+import { MessageEnvelopeSchema, EmptyQueuePayloadSchema } from "@kit/messaging";
 ```
 
 Use these for Kafka payloads and payload-less BullMQ scheduler jobs in any app. The
@@ -136,6 +139,12 @@ This repo’s `compose.yml` is app-agnostic except Bull Board’s `QUEUE_NAMES` 
    before leader election finishes, so producing straight after a bare `createTopics` can fail with
    "Unknown topic or partition".
 5. **No environment reads** — connection settings arrive through options, validated by the app.
+
+---
+
+## Tests
+
+Unit tests in `__tests__/`, 100% on all four coverage metrics (R11).
 
 ---
 

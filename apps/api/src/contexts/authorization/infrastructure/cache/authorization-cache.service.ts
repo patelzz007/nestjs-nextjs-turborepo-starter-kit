@@ -3,7 +3,7 @@ import { nowEpochMs, type BoundedTtlCache } from "@workspace/shared";
 import { z } from "zod";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { APP_CACHE, defineCache, type AppCache, type CacheDefinition, type CacheEnvelope } from "../../../../platform/application/ports/app-cache.port";
+import { APP_CACHE, defineCache, type AppCache, type CacheDefinition, type CacheEnvelope } from "@kit/cache";
 
 /**
  * In-memory authorization cache backed by a bounded TTL store.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { isStringPrimitive } from "../lib/runtime-narrowing";
+import { isStringPrimitive } from "@kit/core/contracts";
 
 import { apiRoutes, type RouteTree } from "../api-routes";
 

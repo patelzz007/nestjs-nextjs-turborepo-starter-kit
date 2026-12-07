@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { SignupReferralDashboard } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { signupReferralDashboardOf } from "../../../domain/policies/signup-referral-dashboard.policy";
 import { actingUserId } from "../../acting-user";
 import type { SignupReferralReadPort } from "../../ports/signup-referral-read.port";

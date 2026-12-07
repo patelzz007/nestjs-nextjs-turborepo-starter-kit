@@ -4,13 +4,14 @@ import { z } from "zod";
 // payment stands. Provider SDK types never cross this line; each adapter maps its own states onto these.
 
 /** The gateways the platform can take a payment through. `FAKE` is the deterministic test and local one. */
-export const PaymentProviderNameSchema = z.enum(["BILLPLZ", "CHIP", "FAKE"]);
+export const PaymentProviderNameSchema = z.enum(["BILLPLZ", "CHIP", "HITPAY", "FAKE"]);
 export type PaymentProviderName = z.output<typeof PaymentProviderNameSchema>;
 
 /** Whether a payment through the gateway can be refunded through its API (Billplz refunds only in its own dashboard). */
 export const PAYMENT_PROVIDER_REFUNDS: Readonly<Record<PaymentProviderName, boolean>> = {
 	BILLPLZ: false,
 	CHIP: true,
+	HITPAY: true,
 	FAKE: true,
 };
 

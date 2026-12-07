@@ -6,14 +6,14 @@ import { describe, expect, it } from "vitest";
 
 import { servedPathOf } from "../../../../../e2e/support/route-metadata";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { REQUIRED_PERMISSION_KEY } from "../../../../platform/presentation/http/security/decorators/route-requirements.metadata";
 import { SUPER_ADMIN_KEY } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { SuperAdminGuard } from "../../../../platform/presentation/http/security/guards/super-admin.guard";
 import { RATE_LIMIT_POLICY, RATE_LIMIT_POLICY_KEY } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { getResponseContract } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { getResponseContract } from "@kit/http";
 import { InMemoryGeographyRead } from "../../application/__tests__/fakes/in-memory-geography-read";
 import { RecordingGeographyCache } from "../../application/__tests__/fakes/recording-geography-cache";
 import { InMemoryGeographyRepository } from "../../application/__tests__/fakes/in-memory-geography.repository";

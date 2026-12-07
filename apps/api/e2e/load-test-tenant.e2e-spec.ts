@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import type { Prisma } from "@prisma/client";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -79,7 +80,7 @@ describe("Load Test tenant provisioning (e2e)", () => {
 		try {
 			operatorId = z
 				.object({ id: z.string() })
-				.parse((await pool.query('SELECT id FROM public."User" WHERE email = $1', ["superadmin@example.com"])).rows.at(LIST_SLOT_INDEX.first)).id;
+				.parse((await pool.query('SELECT id FROM public."User" WHERE email = $1', [PLATFORM_ACCOUNTS.superAdmin.email])).rows.at(LIST_SLOT_INDEX.first)).id;
 		} finally {
 			await pool.end();
 		}

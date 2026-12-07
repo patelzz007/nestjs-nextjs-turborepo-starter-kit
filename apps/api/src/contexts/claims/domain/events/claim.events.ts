@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** Facts every claim event carries. */
 export interface ClaimEventFacts {

@@ -1,7 +1,7 @@
 import type { FactoryProvider } from "@nestjs/common";
 import { CommandBus, type Command } from "@nestjs/cqrs";
 
-import type { SystemCommandOrigin } from "../../src/platform/application/ports/command-audit.port";
+import type { SystemCommandOrigin } from "@kit/core";
 import type { SystemCommandDispatcher } from "../../src/platform/application/system-command-dispatcher";
 
 /** One dispatch: the command and where it came from. */

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import {
@@ -134,9 +135,9 @@ describe("Store logo (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		owner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
-		cashier = await login(app, "jonker.cashier@melaka-rewards.demo", "JonkerCashier@123", "merchant");
-		otherTenantOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.mlkCashier.email, MERCHANT_ACCOUNTS.mlkCashier.password, "merchant");
+		otherTenantOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const result = await pool.query<{ id: string }>('SELECT id FROM public."Tenant" WHERE slug = $1', [TENANT_SLUG]);
 		tenantId = z.uuid().parse(result.rows.at(0)?.id);
 	});

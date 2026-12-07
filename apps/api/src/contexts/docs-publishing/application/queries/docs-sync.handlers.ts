@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { DocsSyncOverview, DocsSyncRunDetail, DocsSyncRunSummary, PaginatedServiceResult } from "@workspace/shared";
 
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import {
 	DOCS_PUBLISHING_SETTINGS,
 	DOCS_SYNC_DISPATCHER,

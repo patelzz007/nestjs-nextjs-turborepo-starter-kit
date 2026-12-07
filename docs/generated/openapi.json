@@ -51483,6 +51483,7 @@
                           "enum": [
                             "verification",
                             "password-reset",
+                            "magic-link",
                             "password-changed",
                             "account-locked",
                             "welcome",
@@ -92819,6 +92820,7 @@
                         "RESEND",
                         "BILLPLZ",
                         "CHIP",
+                        "HITPAY",
                         "FAKE_PAYMENTS",
                         "TWILIO",
                         "NOTION"
@@ -92832,6 +92834,7 @@
                           "RESEND",
                           "BILLPLZ",
                           "CHIP",
+                          "HITPAY",
                           "FAKE_PAYMENTS",
                           "TWILIO",
                           "NOTION"
@@ -92977,6 +92980,7 @@
                               "RESEND",
                               "BILLPLZ",
                               "CHIP",
+                              "HITPAY",
                               "FAKE_PAYMENTS",
                               "TWILIO",
                               "NOTION"
@@ -93268,6 +93272,7 @@
                             "RESEND",
                             "BILLPLZ",
                             "CHIP",
+                            "HITPAY",
                             "FAKE_PAYMENTS",
                             "TWILIO",
                             "NOTION"
@@ -100722,6 +100727,1608 @@
         ]
       }
     },
+    "/api/v1/auth/magic-link": {
+      "post": {
+        "operationId": "MagicLinkController_request",
+        "parameters": [
+          {
+            "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+            "in": "query",
+            "name": "client_type",
+            "required": false,
+            "schema": {
+              "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+              "enum": [
+                "web",
+                "admin",
+                "merchant",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "description": "The email address of the account",
+                    "example": "user@example.com",
+                    "format": "email",
+                    "maxLength": 100,
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The link was sent if the account exists"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Email a single-use sign-in link and code (the same answer whether or not the account exists)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/magic-link/redeem": {
+      "post": {
+        "operationId": "MagicLinkController_redeem",
+        "parameters": [
+          {
+            "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+            "in": "query",
+            "name": "client_type",
+            "required": false,
+            "schema": {
+              "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+              "enum": [
+                "web",
+                "admin",
+                "merchant",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "token": {
+                    "description": "The token from the sign-in link (64 hex characters)",
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "passkeyAvailable": {
+                              "type": "boolean"
+                            },
+                            "requiresTwoFactor": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tempToken": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresTwoFactor",
+                            "tempToken",
+                            "message",
+                            "passkeyAvailable"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresVerification": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "verificationId": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresVerification",
+                            "verificationId",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The link is invalid, used or expired"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Sign in with a magic link's token",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/magic-link/redeem-code": {
+      "post": {
+        "operationId": "MagicLinkController_redeemCode",
+        "parameters": [
+          {
+            "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+            "in": "query",
+            "name": "client_type",
+            "required": false,
+            "schema": {
+              "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+              "enum": [
+                "web",
+                "admin",
+                "merchant",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "description": "The six-digit code from the email",
+                    "example": "048213",
+                    "type": "string"
+                  },
+                  "email": {
+                    "description": "The email address the link was sent to",
+                    "example": "user@example.com",
+                    "format": "email",
+                    "maxLength": 100,
+                    "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "passkeyAvailable": {
+                              "type": "boolean"
+                            },
+                            "requiresTwoFactor": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tempToken": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresTwoFactor",
+                            "tempToken",
+                            "message",
+                            "passkeyAvailable"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresVerification": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "verificationId": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresVerification",
+                            "verificationId",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The code is wrong, or the link is used, expired or spent by wrong codes"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Sign in with a magic link's six-digit code (on another device)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "AuthController_getMe",
@@ -104350,7 +105957,23 @@
                               "PASSWORD_PASSKEY",
                               "PASSWORD_PASSKEY_NEW_DEVICE_CODE",
                               "PASSKEY",
-                              "PASSKEY_NEW_DEVICE_CODE"
+                              "PASSKEY_NEW_DEVICE_CODE",
+                              "MAGIC_LINK",
+                              "MAGIC_LINK_NEW_DEVICE_CODE",
+                              "MAGIC_LINK_TOTP",
+                              "MAGIC_LINK_TOTP_NEW_DEVICE_CODE",
+                              "MAGIC_LINK_BACKUP_CODE",
+                              "MAGIC_LINK_BACKUP_CODE_NEW_DEVICE_CODE",
+                              "MAGIC_LINK_PASSKEY",
+                              "MAGIC_LINK_PASSKEY_NEW_DEVICE_CODE",
+                              "SOCIAL",
+                              "SOCIAL_NEW_DEVICE_CODE",
+                              "SOCIAL_TOTP",
+                              "SOCIAL_TOTP_NEW_DEVICE_CODE",
+                              "SOCIAL_BACKUP_CODE",
+                              "SOCIAL_BACKUP_CODE_NEW_DEVICE_CODE",
+                              "SOCIAL_PASSKEY",
+                              "SOCIAL_PASSKEY_NEW_DEVICE_CODE"
                             ],
                             "nullable": true,
                             "type": "string"
@@ -105190,6 +106813,1719 @@
           }
         ],
         "summary": "People who registered with the caller's referral code",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/complete": {
+      "post": {
+        "operationId": "SocialSignInController_complete",
+        "parameters": [
+          {
+            "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+            "in": "query",
+            "name": "client_type",
+            "required": false,
+            "schema": {
+              "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+              "enum": [
+                "web",
+                "admin",
+                "merchant",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "binding": {
+                    "description": "The secret `start` answered",
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "The authorization code the provider sent back",
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "The `state` the provider sent back",
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "code",
+                  "binding"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "enrollmentReason": {
+                              "enum": [
+                                "email_verification",
+                                "mfa_enrollment"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresEnrollment": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tenantSlug": {
+                              "maxLength": 64,
+                              "minLength": 2,
+                              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "requiresEnrollment",
+                            "enrollmentReason",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "passkeyAvailable": {
+                              "type": "boolean"
+                            },
+                            "requiresTwoFactor": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "tempToken": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresTwoFactor",
+                            "tempToken",
+                            "message",
+                            "passkeyAvailable"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "message": {
+                              "type": "string"
+                            },
+                            "requiresVerification": {
+                              "enum": [
+                                true
+                              ],
+                              "type": "boolean"
+                            },
+                            "verificationId": {
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "requiresVerification",
+                            "verificationId",
+                            "message"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "accessToken": {
+                              "description": "Access token — send as `Authorization: Bearer`",
+                              "maxLength": 8192,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "refreshToken": {
+                              "description": "Refresh token — present once to `POST /auth/refresh`; rotated on every use",
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "tokenTransport": {
+                              "description": "The tokens travel in this body (client type `mobile`)",
+                              "enum": [
+                                "body"
+                              ],
+                              "type": "string"
+                            },
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user",
+                            "tokenTransport",
+                            "accessToken",
+                            "refreshToken"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "properties": {
+                            "user": {
+                              "properties": {
+                                "createdAt": {
+                                  "description": "Epoch milliseconds when the record was created",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "deletedAt": {
+                                  "description": "Epoch milliseconds when soft-delete occurred, or null if active",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "nullable": true,
+                                  "type": "integer"
+                                },
+                                "email": {
+                                  "type": "string"
+                                },
+                                "fullName": {
+                                  "type": "string"
+                                },
+                                "hasAdminAccess": {
+                                  "description": "Whether the user can access the admin panel",
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "isActive": {
+                                  "type": "boolean"
+                                },
+                                "isDeleted": {
+                                  "description": "Soft-delete flag — false means the record is active",
+                                  "example": false,
+                                  "type": "boolean"
+                                },
+                                "isEmailVerified": {
+                                  "type": "boolean"
+                                },
+                                "isSuperAdmin": {
+                                  "type": "boolean"
+                                },
+                                "roles": {
+                                  "items": {
+                                    "properties": {
+                                      "description": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name",
+                                      "description"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "tokenVersion": {
+                                  "description": "Incremented on role/permission mutations; JWTs with a stale version are rejected",
+                                  "type": "number"
+                                },
+                                "twoFactorEnabled": {
+                                  "default": false,
+                                  "description": "Whether TOTP two-factor authentication is enabled",
+                                  "type": "boolean"
+                                },
+                                "updatedAt": {
+                                  "description": "Epoch milliseconds when the record was last updated",
+                                  "example": 1786300000000,
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "createdAt",
+                                "updatedAt",
+                                "isDeleted",
+                                "deletedAt",
+                                "id",
+                                "email",
+                                "fullName",
+                                "isActive",
+                                "isSuperAdmin",
+                                "isEmailVerified",
+                                "twoFactorEnabled",
+                                "hasAdminAccess",
+                                "tokenVersion",
+                                "roles"
+                              ],
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "user"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The sign-in could not be completed, or the provider account is linked to no account"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The provider could not be reached"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Complete a social sign-in with what the provider sent back and the kept binding",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/identities": {
+      "get": {
+        "operationId": "SocialSignInController_listIdentities",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "identities": {
+                          "items": {
+                            "properties": {
+                              "displayName": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "email": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "lastSignInAt": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "nullable": true,
+                                "type": "integer"
+                              },
+                              "linkedAt": {
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              },
+                              "provider": {
+                                "enum": [
+                                  "GOOGLE",
+                                  "APPLE",
+                                  "MICROSOFT",
+                                  "GITHUB",
+                                  "FACEBOOK"
+                                ],
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "provider",
+                              "email",
+                              "displayName",
+                              "linkedAt",
+                              "lastSignInAt"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "identities"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The caller's linked provider accounts"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "List the provider accounts linked to the caller's account, oldest first",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/identities/{identityId}": {
+      "delete": {
+        "operationId": "SocialSignInController_unlinkIdentity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "identityId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The provider account is unlinked"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Unlink one of the caller's provider accounts (soft delete; 404 for any id that is not one of them)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/link/complete": {
+      "post": {
+        "operationId": "SocialSignInController_completeLink",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "binding": {
+                    "description": "The secret `start` answered",
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string"
+                  },
+                  "code": {
+                    "description": "The authorization code the provider sent back",
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "The `state` the provider sent back",
+                    "maxLength": 64,
+                    "minLength": 64,
+                    "pattern": "^[0-9a-f]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "code",
+                  "binding"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "displayName": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "email": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "lastSignInAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "nullable": true,
+                          "type": "integer"
+                        },
+                        "linkedAt": {
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "provider": {
+                          "enum": [
+                            "GOOGLE",
+                            "APPLE",
+                            "MICROSOFT",
+                            "GITHUB",
+                            "FACEBOOK"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "provider",
+                        "email",
+                        "displayName",
+                        "linkedAt",
+                        "lastSignInAt"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The new link"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The link could not be completed"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONFLICT — this provider account is already linked"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Complete linking a provider to the caller's account",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/link/start": {
+      "post": {
+        "operationId": "SocialSignInController_startLink",
+        "parameters": [
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "enum": [
+                      "GOOGLE",
+                      "APPLE",
+                      "MICROSOFT",
+                      "GITHUB",
+                      "FACEBOOK"
+                    ],
+                    "type": "string"
+                  },
+                  "returnUrl": {
+                    "description": "The phone app's callback deep link (mobile only)",
+                    "example": "starter://auth/social/callback",
+                    "maxLength": 2048,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "authorizationUrl": {
+                          "description": "Open this URL: the provider's sign-in page",
+                          "format": "uri",
+                          "type": "string"
+                        },
+                        "binding": {
+                          "description": "Keep it (session storage, app memory) and send it back with the code",
+                          "maxLength": 64,
+                          "minLength": 64,
+                          "pattern": "^[0-9a-f]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "authorizationUrl",
+                        "binding"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Open the URL; keep the binding"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Start linking a provider to the caller's account (403 during impersonation)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/providers": {
+      "get": {
+        "operationId": "SocialSignInController_providers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "providers": {
+                          "items": {
+                            "enum": [
+                              "GOOGLE",
+                              "APPLE",
+                              "MICROSOFT",
+                              "GITHUB",
+                              "FACEBOOK"
+                            ],
+                            "type": "string"
+                          },
+                          "maxItems": 5,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "providers"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The configured providers"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "The sign-in providers this deployment offers, in button order (empty when none is configured)",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/return": {
+      "get": {
+        "operationId": "SocialSignInController_returnByQuery",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "code",
+            "required": false,
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "error",
+            "required": false,
+            "schema": {
+              "maxLength": 4096,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the app's callback page (or the phone's deep link) with the state and the code or error"
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "The provider's redirect URI: sends the person back to the app that started the sign-in (303)",
+        "tags": [
+          "Auth"
+        ]
+      },
+      "post": {
+        "operationId": "SocialSignInController_returnByFormPost",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "maxLength": 4096,
+                    "type": "string"
+                  },
+                  "error": {
+                    "maxLength": 4096,
+                    "type": "string"
+                  },
+                  "state": {
+                    "maxLength": 4096,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "303": {
+            "description": "As GET, for Apple's form post"
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "The provider's redirect URI for a form post (Apple's `response_mode=form_post`): as GET, 303 to the app",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/social/start": {
+      "post": {
+        "operationId": "SocialSignInController_start",
+        "parameters": [
+          {
+            "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+            "in": "query",
+            "name": "client_type",
+            "required": false,
+            "schema": {
+              "description": "Which frontend initiated the action (fallback for the X-Client-Type header).",
+              "enum": [
+                "web",
+                "admin",
+                "merchant",
+                "mobile"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body.",
+            "in": "header",
+            "name": "x-client-type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "provider": {
+                    "enum": [
+                      "GOOGLE",
+                      "APPLE",
+                      "MICROSOFT",
+                      "GITHUB",
+                      "FACEBOOK"
+                    ],
+                    "type": "string"
+                  },
+                  "returnUrl": {
+                    "description": "The phone app's callback deep link (mobile only)",
+                    "example": "starter://auth/social/callback",
+                    "maxLength": 2048,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "provider"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "authorizationUrl": {
+                          "description": "Open this URL: the provider's sign-in page",
+                          "format": "uri",
+                          "type": "string"
+                        },
+                        "binding": {
+                          "description": "Keep it (session storage, app memory) and send it back with the code",
+                          "maxLength": 64,
+                          "minLength": 64,
+                          "pattern": "^[0-9a-f]+$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "authorizationUrl",
+                        "binding"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Open the URL; keep the binding"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "The provider is not configured"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "Start a social sign-in: answers the provider's URL and the binding secret the page keeps until it returns",
         "tags": [
           "Auth"
         ]
@@ -136175,6 +139511,7 @@
                             "enum": [
                               "verification",
                               "password-reset",
+                              "magic-link",
                               "password-changed",
                               "account-locked",
                               "welcome",
@@ -136404,6 +139741,7 @@
                                 "enum": [
                                   "verification",
                                   "password-reset",
+                                  "magic-link",
                                   "password-changed",
                                   "account-locked",
                                   "welcome",
@@ -136544,6 +139882,7 @@
               "enum": [
                 "verification",
                 "password-reset",
+                "magic-link",
                 "password-changed",
                 "account-locked",
                 "welcome",
@@ -136587,6 +139926,7 @@
                           "enum": [
                             "verification",
                             "password-reset",
+                            "magic-link",
                             "password-changed",
                             "account-locked",
                             "welcome",
@@ -136757,6 +140097,7 @@
               "enum": [
                 "verification",
                 "password-reset",
+                "magic-link",
                 "password-changed",
                 "account-locked",
                 "welcome",
@@ -140308,6 +143649,104 @@
           }
         ],
         "summary": "The fake gateway's callback (development and tests only; refused where it isn't configured)",
+        "tags": [
+          "Payments"
+        ]
+      }
+    },
+    "/api/v1/payments/callbacks/hitpay": {
+      "post": {
+        "operationId": "PaymentCallbacksController_hitpay",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "properties": {
+                        "received": {
+                          "enum": [
+                            true
+                          ],
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "received"
+                      ],
+                      "type": "object"
+                    },
+                    "meta": {
+                      "properties": {
+                        "correlationId": {
+                          "description": "Request tracing ID (from X-Correlation-Id header or auto-generated)",
+                          "example": "abc123-def456",
+                          "type": "string"
+                        },
+                        "timestamp": {
+                          "description": "Epoch milliseconds when the response was generated",
+                          "example": 1786300000000,
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "correlationId",
+                        "timestamp"
+                      ],
+                      "type": "object"
+                    },
+                    "success": {
+                      "description": "Indicates the request was successful",
+                      "enum": [
+                        true
+                      ],
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data",
+                    "meta"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Received"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Client error — the standard error envelope (docs/technical/api/errors.md); branch on `error.code`."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "Server error — the standard error envelope with a generic message; quote `meta.correlationId`."
+          }
+        },
+        "security": [
+          {},
+          {
+            "clientType": []
+          }
+        ],
+        "summary": "HitPay's payment request webhook (JSON, Hitpay-Signature verified with the webhook endpoint's salt; registered in HitPay's dashboard)",
         "tags": [
           "Payments"
         ]
@@ -164513,6 +167952,7 @@
                       "enum": [
                         "BILLPLZ",
                         "CHIP",
+                        "HITPAY",
                         "FAKE"
                       ],
                       "type": "string"
@@ -164623,6 +168063,7 @@
                             "enum": [
                               "BILLPLZ",
                               "CHIP",
+                              "HITPAY",
                               "FAKE"
                             ],
                             "type": "string"
@@ -164881,6 +168322,7 @@
                     "enum": [
                       "BILLPLZ",
                       "CHIP",
+                      "HITPAY",
                       "FAKE"
                     ],
                     "type": "string"
@@ -164970,6 +168412,7 @@
                           "enum": [
                             "BILLPLZ",
                             "CHIP",
+                            "HITPAY",
                             "FAKE"
                           ],
                           "type": "string"
@@ -165141,6 +168584,7 @@
                                 "enum": [
                                   "BILLPLZ",
                                   "CHIP",
+                                  "HITPAY",
                                   "FAKE"
                                 ],
                                 "type": "string"
@@ -165340,6 +168784,7 @@
                           "enum": [
                             "BILLPLZ",
                             "CHIP",
+                            "HITPAY",
                             "FAKE"
                           ],
                           "type": "string"
@@ -165581,6 +169026,7 @@
                               "enum": [
                                 "BILLPLZ",
                                 "CHIP",
+                                "HITPAY",
                                 "FAKE"
                               ],
                               "type": "string"
@@ -165713,7 +169159,7 @@
             "clientType": []
           }
         ],
-        "summary": "Refund a paid payment in full through its gateway (CHIP; Billplz refunds in its own dashboard)",
+        "summary": "Refund a paid payment in full through its gateway (CHIP, HitPay; Billplz refunds in its own dashboard)",
         "tags": [
           "Payments"
         ]

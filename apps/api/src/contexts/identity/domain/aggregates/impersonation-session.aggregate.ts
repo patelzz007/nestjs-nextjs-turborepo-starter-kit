@@ -1,6 +1,6 @@
 import { epochMs, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import {
 	CannotImpersonateSelfError,
 	ImpersonationAlreadyActiveError,

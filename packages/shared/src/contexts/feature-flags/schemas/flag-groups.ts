@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery } from "../../../schemas/api/list-query";
+import { defineListQuery } from "@kit/core/contracts";
 import { ConditionSchema, FlagGroupKeySchema } from "./conditions";
 import { DynamicConfigKeySchema } from "./dynamic-configs";
 import { FeatureFlagKeySchema, RolloutUnitSchema } from "./registry";
@@ -26,7 +26,7 @@ export const FlagGroupConditionsSchema = z
 	.array(ConditionSchema)
 	.min(1)
 	.max(RULE_MAX_CONDITIONS)
-	.refine((conditions) => conditions.every((condition) => condition.attribute !== "FLAG_GROUP"), { message: "A flag group can't name another flag group" });
+	.refine((conditions) => conditions.every((condition) => condition.attribute !== "FLAG_GROUP"), { error: "A flag group can't name another flag group" });
 
 export const FlagGroupDefinitionSchema = z.discriminatedUnion("kind", [
 	// Open: a group's definition comes back inside responses (ADR 022).

@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import type { SignupReferralCodeForValidation } from "../../domain/policies/signup-referral-code-validity.policy";
 import type { SignupReferralDashboardFacts, SignupReferralReadPort } from "../ports/signup-referral-read.port";

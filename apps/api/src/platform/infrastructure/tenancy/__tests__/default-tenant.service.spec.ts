@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { TenancyConfigService } from "../../../../config/tenancy.config";
 import type { TenantRouteLookup, TenantRouteRecord } from "../../../application/tenancy/tenant-source.port";
-import { DefaultTenantMissingError, DefaultTenantService } from "../default-tenant.service";
+import { DefaultTenantMissingError } from "@kit/tenancy";
+
+import { DefaultTenantService } from "../default-tenant.service";
 
 const LIVE_ORG = "5c1e2f3a-4b5c-4d6e-8f70-819203a4b5c6";
 const MISSING_ORG = "0f0e0d0c-0b0a-4908-8706-050403020100";

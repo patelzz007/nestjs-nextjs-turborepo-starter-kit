@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError, ConflictError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError, ConflictError } from "@kit/core";
 import { RewardNotFoundError, RewardNotPendingReviewError, RewardRejectionReasonBlankError } from "../../domain/errors/reward.errors";
 import { AUTO_PUBLISH_WINDOW_MS } from "../../domain/value-objects/reward-status.value-object";
 import { NOW, TENANT_ID, REVIEWER_ID, REWARD_ID, referrerRow, rewardState } from "../../domain/__tests__/reward-state.fixture";

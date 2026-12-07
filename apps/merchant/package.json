@@ -14,26 +14,29 @@
 		"test:browser": "playwright test"
 	},
 	"dependencies": {
+		"@kit/api-client": "workspace:*",
 		"@tanstack/react-form": "^1.33.6",
 		"@tanstack/react-query": "^5.108.4",
 		"@workspace/client": "workspace:*",
+		"@workspace/demo-accounts": "workspace:*",
 		"@workspace/shared": "workspace:*",
 		"@workspace/ui": "workspace:*",
 		"date-fns": "^4.4.0",
-		"lucide-react": "^1.85.0",
-		"next": "16.4.6",
+		"lucide-react": "^1.86.0",
+		"next": "16.5.0",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
+		"@kit/config": "workspace:*",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/react": "^16.3.3",
 		"@types/node": "^26.6.11",
 		"@types/react": "^19.3.3",
 		"@types/react-dom": "^19.3.0",
-		"@vitejs/plugin-react": "^6.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
 		"@workspace/oxlint-config": "workspace:^",
 		"@workspace/tokens": "workspace:*",
 		"@workspace/typescript-config": "workspace:*",
@@ -41,7 +44,7 @@
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
-		"tsrs": "7.1.0-beta.tsrs7",
+		"tsrs": "7.1.0-beta.tsrs8",
 		"typescript": "7.0.2",
 		"vitest": "^5.1.2"
 	}

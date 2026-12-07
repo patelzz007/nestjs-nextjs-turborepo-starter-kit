@@ -3,13 +3,9 @@ import type { StoredFile } from "@prisma/client";
 import { DocumentMimeTypeSchema, FileProcessingResultSchema, type FileProcessingResult, type StorageObjectLocator, CaughtValueSchema } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { AppError, NotFoundError } from "../../../../platform/application/errors/app-error";
+import { type Clock, AppError, NotFoundError, caughtErrorLogFields } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { UnreadableImageError } from "../../../../platform/infrastructure/storage/domain/image-processor.port";
-import { MalwareScannerUnavailableError, type MalwareScanner, type MalwareScanResult } from "../../../../platform/infrastructure/storage/domain/malware-scanner.port";
-import type { ObjectStorage } from "../../../../platform/infrastructure/storage/domain/object-storage.port";
-import type { PublicDelivery } from "../../../../platform/infrastructure/storage/domain/public-delivery.port";
+import { UnreadableImageError, MalwareScannerUnavailableError, type MalwareScanner, type MalwareScanResult, type ObjectStorage, type PublicDelivery } from "@kit/storage";
 import { buildFinalStoragePath, isStagingPath, type BuildFileObjectPathInput } from "../../../../platform/infrastructure/storage/utils/file-path.util";
 import { toStorageObjectLocator } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
 import { AWAITING_VERDICT_STATUSES, type FileRenditionRecord, type VerdictRecord } from "../../domain/aggregates/stored-file.aggregate";
@@ -21,7 +17,6 @@ import type { FileProcessingPort, VerdictOutcome } from "../../application/ports
 import { FILES_SCAN_VERDICT_OPERATION } from "../../application/ports/files.tokens";
 import { storedLocatorOf } from "../persistence/stored-file.mapper";
 import { ImageObjectMissingError, type ImageRenditionService } from "./image-rendition.service";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
 
 /** How a READY file was cleared: by a scanner (CLEAN) or with no scanner configured (NOT_SCANNED). */
 interface ReadyScanRecord {

@@ -1,7 +1,7 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { PermissionAggregate } from "../../../domain/aggregates/permission.aggregate";
 import { PermissionNotFoundError } from "../../../domain/errors/authorization.errors";
 import type { AuthorizationScope } from "../../authorization-scope";

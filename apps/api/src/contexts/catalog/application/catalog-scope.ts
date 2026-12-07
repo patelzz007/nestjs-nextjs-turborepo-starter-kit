@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 
 import type { ProductRepository } from "../domain/repositories/product.repository";
 import type { SampleCategoryRepository } from "../domain/repositories/sample-category.repository";

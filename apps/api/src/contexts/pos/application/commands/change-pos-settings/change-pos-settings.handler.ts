@@ -3,7 +3,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY, type MerchantTerminalSettings } from "@workspace/shared";
 
 import type { MerchantAccessPort } from "../../../../../platform/application/ports/authorization.port";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { MERCHANT_ACCESS } from "../../../../tenancy/public-api";
 import { MerchantProfileNotFoundError } from "../../../domain/errors/pos.errors";

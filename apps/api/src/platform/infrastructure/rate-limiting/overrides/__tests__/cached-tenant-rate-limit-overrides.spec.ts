@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { localAppCache } from "../../../../../../e2e/support/local-app-cache";
-import type { Clock } from "../../../../application/clock.port";
+import type { Clock } from "@kit/core";
 import { CachedTenantRateLimitOverrides, type TenantRateLimitOverrideSource } from "../cached-tenant-rate-limit-overrides";
 
 const TENANT = "0193f2c4-0000-7000-8000-0000000000d1";

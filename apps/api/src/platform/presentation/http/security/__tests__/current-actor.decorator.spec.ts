@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createHttpContext, testRequest } from "../../../../../../e2e/support/http-execution-context";
 import { resolveParameter } from "../../../../../../e2e/support/param-decorator";
 import { systemActor } from "../../../../application/actor-context";
-import { AuthenticationError } from "../../../../application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { RequestContextService, type RequestContextSeed } from "../../../../infrastructure/context/request-context";
 import { CurrentActor } from "../current-actor.decorator";
 

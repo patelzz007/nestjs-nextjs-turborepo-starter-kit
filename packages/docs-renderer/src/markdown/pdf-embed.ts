@@ -38,7 +38,13 @@ export const PDF_EMBED_TEXT = {
 	inlineUnsupported: "This browser can't show PDFs here. Open it in a new tab or download it to read it.",
 } satisfies Readonly<Record<string, string | ((fileName: string) => string)>>;
 
-/** The name an embed shows and downloads as: the fence title, or the URL's last path segment. */
+/**
+ * The name an embed shows and downloads as: the fence title, or the URL's last path segment (always ending `.pdf`).
+ *
+ * **How to use:** `pdfEmbedFileName(url, parseCodeTitle(meta))`.
+ * **Where to use:** {@link pdfEmbedHtml}; tests.
+ * **Design:** pure; the `.pdf` rule is the shared `pdfFileName` (DRY with the apps).
+ */
 export function pdfEmbedFileName(url: string, title: string | null): string {
 	if (title !== null) {
 		return pdfFileName(title);
@@ -48,7 +54,14 @@ export function pdfEmbedFileName(url: string, title: string | null): string {
 	return pdfFileName(decodeURIComponent(path.slice(path.lastIndexOf("/") + 1)));
 }
 
-/** The HTML of one embed. Throws (failing the build) when the fence body is not a usable URL. */
+/**
+ * The HTML of one embed (header with open / download actions, the framed PDF, a fallback note). Throws (failing the
+ * build) when the fence body is not a usable URL.
+ *
+ * **How to use:** `pdfEmbedHtml("/files/guide.pdf", "Guide")`.
+ * **Where to use:** {@link remarkPdfEmbed}; tests.
+ * **Design:** security — only site paths or https URLs (Zod), every value HTML-escaped, `noopener noreferrer`.
+ */
 export function pdfEmbedHtml(rawUrl: string, title: string | null): string {
 	const url = PdfEmbedUrlSchema.parse(rawUrl);
 	const fileName = pdfEmbedFileName(url, title);
@@ -67,7 +80,13 @@ export function pdfEmbedHtml(rawUrl: string, title: string | null): string {
 	);
 }
 
-/** Replaces every `pdf` fence with its embed (before `rehypeCodeBlock`, so it is never highlighted as code). */
+/**
+ * Replaces every `pdf` fence with its embed (before `rehypeCodeBlock`, so it is never highlighted as code).
+ *
+ * **How to use:** `.use(remarkPdfEmbed)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a thin unified plugin over the pure HTML builder.
+ */
 export function remarkPdfEmbed(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "code", (node: Code, index, parent) => {

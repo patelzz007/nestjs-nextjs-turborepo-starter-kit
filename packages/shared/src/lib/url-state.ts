@@ -24,9 +24,7 @@
 
 import { z } from "zod";
 
-import { LIST_FIRST_PAGE } from "../schemas/api/list-query";
-import { LIST_SLOT_INDEX } from "./named-list-index";
-import { isStringPrimitive } from "./runtime-narrowing";
+import { LIST_FIRST_PAGE, isStringPrimitive, LIST_SLOT_INDEX } from "@kit/core/contracts";
 
 /** A value one URL search param holds once parsed. */
 export type UrlParamValue = string | number | boolean | undefined;

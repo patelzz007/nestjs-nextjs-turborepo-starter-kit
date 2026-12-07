@@ -24,14 +24,32 @@ export interface IcoImage {
 	readonly png: Uint8Array;
 }
 
+/**
+ * A 16-bit value as two bytes, least significant first (the ICO format is little-endian).
+ *
+ * **Design:** pure helper (SRP).
+ */
 function uint16LittleEndian(value: number): readonly number[] {
 	return [value & BYTE_MASK, (value >>> BITS_PER_BYTE) & BYTE_MASK];
 }
 
+/**
+ * A 32-bit value as four bytes, least significant first.
+ *
+ * **Design:** pure helper (SRP).
+ */
 function uint32LittleEndian(value: number): readonly number[] {
-	return Array.from({ length: BYTES_PER_UINT32 }, (_byte: undefined, index: number): number => (value >>> (BITS_PER_BYTE * index)) & BYTE_MASK);
+	return Array.from(new Array<number>(BYTES_PER_UINT32).keys(), (index: number): number => (value >>> (BITS_PER_BYTE * index)) & BYTE_MASK);
 }
 
+/**
+ * A `.ico` file holding `images` as PNG entries: the header, one directory entry per image (each pointing at its
+ * PNG), then the PNGs back to back. A 256-pixel side is written as 0, as the format requires.
+ *
+ * **How to use:** `encodeIco([{ size: 16, png: png16 }, { size: 32, png: png32 }])`.
+ * **Where to use:** the favicon renderer.
+ * **Design:** a minimal, dependency-free encoder (deterministic bytes for the staleness check).
+ */
 export function encodeIco(images: readonly IcoImage[]): Uint8Array {
 	let offset = HEADER_SIZE + ENTRY_SIZE * images.length;
 	const entries = images.flatMap((image: IcoImage): readonly number[] => {

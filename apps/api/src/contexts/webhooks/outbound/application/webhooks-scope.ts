@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { NotifyTransactionalPort } from "../../../notifications/public-api";
 import type { RewardRedemptionFactsPort } from "../../../rewards/public-api";
 import type { ReviewNoticeFactsPort } from "../../../tenancy/public-api";

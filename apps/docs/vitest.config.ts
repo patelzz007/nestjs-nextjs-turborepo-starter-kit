@@ -27,7 +27,8 @@ export default defineConfig({
 				"src/router.tsx",
 				"src/**/__tests__/**",
 			],
-			thresholds: { lines: 97, statements: 97, functions: 97, branches: 95 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		// Pure modules run in node; component and DOM tests opt into jsdom with `// @vitest-environment jsdom`.
 		environment: "node",

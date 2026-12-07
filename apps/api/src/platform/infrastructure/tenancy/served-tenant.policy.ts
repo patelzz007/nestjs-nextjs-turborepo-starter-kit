@@ -1,14 +1,12 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ModeServedTenantPolicy as KitModeServedTenantPolicy } from "@kit/tenancy";
 
 import { TenancyConfigService } from "../../../config/tenancy.config";
-import type { ServedTenantPolicy } from "../../application/tenancy/served-tenant.port";
 
-/** Multi mode serves every tenant; single mode serves only its configured tenant. */
+/** Multi mode serves every tenant; single mode serves only `DEFAULT_TENANT_ID` (`@kit/tenancy`). */
 @Injectable()
-export class ModeServedTenantPolicy implements ServedTenantPolicy {
-	public constructor(@Inject(TenancyConfigService) private readonly tenancy: Pick<TenancyConfigService, "mode" | "defaultTenantId">) {}
-
-	public servesTenant(tenantId: string): boolean {
-		return this.tenancy.mode === "multi" || tenantId === this.tenancy.defaultTenantId();
+export class ModeServedTenantPolicy extends KitModeServedTenantPolicy {
+	public constructor(@Inject(TenancyConfigService) tenancy: Pick<TenancyConfigService, "mode" | "defaultTenantId">) {
+		super(tenancy);
 	}
 }

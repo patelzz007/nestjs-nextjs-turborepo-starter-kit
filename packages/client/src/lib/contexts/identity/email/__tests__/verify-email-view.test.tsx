@@ -5,7 +5,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { envelopeFixture, userFixture } from "../../../../../testing/auth-fixtures";
-import type { RefreshResult } from "../../../../api/api-request";
+import type { RefreshResult } from "@kit/api-client";
 import { ApiError } from "../../../../api/use-api";
 import { VerifyEmailView } from "../verify-email-view";
 

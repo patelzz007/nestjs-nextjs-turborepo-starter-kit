@@ -3,10 +3,20 @@ import type { EmailLog as EmailLogRow, Prisma } from "@prisma/client";
 import { emailLogListQuery, type EmailLogEntry, type EmailLogListQuery, type EmailLogListSortField, type PaginatedServiceResult } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaComparableFilter, toPrismaEqualityFilter, toPrismaStringFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+import {
+	fetchListPage,
+	mapListResult,
+	toPaginatedServiceResult,
+	timestampIdKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type ListOrder,
+	type SortColumns,
+	fieldWhere,
+	toPrismaComparableFilter,
+	toPrismaEqualityFilter,
+	toPrismaStringFilter,
+} from "@kit/database";
 import { PrismaReadExecutor } from "../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import type { RlsTransactionRunner } from "../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";

@@ -1,9 +1,7 @@
 import { epochMs, type EpochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { DomainEvent } from "../../../domain/domain-event";
-import { bindInTransactionHandler, type InTransactionEventHandler } from "../in-transaction-event-handler";
-import { TransactionalEventCollector } from "../transactional-event-collector";
+import { DomainEvent, bindInTransactionHandler, type InTransactionEventHandler, TransactionalEventCollector } from "@kit/core";
 
 const NOW: EpochMs = epochMs(1_792_195_200_000);
 

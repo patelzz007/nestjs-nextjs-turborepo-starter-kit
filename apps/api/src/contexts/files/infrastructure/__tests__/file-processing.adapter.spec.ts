@@ -3,16 +3,17 @@ import { epochMs, type EpochMs, type FileProcessingResult, type FileStatus } fro
 import { describe, expect, it } from "vitest";
 
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
-import type { DomainEvent } from "../../../../platform/domain/domain-event";
-import { bindInTransactionHandler, type InTransactionEventHandler } from "../../../../platform/application/events/in-transaction-event-handler";
-import { UnreadableImageError, type RenderedImage } from "../../../../platform/infrastructure/storage/domain/image-processor.port";
+import { bindInTransactionHandler, type DomainEvent, type InTransactionEventHandler } from "@kit/core";
 import {
+	UnreadableImageError,
+	type RenderedImage,
 	MalwareScannerUnavailableError,
 	type MalwareScanner,
 	type MalwareScanResult,
 	type MalwareScanSubject,
-} from "../../../../platform/infrastructure/storage/domain/malware-scanner.port";
-import type { PublicAssetWithdrawalInput, PublicAssetWithdrawalResult } from "../../../../platform/infrastructure/storage/domain/public-delivery.port";
+	type PublicAssetWithdrawalInput,
+	type PublicAssetWithdrawalResult,
+} from "@kit/storage";
 import {
 	FakeImageProcessor,
 	FILE_ID,

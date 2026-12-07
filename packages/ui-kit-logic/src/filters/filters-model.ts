@@ -123,7 +123,7 @@ export const FilterDateValueSchema = z
 		time: z.string().regex(FILTER_TIME_PATTERN).optional(),
 	})
 	.strict()
-	.refine((value): boolean => value.date === undefined || value.relative === undefined, { message: "A date value is either absolute or relative, never both." })
+	.refine((value): boolean => value.date === undefined || value.relative === undefined, { error: "A date value is either absolute or relative, never both." })
 	.readonly();
 
 export type FilterDateValue = z.infer<typeof FilterDateValueSchema>;
@@ -224,7 +224,7 @@ export function filterNodeDepth(node: FilterNode): number {
 
 /** The query schema: a group no deeper than `FILTER_LIMITS.maxDepth` groups. */
 export const FilterQuerySchema: z.ZodType<FilterQuery> = FilterGroupNodeSchema.refine((query: FilterQuery): boolean => filterNodeDepth(query) <= FILTER_LIMITS.maxDepth + 1, {
-	message: `A filter query nests at most ${String(FILTER_LIMITS.maxDepth)} groups deep.`,
+	error: `A filter query nests at most ${String(FILTER_LIMITS.maxDepth)} groups deep.`,
 });
 
 export interface FilterOperator {

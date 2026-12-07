@@ -6,7 +6,7 @@ import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { PrismaService } from "../../../../prisma/prisma.service";
 import { captureFastifyRequest } from "../../../../../e2e/support/fastify-request";
 import { RequestContextService } from "../../context/request-context";
-import { SystemCommandAuditEntrySchema } from "../../../application/ports/command-audit.port";
+import { SystemCommandAuditEntrySchema } from "@kit/core";
 import { AuditContextMissingError, AuditLogWriteError } from "../audit-log.errors";
 
 const SEED = { correlationId: "corr-trail", ip: "203.0.113.1", userAgent: "vitest", edgeLocation: undefined };

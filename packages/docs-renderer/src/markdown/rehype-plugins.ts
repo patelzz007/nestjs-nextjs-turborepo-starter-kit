@@ -11,7 +11,13 @@ const ANCHORED_HEADINGS: ReadonlySet<string> = new Set(["h2", "h3", "h4"]);
 /** A hast string property (`id`, `href`); other property shapes are ignored. */
 const STRING_PROPERTY_SCHEMA = z.string();
 
-/** Appends a hover "#" permalink to h2–h4 headings that have an id. */
+/**
+ * Appends a hover "#" permalink to h2–h4 headings that have an id.
+ *
+ * **How to use:** `.use(rehypeHeadingAnchors)` after `rehypeHeadingIds`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin (Visitor); one concern per plugin (SRP).
+ */
 export function rehypeHeadingAnchors(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "element", (node: Element) => {
@@ -30,12 +36,24 @@ export function rehypeHeadingAnchors(): (tree: Root) => void {
 	};
 }
 
-/** Whether an href leaves the site (absolute http/https). */
+/**
+ * Whether an href leaves the site (absolute http/https).
+ *
+ * **How to use:** `isExternalHref(href)`.
+ * **Where to use:** {@link rehypeExternalLinks}; tests.
+ * **Design:** pure predicate.
+ */
 export function isExternalHref(href: string): boolean {
 	return /^https?:\/\//i.test(href);
 }
 
-/** External links open in a new tab without leaking the opener. */
+/**
+ * External links open in a new tab without leaking the opener.
+ *
+ * **How to use:** `.use(rehypeExternalLinks)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** security — `noopener noreferrer` on every external link; a unified plugin (SRP).
+ */
 export function rehypeExternalLinks(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "element", (node: Element) => {
@@ -62,6 +80,8 @@ const UNBROKEN_IDENTIFIER_MAX = 22;
  * wide as its longest identifier (`WEBHOOK_RATE_LIMIT_PER_MINUTE`), which
  * pushes reference tables past the reading column. `<wbr>` only offers a
  * break: nothing changes on one line, and copied text stays the same.
+ *
+ * **Design:** a private helper of {@link rehypeTableWrapper}; mutates only the given element.
  */
 function withIdentifierBreaks(code: Element): void {
 	code.children = code.children.flatMap((child): ElementContent[] => {
@@ -80,6 +100,10 @@ function withIdentifierBreaks(code: Element): void {
  * Wraps tables in a horizontally scrollable container so a table that is still
  * wider than the reading column scrolls inside its frame instead of breaking
  * the layout, and lets identifiers in its cells wrap (`withIdentifierBreaks`).
+ *
+ * **How to use:** `.use(rehypeTableWrapper)`.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin (Visitor); one concern per plugin (SRP).
  */
 export function rehypeTableWrapper(): (tree: Root) => void {
 	return (tree: Root): void => {

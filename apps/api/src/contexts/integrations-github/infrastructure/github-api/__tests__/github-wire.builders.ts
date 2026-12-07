@@ -12,7 +12,7 @@ import type {
 	GithubRepositoryNodeWire,
 	GithubRepositorySummaryNodeWire,
 	GithubViewerRepositoriesWire,
-} from "../github.wire-schemas";
+} from "@kit/github";
 
 export const SHA_A = "a".repeat(40);
 export const SHA_B = "b".repeat(40);

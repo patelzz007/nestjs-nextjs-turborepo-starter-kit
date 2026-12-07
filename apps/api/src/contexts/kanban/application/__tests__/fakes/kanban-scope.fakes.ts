@@ -1,7 +1,7 @@
 import { epochMs, kanbanItemKey, type KanbanBoardKind, type KanbanItemType } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { BindableFile, FileBindingRequest, FileReferencePort } from "../../../../files/public-api";
 import { KanbanBoardArrangement } from "../../../domain/aggregates/kanban-board-arrangement.aggregate";
 import { KanbanColumnStaleError, KanbanTaskStaleError } from "../../../domain/errors/kanban.errors";

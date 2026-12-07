@@ -13,7 +13,13 @@ export interface PagerProps {
 const CARD =
 	"group grid gap-1 rounded-lg border border-border bg-(--docs-chrome) px-4 py-3 transition-colors hover:border-(--docs-link) focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
-/** Previous / next page in reading order. */
+/**
+ * Previous / next page in reading order; nothing when there is neither.
+ *
+ * **How to use:** `<Pager previous={page.previous} next={page.next} />`.
+ * **Where to use:** the end of an article.
+ * **Design:** presentational; links come from the loader.
+ */
 export function Pager({ previous, next }: PagerProps): ReactElement | null {
 	if (previous === null && next === null) {
 		return null;

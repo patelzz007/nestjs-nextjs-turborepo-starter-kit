@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, BACKUP_CODE_COUNT, TwoFactorSetupResponseSchema } from "@workspace/shared";
@@ -8,7 +9,7 @@ import { createE2eApp, login, mutationHeaders, parseSuccessEnvelope, uniqueClien
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const SETUP_URL = `${API_VERSION_PREFIX}/auth/2fa/setup`;
-const USER_EMAIL = "user@example.com";
+const USER_EMAIL = PLATFORM_ACCOUNTS.customer.email;
 const HTTP_CREATED = 201;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
@@ -45,7 +46,7 @@ describe("POST /auth/2fa/setup (e2e)", () => {
 			Date.now() + 86_400_000,
 			userId,
 		]);
-		session = await login(app, USER_EMAIL, "User@123");
+		session = await login(app, USER_EMAIL, PLATFORM_ACCOUNTS.customer.password);
 	});
 
 	afterAll(async () => {

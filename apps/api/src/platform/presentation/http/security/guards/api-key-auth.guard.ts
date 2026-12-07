@@ -1,11 +1,12 @@
+import { authenticateApiKey, type ApiKeyVerifier } from "@kit/api-key";
+import { rejectMachineTenantSelector } from "@kit/tenancy";
 import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { FastifyRequest } from "fastify";
 
 import { API_KEY_VERIFICATION, type ApiKeyAuthContext, type ApiKeyProvider, type ApiKeyVerificationPort } from "../../../../application/ports/api-key-verification.port";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
-import { rejectMachineTenantSelector } from "../../../../infrastructure/tenancy/machine-tenant-selector";
-import { ALLOW_API_KEY_AUTH_KEY, extractApiKeyFromRequest, hasApiKeyAuthOnRequest, isJwtShapedToken, setApiKeyAuthOnRequest } from "../api-keys/api-key-request";
+import { ALLOW_API_KEY_AUTH_KEY, apiKeyHeadersOf, hasApiKeyAuthOnRequest, setApiKeyAuthOnRequest } from "../api-keys/api-key-request";
 import { DEFAULT_ALLOWED_API_KEY_SCOPES, type AllowApiKeyAuthOptions } from "../decorators/allow-api-key-auth.decorator";
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
 
@@ -43,27 +44,29 @@ export class ApiKeyAuthGuard implements CanActivate {
 			return true;
 		}
 
-		const token = extractApiKeyFromRequest(request);
-		if (token === undefined || isJwtShapedToken(token)) {
-			return true;
+		const outcome = await authenticateApiKey(
+			apiKeyHeadersOf(request),
+			this.verifiersFor(options.providers ?? DEFAULT_API_KEY_PROVIDERS),
+			options.scopes ?? DEFAULT_ALLOWED_API_KEY_SCOPES,
+		);
+		switch (outcome.kind) {
+			case "none":
+				return true;
+			case "invalid":
+				throw new UnauthorizedException({
+					message: "Invalid API key",
+					error: "API_KEY_INVALID",
+				});
+			case "scope_forbidden":
+				throw new ForbiddenException({
+					message: "This API key's scope does not allow this route",
+					error: "API_KEY_SCOPE_FORBIDDEN",
+					scope: outcome.context.scope,
+				});
+			case "authenticated":
+				break;
 		}
-
-		const authContext = await this.authenticate(token, options.providers ?? DEFAULT_API_KEY_PROVIDERS);
-		if (authContext === null) {
-			throw new UnauthorizedException({
-				message: "Invalid API key",
-				error: "API_KEY_INVALID",
-			});
-		}
-
-		const allowedScopes = options.scopes ?? DEFAULT_ALLOWED_API_KEY_SCOPES;
-		if (!allowedScopes.includes(authContext.scope)) {
-			throw new ForbiddenException({
-				message: "This API key's scope does not allow this route",
-				error: "API_KEY_SCOPE_FORBIDDEN",
-				scope: authContext.scope,
-			});
-		}
+		const authContext = outcome.context;
 
 		setApiKeyAuthOnRequest(request, authContext);
 		rejectMachineTenantSelector(request);
@@ -77,8 +80,8 @@ export class ApiKeyAuthGuard implements CanActivate {
 		return true;
 	}
 
-	/** The first provider that recognises the key, or null. */
-	private async authenticate(plaintext: string, providers: readonly ApiKeyProvider[]): Promise<ApiKeyAuthContext | null> {
-		return providers.includes("merchant") ? this.merchantApiKeys.verify(plaintext) : null;
+	/** The verifiers of the route's providers, in order (only merchant keys today). */
+	private verifiersFor(providers: readonly ApiKeyProvider[]): readonly ApiKeyVerifier<ApiKeyAuthContext>[] {
+		return providers.includes("merchant") ? [this.merchantApiKeys] : [];
 	}
 }

@@ -301,6 +301,9 @@ const MOCHA_PALETTE: DarkPalette = {
  * A palette as theme roles; the generator lays them over the dark theme, which fills in the rest (shadows, the other
  * chart series). The status colours are pinned to the shared dark theme's, so the phone's own dark status colours
  * (the spec's, 2026-11-15) never reach a palette that was tuned without them.
+ *
+ * **Design:** Template — every phone-only dark theme is built by one mapper from its palette (DRY; a new theme is a
+ * new palette, not new code).
  */
 function darkThemeOf(palette: DarkPalette): NonNullable<MobileThemeOverrides["harbour"]> {
 	return {
@@ -398,6 +401,8 @@ const GITHUB_DARK_CODE: CodeColors = {
  * A palette's component colours: the tab bar (the card's pill and edge, a capsule in its accent, its secondary text
  * for the icons), and the spec's roles in the palette's own steps: a pressed button its own dimmed accent, selected
  * and subtle fills, decorative glyphs and disabled fills its hairline, glyphs its secondary text.
+ *
+ * **Design:** the component half of {@link darkThemeOf}'s template (same palette, one mapping).
  */
 function darkComponentColorsOf(palette: DarkPalette): MobileComponentColors["harbour"] {
 	return {

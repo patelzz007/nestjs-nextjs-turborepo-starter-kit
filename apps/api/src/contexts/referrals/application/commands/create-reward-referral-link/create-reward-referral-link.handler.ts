@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { REWARD_REFERRAL_OPEN_LINK_LIMIT, type RewardReferralLinkResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { ReferralLinkLimitReachedError, RewardNotReferableError } from "../../../domain/errors/reward-referral.errors";
 import { decideReferralLink } from "../../../domain/policies/reward-referral-link.policy";
 import { actingUserId } from "../../acting-user";

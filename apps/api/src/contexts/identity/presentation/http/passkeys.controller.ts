@@ -1,27 +1,25 @@
 import { Delete, Get, Headers, HttpStatus, Patch, Post, Req, UseInterceptors } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
-import type {
-	AuthClientTypeQuery,
-	CompletePasskeyRegistrationInput,
-	LoginPasskeySecondFactorInput,
-	LoginPasswordlessPasskeyInput,
-	LoginRestrictedEnrollmentResponse,
-	LoginServiceResponse,
-	LoginVerificationPendingResponse,
-	Passkey,
-	PasskeyAppAssociations,
-	PasskeyAuthenticationOptionsResponse,
-	PasskeyList,
-	PasskeyMessageResponse,
-	PasskeyPath,
-	PasskeyRegistrationOptionsResponse,
-	PasskeySecondFactorOptionsInput,
-	PasswordlessPasskeyOptionsInput,
-	RenamePasskeyBody,
-	StartPasskeyRegistrationInput,
-} from "@workspace/shared";
 import {
+	type AuthClientTypeQuery,
+	type CompletePasskeyRegistrationInput,
+	type LoginPasskeySecondFactorInput,
+	type LoginPasswordlessPasskeyInput,
+	type LoginRestrictedEnrollmentResponse,
+	type LoginServiceResponse,
+	type LoginVerificationPendingResponse,
+	type Passkey,
+	type PasskeyAppAssociations,
+	type PasskeyAuthenticationOptionsResponse,
+	type PasskeyList,
+	type PasskeyMessageResponse,
+	type PasskeyPath,
+	type PasskeyRegistrationOptionsResponse,
+	type PasskeySecondFactorOptionsInput,
+	type PasswordlessPasskeyOptionsInput,
+	type RenamePasskeyBody,
+	type StartPasskeyRegistrationInput,
 	apiContract,
 	AuthClientTypeQuerySchema,
 	LoginClientResponseSchema,
@@ -39,7 +37,7 @@ import type { FastifyRequest } from "fastify";
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { PRINCIPAL_LOOKUP_OPERATION } from "../../../../platform/application/shared-system-operations";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodBody, ZodParams, ZodQuery, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { GetUser } from "../../../../platform/presentation/http/security/decorators/get-user.decorator";
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
@@ -49,8 +47,6 @@ import { RequirePermission } from "../../../../platform/presentation/http/securi
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { readSessionDeviceContext } from "../../../../platform/presentation/http/security/session-device-context";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { CompletePasskeyRegistrationCommand } from "../../application/commands/complete-passkey-registration/complete-passkey-registration.command";
 import { CompletePasskeySecondFactorCommand } from "../../application/commands/complete-passkey-second-factor/complete-passkey-second-factor.command";
 import { CompletePasswordlessPasskeyLoginCommand } from "../../application/commands/complete-passwordless-passkey-login/complete-passwordless-passkey-login.command";

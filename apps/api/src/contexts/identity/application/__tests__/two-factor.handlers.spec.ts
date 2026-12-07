@@ -219,7 +219,15 @@ describe("Completing a sign-in with the second factor", () => {
 			consumedAt: null,
 			expiresAt: epochMs(NOW + MFA_CHALLENGE_TTL_MS),
 		});
-		harness.tokens.challengeRefs.set(TEMP_TOKEN, { userId: USER_ID, challengeId: "challenge-1", purpose: "LOGIN", clientType: "web", deviceInfo: "Firefox", ipAddress: null });
+		harness.tokens.challengeRefs.set(TEMP_TOKEN, {
+			userId: USER_ID,
+			challengeId: "challenge-1",
+			purpose: "LOGIN",
+			firstFactor: "PASSWORD",
+			clientType: "web",
+			deviceInfo: "Firefox",
+			ipAddress: null,
+		});
 	});
 
 	function completion(): MfaLoginCompletion {
@@ -259,7 +267,15 @@ describe("Completing a sign-in with the second factor", () => {
 	});
 
 	it("refuses a reference minted for another purpose", async () => {
-		harness.tokens.challengeRefs.set(TEMP_TOKEN, { userId: USER_ID, challengeId: "challenge-1", purpose: "ROTATE", clientType: "web", deviceInfo: null, ipAddress: null });
+		harness.tokens.challengeRefs.set(TEMP_TOKEN, {
+			userId: USER_ID,
+			challengeId: "challenge-1",
+			purpose: "ROTATE",
+			firstFactor: "PASSWORD",
+			clientType: "web",
+			deviceInfo: null,
+			ipAddress: null,
+		});
 
 		await expect(withTotp(VALID_TOTP_CODE)).rejects.toBeInstanceOf(MfaChallengePurposeMismatchError);
 	});

@@ -93,6 +93,30 @@ The fake gateway's callback (development and tests only; refused where it isn't 
 > [!WARNING]
 > No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
 
+### POST /api/v1/payments/callbacks/hitpay
+
+HitPay's payment request webhook (JSON, Hitpay-Signature verified with the webhook endpoint's salt; registered in HitPay's dashboard)
+
+- **Public** — no session required.
+- Rate limit: `WEBHOOK_RATE_LIMIT_PER_MINUTE` requests per 60 s per client IP (webhook limiter).
+- Content type: no request body; returns `application/json` (errors are always `application/json`)
+- Operation id `PaymentCallbacksController_hitpay` · [source](../../../apps/api/src/contexts/payments/presentation/http/payment-callbacks.controller.ts)
+
+**Response 200 OK** (`application/json`) — Received
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.received` | true | yes |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
 ### GET /api/v1/tenants/{tenantSlug}/payments
 
 The tenant's payments, newest first
@@ -129,7 +153,7 @@ The tenant's payments, newest first
 | `data[].paidAt` | integer \| null | yes |  |
 | `data[].payerEmail` | string | yes |  |
 | `data[].payerName` | string | yes |  |
-| `data[].provider` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `data[].provider` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `data[].providerPaymentId` | string \| null | yes |  |
 | `data[].refundable` | boolean | yes |  |
 | `data[].status` | "PENDING" \| "PAID" \| "FAILED" \| "CANCELLED" \| "REFUNDED" | yes |  |
@@ -183,7 +207,7 @@ Ask for a payment: opens a checkout at the gateway (the same Idempotency-Key ret
 | `description` | string | yes | length 1–200 |
 | `payerEmail` | string (email) | yes |  |
 | `payerName` | string | yes | length 1–255 |
-| `provider` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `provider` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `returnUrl` | string (uri) | yes |  |
 
 **Response 201 Created** (`application/json`) — The payment, with the checkout to send the payer to
@@ -201,7 +225,7 @@ Ask for a payment: opens a checkout at the gateway (the same Idempotency-Key ret
 | `data.paidAt` | integer \| null | yes |  |
 | `data.payerEmail` | string | yes |  |
 | `data.payerName` | string | yes |  |
-| `data.provider` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `data.provider` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `data.providerPaymentId` | string \| null | yes |  |
 | `data.refundable` | boolean | yes |  |
 | `data.status` | "PENDING" \| "PAID" \| "FAILED" \| "CANCELLED" \| "REFUNDED" | yes |  |
@@ -250,7 +274,7 @@ One payment
 | `data.paidAt` | integer \| null | yes |  |
 | `data.payerEmail` | string | yes |  |
 | `data.payerName` | string | yes |  |
-| `data.provider` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `data.provider` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `data.providerPaymentId` | string \| null | yes |  |
 | `data.refundable` | boolean | yes |  |
 | `data.status` | "PENDING" \| "PAID" \| "FAILED" \| "CANCELLED" \| "REFUNDED" | yes |  |
@@ -270,7 +294,7 @@ One payment
 
 ### POST /api/v1/tenants/{tenantSlug}/payments/{paymentId}/refund
 
-Refund a paid payment in full through its gateway (CHIP; Billplz refunds in its own dashboard)
+Refund a paid payment in full through its gateway (CHIP, HitPay; Billplz refunds in its own dashboard)
 
 - **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
 - **Tenant member** — the caller's membership role and store scope are checked per call (merchant capabilities, see [authorization overview](../authorization/overview.md)).
@@ -303,7 +327,7 @@ Refund a paid payment in full through its gateway (CHIP; Billplz refunds in its 
 | `data.payment.paidAt` | integer \| null | yes |  |
 | `data.payment.payerEmail` | string | yes |  |
 | `data.payment.payerName` | string | yes |  |
-| `data.payment.provider` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `data.payment.provider` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `data.payment.providerPaymentId` | string \| null | yes |  |
 | `data.payment.refundable` | boolean | yes |  |
 | `data.payment.status` | "PENDING" \| "PAID" \| "FAILED" \| "CANCELLED" \| "REFUNDED" | yes |  |
@@ -341,7 +365,7 @@ The gateways this deployment can take payments through, and whether each refunds
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `data.providers` | object[] | yes |  |
-| `data.providers[].name` | "BILLPLZ" \| "CHIP" \| "FAKE" | yes |  |
+| `data.providers[].name` | "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE" | yes |  |
 | `data.providers[].refunds` | boolean | yes |  |
 
 **Errors** (standard envelope, branch on `error.code`)

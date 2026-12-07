@@ -1,0 +1,31 @@
+/// Where an erasure request stands.
+enum AccountErasureStatus {
+  /// Waiting out the 30-day grace period; the person (or support) can still cancel.
+  PENDING
+  CANCELLED
+  /// Done: the account is the tombstone.
+  COMPLETED
+}
+
+/// RLS: the person reads their own requests; every write runs as a privacy system operation.
+/// The record that an account's erasure was asked for, by whom and why (support must give a reason, Q13),
+/// and how it ended. Never deleted: it is the evidence the erasure was requested and carried out.
+/// @extends BaseModel
+model AccountErasure {
+  userId            String               @db.VarChar(64)
+  status            AccountErasureStatus @default(PENDING)
+  /// The person themselves, or the support user who asked on their behalf.
+  requestedByUserId String               @db.VarChar(64)
+  /// Required when support asked (Q13); null when the person asked themselves.
+  reason            String?              @db.VarChar(500)
+  requestedAt       BigInt
+  /// The end of the 30-day grace period (Q10): when the erasure runs.
+  scheduledFor      BigInt
+  cancelledAt       BigInt?
+  cancelledByUserId String?              @db.VarChar(64)
+  completedAt       BigInt?
+
+  /// At most one open request per person.
+  @@unique([userId], where: { status: "PENDING" })
+  @@index([status, scheduledFor])
+}

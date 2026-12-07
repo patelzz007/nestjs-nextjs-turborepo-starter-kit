@@ -1,11 +1,10 @@
-import { Controller, Get, Inject, Post, Req } from "@nestjs/common";
-import type { RawBodyRequest } from "@nestjs/common";
+import { Controller, Get, Inject, Post, Req, type RawBodyRequest } from "@nestjs/common";
 import { ApiBody, ApiHeader, ApiOperation, ApiTags } from "@nestjs/swagger";
 import type { FastifyRequest } from "fastify";
 
 import { EmailWebhookInfoResponseSchema, EmailWebhookReceivedResponseSchema, type EmailWebhookInfoResponse, type EmailWebhookReceivedResponse } from "@workspace/shared";
 
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodResponse } from "@kit/http";
 import { Public } from "../../../../platform/presentation/http/security/decorators/public.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
@@ -13,7 +12,7 @@ import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
-import { inboundWebhookRequest } from "../../../webhooks/inbound/public-api";
+import { inboundWebhookRequest } from "@kit/signature";
 import { EMAIL_LOG_WRITE_OPERATION } from "../../application/notifications-scope";
 import { NOTIFICATION_WEBHOOK_RECEPTION } from "../../application/ports/notifications.tokens";
 import type { NotificationWebhookReception } from "../../application/services/notification-webhook-reception";

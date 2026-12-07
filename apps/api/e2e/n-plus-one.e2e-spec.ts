@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -42,7 +43,7 @@ describe("product list has no N+1 (e2e)", () => {
 		pool = new Pool({ connectionString: DATABASE_URL });
 		await pool.query(`INSERT INTO public."SampleCategory" (id, name, slug, "isActive") VALUES ($1, $2, $3, true)`, [categoryId, `${marker} category`, `${marker}-category`]);
 		app = await createE2eApp();
-		session = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		session = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 	});
 
 	afterAll(async (): Promise<void> => {

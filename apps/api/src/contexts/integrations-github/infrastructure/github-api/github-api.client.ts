@@ -7,28 +7,13 @@
 // and the mapping to our contract lives in `github.mappers.ts`.
 
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
-import { GITHUB_COMMIT_FILES_MAX, GITHUB_DISCOVERY_PER_KIND_MAX, type GithubCommitParams, type GithubRepositoryParams } from "@workspace/shared";
-import type { z } from "zod";
-
-import { TypedConfigService } from "../../../../config/typed-config.service";
-import { GITHUB_LINK_HEADER, GITHUB_REST_API_URL } from "./github.constants";
-import {
-	commitTarget,
-	GITHUB_ACCOUNT_TARGET,
-	GithubRepositoryNotFoundError,
-	GithubResponseError,
-	repositoryTarget,
-	type GithubReadTarget,
-} from "../../application/errors/github.errors";
-import { GithubHttpTransport, type GithubCredential, type GithubGraphqlVariables } from "./github-http.transport";
 import {
 	GITHUB_COMMIT_HISTORY_QUERY,
 	GITHUB_CONTRIBUTION_HISTORY_QUERY,
+	GITHUB_LINK_HEADER,
 	GITHUB_REPOSITORY_SUMMARY_QUERY,
-	GITHUB_SUMMARY_LANGUAGES_REQUESTED,
+	GITHUB_REST_API_URL,
 	GITHUB_VIEWER_REPOSITORIES_QUERY,
-} from "./github.queries";
-import {
 	GithubCommitDetailWireSchema,
 	GithubCommitHistoryResponseWireSchema,
 	GithubContributionHistoryResponseWireSchema,
@@ -42,7 +27,20 @@ import {
 	type GithubGraphqlEnvelopeWire,
 	type GithubRepositorySummaryNodeWire,
 	type GithubViewerRepositoriesWire,
-} from "./github.wire-schemas";
+} from "@kit/github";
+import { GITHUB_COMMIT_FILES_MAX, GITHUB_DISCOVERY_PER_KIND_MAX, GITHUB_SUMMARY_LANGUAGES_MAX, type GithubCommitParams, type GithubRepositoryParams } from "@workspace/shared";
+import type { z } from "zod";
+
+import { TypedConfigService } from "../../../../config/typed-config.service";
+import {
+	commitTarget,
+	GITHUB_ACCOUNT_TARGET,
+	GithubRepositoryNotFoundError,
+	GithubResponseError,
+	repositoryTarget,
+	type GithubReadTarget,
+} from "../../application/errors/github.errors";
+import { GithubHttpTransport, type GithubCredential, type GithubGraphqlVariables } from "./github-http.transport";
 
 /** Contributor statistics as GitHub reports them: still being computed, or ready. */
 export type GithubContributorStatsResult = { readonly status: "computing" } | { readonly status: "ready"; readonly stats: readonly GithubContributorStatWire[] };
@@ -78,7 +76,7 @@ export class GithubApiClient {
 		const envelope = await this.graphql(GithubRepositorySummaryResponseWireSchema, GITHUB_REPOSITORY_SUMMARY_QUERY, repositoryTarget(params), {
 			owner: params.owner,
 			name: params.repository,
-			languages: GITHUB_SUMMARY_LANGUAGES_REQUESTED,
+			languages: GITHUB_SUMMARY_LANGUAGES_MAX,
 		});
 		const repository = envelope.data?.repository ?? null;
 		if (repository === null) {

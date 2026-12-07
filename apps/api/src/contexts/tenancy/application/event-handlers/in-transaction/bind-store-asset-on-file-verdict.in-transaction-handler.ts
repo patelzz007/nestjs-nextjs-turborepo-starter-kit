@@ -1,6 +1,5 @@
 import { FileBindingTargetMissingError, FileVerdictReached } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import { STORE_ASSET_SLOT_OF, type TenantFileScope } from "../../ports/tenant-file-bindings.port";
 
 /** A READY store logo or banner becomes the tenant's live asset of that slot, in the verdict transaction. */

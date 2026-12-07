@@ -42,6 +42,8 @@ interface GuideCardProps {
 /**
  * One guide: its cover, its icon over the cover's edge, title, summary and first sections. The page lists all
  * 205 guides, so the icon comes from the page's sprite and the section pills share one class (`.docs-pill`).
+ *
+ * **Design:** a presentational card; weight kept low because it repeats 205 times.
  */
 function GuideCard({ item, center }: GuideCardProps): ReactElement {
 	const cover = center.covers[item.id];
@@ -80,7 +82,14 @@ function GuideCard({ item, center }: GuideCardProps): ReactElement {
 	);
 }
 
-/** The home page and `/docs`: a hero with the first guides' covers as a picture grid, then every section of `docs/meta.json` as cover cards. */
+/**
+ * The home page and `/docs`: a hero with the first guides' covers as a picture grid, then every section of
+ * `docs/meta.json` as cover cards.
+ *
+ * **How to use:** `<LearningCenterView center={loaderData} />`.
+ * **Where to use:** the `/` and `/docs` routes.
+ * **Design:** a view over loader data (no fetching of its own).
+ */
 export function LearningCenterView({ center }: LearningCenterViewProps): ReactElement {
 	const openSearch = useOpenSearch();
 	const [firstSection] = center.sections;

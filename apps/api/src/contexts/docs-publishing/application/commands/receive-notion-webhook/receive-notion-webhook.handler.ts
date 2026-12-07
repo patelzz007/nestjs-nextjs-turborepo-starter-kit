@@ -2,8 +2,7 @@ import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
-import { AuthorizationError, DependencyUnavailableError, ExternalServiceError } from "../../../../../platform/application/errors/app-error";
-import { OPERATIONAL_ALERTS, type OperationalAlertPort } from "../../../../../platform/application/ports/operational-alert.port";
+import { AuthorizationError, DependencyUnavailableError, ExternalServiceError, OPERATIONAL_ALERTS, type OperationalAlertPort } from "@kit/core";
 import {
 	INBOUND_WEBHOOK_RECEIVER,
 	NOTION_WEBHOOK_PROFILE,

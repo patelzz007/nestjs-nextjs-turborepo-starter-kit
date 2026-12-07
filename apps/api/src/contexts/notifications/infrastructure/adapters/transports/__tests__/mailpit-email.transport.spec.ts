@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { RequestContextService } from "../../../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../../platform/infrastructure/logging/logs.module";
 import { createTestApiConfig } from "../../../../../../../e2e/support/test-api-env";
 import { EmailTransportError, type OutboundEmail } from "../email-transport";
 import { MAILPIT_EMAIL_LOG_ID_HEADER, MailpitEmailTransport } from "../mailpit-email.transport";
@@ -34,7 +35,7 @@ const EMAIL: OutboundEmail = {
 
 function transport(mode: "send" | "log-only" = "send"): MailpitEmailTransport {
 	const config = createTestApiConfig({ EMAIL_MODE: mode, EMAIL_PROVIDER: "mailpit", MAILPIT_URL: `${MAILPIT_URL}/` });
-	const logService = new LogService(new RequestContextService());
+	const logService = new LogService(requestLogFieldsSource(new RequestContextService()));
 	vi.spyOn(logService, "warn").mockImplementation(logWarn);
 	return new MailpitEmailTransport(config.email, logService);
 }

@@ -93,27 +93,58 @@ const FOLDER_SCREENSHOTS: Readonly<Record<string, string>> = {
 };
 const DEFAULT_SCREENSHOT = "docs-home-dark";
 
-/** The words a guide is about: its path's words (`technical/api/list-queries` → technical, api, list, queries, list-queries) and its tags. */
+/**
+ * The words a guide is about: its path's words (`technical/api/list-queries` → technical, api, list, queries,
+ * list-queries) and its tags.
+ *
+ * **How to use:** `guideWords(slug, tags)`.
+ * **Where to use:** choosing a cover screenshot; tests.
+ * **Design:** pure, lower-cased.
+ */
 export function guideWords(slug: string, tags: readonly string[]): ReadonlySet<string> {
 	const segments = slug.toLowerCase().split("/");
 	return new Set([...segments, ...segments.flatMap((segment) => segment.split("-")), ...tags.map((tag) => tag.toLowerCase())]);
 }
 
+/**
+ * The screenshot of the first rule any of the words matches.
+ *
+ * **Design:** rules are ordered data; the first match wins.
+ */
 function firstMatch(rules: readonly ScreenshotRule[], words: ReadonlySet<string>): string | undefined {
 	return rules.find((rule) => rule.words.some((word) => words.has(word)))?.screenshot;
 }
 
-/** Whether a screenshot is a phone screen (drawn in a phone frame, not a browser window). */
+/**
+ * Whether a screenshot is a phone screen (drawn in a phone frame, not a browser window).
+ *
+ * **How to use:** `isPhoneScreenshot(name)`.
+ * **Where to use:** the cover page.
+ * **Design:** by naming convention (one prefix).
+ */
 export function isPhoneScreenshot(screenshot: string): boolean {
 	return screenshot.startsWith(MOBILE_PREFIX);
 }
 
-/** Every screenshot a cover can show, so a test can check each exists. */
+/**
+ * Every screenshot a cover can show, so a test can check each exists.
+ *
+ * **How to use:** `for (const name of coverScreenshotNames()) { … }`.
+ * **Where to use:** tests.
+ * **Design:** derived from the rules, so it cannot drift from them.
+ */
 export function coverScreenshotNames(): ReadonlySet<string> {
 	return new Set([MOBILE_DEFAULT, DEFAULT_SCREENSHOT, ...Object.values(FOLDER_SCREENSHOTS), ...[...MOBILE_RULES, ...RULES].map((rule) => rule.screenshot)]);
 }
 
-/** The screenshot behind a guide's cover. */
+/**
+ * The screenshot behind a guide's cover: a phone screen for mobile guides, else the first matching rule, the folder's
+ * screenshot, or the docs home.
+ *
+ * **How to use:** `coverScreenshot(slug, tags)`.
+ * **Where to use:** `coverSpec`.
+ * **Design:** rules as data (OCP); pure.
+ */
 export function coverScreenshot(slug: string, tags: readonly string[]): string {
 	const words = guideWords(slug, tags);
 	if (MOBILE_WORDS.some((word) => words.has(word))) {

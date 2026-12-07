@@ -189,7 +189,8 @@ Any notification may carry one optional public file: `notify({ ..., attachment }
 | Piece | Path |
 | --- | --- |
 | Catalog and types | `apps/api/src/contexts/notifications/domain/catalog/` |
-| Rules (always-on, defaults, quiet hours) | `apps/api/src/contexts/notifications/domain/policies/` |
+| This product's rules (always-on channels, defaults, what interrupts) | `apps/api/src/contexts/notifications/domain/policies/notification-rules.ts` |
+| The engine's rules (preference resolution order, quiet hours and digest timing, SMS segments, country allow-list and daily caps, destination keys, the retry-budgeted delivery outcome) | `packages/notifications` (`@kit/notifications`) |
 | `notify()` and the fan-out | `apps/api/src/contexts/notifications/application/services/notification-fan-out.ts`, `infrastructure/adapters/transactional-notify.adapter.ts` |
 | FCM and APNs senders | `apps/api/src/contexts/notifications/infrastructure/channels/` |
 | Operations alerts → notify | `apps/api/src/contexts/operations/application/services/ops-alert-notifier.ts` |

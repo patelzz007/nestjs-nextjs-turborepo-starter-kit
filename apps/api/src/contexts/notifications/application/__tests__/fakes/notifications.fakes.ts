@@ -1,7 +1,7 @@
 // TEST-ONLY real implementations of the notifications ports.
 import { epochMs, type EmailLogCreate, type EmailLogStatus, type EmailSendResult, type EpochMs } from "@workspace/shared";
 
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector, ValidationError } from "@kit/core";
 import { EmailLog } from "../../../domain/aggregates/email-log.aggregate";
 import type { DeliveryEventRecord, DeliveryEventRecordResult, EmailLogRepository } from "../../../domain/repositories/email-log.repository";
 import type { BaseEmailProps, BaseEmailTemplate } from "../../../domain/templates/base/base-email-template";
@@ -16,7 +16,6 @@ import type { ActorContext } from "../../../../../platform/application/actor-con
 import type { SystemOperationName } from "../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { BroadcastImageFilesPort, BroadcastImageOwner } from "../../ports/broadcast-image-files.port";
-import { ValidationError } from "../../../../../platform/application/errors/app-error";
 
 export const EMAIL_LOG_ID = "6b1f3e2a-9c4d-4e5f-8a7b-1c2d3e4f5a6b";
 export const NOW: EpochMs = epochMs(1_800_000_000_000);

@@ -1,6 +1,6 @@
 import { epochMs, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { ClaimExpiredError, ClaimNotActiveError } from "../errors/claims.errors";
 import { ClaimCodesIssued, ClaimExpired, ClaimRedeemed, RewardClaimed, type ClaimDomainEvent, type ClaimEventFacts } from "../events/claim.events";
 import { CLAIM_TTL_MS, RewardClaimStatusSchema, type RewardClaimStatus } from "../value-objects/claim-rules.value-object";

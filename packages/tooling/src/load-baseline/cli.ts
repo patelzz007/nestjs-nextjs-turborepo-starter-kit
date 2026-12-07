@@ -52,7 +52,7 @@ const CheckArgsSchema = z
 		source: z.string().min(1).optional(),
 		provisional: z.boolean().default(false),
 	})
-	.refine((args) => !args["write-baseline"] || args.source !== undefined, { message: "--write-baseline needs --source: where the run was measured" });
+	.refine((args) => !args["write-baseline"] || args.source !== undefined, { error: "--write-baseline needs --source: where the run was measured" });
 
 async function run(args: readonly string[]): Promise<number> {
 	const { values } = parseArgs({

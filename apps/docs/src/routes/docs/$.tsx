@@ -36,6 +36,11 @@ export const Route = createFileRoute("/docs/$")({
 	component: GuideRoute,
 });
 
+/**
+ * One guide with the guide tree beside it (keyed by id, so moving between guides starts fresh).
+ *
+ * **Design:** a thin route view over loader data.
+ */
 function GuideRoute(): ReactElement {
 	const page = Route.useLoaderData();
 	const sections = RootRoute.useLoaderData();

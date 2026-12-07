@@ -17,14 +17,13 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import { type Clock, AuthorizationError, NotFoundError, ValidationError } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../platform/application/ports/authorization.port";
-import { AuthorizationError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import type { NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
 import { TEST_NOTIFICATION } from "../../domain/catalog/types/platform.types";
 import { mandatoryChannels } from "../../domain/policies/notification-rules";
-import { countSmsSegments } from "../../domain/policies/sms-segments";
+import { countSmsSegments } from "@kit/notifications";
 import { NotificationEmailTemplate } from "../../domain/templates/notification-email.template";
 import type { NotificationsScope } from "../notifications-scope";
 import type { PushSender, SmsSender } from "../ports/channel-senders.port";

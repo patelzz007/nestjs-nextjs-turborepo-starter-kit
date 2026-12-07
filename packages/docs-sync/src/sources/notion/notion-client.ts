@@ -33,10 +33,24 @@ const RETRYABLE_STATUSES: ReadonlySet<number> = new Set([429, 500, 502, 503, 504
 /** Block types whose children are their own documents, or are never read. */
 const LEAF_BLOCK_TYPES: ReadonlySet<string> = new Set(["child_page", "child_database"]);
 
-/** A request Notion refused or kept failing. The message never carries the token. */
+/**
+ * A request Notion refused or kept failing. The message never carries the token.
+ *
+ * **How to use:** thrown by {@link NotionClient}; `status` is 0 for a refusal made here (cut-short query, deep nesting).
+ * **Where to use:** the Notion source and import commands' error handling.
+ * **Design:** a named error carrying the status for callers to branch on.
+ */
 export class NotionRequestError extends Error {
 	public readonly status: number;
 
+	/**
+	 * @param status Notion's HTTP status (0 when this client refused)
+	 * @param detail Notion's error code and message
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** security — built from the status and Notion's detail only, never request headers.
+	 */
 	public constructor(status: number, detail: string) {
 		super(`Notion answered ${String(status)}: ${detail}`);
 		this.name = "NotionRequestError";
@@ -70,17 +84,39 @@ interface NotionRequest {
 	readonly body?: JsonBody;
 }
 
+/**
+ * A small Notion API client: paced requests, retries with back-off, Zod-validated responses, full pagination.
+ *
+ * **How to use:** `new NotionClient(token, LIVE_NOTION_ENVIRONMENT)`; tests pass a fake environment.
+ * **Where to use:** the Notion source and the import commands; nothing else talks to Notion.
+ * **Design:** Gateway over the HTTP API; clock, sleep, randomness and fetch are injected (DIP), so every retry path is
+ * unit-tested without waiting.
+ */
 export class NotionClient {
 	private readonly _token: string;
 	private readonly _environment: NotionClientEnvironment;
 	private _lastRequestAt = 0;
 
+	/**
+	 * @param token a Notion integration token
+	 * @param environment fetch, clock, sleep and randomness
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** constructor injection.
+	 */
 	public constructor(token: string, environment: NotionClientEnvironment) {
 		this._token = token;
 		this._environment = environment;
 	}
 
-	/** One validated response, retried while Notion asks to wait. */
+	/**
+	 * One validated response, retried while Notion asks to wait.
+	 *
+	 * **How to use:** `await client.request({ method: "GET", path: "/pages/<id>" }, PageSchema)`.
+	 * **Where to use:** the Notion source and writer, for any JSON endpoint.
+	 * **Design:** retry with bounded attempts; the schema makes the response typed at the boundary (rules/28).
+	 */
 	public async request<TSchema extends z.ZodType>(request: NotionRequest, schema: TSchema): Promise<z.output<TSchema>> {
 		for (let attempt = 1; ; attempt += 1) {
 			await this.waitForTurn();
@@ -95,7 +131,13 @@ export class NotionClient {
 		}
 	}
 
-	/** Sends a multipart form (a file upload). Fetch sets the boundary, so no content type is given here. */
+	/**
+	 * Sends a multipart form (a file upload). Fetch sets the boundary, so no content type is given here.
+	 *
+	 * **How to use:** `await client.sendForm("/file_uploads/<id>/send", form)`.
+	 * **Where to use:** the import writer's uploads.
+	 * **Design:** paced like every request; not retried (an upload is not idempotent).
+	 */
 	public async sendForm(path: string, form: FormData): Promise<void> {
 		await this.waitForTurn();
 		const response = await this._environment.fetch(`${API_BASE_URL}${path}`, {
@@ -109,7 +151,14 @@ export class NotionClient {
 		}
 	}
 
-	/** Every page in one data source that matches `filter` (all of them when it is null). Throws rather than return a list Notion cut short. */
+	/**
+	 * Every page in one data source that matches `filter` (all of them when it is null). Throws rather than return a
+	 * list Notion cut short.
+	 *
+	 * **How to use:** `await client.queryAll(dataSourceId, { property: "Status", status: { equals: "Published" } })`.
+	 * **Where to use:** the Notion source's `list`; the import.
+	 * **Design:** follows every cursor; a partial list is an error, so the sync never removes pages by mistake.
+	 */
 	public async queryAll(dataSourceId: string, filter: object | null): Promise<readonly NotionPage[]> {
 		const pages: NotionPage[] = [];
 		let cursor: string | null = null;
@@ -125,7 +174,13 @@ export class NotionClient {
 		return pages;
 	}
 
-	/** A block's children, recursively, following pagination at every level. */
+	/**
+	 * A block's children, recursively, following pagination at every level (child pages and databases are not entered).
+	 *
+	 * **How to use:** `await client.blockTree(pageId)`.
+	 * **Where to use:** the Notion source's `read`.
+	 * **Design:** depth-capped recursion, so a pathological page cannot run forever.
+	 */
 	public async blockTree(blockId: string, depth = 0): Promise<readonly NotionBlockTree[]> {
 		if (depth > MAX_BLOCK_DEPTH) {
 			throw new NotionRequestError(0, `blocks under ${blockId} nest deeper than ${String(MAX_BLOCK_DEPTH)} levels`);
@@ -138,6 +193,11 @@ export class NotionClient {
 		return trees;
 	}
 
+	/**
+	 * One block's direct children, every page of them.
+	 *
+	 * **Design:** pagination kept apart from recursion (SRP).
+	 */
 	private async children(blockId: string): Promise<readonly NotionBlock[]> {
 		const blocks: NotionBlock[] = [];
 		let cursor: string | null = null;
@@ -150,6 +210,11 @@ export class NotionClient {
 		return blocks;
 	}
 
+	/**
+	 * One JSON HTTP call with the auth and version headers and a timeout.
+	 *
+	 * **Design:** the single place headers are built.
+	 */
 	private send(request: NotionRequest): Promise<Response> {
 		return this._environment.fetch(`${API_BASE_URL}${request.path}`, {
 			method: request.method,
@@ -159,6 +224,11 @@ export class NotionClient {
 		});
 	}
 
+	/**
+	 * Waits until the minimum interval since the last request has passed (Notion's rate limit).
+	 *
+	 * **Design:** client-side pacing, so rate limiting is the exception, not the norm.
+	 */
 	private async waitForTurn(): Promise<void> {
 		const wait = this._lastRequestAt + MIN_REQUEST_INTERVAL_MS - this._environment.now();
 		if (wait > 0) {
@@ -167,7 +237,11 @@ export class NotionClient {
 		this._lastRequestAt = this._environment.now();
 	}
 
-	/** Notion's `Retry-After` when it sends one, otherwise exponential back-off with jitter. */
+	/**
+	 * Notion's `Retry-After` when it sends one, otherwise exponential back-off with jitter.
+	 *
+	 * **Design:** honours the server first; jitter avoids synchronised retries.
+	 */
 	private backoffMs(response: Response, attempt: number): number {
 		const retryAfter = Number(response.headers.get("retry-after"));
 		if (Number.isFinite(retryAfter) && retryAfter > 0) {
@@ -177,6 +251,11 @@ export class NotionClient {
 		return exponential + this._environment.random() * BASE_BACKOFF_MS;
 	}
 
+	/**
+	 * Notion's error code and message from a failed response, or "no error details".
+	 *
+	 * **Design:** Zod-parsed; a body that is not Notion's error shape is never echoed.
+	 */
 	private async detailOf(response: Response): Promise<string> {
 		const parsed = NotionErrorSchema.safeParse(await response.json().catch(() => null));
 		return parsed.success ? `${parsed.data.code}: ${parsed.data.message}` : "no error details";

@@ -1,30 +1,17 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AuthFlowEventSchema, type ApiErrorCode, type AuthFlowEvent, type CaughtValue } from "@workspace/shared";
 
-import { AuthFlowEventSchema, CaughtValueSchema, type ApiErrorCode, type AuthFlowEvent, type CaughtValue } from "@workspace/shared";
+import { FlowTracking, FlowTrackingError, type FlowOutcome, type FlowRecorder, type TrackedFlowValue, type TrackFlowDecorator } from "@kit/identity";
 
-import { mapException } from "../../../../infrastructure/errors/exception-mapper";
 import type { AuthFlowRecorder } from "../../../../application/ports/access-token.port";
-import { DomainError } from "../../../../domain/errors/domain-error";
-import { mapDomainError } from "../../errors/map-domain-error";
-
-/** Extracts the client type ("web" | "admin" | …) from the decorated method's arguments. */
-type ClientTypeExtractor = (...args: readonly AuthFlowMethodArg[]) => string | null | undefined;
+import { mapCaughtError } from "../../errors/map-domain-error";
 
 /** Any runtime value a decorated method can receive as an argument. */
-export type AuthFlowMethodArg = object | string | number | boolean | bigint | symbol | null | undefined;
+export type AuthFlowMethodArg = TrackedFlowValue;
 
 /** Host instance of a decorated method; `authEvents` is injected by Nest. */
 interface AuthFlowHost {
 	readonly authEvents?: AuthFlowRecorder;
 }
-
-type AuthFlowMethod<TArgs extends AuthFlowMethodArg[], TResult extends AuthFlowMethodArg> = (this: AuthFlowHost, ...args: TArgs) => Promise<TResult>;
-
-type AuthFlowMethodDecorator = <TArgs extends AuthFlowMethodArg[], TResult extends AuthFlowMethodArg>(
-	target: object,
-	propertyKey: string | symbol,
-	descriptor: TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>>,
-) => TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>>;
 
 export interface TrackAuthFlowOptions {
 	/** The auth flow name — one of the `AuthFlowEvent` flows. */
@@ -33,68 +20,68 @@ export interface TrackAuthFlowOptions {
 	 * Optional: extract the client type from the method arguments.
 	 * Defaults to `null` (not a client-type-specific flow).
 	 */
-	readonly clientType?: ClientTypeExtractor;
+	readonly clientType?: (...args: readonly AuthFlowMethodArg[]) => string | null | undefined;
 }
+
+/** Thrown when the tracking contract is violated — always a programming error (`@kit/identity`'s error). */
+export const AuthFlowTrackingError = FlowTrackingError;
 
 /**
  * Exception mapping used to derive the recorded error CODE. Internal error
  * text is never exposed — the event carries the stable code only.
  */
-const ERROR_CODE_MAPPING_OPTIONS = { exposeInternalErrors: false } satisfies Parameters<typeof mapException>[1];
+const ERROR_CODE_MAPPING_OPTIONS = { exposeInternalErrors: false } satisfies Parameters<typeof mapCaughtError>[1];
 
 /**
- * Per-invocation subject of one tracked flow. The decorated method names the
- * user it acted on via {@link identifyAuthFlowSubject} as soon as it knows
- * it — so the event carries the user on success AND on a failure that happens
- * after the user was resolved (wrong password, lockout, reused password, …).
+ * Stable machine-readable code of a flow failure — the same code the global
+ * exception filter sends to the client (`INVALID_CREDENTIALS`,
+ * `UNAUTHORIZED`, `INTERNAL_ERROR`, …), never the human-readable message.
+ *
+ * **How to use:** `authFlowErrorCode(caught)`.
+ * **Where to use:** the flow tracking below.
+ * **Design:** Delegation to the one exception mapping (SRP: no second error table).
  */
-class AuthFlowSubject {
-	private userId: string | null = null;
-
-	public identify(userId: string): void {
-		this.userId = userId;
-	}
-
-	public get identifiedUserId(): string | null {
-		return this.userId;
-	}
+export function authFlowErrorCode(caught: CaughtValue): ApiErrorCode {
+	// A domain refusal carries its own stable code — the same one the global exception filter sends.
+	return mapCaughtError(caught, ERROR_CODE_MAPPING_OPTIONS).code;
 }
 
-const authFlowSubjectScope = new AsyncLocalStorage<AuthFlowSubject>();
-
-/** Thrown when the tracking contract is violated — always a programming error. */
-export class AuthFlowTrackingError extends Error {
-	public constructor(message: string) {
-		super(message);
-		this.name = "AuthFlowTrackingError";
+/**
+ * The host's `authEvents` as the kit's recorder: each outcome validated into an `AuthFlowEvent` (outbox `auth.flow`).
+ *
+ * **Design:** Adapter — this product's recorder port shaped as the kit's `FlowRecorder` (DIP).
+ */
+function recorderOf(host: AuthFlowHost): FlowRecorder<AuthFlowEvent["flow"], ApiErrorCode> | undefined {
+	const authEvents = host.authEvents;
+	if (authEvents === undefined) {
+		return undefined;
 	}
+	return {
+		recordFlow: async (outcome: FlowOutcome<AuthFlowEvent["flow"], ApiErrorCode>): Promise<void> => {
+			await authEvents.recordFlow(AuthFlowEventSchema.parse(outcome));
+		},
+	};
 }
+
+/** This product's tracked auth flows. */
+const AUTH_FLOWS: FlowTracking<AuthFlowEvent["flow"], ApiErrorCode> = new FlowTracking<AuthFlowEvent["flow"], ApiErrorCode>({
+	recorderOf,
+	errorCodeOf: authFlowErrorCode,
+	label: "TrackAuthFlow",
+});
 
 /**
  * Names the user the current `@TrackAuthFlow` method acts on. Call it as soon
  * as the method has resolved the user (also before throwing a failure that
  * concerns a known user). Calling it outside a tracked method is a bug and
  * throws, so a mis-wired call can never silently record nothing.
+ *
+ * **How to use:** `identifyAuthFlowSubject(user.id)`.
+ * **Where to use:** inside a `@TrackAuthFlow` method.
+ * **Design:** Delegation to the kit's async-local subject.
  */
 export function identifyAuthFlowSubject(userId: string): void {
-	const subject = authFlowSubjectScope.getStore();
-	if (subject === undefined) {
-		throw new AuthFlowTrackingError("identifyAuthFlowSubject() must be called inside a @TrackAuthFlow method");
-	}
-	subject.identify(userId);
-}
-
-/**
- * Stable machine-readable code of a flow failure — the same code the global
- * exception filter sends to the client (`INVALID_CREDENTIALS`,
- * `UNAUTHORIZED`, `INTERNAL_ERROR`, …), never the human-readable message.
- */
-export function authFlowErrorCode(caught: CaughtValue): ApiErrorCode {
-	// A domain refusal carries its own stable code — the same one the global exception filter sends.
-	if (caught instanceof DomainError) {
-		return mapDomainError(caught, ERROR_CODE_MAPPING_OPTIONS).code;
-	}
-	return mapException(caught, ERROR_CODE_MAPPING_OPTIONS).code;
+	AUTH_FLOWS.identifySubject(userId);
 }
 
 /**
@@ -109,71 +96,12 @@ export function authFlowErrorCode(caught: CaughtValue): ApiErrorCode {
  * e.g. forgot-password for an unknown email). The recorded `error` is the
  * failure's stable error code.
  *
- * @example
- *   @TrackAuthFlow({ flow: "change-password" })
- *   public async changePassword(userId: string, dto: ChangePasswordInput): Promise<ChangePasswordResponse> {
- *       identifyAuthFlowSubject(userId);
- *       // ...
- *   }
+ * **How to use:** `@TrackAuthFlow({ flow: "change-password" })` on an async service method that calls
+ * `identifyAuthFlowSubject(userId)`.
+ * **Where to use:** identity flows whose outcome must be audited.
+ * **Design:** Decorator pattern — `@kit/identity`'s `FlowTracking`, bound to this product's recorder, error codes and
+ * event schema.
  */
-export function TrackAuthFlow(options: TrackAuthFlowOptions): AuthFlowMethodDecorator {
-	const { flow, clientType: clientTypeExtractor } = options;
-
-	return function <TArgs extends AuthFlowMethodArg[], TResult extends AuthFlowMethodArg>(
-		_target: object,
-		propertyKey: string | symbol,
-		descriptor: TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>>,
-	): TypedPropertyDescriptor<AuthFlowMethod<TArgs, TResult>> {
-		const originalMethod = descriptor.value;
-		if (originalMethod === undefined) {
-			throw new TypeError(`TrackAuthFlow can only decorate async methods (${String(propertyKey)})`);
-		}
-
-		const trackedMethod = async function (this: AuthFlowHost, ...args: TArgs): Promise<TResult> {
-			const authEvents = this.authEvents;
-			if (authEvents === undefined) {
-				throw new AuthFlowTrackingError(`@TrackAuthFlow("${flow}") on ${String(propertyKey)}: the host must inject authEvents: AuthFlowRecorder`);
-			}
-
-			const flowStartedAt: number = performance.now();
-			const subject = new AuthFlowSubject();
-
-			const recordEvent = async (status: AuthFlowEvent["status"], error: ApiErrorCode | null): Promise<void> => {
-				const resolvedClientType = clientTypeExtractor !== undefined ? (clientTypeExtractor(...args) ?? null) : null;
-
-				// Awaited (never fire-and-forget); `recordFlow` never throws, so a
-				// telemetry write failure cannot replace the flow's own outcome.
-				await authEvents.recordFlow(
-					AuthFlowEventSchema.parse({
-						flow,
-						userId: subject.identifiedUserId,
-						clientType: resolvedClientType,
-						status,
-						error,
-						durationMs: Math.round(performance.now() - flowStartedAt),
-					}),
-				);
-			};
-
-			try {
-				const result: TResult = await authFlowSubjectScope.run(subject, async (): Promise<TResult> => originalMethod.apply(this, args));
-				await recordEvent("succeeded", null);
-				return result;
-			} catch (caught) {
-				// A value no runtime schema recognises arrives as `undefined`, which maps to INTERNAL_ERROR.
-				await recordEvent("failed", authFlowErrorCode(CaughtValueSchema.safeParse(caught).data));
-				throw caught;
-			}
-		};
-		// Decorators applied before this one (parameter decorators such as `@ZodBody`, which document the
-		// request body for Swagger) stored their metadata on the original function: carry it over, so the
-		// wrapper is the same route to Nest and Swagger, with the same name in stack traces.
-		for (const key of Reflect.getOwnMetadataKeys(originalMethod)) {
-			Reflect.defineMetadata(key, Reflect.getOwnMetadata(key, originalMethod), trackedMethod);
-		}
-		Object.defineProperty(trackedMethod, "name", { value: originalMethod.name });
-		descriptor.value = trackedMethod;
-
-		return descriptor;
-	};
+export function TrackAuthFlow(options: TrackAuthFlowOptions): TrackFlowDecorator {
+	return AUTH_FLOWS.track(options);
 }

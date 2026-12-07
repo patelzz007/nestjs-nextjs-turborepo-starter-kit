@@ -16,8 +16,7 @@ import {
 } from "@workspace/shared";
 
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
-import type { Clock } from "../../../application/clock.port";
-import { NotFoundError } from "../../../application/errors/app-error";
+import { type Clock, NotFoundError } from "@kit/core";
 import { RATE_LIMIT_OVERRIDES_OPERATION } from "../../../application/shared-system-operations";
 import type { TenantRateLimitOverrideSource } from "./cached-tenant-rate-limit-overrides";
 

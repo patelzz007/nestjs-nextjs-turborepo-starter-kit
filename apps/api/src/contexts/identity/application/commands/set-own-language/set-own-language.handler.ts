@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { OwnProfileSchema, type OwnProfile } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { UserProfile } from "../../../domain/aggregates/user-profile.aggregate";
 import { ProfileNotFoundError } from "../../../domain/errors/identity.errors";

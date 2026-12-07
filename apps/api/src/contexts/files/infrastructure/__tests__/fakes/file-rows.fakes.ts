@@ -3,10 +3,9 @@ import type { FileVariant, StoredFile } from "@prisma/client";
 import type { PlatformEventId, PlatformEventInput } from "@workspace/shared";
 
 import { systemActor, type ActorContext } from "../../../../../platform/application/actor-context";
-import { InTransactionEventRegistry } from "../../../../../platform/application/events/in-transaction-event-registry";
+import { InTransactionEventRegistry } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../../../../platform/application/events/integration-event-mapper";
-import type { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
+import type { TransactionalEventCollector, DomainEvent } from "@kit/core";
 import type { RlsTransactionScope } from "../../../../../platform/infrastructure/unit-of-work/actor-to-rls-context";
 import type { AfterCommitPublisher } from "../../../../../platform/infrastructure/unit-of-work/after-commit-publisher";
 import { PrismaUnitOfWork, type RlsTransactionRunner } from "../../../../../platform/infrastructure/unit-of-work/prisma-unit-of-work";

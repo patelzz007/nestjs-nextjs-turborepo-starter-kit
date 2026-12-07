@@ -2,14 +2,15 @@ import type { Prisma } from "@prisma/client";
 import type { Job } from "bullmq";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE, QUEUE_NAMES } from "@workspace/shared";
+import { NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE, QUEUE_JOB_OPTIONS, QUEUE_NAMES } from "@workspace/shared";
 
 import { RecordingPrisma, interpolatedSql } from "../../../../../e2e/support/recording-prisma";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { fakeMaintenanceQueue } from "../../jobs/__tests__/fake-maintenance-queue";
-import { MaintenanceSchedulerRegistry } from "../../jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry } from "@kit/jobs";
 import { OutboxDispatchRepository } from "../outbox-dispatch.repository";
-import type { OutboxDispatchStore } from "../outbox-dispatcher";
+import type { OutboxDispatchStore } from "@kit/outbox";
+import type { ApiOutboxRoute } from "../outbox-routes";
 import { OutboxEmailRouteRegistry, type OutboxEmailRequestTarget } from "../outbox-email-relay";
 import { OutboxEmailRelayService } from "../outbox-email-relay.service";
 import { OUTBOX_PUBLISH_OPERATION } from "../outbox-operations";
@@ -146,7 +147,7 @@ describe("OutboxEmailRelayService", () => {
 describe("OutboxQueueScheduler", () => {
 	it("schedules the sweep only when BullMQ runs", () => {
 		const queue = fakeMaintenanceQueue();
-		const registry = new MaintenanceSchedulerRegistry();
+		const registry = new MaintenanceSchedulerRegistry(QUEUE_JOB_OPTIONS.maintenance);
 		const added: string[] = [];
 		const schedulers = {
 			add: (...args: Parameters<MaintenanceSchedulerRegistry["add"]>): void => {
@@ -166,7 +167,7 @@ describe("OutboxQueueScheduler", () => {
 describe("OutboxPublishProcessor", () => {
 	const SWEEP: Pick<Job, "data"> = { data: {} };
 	const EMAIL_SUMMARY = { claimed: 1, handedOff: 1, retried: 0, deadLettered: 0, released: 0 };
-	const NOTHING_DUE: OutboxDispatchStore = {
+	const NOTHING_DUE: OutboxDispatchStore<ApiOutboxRoute> = {
 		claimDue: () => Promise.resolve([]),
 		markPublished: () => Promise.resolve(),
 		scheduleRetry: () => Promise.resolve(),

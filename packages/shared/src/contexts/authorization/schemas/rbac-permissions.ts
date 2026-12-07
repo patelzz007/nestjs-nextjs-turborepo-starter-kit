@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { PermissionScopeSchema } from "../../../authorization/policy-dsl.schema";
 import { BaseResponseSchema } from "../../../schemas/api/common";
-import { defineListQuery, LIST_MAX_LIMIT, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, LIST_MAX_LIMIT, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { PermissionActionSchema, PermissionResourceSchema } from "./permission-enums";
 
 export const CreatePermissionSchema = z

@@ -13,8 +13,8 @@ import type { FastifyRequest } from "fastify";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import type { TokenBucketDefaults } from "../../../../../config/api-config/api-config.types";
-import { RateLimitError } from "../../../../application/errors/app-error";
-import { RATE_LIMITER, type RateLimiter, type RateLimitSubject, type TokenBucketRule } from "../../../../application/ports/rate-limiter.port";
+import { RateLimitError } from "@kit/core";
+import { RATE_LIMITER, type RateLimiter, type RateLimitSubject, type TokenBucketRule } from "@kit/rate-limit";
 import { TENANT_RATE_LIMIT_OVERRIDES, type TenantRateLimitOverridesPort } from "../../../../application/ports/tenant-rate-limit-overrides.port";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
 import { RateLimitExemptions } from "../../../../infrastructure/rate-limiting/rate-limit-exemptions";

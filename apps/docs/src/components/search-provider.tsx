@@ -21,7 +21,13 @@ interface SearchContextValue {
 
 const SearchContext = createContext<SearchContextValue | null>(null);
 
-/** Opens the search dialog (the header button, the 404 page). */
+/**
+ * Opens the search dialog (the header button, the 404 page); throws outside `SearchProvider`.
+ *
+ * **How to use:** `const openSearch = useOpenSearch()`.
+ * **Where to use:** anything that opens search.
+ * **Design:** context hook that fails loudly when misused.
+ */
 export function useOpenSearch(): () => void {
 	const context = useContext(SearchContext);
 	if (context === null) {
@@ -30,7 +36,13 @@ export function useOpenSearch(): () => void {
 	return context.openSearch;
 }
 
-/** Whether a key press opens search: ⌘K / Ctrl K anywhere, or "/" outside a text field. */
+/**
+ * Whether a key press opens search: ⌘K / Ctrl K anywhere, or "/" outside a text field.
+ *
+ * **How to use:** `if (isSearchShortcut(event)) { … }`.
+ * **Where to use:** {@link SearchProvider}; tests.
+ * **Design:** pure predicate; never steals "/" from a field.
+ */
 export function isSearchShortcut(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "target">): boolean {
 	if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
 		return true;
@@ -44,7 +56,13 @@ export interface SearchProviderProps {
 	readonly children: ReactNode;
 }
 
-/** The site-wide search dialog (`@workspace/ui` Command) and its keyboard shortcuts. */
+/**
+ * The site-wide search dialog (`@workspace/ui` Command) and its keyboard shortcuts.
+ *
+ * **How to use:** wrap the app: `<SearchProvider>{children}</SearchProvider>`.
+ * **Where to use:** the root layout.
+ * **Design:** Provider pattern; consumers only get `openSearch` (ISP).
+ */
 export function SearchProvider({ children }: SearchProviderProps): ReactElement {
 	const [open, setOpen] = useState(false);
 	const openSearch = useCallback((): void => {
@@ -78,6 +96,12 @@ interface SearchDialogProps {
 	readonly onOpenChange: (open: boolean) => void;
 }
 
+/**
+ * The dialog: a debounced box over the lazily loaded index, results that navigate on pick, and a link to the full
+ * search page.
+ *
+ * **Design:** controlled (`open` from the provider); the index loads only when first opened.
+ */
 function SearchDialog({ open, onOpenChange }: SearchDialogProps): ReactElement {
 	const router = useRouter();
 	const [query, setQuery] = useState("");

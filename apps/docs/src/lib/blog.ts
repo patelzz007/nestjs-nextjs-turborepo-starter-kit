@@ -15,7 +15,13 @@ export interface PostSummary {
 	readonly date: number;
 }
 
-/** Posts in `meta.json` order first, then any unlisted posts newest first. */
+/**
+ * Posts in `meta.json` order first, then any unlisted posts newest first.
+ *
+ * **How to use:** `orderPosts(meta, posts)`.
+ * **Where to use:** the blog index and RSS.
+ * **Design:** generic over the post shape (keeps the caller's type); pure.
+ */
 export function orderPosts<TPost extends PostSummary>(meta: BlogMeta, posts: readonly TPost[]): readonly TPost[] {
 	const rank = new Map(meta.pages.map((id, index) => [id, index]));
 	return [...posts].sort((a, b) => {
@@ -34,7 +40,13 @@ export function orderPosts<TPost extends PostSummary>(meta: BlogMeta, posts: rea
 	});
 }
 
-/** Public URL of a blog post. */
+/**
+ * Public URL of a blog post.
+ *
+ * **How to use:** `postHref(post.id)`.
+ * **Where to use:** every link to a post.
+ * **Design:** pure; one place for the route.
+ */
 export function postHref(id: string): string {
 	return `/blog/${id}`;
 }

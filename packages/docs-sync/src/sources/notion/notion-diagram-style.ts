@@ -116,11 +116,21 @@ const SHAPE_ROLES: Readonly<Record<string, DiagramRole>> = {
 /** `A & B --> C` is one statement and several edges; Mermaid's `linkStyle` numbering of those is not worth guessing. */
 const EDGE_GROUP = /\s&\s/u;
 
+/**
+ * The Mermaid `classDef` line of one role's colours.
+ *
+ * **Design:** pure; colours come from the role table (OCP).
+ */
 function classDefOf(role: DiagramRole): string {
 	const colours = ROLE_COLOURS[role];
 	return `classDef ${role} fill:${colours.fill},stroke:${colours.stroke},stroke-width:${colours.strokeWidth},color:${colours.text},rx:${CORNER_RADIUS},ry:${CORNER_RADIUS},font-family:${FONT_FAMILY}`;
 }
 
+/**
+ * Whether an edge label starts with a yes or a no word, or neither.
+ *
+ * **Design:** pure; the words are data.
+ */
 function answerOf(label: string): Answer | null {
 	const word = FIRST_WORD.exec(label.toLowerCase())?.groups?.word ?? "";
 	if (ANSWER_WORDS.yes.has(word)) {
@@ -129,7 +139,11 @@ function answerOf(label: string): Answer | null {
 	return ANSWER_WORDS.no.has(word) ? "no" : null;
 }
 
-/** `linkStyle <index> …` for every yes or no edge the author has not styled, by its place in the chart. */
+/**
+ * `linkStyle <index> …` for every yes or no edge the author has not styled, by its place in the chart.
+ *
+ * **Design:** skips charts with `&` edge groups rather than guess Mermaid's numbering.
+ */
 function answerEdgeStyles(source: string, edges: readonly { readonly text: string; readonly style?: readonly string[] }[]): readonly string[] {
 	if (EDGE_GROUP.test(source)) {
 		return [];
@@ -140,7 +154,13 @@ function answerEdgeStyles(source: string, edges: readonly { readonly text: strin
 	});
 }
 
-/** The source without the Notion style block; unchanged when it has none, or only half of one. */
+/**
+ * The source without the Notion style block; unchanged when it has none, or only half of one.
+ *
+ * **How to use:** `withoutNotionStyle(codeBlockText)`.
+ * **Where to use:** pulling a diagram from Notion (the site colours diagrams itself); before re-styling.
+ * **Design:** pure, the inverse of {@link withNotionStyle}.
+ */
 export function withoutNotionStyle(source: string): string {
 	const lines = source.split("\n");
 	const start = lines.findIndex((line) => line.trim() === STYLE_START);
@@ -155,6 +175,10 @@ export function withoutNotionStyle(source: string): string {
  * The flowchart with a Notion style block after it, colouring each node by its role. Anything else (another
  * diagram type, a chart that does not parse, one whose every node the author styled) is returned unchanged. Safe
  * to run again: an existing block is replaced.
+ *
+ * **How to use:** `withNotionStyle(mermaidSource)`.
+ * **Where to use:** the import, when a repo diagram is written to Notion.
+ * **Design:** idempotent and pure; roles come from the shared `flowchartRoles` (one colouring rule everywhere).
  */
 export function withNotionStyle(source: string): string {
 	const bare = withoutNotionStyle(source);

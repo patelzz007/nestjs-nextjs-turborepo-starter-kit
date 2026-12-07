@@ -1,8 +1,8 @@
 import { epochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { MerchantVerification } from "../../domain/aggregates/merchant-verification.aggregate";
 import { KybTransitionNotAllowedError } from "../../domain/errors/tenants.errors";

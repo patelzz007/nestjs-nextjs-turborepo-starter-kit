@@ -18,11 +18,8 @@ import { useReadyRuntime } from "../../../runtime/runtime-context";
 /** Under the brand name, while there is room for it. */
 const AUTH_TAGLINE = "Sign in to pick up where you left off.";
 
-/**
- * `freezeOnBlur`: a screen out of sight (under the one on top, or in another tab) does not re-render
- * until it is shown again. A theme change then restyles only what is on screen at once (6.7).
- */
-const SCREEN_OPTIONS = { headerShown: false, animation: PUSH_TRANSITION, freezeOnBlur: true } satisfies React.ComponentProps<typeof Stack>["screenOptions"];
+/** No `freezeOnBlur`: Expo Router ignores it (its native stack hard-codes `false`). */
+const SCREEN_OPTIONS = { headerShown: false, animation: PUSH_TRANSITION } satisfies React.ComponentProps<typeof Stack>["screenOptions"];
 
 function AuthLayout(): React.JSX.Element {
 	const { appName } = useReadyRuntime();

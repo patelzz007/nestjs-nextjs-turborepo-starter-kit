@@ -1,8 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
-import { transactionRepositoryDb } from "../../../../platform/infrastructure/persistence/types";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
+import { transactionRepositoryDb } from "../../../../platform/infrastructure/persistence/prisma-repository";
 import type { CatalogScope } from "../../application/catalog-scope";
 import { PrismaProductRepository } from "./prisma-product.repository";
 import { PrismaSampleCategoryRepository } from "./prisma-sample-category.repository";

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { Prisma } from "@prisma/client";
@@ -9,7 +10,7 @@ import { z } from "zod";
 import { getApiConfig } from "../src/config/api-config";
 import { DeviceSessionsRevoked } from "../src/contexts/identity/domain/events/identity.events";
 import { createIdentityTransactionalPorts, type IdentityTransactionalPorts } from "../src/contexts/identity/infrastructure/persistence/identity-transactional-ports";
-import { TransactionalEventCollector } from "../src/platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { SystemOperationName } from "../src/platform/application/system-operation-names";
 import { systemRlsContext } from "../src/prisma/rls-context";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
@@ -21,7 +22,7 @@ import { createE2eApp } from "./e2e-helpers";
  */
 
 const SESSION_TTL_MS = 3_600_000;
-const TARGET_EMAIL = "user@example.com";
+const TARGET_EMAIL = PLATFORM_ACCOUNTS.customer.email;
 
 const SessionRowSchema = z.object({ isDeleted: z.boolean(), deletedBy: z.string().nullable() });
 const TokenVersionRowSchema = z.object({ tokenVersion: z.number().int() });

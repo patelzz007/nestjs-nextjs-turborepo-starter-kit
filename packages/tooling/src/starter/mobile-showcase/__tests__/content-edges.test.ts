@@ -4,7 +4,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { fencedBlocksOf, faqOf, listItemsOf, readComponentContent, sectionsOf } from "../content.ts";
+import { fencedBlocksOf, faqOf, listItemsOf, sectionsOf } from "../../../showcase-core/index.ts";
+import { readComponentContent } from "../content.ts";
 import type { ComponentFeatures } from "../features.ts";
 import type { ShowcaseLayout } from "../layout.ts";
 

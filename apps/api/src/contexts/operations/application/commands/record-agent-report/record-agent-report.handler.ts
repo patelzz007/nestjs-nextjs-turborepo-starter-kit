@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { OPS_SAMPLE_INTERVAL_MS, type OpsAgentReportAck } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { OpsAgentTokenInvalidError } from "../../../domain/errors/operations.errors";
 import { hashAgentToken } from "../../../domain/policies/agent-token.policy";

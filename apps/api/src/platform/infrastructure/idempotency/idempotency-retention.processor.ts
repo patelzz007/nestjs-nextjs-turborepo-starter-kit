@@ -1,14 +1,13 @@
 import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import type { Job } from "bullmq";
 
-import { EmptyQueuePayloadSchema } from "@workspace/messaging";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
+import { EmptyQueuePayloadSchema } from "@kit/messaging";
 import { QUEUE_NAMES } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
-import type { MaintenanceSchedulerQueue } from "../jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../jobs/maintenance-scheduler.registry";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
 import { IdempotencyRetentionService, type IdempotencyRetentionSummary } from "./idempotency-retention.service";
 import { IDEMPOTENCY_PURGE_INTERVAL_MS, IDEMPOTENCY_PURGE_SCHEDULER_ID, IDEMPOTENCY_RETENTION_OPERATION } from "./idempotency.constants";

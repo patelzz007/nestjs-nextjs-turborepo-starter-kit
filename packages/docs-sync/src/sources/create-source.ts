@@ -19,14 +19,33 @@ const NotionEnvironmentSchema = z.object({
 	NOTION_BLOG_DATA_SOURCE_ID: z.string().min(1),
 });
 
-/** A variable a source needs is missing. Names only: never a value. */
+/**
+ * A variable a source needs is missing. Names only: never a value.
+ *
+ * **How to use:** thrown by {@link createSource}.
+ * **Where to use:** the CLIs' startup.
+ * **Design:** security — the message lists names, never secrets.
+ */
 export class SourceConfigurationError extends Error {
+	/**
+	 * @param kind the source being configured
+	 * @param missing the variable names that are missing or empty
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** one message for every missing variable at once.
+	 */
 	public constructor(kind: DocsSourceKind, missing: readonly string[]) {
 		super(`The ${kind} source needs these environment variables: ${missing.join(", ")}`);
 		this.name = "SourceConfigurationError";
 	}
 }
 
+/**
+ * The Notion source, configured from the environment (Zod-validated).
+ *
+ * **Design:** a factory function per source kind (OCP: a new tool is a new entry).
+ */
 function notionSource(environment: Environment): DocsSource {
 	const parsed = NotionEnvironmentSchema.safeParse(environment);
 	if (!parsed.success) {
@@ -43,7 +62,13 @@ const SOURCE_FACTORIES: Readonly<Record<DocsSourceKind, (environment: Environmen
 	NOTION: notionSource,
 };
 
-/** The source of `kind`, configured from the environment. */
+/**
+ * The source of `kind`, configured from the environment.
+ *
+ * **How to use:** `createSource("NOTION", setVariables(process.env))`.
+ * **Where to use:** the sync CLI.
+ * **Design:** Factory + registry; the typed record makes a kind with no factory a compile error.
+ */
 export function createSource(kind: DocsSourceKind, environment: Environment): DocsSource {
 	return SOURCE_FACTORIES[kind](environment);
 }

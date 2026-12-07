@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { GithubAccountLinkStatus, PrismaClient } from "@prisma/client";
-import { createBullMqConnection } from "@workspace/messaging";
+import { createBullMqConnection } from "@kit/messaging";
 import { CaughtValueSchema, EmailRenderContextSchema, QUEUE_NAMES } from "@workspace/shared";
 import { Queue } from "bullmq";
 
@@ -35,7 +35,7 @@ import { PrismaDemoNotificationsStore } from "../src/contexts/notifications/infr
 import { BullMqNotificationQueues } from "../src/contexts/notifications/infrastructure/queue/bullmq-notification-queues";
 import { RequestContextService } from "../src/platform/infrastructure/context/request-context";
 import { SystemClock } from "../src/platform/infrastructure/system-clock";
-import { readCaughtErrorMessage } from "../src/platform/infrastructure/utils/caught-error";
+import { readCaughtErrorMessage } from "@kit/core";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
 import { EXIT_FAILED, EXIT_OK, PROCESS_OUTPUT, runCli, type CliCommand } from "./lib/cli";

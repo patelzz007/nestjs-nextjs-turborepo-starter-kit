@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Producer, type Admin, type MessagesStream } from "@platformatic/kafka";
-import { KafkaTopicDriftError, buildKafkaClientOptions, provisionKafkaTopics, type KafkaTopicSpec } from "@workspace/messaging/kafka";
+import { KafkaTopicDriftError, buildKafkaClientOptions, provisionKafkaTopics, type KafkaTopicSpec } from "@kit/messaging/kafka";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadKafkaConnectionEnv, type ConsumerStartPosition, type KafkaConnectionSettings } from "../env";

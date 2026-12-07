@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const PortSchema = z.number().int().min(1).max(65_535);
 const FolderSchema = z.string().min(1);
+/** An npm scope with its slash: `@kit/`. */
+const PACKAGE_SCOPE = /^@[a-z0-9][a-z0-9-]*\/$/u;
 
 const ToolSchema = z.object({ name: z.string().min(1), group: z.string().min(1), description: z.string().min(1), command: z.string().min(1) }).strict();
 
@@ -42,6 +44,11 @@ export const ToolingConfigSchema = z
 		envExampleFiles: z.array(FolderSchema).min(1),
 		testPlacementWorkspaces: z.array(FolderSchema).min(1),
 		deploy: z.object({ apps: z.array(DeployAppSchema).min(1), pm2Ecosystem: FolderSchema }).strict(),
+		/**
+		 * The public packages (packages plan §3): their npm scope, the private scope they may never depend on (R1), and
+		 * the folder they live in. `pnpm tools scaffold-package` writes new ones there; a repository guard checks them.
+		 */
+		publicPackages: z.object({ scope: z.string().regex(PACKAGE_SCOPE), privateScope: z.string().regex(PACKAGE_SCOPE), folder: FolderSchema }).strict(),
 		/** The kits `kit:compare` checks against their copies: the web kit against `nextjs-admin-dashboard-layout`. */
 		kitPairs: z.object({ web: KitPairSchema }).strict(),
 		tools: z.array(ToolSchema).min(1),

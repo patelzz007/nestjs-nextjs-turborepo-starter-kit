@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { ReferrerCredited, type ReferralDomainEvent } from "../events/referral.events";
 import { creditClaimExpiresAt, REFERRER_CLAIM_TTL_DAYS } from "../policies/referrer-credit.policy";
 

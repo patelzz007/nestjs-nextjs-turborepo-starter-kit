@@ -30,7 +30,8 @@ function testedWorkspaces(): string[] {
 }
 
 const shards = ShardsSchema.parse(WORKFLOW.jobs["unit-test"]?.strategy?.matrix?.include);
-const FILTER_PATTERN = /^--filter=(?<name>@workspace\/[a-z0-9-]+)$/u;
+/** A private workspace (`@workspace/…`) or a public kit package (`@kit/…`), each named exactly. */
+const FILTER_PATTERN = /^--filter=(?<name>@(?:workspace|kit)\/[a-z0-9-]+)$/u;
 
 /** Each shard's workspaces, from its `--filter=` list (anything else in it is refused). */
 const shardWorkspaces = shards.map(({ shard, filters }) => ({
@@ -38,7 +39,7 @@ const shardWorkspaces = shards.map(({ shard, filters }) => ({
 	workspaces: filters.split(" ").map((filter) => {
 		const name = FILTER_PATTERN.exec(filter)?.groups?.name;
 		if (name === undefined) {
-			throw new Error(`Shard ${shard}: "${filter}" is not a --filter=@workspace/<name>`);
+			throw new Error(`Shard ${shard}: "${filter}" is not a --filter=@workspace/<name> or --filter=@kit/<name>`);
 		}
 		return name;
 	}),

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 
 /**
  * Docs publishing: what the docs sync tells the platform, and what the admin console reads back

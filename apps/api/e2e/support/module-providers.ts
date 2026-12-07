@@ -7,7 +7,7 @@ import { MODULE_METADATA } from "@nestjs/common/constants";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { z } from "zod";
 
-import { CLOCK } from "../../src/platform/application/clock.port";
+import { CLOCK } from "@kit/core";
 import { SystemClock } from "../../src/platform/infrastructure/system-clock";
 import { TypedConfigService } from "../../src/config/typed-config.service";
 import { CollaboratorRecorder } from "./controller-harness";

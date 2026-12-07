@@ -39,16 +39,20 @@ describe("API dev/build scripts", () => {
 		expect(source).toContain('isDev ? "cheap-module-source-map" : "source-map"');
 	});
 
-	it("bundles @workspace/* from their TypeScript source in development, so dev waits on no package build", () => {
+	it("bundles @workspace/* and the @kit/* kits from their TypeScript source in development, so dev waits on no package build", () => {
 		const apiDir: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 		const source: string = readFileSync(path.join(apiDir, "rspack.config.mjs"), "utf8");
 		// The `development` export condition points each workspace package at its src/ …
 		expect(source).toContain('conditionNames: isDev ? [WORKSPACE_SOURCE_CONDITION, "..."] : ["..."]');
 		expect(source).toContain('const WORKSPACE_SOURCE_CONDITION = "development";');
-		// … which is bundled rather than left external, in development only.
+		// … both scopes of the repository's own packages (a kit left external was loaded from its dist/) …
+		expect(source).toContain("const WORKSPACE_PACKAGES = /^@(?:workspace|kit)\\//u;");
+		// … which are bundled rather than left external, in development only.
 		expect(source).toContain("allowlist: isDev ? [WORKSPACE_PACKAGES] : []");
-		// So the API's `dev` task needs no `^build` of those packages first.
+		// So the API's `dev` task needs no `^build` of those packages first, and neither does any other `dev`
+		// task (the root turbo.json): every dev process reads the packages' source.
 		expect(readFileSync(path.join(apiDir, "turbo.json"), "utf8")).toMatch(/"dev":\s*\{\s*"dependsOn":\s*\[\]/u);
+		expect(readFileSync(path.join(apiDir, "..", "..", "turbo.json"), "utf8")).toMatch(/"dev":\s*\{\s*"dependsOn":\s*\[\]/u);
 	});
 
 	it("leaves the production build to rspack's production default", () => {

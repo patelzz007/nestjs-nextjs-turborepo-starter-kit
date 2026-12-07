@@ -1,5 +1,4 @@
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
+import type { InTransactionEventHandler, DomainEvent } from "@kit/core";
 import { RewardApproved, RewardAutoPublished, RewardRejected } from "../../../domain/events/reward.events";
 import type { RewardAuditEntry } from "../../ports/rewards-transactional.ports";
 import type { RewardsScope } from "../../rewards-scope";

@@ -4,10 +4,9 @@ import { tenancyEraser, tenantOwnershipBlocker } from "./infrastructure/personal
 import type { Prisma } from "@prisma/client";
 
 import { TypedConfigService } from "../../config/typed-config.service";
-import { bindInTransactionHandler } from "../../platform/application/events/in-transaction-event-handler";
-import { InTransactionEventRegistry } from "../../platform/application/events/in-transaction-event-registry";
+import { bindInTransactionHandler, InTransactionEventRegistry } from "@kit/core";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
-import { LogService } from "../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import type { AfterCommitPublisher } from "../../platform/infrastructure/unit-of-work/after-commit-publisher";
 import { PrismaReadExecutor } from "../../platform/infrastructure/unit-of-work/prisma-read-executor";

@@ -1,5 +1,7 @@
-import { config as baseConfig, SOURCE_FILES } from "./base.js";
-import { composeConfigs } from "./compose.js";
+import { SOURCE_FILES } from "@kit/config/oxlint/base";
+import { composeConfigs } from "@kit/config/oxlint/compose";
+
+import { config as baseConfig } from "./base.js";
 import { frontendContextBoundaryConfigs, frontendImportBoundaryConfig } from "./import-boundaries.js";
 import { JSX_A11Y_PLUGIN, REACT_HOOKS_PLUGIN, REACT_PLUGIN } from "./js-plugins.js";
 import { installedReactVersion } from "./react-version.js";

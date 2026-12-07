@@ -12,7 +12,7 @@ import {
 	type EnterpriseDataset,
 	type EnterpriseDatasetSizes,
 } from "../enterprise-dataset";
-import { InvalidRandomSeedError } from "../prng";
+import { InvalidRandomSeedError } from "../seed-faker";
 
 const SMALL_SIZES: EnterpriseDatasetSizes = { locations: 12, members: 60, products: 40 };
 const CATEGORY_IDS: readonly string[] = ["category-a", "category-b", "category-c"];

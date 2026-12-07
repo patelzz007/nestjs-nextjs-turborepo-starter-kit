@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { frontendContextBoundaryConfigs, frontendImportBoundaryConfig, mobileContextBoundaryConfigs, mobileImportBoundaryConfig } from "../import-boundaries.js";
-import { isolatedConfig, ruleMessagesFor } from "../testing.js";
+import { isolatedConfig, ruleMessagesFor } from "@kit/config/oxlint/testing";
 
 /** The import-boundary messages for `code` as `filePath` with ONLY the given boundary blocks. */
 function messages(overrides, code, filePath) {
@@ -25,6 +25,12 @@ describe("frontend context boundaries (§12.2)", () => {
 
 	it("still applies the browser-safety patterns inside a context", () => {
 		expect(messages(configs, 'import { AppModule } from "@workspace/api";', file).length).toBeGreaterThan(0);
+	});
+
+	it("rejects the kernel's Node-only entry and allows its browser-safe ones", () => {
+		expect(messages(configs, 'import { correlationIdFor } from "@kit/core/node";', file).length).toBeGreaterThan(0);
+		expect(messages(configs, 'import { mapWithConcurrency } from "@kit/core";', file)).toEqual([]);
+		expect(messages(configs, 'import { EpochMsSchema } from "@kit/core/contracts";', file)).toEqual([]);
 	});
 
 	it("allows another context's public index", () => {

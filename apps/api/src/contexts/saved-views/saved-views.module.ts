@@ -1,6 +1,6 @@
 import { Inject, Module, type OnModuleInit } from "@nestjs/common";
 
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import type { ErasureSystemTransactions } from "../../platform/infrastructure/personal-data/erasure-helpers";
 import { TenantTransactionService } from "../../prisma/tenant-transaction.service";

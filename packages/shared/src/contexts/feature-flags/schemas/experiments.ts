@@ -101,14 +101,14 @@ export const ExperimentKeySchema = z.string().min(1).max(EXPERIMENT_KEY_MAX_LENG
 export const CreateExperimentSchema = z
 	.object({ key: ExperimentKeySchema, configKey: DynamicConfigKeySchema, ...ExperimentPlanShape, reason: ChangeReasonSchema })
 	.strict()
-	.refine(isValidPlan, { message: PLAN_MESSAGE, path: ["variants"] });
+	.refine(isValidPlan, { error: PLAN_MESSAGE, path: ["variants"] });
 export type CreateExperimentInput = z.output<typeof CreateExperimentSchema>;
 
 /** A draft's plan can change; a running or stopped experiment's can't. */
 export const UpdateExperimentSchema = z
 	.object({ ...ExperimentPlanShape, reason: ChangeReasonSchema })
 	.strict()
-	.refine(isValidPlan, { message: PLAN_MESSAGE, path: ["variants"] });
+	.refine(isValidPlan, { error: PLAN_MESSAGE, path: ["variants"] });
 export type UpdateExperimentInput = z.output<typeof UpdateExperimentSchema>;
 
 export const ExperimentPathSchema = z.object({ experimentId: z.uuid() }).strict();

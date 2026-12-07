@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from "pg";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -45,7 +46,7 @@ describe("RLS hardening (integration)", () => {
 		const tables: readonly string[] = ["OutboxEvent", "AnalyticsEvent", "AuditLog", "PlatformResourceIdempotencyRecord"];
 
 		for (const table of tables) {
-			await withRlsSession(pool, { userId: "user@example.com", tenantId: "", bypass: false }, async (client) => {
+			await withRlsSession(pool, { userId: PLATFORM_ACCOUNTS.customer.email, tenantId: "", bypass: false }, async (client) => {
 				const result = await client.query<{ count: number }>(`SELECT COUNT(*)::int AS count FROM public."${table}"`);
 				expect(result.rows[LIST_SLOT_INDEX.first]?.count).toBe(0);
 			});

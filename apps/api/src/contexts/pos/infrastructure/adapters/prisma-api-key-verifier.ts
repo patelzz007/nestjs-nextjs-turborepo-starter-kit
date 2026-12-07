@@ -1,10 +1,11 @@
+import { hashApiKey } from "@kit/api-key";
 import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
-import { SERVED_TENANT_POLICY, type ServedTenantPolicy } from "../../../../platform/application/tenancy/served-tenant.port";
+import { CLOCK, type Clock } from "@kit/core";
+import type { ServedTenantPolicy } from "@kit/tenancy";
+import { SERVED_TENANT_POLICY } from "../../../../platform/application/tenancy/served-tenant.port";
 import type { ApiKeyVerificationPort, MerchantApiKeyAuthContext } from "../../../../platform/application/ports/api-key-verification.port";
-import { sha256Hex } from "../../../../platform/infrastructure/crypto/sha256";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { createTenantsTransactionalPorts } from "../../../tenancy/public-api";
@@ -40,7 +41,7 @@ export class PrismaApiKeyVerifier implements ApiKeyVerificationPort {
 			{ operation: AUTH_API_KEY_LOOKUP_OPERATION, reason: "Authenticate a merchant API key", actorUserId: null },
 			async (tx): Promise<MerchantApiKeyAuthContext | null> => {
 				const key = await tx.tenantApiKey.findFirst({
-					where: { keyHash: sha256Hex(plaintext), isDeleted: false, revokedAt: null },
+					where: { keyHash: hashApiKey(plaintext), isDeleted: false, revokedAt: null },
 					select: { id: true, tenantId: true, locationId: true, scope: true, terminal: { select: { id: true, terminalId: true, locationId: true, isDeleted: true } } },
 				});
 				if (key === null || key.terminal?.isDeleted === true || !this.servedTenants.servesTenant(key.tenantId)) {

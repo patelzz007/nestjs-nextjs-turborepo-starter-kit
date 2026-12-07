@@ -8,6 +8,7 @@
 // beta testers then everyone) + 2 (expired); mobile-analytics 1 (live, promoted from staging) + 2 (pending, waiting
 // for someone other than its author); reward-claim-cta 1 (live: standard and bold values).
 
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import {
 	epochMs,
 	ConfigRevisionContentSchema,
@@ -19,8 +20,10 @@ import {
 } from "@workspace/shared";
 import type { Prisma } from "@prisma/client";
 
+import { experimentResultSeedRows, experimentSeedRow } from "@kit/feature-flag";
+
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 
 const NAMESPACE = "feature-flags-v2";
@@ -30,11 +33,11 @@ const EVERYONE = 100;
 const PENDING_WEEK_DAYS = 7;
 
 function id(key: string): string {
-	return deterministicUuid(NAMESPACE, key);
+	return uuid.uuidFor(NAMESPACE, key);
 }
 
 function ruleId(key: string): string {
-	return deterministicUuid(`${NAMESPACE}:rule`, key);
+	return uuid.uuidFor(`${NAMESPACE}:rule`, key);
 }
 
 interface SeedPeople {
@@ -47,10 +50,10 @@ interface SeedPeople {
 async function people(): Promise<SeedPeople> {
 	const byEmail = async (email: string): Promise<string> => (await prisma.user.findFirstOrThrow({ where: { email, isDeleted: false }, select: { id: true } })).id;
 	return {
-		superAdmin: await byEmail("superadmin@example.com"),
-		admin: await byEmail("admin@example.com"),
-		developer: await byEmail("developer@example.com"),
-		betaTesters: await Promise.all(["alice.johnson@example.com", "bob.smith@example.com", "carol.white@example.com", "user@example.com"].map(byEmail)),
+		superAdmin: await byEmail(PLATFORM_ACCOUNTS.superAdmin.email),
+		admin: await byEmail(PLATFORM_ACCOUNTS.admin.email),
+		developer: await byEmail(PLATFORM_ACCOUNTS.developer.email),
+		betaTesters: await Promise.all([DEMO_CUSTOMERS.alice, DEMO_CUSTOMERS.bob, DEMO_CUSTOMERS.carol, PLATFORM_ACCOUNTS.customer].map((account) => byEmail(account.email))),
 	};
 }
 
@@ -104,6 +107,19 @@ async function seedGroups(now: number, who: SeedPeople): Promise<number> {
 			updatedBy: who.developer,
 			createdAt: BigInt(now - 20 * DAY_MS),
 			updatedAt: BigInt(now - 20 * DAY_MS),
+		},
+		{
+			id: id("group:qa-devices"),
+			key: "qa-devices",
+			name: "QA devices",
+			description: "The test phones and tablets the QA team signs out with.",
+			kind: "LIST",
+			unit: "DEVICE",
+			reason: "QA tries device-targeted changes on the lab's own phones",
+			createdBy: who.developer,
+			updatedBy: who.developer,
+			createdAt: BigInt(now - 10 * DAY_MS),
+			updatedAt: BigInt(now - 10 * DAY_MS),
 		},
 		{
 			id: id("group:old-pilot"),
@@ -606,66 +622,63 @@ async function seedOverridesAndKillSwitches(now: number, who: SeedPeople): Promi
 }
 
 async function seedExperiments(now: number, who: SeedPeople): Promise<number> {
-	const experiments: Prisma.ExperimentUncheckedCreateInput[] = [
-		{
+	// The kit's builders fill the lifecycle columns from the status, and the results' difference and significance from
+	// the means and intervals, so a seeded experiment can never contradict itself.
+	const evenSplit = [
+		{ valueName: "standard", allocation: 50 },
+		{ valueName: "bold", allocation: 50 },
+	];
+	const experiments = [
+		experimentSeedRow({
 			id: id("experiment:claim-emphasis"),
 			key: "claim-button-emphasis",
 			configKey: "reward-claim-cta",
 			name: "Bold claim button",
 			hypothesis: "A bolder Claim button leads more people to claim the rewards they open.",
-			status: "RUNNING",
 			trafficPercentage: 50,
-			variants: [
-				{ valueName: "standard", allocation: 50 },
-				{ valueName: "bold", allocation: 50 },
-			],
+			variants: evenSplit,
 			controlValueName: "standard",
 			primaryMetric: "reward-claims",
 			guardrailMetrics: ["reward-redemptions"],
 			salt: "5eed0c1a1m0b01d0",
-			plannedEndAt: BigInt(now + 14 * DAY_MS),
-			startedAt: BigInt(now - 6 * DAY_MS),
-			stoppedAt: null,
-			conclusion: null,
 			reason: "Start after the design review",
+			lifecycle: { status: "RUNNING", startedAt: now - 6 * DAY_MS, plannedEndAt: now + 14 * DAY_MS },
 			createdBy: who.admin,
+			createdAt: now - 8 * DAY_MS,
 			updatedBy: who.admin,
-			createdAt: BigInt(now - 8 * DAY_MS),
-			updatedAt: BigInt(now - 6 * DAY_MS),
-		},
-		{
+			updatedAt: now - 6 * DAY_MS,
+		}),
+		experimentSeedRow({
 			id: id("experiment:claim-emphasis-pilot"),
 			key: "claim-button-pilot",
 			configKey: "reward-claim-cta",
 			name: "Bold claim button (pilot)",
 			hypothesis: "The bold button works for staff before customers see it.",
-			status: "STOPPED",
 			trafficPercentage: 100,
-			variants: [
-				{ valueName: "standard", allocation: 50 },
-				{ valueName: "bold", allocation: 50 },
-			],
+			variants: evenSplit,
 			controlValueName: "standard",
 			primaryMetric: "reward-claims",
 			guardrailMetrics: ["sign-ins"],
 			salt: "5eed0c1a1mp1l0t0",
-			plannedEndAt: BigInt(now - 9 * DAY_MS),
-			startedAt: BigInt(now - 16 * DAY_MS),
-			stoppedAt: BigInt(now - 9 * DAY_MS),
-			conclusion: "No difference among staff; the full experiment runs on customers.",
 			reason: "Pilot finished",
+			lifecycle: {
+				status: "STOPPED",
+				startedAt: now - 16 * DAY_MS,
+				plannedEndAt: now - 9 * DAY_MS,
+				stoppedAt: now - 9 * DAY_MS,
+				conclusion: "No difference among staff; the full experiment runs on customers.",
+			},
 			createdBy: who.admin,
+			createdAt: now - 17 * DAY_MS,
 			updatedBy: who.admin,
-			createdAt: BigInt(now - 17 * DAY_MS),
-			updatedAt: BigInt(now - 9 * DAY_MS),
-		},
-		{
+			updatedAt: now - 9 * DAY_MS,
+		}),
+		experimentSeedRow({
 			id: id("experiment:claim-emphasis-next"),
 			key: "claim-button-mobile",
 			configKey: "reward-claim-cta",
 			name: "Bold claim button on mobile",
 			hypothesis: "The mobile app benefits more from the bold button than the web.",
-			status: "DRAFT",
 			trafficPercentage: 30,
 			variants: [
 				{ valueName: "standard", allocation: 70 },
@@ -675,105 +688,61 @@ async function seedExperiments(now: number, who: SeedPeople): Promise<number> {
 			primaryMetric: "reward-claims",
 			guardrailMetrics: [],
 			salt: "5eed0c1a1mm0b1e0",
-			plannedEndAt: null,
-			startedAt: null,
-			stoppedAt: null,
-			conclusion: null,
 			reason: "Planned for after the current experiment",
+			lifecycle: { status: "DRAFT" },
 			createdBy: who.developer,
+			createdAt: now - DAY_MS,
 			updatedBy: who.developer,
-			createdAt: BigInt(now - DAY_MS),
-			updatedAt: BigInt(now - DAY_MS),
-		},
+			updatedAt: now - DAY_MS,
+		}),
 	];
 	for (const row of experiments) {
-		await prisma.experiment.upsert({ where: { id: row.id ?? "" }, update: {}, create: row });
+		await prisma.experiment.upsert({ where: { id: row.id }, update: {}, create: row });
 	}
-	const results: Prisma.ExperimentResultUncheckedCreateInput[] = [
-		{
-			id: id("result:claims:standard"),
+	const results = [
+		...experimentResultSeedRows({
 			experimentId: id("experiment:claim-emphasis"),
 			metric: "reward-claims",
-			valueName: "standard",
-			subjects: 412,
-			mean: 1.84,
-			delta: null,
-			ciLow: null,
-			ciHigh: null,
-			significant: false,
-			computedAt: BigInt(now - HOUR_MS),
-		},
-		{
-			id: id("result:claims:bold"),
-			experimentId: id("experiment:claim-emphasis"),
-			metric: "reward-claims",
-			valueName: "bold",
-			subjects: 398,
-			mean: 2.11,
-			delta: 0.27,
-			ciLow: 0.08,
-			ciHigh: 0.46,
-			significant: true,
-			computedAt: BigInt(now - HOUR_MS),
-		},
-		{
-			id: id("result:redemptions:standard"),
+			computedAt: now - HOUR_MS,
+			control: { id: id("result:claims:standard"), valueName: "standard", subjects: 412, mean: 1.84 },
+			treatments: [{ id: id("result:claims:bold"), valueName: "bold", subjects: 398, mean: 2.11, ciLow: 0.08, ciHigh: 0.46 }],
+		}),
+		...experimentResultSeedRows({
 			experimentId: id("experiment:claim-emphasis"),
 			metric: "reward-redemptions",
-			valueName: "standard",
-			subjects: 412,
-			mean: 0.93,
-			delta: null,
-			ciLow: null,
-			ciHigh: null,
-			significant: false,
-			computedAt: BigInt(now - HOUR_MS),
-		},
-		{
-			id: id("result:redemptions:bold"),
-			experimentId: id("experiment:claim-emphasis"),
-			metric: "reward-redemptions",
-			valueName: "bold",
-			subjects: 398,
-			mean: 0.97,
-			delta: 0.04,
-			ciLow: -0.09,
-			ciHigh: 0.17,
-			significant: false,
-			computedAt: BigInt(now - HOUR_MS),
-		},
-		{
-			id: id("result:pilot:standard"),
+			computedAt: now - HOUR_MS,
+			control: { id: id("result:redemptions:standard"), valueName: "standard", subjects: 412, mean: 0.93 },
+			treatments: [{ id: id("result:redemptions:bold"), valueName: "bold", subjects: 398, mean: 0.97, ciLow: -0.09, ciHigh: 0.17 }],
+		}),
+		...experimentResultSeedRows({
 			experimentId: id("experiment:claim-emphasis-pilot"),
 			metric: "reward-claims",
-			valueName: "standard",
-			subjects: 6,
-			mean: 1.5,
-			delta: null,
-			ciLow: null,
-			ciHigh: null,
-			significant: false,
-			computedAt: BigInt(now - 9 * DAY_MS),
-		},
-		{
-			id: id("result:pilot:bold"),
-			experimentId: id("experiment:claim-emphasis-pilot"),
-			metric: "reward-claims",
-			valueName: "bold",
-			subjects: 5,
-			mean: 1.6,
-			delta: 0.1,
-			ciLow: -1.2,
-			ciHigh: 1.4,
-			significant: false,
-			computedAt: BigInt(now - 9 * DAY_MS),
-		},
+			computedAt: now - 9 * DAY_MS,
+			control: { id: id("result:pilot:standard"), valueName: "standard", subjects: 6, mean: 1.5 },
+			treatments: [{ id: id("result:pilot:bold"), valueName: "bold", subjects: 5, mean: 1.6, ciLow: -1.2, ciHigh: 1.4 }],
+		}),
 	];
 	for (const row of results) {
-		await prisma.experimentResult.upsert({ where: { id: row.id ?? "" }, update: {}, create: row });
+		await prisma.experimentResult.upsert({ where: { id: row.id }, update: {}, create: row });
 	}
 	return experiments.length + results.length;
 }
+
+/** Older daily sums per decision source: a kill switch, the three overrides and an experiment arm. */
+const DAILY_SOURCE_ROWS: readonly {
+	readonly kind: "FLAG" | "CONFIG";
+	readonly key: string;
+	readonly source: Prisma.FeatureFlagExposureDailyUncheckedCreateInput["source"];
+	readonly value: string;
+	readonly exposures: number;
+	readonly subjects: number;
+}[] = [
+	{ kind: "FLAG", key: "web-activity", source: "KILL_SWITCH", value: "off", exposures: 30, subjects: 12 },
+	{ kind: "FLAG", key: "web-activity", source: "OVERRIDE_USER", value: "on", exposures: 14, subjects: 2 },
+	{ kind: "FLAG", key: "till-redemption", source: "OVERRIDE_LOCATION", value: "off", exposures: 9, subjects: 1 },
+	{ kind: "FLAG", key: "till-redemption", source: "OVERRIDE_TENANT", value: "on", exposures: 22, subjects: 1 },
+	{ kind: "CONFIG", key: "reward-claim-cta", source: "EXPERIMENT", value: "bold", exposures: 55, subjects: 28 },
+];
 
 /** A week of exposures (and older daily sums), so the flag pages show counts and the stale badge has data. */
 async function seedExposures(now: number, who: SeedPeople): Promise<number> {
@@ -838,6 +807,60 @@ async function seedExposures(now: number, who: SeedPeople): Promise<number> {
 		variant: null,
 		occurredAt: BigInt(now - 3 * HOUR_MS),
 	});
+	// The other ways a value is decided (P-07): a tenant override, the default for a signed-out browser, a kill switch.
+	exposures.push(
+		{
+			id: id("exposure:till:kl"),
+			eventId: id("exposure-event:till-kl"),
+			position: 0,
+			kind: "FLAG",
+			key: "till-redemption",
+			app: "api",
+			subjectUnit: "TENANT",
+			subjectId: TENANT_SEED_IDS.klTenant,
+			source: "OVERRIDE_TENANT",
+			revision: null,
+			ruleId: null,
+			value: "on",
+			experimentId: null,
+			variant: null,
+			occurredAt: BigInt(now - 2 * HOUR_MS),
+		},
+		{
+			id: id("exposure:anonymous-browser"),
+			eventId: id("exposure-event:anonymous-browser"),
+			position: 0,
+			kind: "CONFIG",
+			key: "reward-claim-cta",
+			app: "web",
+			subjectUnit: "DEVICE",
+			subjectId: id("device:anonymous-browser"),
+			source: "DEFAULT",
+			revision: null,
+			ruleId: null,
+			value: "default",
+			experimentId: null,
+			variant: null,
+			occurredAt: BigInt(now - HOUR_MS),
+		},
+		{
+			id: id("exposure:killed:web-activity"),
+			eventId: id("exposure-event:killed"),
+			position: 0,
+			kind: "FLAG",
+			key: "web-activity",
+			app: "web",
+			subjectUnit: "USER",
+			subjectId: who.developer,
+			source: "KILL_SWITCH",
+			revision: 1,
+			ruleId: null,
+			value: "off",
+			experimentId: null,
+			variant: null,
+			occurredAt: BigInt(now - 8 * DAY_MS),
+		},
+	);
 	for (const row of exposures) {
 		await prisma.featureFlagExposure.upsert({ where: { id: row.id ?? "" }, update: {}, create: row });
 	}
@@ -865,6 +888,18 @@ async function seedExposures(now: number, who: SeedPeople): Promise<number> {
 			exposures: 120 + daysBack,
 			subjects: 60,
 		},
+		// The rollup keeps one row per decision source (P-07: every source the evaluator reports).
+		...DAILY_SOURCE_ROWS.map((row) => ({
+			id: id(`daily:${String(daysBack)}:${row.source.toLowerCase()}`),
+			kind: row.kind,
+			key: row.key,
+			day: BigInt(dayStart - daysBack * DAY_MS),
+			source: row.source,
+			ruleId: null,
+			value: row.value,
+			exposures: row.exposures + daysBack,
+			subjects: row.subjects,
+		})),
 	]);
 	for (const row of daily) {
 		await prisma.featureFlagExposureDaily.upsert({ where: { id: row.id ?? "" }, update: {}, create: row });

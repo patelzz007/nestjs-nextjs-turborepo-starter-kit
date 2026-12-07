@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /**
  * A referee redeemed a referred reward and the referrer was credited (checkout transaction). Claims

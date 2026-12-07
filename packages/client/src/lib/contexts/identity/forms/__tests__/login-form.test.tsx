@@ -13,10 +13,15 @@ import {
 	type LoginPasskeySecondFactorInput,
 	type LoginPasswordlessPasskeyInput,
 	type LoginTwoFactorInput,
+	type MagicLinkCodeRedeemInput,
+	type MagicLinkRedeemInput,
+	type MagicLinkRequestInput,
+	type MagicLinkRequestResponse,
 	type PasskeyAuthenticationOptionsResponse,
 	type PasskeyAuthenticationResponse,
 	type PasskeySecondFactorOptionsInput,
 	type PasswordlessPasskeyOptionsInput,
+	type SocialProvider,
 	type UserResponse,
 	type VerifyBackupCodeLoginInput,
 	type VerifyLoginInput,
@@ -27,6 +32,10 @@ import { z } from "zod";
 import { envelopeFixture, userFixture } from "../../../../../testing/auth-fixtures";
 import { ApiError } from "../../../../api/use-api";
 import { LoginForm } from "../login-form";
+import { MAGIC_LINK_LABELS } from "../magic-link-step";
+import type { OAuthCallback } from "@kit/api-client/auth";
+import { SOCIAL_SIGN_IN_LABELS } from "../social-sign-in";
+import type { SocialCallbackResult, SocialSignIn } from "../use-social-sign-in";
 
 type LoginAnswer = Promise<Envelope<LoginClientResponse>>;
 type PasskeyOptionsAnswer = Promise<Envelope<PasskeyAuthenticationOptionsResponse>>;
@@ -34,24 +43,30 @@ type PasskeyOptionsAnswer = Promise<Envelope<PasskeyAuthenticationOptionsRespons
 const mocks = vi.hoisted(() => ({
 	login: vi.fn<(input: LoginInput) => LoginAnswer>(),
 	adminLogin: vi.fn<(input: LoginInput) => LoginAnswer>(),
-	merchantLogin: vi.fn<(input: LoginInput) => LoginAnswer>(),
 	loginTwoFactor: vi.fn<(input: LoginTwoFactorInput) => LoginAnswer>(),
 	loginBackupCode: vi.fn<(input: VerifyBackupCodeLoginInput) => LoginAnswer>(),
 	verifyLogin: vi.fn<(input: VerifyLoginInput) => LoginAnswer>(),
 	loginPasskeyOptions: vi.fn<(input: PasswordlessPasskeyOptionsInput) => PasskeyOptionsAnswer>(),
 	loginPasskey: vi.fn<(input: LoginPasswordlessPasskeyInput) => LoginAnswer>(),
-	adminLoginPasskeyOptions: vi.fn<(input: PasswordlessPasskeyOptionsInput) => PasskeyOptionsAnswer>(),
-	adminLoginPasskey: vi.fn<(input: LoginPasswordlessPasskeyInput) => LoginAnswer>(),
-	merchantLoginPasskeyOptions: vi.fn<(input: PasswordlessPasskeyOptionsInput) => PasskeyOptionsAnswer>(),
-	merchantLoginPasskey: vi.fn<(input: LoginPasswordlessPasskeyInput) => LoginAnswer>(),
 	loginPasskeySecondFactorOptions: vi.fn<(input: PasskeySecondFactorOptionsInput) => PasskeyOptionsAnswer>(),
 	loginPasskeySecondFactor: vi.fn<(input: LoginPasskeySecondFactorInput) => LoginAnswer>(),
+	magicLink: vi.fn<(input: MagicLinkRequestInput) => Promise<Envelope<MagicLinkRequestResponse>>>(),
+	magicLinkRedeem: vi.fn<(input: MagicLinkRedeemInput) => LoginAnswer>(),
+	magicLinkRedeemCode: vi.fn<(input: MagicLinkCodeRedeemInput) => LoginAnswer>(),
 	browserSupportsWebAuthn: vi.fn<() => boolean>(),
 	startAuthentication: vi.fn<() => Promise<PasskeyAuthenticationResponse>>(),
 	authLogin: vi.fn<(user: UserResponse, meta: ApiResponseMeta) => void>(),
 	push: vi.fn<(href: string) => void>(),
 	replace: vi.fn<(href: string) => void>(),
 	refresh: vi.fn<() => void>(),
+	socialProviders: vi.fn<() => readonly SocialProvider[]>(),
+	socialStart: vi.fn<(provider: SocialProvider) => Promise<void>>(),
+	socialFinish: vi.fn<(callback: OAuthCallback) => Promise<SocialCallbackResult>>(),
+}));
+
+// Social sign-in's calls (its own suite drives them): the providers offered, starting, and finishing a callback.
+vi.mock("../use-social-sign-in", () => ({
+	useSocialSignIn: (): SocialSignIn => ({ providers: mocks.socialProviders(), start: mocks.socialStart, finish: mocks.socialFinish }),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -81,9 +96,6 @@ vi.mock("../../index", () => {
 			adminLogin: {
 				useMutation: (): { readonly mutateAsync: typeof mocks.adminLogin; readonly isPending: boolean } => ({ mutateAsync: mocks.adminLogin, isPending: false }),
 			},
-			merchantLogin: {
-				useMutation: (): { readonly mutateAsync: typeof mocks.merchantLogin; readonly isPending: boolean } => ({ mutateAsync: mocks.merchantLogin, isPending: false }),
-			},
 			loginTwoFactor: {
 				useMutation: (): { readonly mutateAsync: typeof mocks.loginTwoFactor; readonly isPending: boolean } => ({ mutateAsync: mocks.loginTwoFactor, isPending: false }),
 			},
@@ -95,12 +107,11 @@ vi.mock("../../index", () => {
 			},
 			loginPasskeyOptions: fakeMutation(mocks.loginPasskeyOptions),
 			loginPasskey: fakeMutation(mocks.loginPasskey),
-			adminLoginPasskeyOptions: fakeMutation(mocks.adminLoginPasskeyOptions),
-			adminLoginPasskey: fakeMutation(mocks.adminLoginPasskey),
-			merchantLoginPasskeyOptions: fakeMutation(mocks.merchantLoginPasskeyOptions),
-			merchantLoginPasskey: fakeMutation(mocks.merchantLoginPasskey),
 			loginPasskeySecondFactorOptions: fakeMutation(mocks.loginPasskeySecondFactorOptions),
 			loginPasskeySecondFactor: fakeMutation(mocks.loginPasskeySecondFactor),
+			magicLink: fakeMutation(mocks.magicLink),
+			magicLinkRedeem: fakeMutation(mocks.magicLinkRedeem),
+			magicLinkRedeemCode: fakeMutation(mocks.magicLinkRedeemCode),
 		},
 	};
 	return {
@@ -143,6 +154,7 @@ async function reachTwoFactorStep(): Promise<void> {
 beforeEach(() => {
 	vi.clearAllMocks();
 	mocks.browserSupportsWebAuthn.mockReturnValue(false);
+	mocks.socialProviders.mockReturnValue([]);
 });
 
 afterEach(() => {
@@ -171,13 +183,84 @@ describe("LoginForm forgot-password link", () => {
 	});
 });
 
-describe("LoginForm social login", () => {
-	it("offers no social-login buttons (there is no provider integration)", () => {
+describe("LoginForm social sign-in (@kit/social-sign-in)", () => {
+	const CALLBACK: OAuthCallback = { state: "cd".repeat(32), code: "code-1", error: null };
+
+	it("offers no provider button when the deployment configured none", () => {
 		render(<LoginForm />, { wrapper: UiKitTestProviders });
 
-		expect(screen.queryByRole("button", { name: /google/i })).toBeNull();
-		expect(screen.queryByRole("button", { name: /github/i })).toBeNull();
-		expect(screen.queryByText(/or continue with/i)).toBeNull();
+		expect(screen.queryByRole("button", { name: /continue with/iu })).toBeNull();
+	});
+
+	it("starts with the chosen provider, its button reading as in progress until the page leaves", async () => {
+		mocks.socialProviders.mockReturnValue(["GOOGLE", "GITHUB"]);
+		mocks.socialStart.mockReturnValue(new Promise<void>((): void => undefined));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Continue with GitHub" }));
+
+		expect(await screen.findByRole("button", { name: "Opening GitHub..." })).toHaveProperty("disabled", true);
+		expect(mocks.socialStart).toHaveBeenCalledWith("GITHUB");
+	});
+
+	it("shows a refused start and lets the person choose again", async () => {
+		mocks.socialProviders.mockReturnValue(["GOOGLE"]);
+		mocks.socialStart.mockRejectedValue(new ApiError({ message: "Sign-in with this provider is not available", statusCode: 404 }));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+
+		fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+		await waitFor((): void => {
+			expect(screen.getByRole("button", { name: "Continue with Google" })).toHaveProperty("disabled", false);
+		});
+		expect(mocks.socialStart).toHaveBeenCalledTimes(1);
+	});
+
+	it("finishes the callback once and continues as after a password", async () => {
+		const user = userFixture({ id: "user-social" });
+		mocks.socialFinish.mockResolvedValue({ kind: "signed-in", answer: successAnswer(user) });
+		const { rerender } = render(<LoginForm redirectPath="/dashboard" socialCallback={CALLBACK} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("status").textContent).toBe(SOCIAL_SIGN_IN_LABELS.completing);
+		expect(screen.queryByRole("button", { name: MAGIC_LINK_LABELS.emailMeALink })).toBeNull();
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/dashboard");
+		});
+		rerender(<LoginForm redirectPath="/dashboard" socialCallback={CALLBACK} />);
+		expect(mocks.socialFinish).toHaveBeenCalledTimes(1);
+		expect(mocks.socialFinish).toHaveBeenCalledWith(CALLBACK);
+		expect(mocks.authLogin).toHaveBeenCalledWith(user, LOGIN_META);
+	});
+
+	it("goes back to the settings after a link, or to the sign-in redirect when none is given", async () => {
+		mocks.socialFinish.mockResolvedValue({ kind: "linked" });
+		render(<LoginForm socialCallback={CALLBACK} socialLinkedPath="/account/security" />, { wrapper: UiKitTestProviders });
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/account/security");
+		});
+		expect(screen.getByRole("status").textContent).toBe(SOCIAL_SIGN_IN_LABELS.completing);
+		cleanup();
+
+		render(<LoginForm socialCallback={{ ...CALLBACK }} />, { wrapper: UiKitTestProviders });
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/hello");
+		});
+	});
+
+	it("shows why a callback was refused, with the password form to sign in another way", async () => {
+		mocks.socialFinish.mockResolvedValue({ kind: "refused", message: SOCIAL_SIGN_IN_LABELS.otherTab });
+		render(<LoginForm socialCallback={CALLBACK} />, { wrapper: UiKitTestProviders });
+
+		expect(await screen.findByText(SOCIAL_SIGN_IN_LABELS.otherTab)).toBeDefined();
+		expect(screen.getByLabelText("Password")).toBeDefined();
+	});
+
+	it("shows the API's refusal of a callback", async () => {
+		mocks.socialFinish.mockRejectedValue(new ApiError({ message: "This sign-in could not be completed", statusCode: 401 }));
+		render(<LoginForm socialCallback={CALLBACK} />, { wrapper: UiKitTestProviders });
+
+		expect(await screen.findByLabelText("Password")).toBeDefined();
+		expect(screen.queryByText(SOCIAL_SIGN_IN_LABELS.completing)).toBeNull();
 	});
 });
 
@@ -459,7 +542,7 @@ describe("LoginForm restricted enrollment", () => {
 
 	it("routes a merchant to the tenant's account page and refreshes the router", async () => {
 		const user = userFixture();
-		mocks.merchantLogin.mockResolvedValue(
+		mocks.login.mockResolvedValue(
 			envelopeFixture<LoginClientResponse>(
 				{ requiresEnrollment: true, enrollmentReason: "mfa_enrollment", message: "Set up two-factor authentication", user, tenantSlug: "acme-store" },
 				LOGIN_META,
@@ -473,8 +556,9 @@ describe("LoginForm restricted enrollment", () => {
 			expect(mocks.push).toHaveBeenCalledWith("/t/acme-store/account");
 		});
 		expect(mocks.refresh).toHaveBeenCalledTimes(1);
-		expect(mocks.merchantLogin).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD });
-		expect(mocks.login).not.toHaveBeenCalled();
+		// One `login` procedure for web and merchant (F-02): the merchant app's own client type travels on it.
+		expect(mocks.login).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD });
+		expect(mocks.adminLogin).not.toHaveBeenCalled();
 		expect(mocks.authLogin).toHaveBeenCalledWith(user, LOGIN_META);
 	});
 });
@@ -522,17 +606,17 @@ describe("LoginForm passkeys (ADR 080)", () => {
 		expect(mocks.login).not.toHaveBeenCalled();
 	});
 
-	it("uses the admin's own passkey sign-in, and its admin-access gate", async () => {
+	it("applies the admin-access gate to a passkey sign-in in admin mode", async () => {
 		mocks.browserSupportsWebAuthn.mockReturnValue(true);
-		mocks.adminLoginPasskeyOptions.mockResolvedValue(passkeyOptionsAnswer());
+		mocks.loginPasskeyOptions.mockResolvedValue(passkeyOptionsAnswer());
 		mocks.startAuthentication.mockResolvedValue(ASSERTION);
-		mocks.adminLoginPasskey.mockResolvedValue(successAnswer(userFixture({ hasAdminAccess: false })));
+		mocks.loginPasskey.mockResolvedValue(successAnswer(userFixture({ hasAdminAccess: false })));
 		render(<LoginForm mode="admin" />, { wrapper: UiKitTestProviders });
 
 		fireEvent.click(await screen.findByRole("button", { name: "Sign in with a passkey" }));
 
 		expect(await screen.findByText("Admin access required. This account does not have administrator privileges.")).toBeDefined();
-		expect(mocks.loginPasskey).not.toHaveBeenCalled();
+		expect(mocks.loginPasskey).toHaveBeenCalledTimes(1);
 		expect(mocks.authLogin).not.toHaveBeenCalled();
 	});
 
@@ -633,5 +717,135 @@ describe("LoginForm demo accounts", () => {
 			expect(mocks.login).toHaveBeenCalledWith(expect.objectContaining({ email: EMAIL, password: PASSWORD }));
 		});
 		expect(screen.getByText("Demo Information")).toBeDefined();
+	});
+});
+
+const MAGIC_TOKEN = "ab".repeat(32);
+const MAGIC_CODE = "048213";
+
+function sentAnswer(): Envelope<MagicLinkRequestResponse> {
+	return envelopeFixture<MagicLinkRequestResponse>({ message: "If an account with that email exists, a sign-in link has been sent." }, LOGIN_META);
+}
+
+/** Opens the magic-link step, asks for a link for {@link EMAIL}, and waits for the code field. */
+async function reachMagicLinkCode(): Promise<void> {
+	mocks.magicLink.mockResolvedValue(sentAnswer());
+	fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.emailMeALink }));
+	fireEvent.change(screen.getByLabelText("Email"), { target: { value: EMAIL } });
+	fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.sendLink }));
+	await screen.findByLabelText(MAGIC_LINK_LABELS.codeLabel);
+}
+
+describe("LoginForm magic link", () => {
+	it("emails a link, then signs in with the typed code and navigates", async () => {
+		const user = userFixture({ id: "user-7" });
+		mocks.magicLinkRedeemCode.mockResolvedValue(successAnswer(user));
+		render(<LoginForm redirectPath="/dashboard" />, { wrapper: UiKitTestProviders });
+
+		await reachMagicLinkCode();
+		expect(mocks.magicLink).toHaveBeenCalledWith({ email: EMAIL });
+		expect(screen.getByRole("status").textContent).toBe(MAGIC_LINK_LABELS.sentNote);
+		fireEvent.change(screen.getByLabelText(MAGIC_LINK_LABELS.codeLabel), { target: { value: "048 21x3" } });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.signIn }));
+
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/dashboard");
+		});
+		expect(mocks.magicLinkRedeemCode).toHaveBeenCalledWith({ email: EMAIL, code: MAGIC_CODE });
+		expect(mocks.authLogin).toHaveBeenCalledWith(user, LOGIN_META);
+	});
+
+	it("refuses an invalid email before calling, and shows a refused request", async () => {
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.emailMeALink }));
+		fireEvent.change(screen.getByLabelText("Email"), { target: { value: "not-an-email" } });
+		fireEvent.submit(screen.getByRole("button", { name: MAGIC_LINK_LABELS.sendLink }));
+
+		expect(await screen.findByText("Invalid email address")).toBeDefined();
+		expect(mocks.magicLink).not.toHaveBeenCalled();
+
+		mocks.magicLink.mockRejectedValue(new ApiError({ message: "Too many requests", statusCode: 429 }));
+		fireEvent.change(screen.getByLabelText("Email"), { target: { value: EMAIL } });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.sendLink }));
+		await waitFor((): void => {
+			expect(screen.queryByText("Invalid email address")).toBeNull();
+		});
+		expect(screen.queryByLabelText(MAGIC_LINK_LABELS.codeLabel)).toBeNull();
+	});
+
+	it("waits for six digits, shows a refused code, and goes back to the email or the password", async () => {
+		mocks.magicLinkRedeemCode.mockRejectedValue(new ApiError({ message: "This sign-in link or code is invalid or has expired", statusCode: 401 }));
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		await reachMagicLinkCode();
+
+		fireEvent.change(screen.getByLabelText(MAGIC_LINK_LABELS.codeLabel), { target: { value: "123" } });
+		fireEvent.submit(screen.getByRole("button", { name: MAGIC_LINK_LABELS.signIn }));
+		expect(mocks.magicLinkRedeemCode).not.toHaveBeenCalled();
+
+		fireEvent.change(screen.getByLabelText(MAGIC_LINK_LABELS.codeLabel), { target: { value: MAGIC_CODE } });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.signIn }));
+		await waitFor((): void => {
+			expect(mocks.magicLinkRedeemCode).toHaveBeenCalledTimes(1);
+		});
+		expect(screen.getByLabelText(MAGIC_LINK_LABELS.codeLabel)).toBeDefined();
+
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.useDifferentEmail }));
+		expect(screen.getByRole("button", { name: MAGIC_LINK_LABELS.sendLink })).toBeDefined();
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.usePassword }));
+		expect(screen.getByLabelText("Password")).toBeDefined();
+	});
+
+	it("goes back to the password from the code step", async () => {
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		await reachMagicLinkCode();
+
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.usePassword }));
+
+		expect(screen.getByLabelText("Password")).toBeDefined();
+	});
+
+	it("asks for the second factor when the account has one", async () => {
+		mocks.magicLinkRedeemCode.mockResolvedValue(twoFactorPendingAnswer());
+		render(<LoginForm />, { wrapper: UiKitTestProviders });
+		await reachMagicLinkCode();
+
+		fireEvent.change(screen.getByLabelText(MAGIC_LINK_LABELS.codeLabel), { target: { value: MAGIC_CODE } });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.signIn }));
+
+		expect(await screen.findByLabelText("Authenticator code")).toBeDefined();
+	});
+
+	it("asks for a link the same way in merchant mode (the app's own client type travels on the call)", async () => {
+		mocks.magicLink.mockResolvedValue(sentAnswer());
+		render(<LoginForm mode="merchant" />, { wrapper: UiKitTestProviders });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.emailMeALink }));
+		fireEvent.change(screen.getByLabelText("Email"), { target: { value: EMAIL } });
+		fireEvent.click(screen.getByRole("button", { name: MAGIC_LINK_LABELS.sendLink }));
+
+		await screen.findByLabelText(MAGIC_LINK_LABELS.codeLabel);
+		expect(mocks.magicLink).toHaveBeenCalledWith({ email: EMAIL });
+	});
+
+	it("signs in once with the token the page was opened with (admin mode)", async () => {
+		const user = userFixture({ id: "admin-1", hasAdminAccess: true });
+		mocks.magicLinkRedeem.mockResolvedValue(successAnswer(user));
+		const { rerender } = render(<LoginForm mode="admin" redirectPath="/" magicLinkToken={MAGIC_TOKEN} />, { wrapper: UiKitTestProviders });
+
+		expect(screen.getByRole("status").textContent).toBe(MAGIC_LINK_LABELS.redeeming);
+		await waitFor((): void => {
+			expect(mocks.push).toHaveBeenCalledWith("/");
+		});
+		rerender(<LoginForm mode="admin" redirectPath="/" magicLinkToken={MAGIC_TOKEN} />);
+		expect(mocks.magicLinkRedeem).toHaveBeenCalledTimes(1);
+		expect(mocks.magicLinkRedeem).toHaveBeenCalledWith({ token: MAGIC_TOKEN });
+	});
+
+	it("shows why a refused link failed, with the password form to sign in another way", async () => {
+		mocks.magicLinkRedeem.mockRejectedValue(new ApiError({ message: "This sign-in link or code is invalid or has expired", error: "UNAUTHORIZED", statusCode: 401 }));
+		render(<LoginForm magicLinkToken={MAGIC_TOKEN} />, { wrapper: UiKitTestProviders });
+
+		expect(await screen.findByLabelText("Password")).toBeDefined();
+		expect(screen.getByRole("button", { name: MAGIC_LINK_LABELS.emailMeALink })).toBeDefined();
+		expect(screen.queryByText(MAGIC_LINK_LABELS.redeeming)).toBeNull();
 	});
 });

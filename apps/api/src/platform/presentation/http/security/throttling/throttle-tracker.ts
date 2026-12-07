@@ -1,7 +1,7 @@
 import type { ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 
-import { clientIpThrottleTracker, principalThrottleTracker } from "../../../../infrastructure/http/client-ip";
+import { clientIpThrottleTracker, principalThrottleTracker } from "../../../../infrastructure/http/throttle-trackers";
 import type { RateLimitThrottlerName, RateLimitTracker } from "./rate-limit-policy";
 
 /** Reflector key holding the throttler a route's `@RateLimit` policy runs on. */

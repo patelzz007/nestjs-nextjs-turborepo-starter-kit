@@ -1,5 +1,5 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { EmailSendJobSchema, QUEUE_NAMES, type EmailSendJob } from "@workspace/shared";
 import { Job, UnrecoverableError } from "bullmq";

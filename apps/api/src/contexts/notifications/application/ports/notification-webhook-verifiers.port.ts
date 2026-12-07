@@ -5,7 +5,7 @@
 // them with this deployment's secrets. A provider this server is not configured for has no verifier (null),
 // which the receiver answers 503 so the provider retries once it is.
 
-import type { WebhookSignatureVerifier } from "../../../webhooks/inbound/public-api";
+import type { WebhookSignatureVerifier } from "@kit/signature";
 
 /** Twilio's two callbacks: a sent message's delivery status, and a message someone sent us (STOP). */
 export type TwilioCallbackKind = "status" | "inbound";

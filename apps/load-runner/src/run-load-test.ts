@@ -37,6 +37,16 @@ export interface RunDeps {
 const TICK_MS = 1_000;
 const K6_OK = 0;
 
+/**
+ * Runs one load test to its end and says how it ended: `COMPLETED`, `ABORTED` (the stop flag was set) or `ERROR`
+ * (k6 exited non-zero), with every second's point, the step stats and the totals. The run's files are removed
+ * whatever happens.
+ *
+ * **How to use:** `await runLoadTest(LoadTestJobSchema.parse(job.data), deps)`.
+ * **Where to use:** the BullMQ worker in `main.ts`; tests pass fakes for every dependency.
+ * **Design:** SRP — the run loop only; DIP — k6, the file system, the clock, the stop flag and progress reporting
+ * are the injected `RunDeps` port, so the loop is tested without any of them.
+ */
 export async function runLoadTest(job: LoadTestJob, deps: RunDeps): Promise<LoadTestOutcome> {
 	const files = await deps.prepare(k6Script(), JSON.stringify(k6RunConfig(job, deps.targetOverride)));
 	const aggregator = new K6ResultsAggregator();

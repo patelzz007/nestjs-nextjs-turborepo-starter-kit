@@ -1,6 +1,6 @@
 import { KYB_REVIEW, kybAdminDecisionFor, KybStatusSchema, type EpochMs, type JsonObject, type KybDocumentScanStatus, type KybStatus } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import {
 	KybAlreadyApprovedError,
 	KybDecisionReasonRequiredError,

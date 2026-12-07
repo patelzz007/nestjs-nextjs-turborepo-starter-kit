@@ -1,7 +1,7 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import { PersonalDataExportRegistry } from "../../platform/application/personal-data/personal-data-export.registry";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";

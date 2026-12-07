@@ -19,13 +19,23 @@ export interface OnThisPageProps {
 	readonly words: number;
 }
 
-/** "About 6 min left" — nothing when there is nothing left to read. */
+/**
+ * "About 6 min left" — nothing when there is nothing left to read.
+ *
+ * **How to use:** `timeLeftLabel(state.wordsLeft)`.
+ * **Where to use:** the reading rail; tests.
+ * **Design:** pure.
+ */
 export function timeLeftLabel(wordsLeft: number): string {
 	const minutes = minutesForWords(wordsLeft);
 	return minutes === 0 ? "Nearly done" : `About ${String(minutes)} min left`;
 }
 
-/** Copies the URL of the current section (or the page) to the clipboard. */
+/**
+ * Copies the URL of the current section (or the page) to the clipboard.
+ *
+ * **Design:** a thin side effect, kept out of the component body.
+ */
 async function copySectionLink(slug: string | null): Promise<void> {
 	const url = new URL(window.location.href);
 	url.hash = slug ?? "";
@@ -36,6 +46,10 @@ async function copySectionLink(slug: string | null): Promise<void> {
  * "On this page": a progress ring with the time left, then the section timeline. From 1280px up it is the
  * right-hand rail; below that it is a bar under the header that opens the same timeline in a sheet. Both
  * are grid items of the article grid (`ArticlePage`), so each stays sticky for the whole article.
+ *
+ * **How to use:** `<OnThisPage items={page.toc} articleRef={ref} words={page.words} />`.
+ * **Where to use:** the article page.
+ * **Design:** smart component (reading progress from a hook) over presentational ring and timeline.
  */
 export function OnThisPage({ items, articleRef, words }: OnThisPageProps): ReactElement | null {
 	const groups = useMemo(() => groupToc(items), [items]);

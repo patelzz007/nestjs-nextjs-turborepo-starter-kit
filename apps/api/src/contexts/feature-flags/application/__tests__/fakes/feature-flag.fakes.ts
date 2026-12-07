@@ -10,7 +10,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { CatalogIndex } from "../../../domain/catalog/catalog-index";
 import { EMPTY_FLAG_CATALOG, type FlagCatalog } from "../../../domain/catalog/flag-catalog";
 import type { ExposureBatchRecord, ExposureRecorder } from "../../ports/exposure-recorder.port";

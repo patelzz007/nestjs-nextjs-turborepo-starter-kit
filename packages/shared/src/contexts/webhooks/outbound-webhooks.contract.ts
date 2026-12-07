@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { defineContract } from "../../contracts/define-contract";
 import { paginatedResponse, singleResponse } from "../../contracts/response";
-import { DeleteSuccessDataSchema } from "../../schemas/api/api-response";
+import { DeleteSuccessDataSchema } from "@kit/core/contracts";
 import { TenantSlugParamSchema } from "../tenancy/schemas/tenant";
 import { tenantWebhooksRoutes } from "./outbound-webhooks.routes";
 import {

@@ -1,0 +1,51 @@
+# The security doctor's lint rules (tenant isolation plan B.7a): the repository's TypeScript rules, said in Go.
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    - errorlint # wrap with %w and compare with errors.Is / errors.As
+    - forbidigo # no `any` / `interface{}` (below)
+    - gocritic
+    - misspell
+    - nilerr
+    - revive
+    - unconvert
+    - wrapcheck # an error from another package is wrapped before it is returned
+  settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^any$
+          msg: "no `any`: name the real type (repository rule)"
+        - pattern: ^interface\{\}$
+          msg: "no `interface{}`: name the real type (repository rule)"
+    wrapcheck:
+      ignore-sigs:
+        - fmt.Errorf(
+        - errors.New(
+        - errors.Join(
+        # pgx.BeginTxFunc returns the callback's own error, which is wrapped by its caller.
+        - .Scan(
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        # `interface{}` is not an identifier forbidigo can see: revive names it, and forbidigo refuses its `any`.
+        - name: use-any
+  exclusions:
+    rules:
+      # Test doubles answer whatever their fake is told to; the tests assert the wrapped errors.
+      - path: _test\.go
+        linters:
+          - wrapcheck
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

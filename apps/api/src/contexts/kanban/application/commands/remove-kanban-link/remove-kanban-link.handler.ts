@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { LIST_SLOT_INDEX, type KanbanTaskDetail } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { KanbanLinkNotFoundError, KanbanTaskNotFoundError } from "../../../domain/errors/kanban.errors";
 import { linkAsSeenBy } from "../../../domain/policies/kanban-link.policy";

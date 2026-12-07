@@ -4,7 +4,7 @@ import type { ClientConfig, Notification } from "pg";
 import { describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
-import { AsyncLocalCorrelationScope, currentWorkCorrelationId } from "../../context/work-correlation";
+import { AsyncLocalCorrelationScope } from "@kit/core/node";
 import { RequestContextService } from "../../context/request-context";
 import { PgListenConnection, type PgListenClient } from "../pg-listen-connection";
 import { RuntimeRoleCatalog } from "../runtime-role-proof";
@@ -76,9 +76,20 @@ describe("PgListenConnection", () => {
 });
 
 describe("RuntimeRoleCatalog", () => {
-	it("reads the role and every table's RLS flags, and reports what the catalog does not have as missing", async () => {
+	it("reads the role, every table's RLS flags and the B.1–B.4 facts, and reports what the catalog does not have as missing", async () => {
 		const prisma = new RecordingPrisma();
-		prisma.answer("$queryRaw", [{ rolsuper: false, rolbypassrls: true }], [{ relname: "Reward", relrowsecurity: true, relforcerowsecurity: false }]);
+		prisma.answer(
+			"$queryRaw",
+			[{ rolsuper: false, rolbypassrls: true }],
+			[{ relname: "Reward", relrowsecurity: true, relforcerowsecurity: false }],
+			[{ origin: "app_runtime", reached: "postgres", rolsuper: true, rolbypassrls: true, owns_tables: true }],
+			[{ relname: "Reward", owner: "app_runtime" }],
+			[{ relname: "Reward", grantee: "app_erasure", privilege_type: "TRUNCATE" }],
+			[
+				{ relname: "Reward", restrictive: ["reward_tenant_boundary"] },
+				{ relname: "WebhookEndpoint", restrictive: ["something_else"] },
+			],
+		);
 
 		const facts = await new RuntimeRoleCatalog(prisma.client).read("app_runtime", ["Reward", "Ghost"]);
 
@@ -88,37 +99,41 @@ describe("RuntimeRoleCatalog", () => {
 				{ table: "Reward", exists: true, rlsEnabled: true, rlsForced: false },
 				{ table: "Ghost", exists: false, rlsEnabled: false, rlsForced: false },
 			],
+			memberships: [{ role: "app_runtime", reached: "postgres", isSuperuser: true, bypassesRls: true, ownsTables: true }],
+			ownedTables: [{ table: "Reward", owner: "app_runtime" }],
+			unfilteredPrivileges: [{ table: "Reward", role: "app_erasure", privilege: "TRUNCATE" }],
+			tenantBoundaries: [
+				{ table: "Reward", present: true },
+				{ table: "WebhookEndpoint", present: false },
+			],
 		});
+		expect(prisma.callsTo("$queryRaw")).toHaveLength(6);
 	});
 
-	it("reports a role the catalog does not have as missing", async () => {
+	it("reports a role the catalog does not have as missing, and a clean catalog as no findings", async () => {
 		const prisma = new RecordingPrisma();
+		prisma.answer("$queryRaw", [], [], [], [], [], []);
 
 		const facts = await new RuntimeRoleCatalog(prisma.client).read("app_runtime", []);
 
-		expect(facts).toStrictEqual({ role: { role: "app_runtime", exists: false, isSuperuser: false, bypassesRls: false }, tables: [] });
+		expect(facts).toStrictEqual({
+			role: { role: "app_runtime", exists: false, isSuperuser: false, bypassesRls: false },
+			tables: [],
+			memberships: [],
+			ownedTables: [],
+			unfilteredPrivileges: [],
+			tenantBoundaries: [],
+		});
 	});
 });
 
-describe("AsyncLocalCorrelationScope", () => {
+describe("AsyncLocalCorrelationScope over the request context", () => {
+	// The scope's own rules are `@kit/core/node`'s suite; this proves the app's request context is a valid source.
 	const requestContext = new RequestContextService();
 	const scope = new AsyncLocalCorrelationScope(requestContext);
 
 	it("reuses the request's correlation id inside a request", async () => {
 		await expect(requestContext.run(SEED, () => scope.run(async (id: string): Promise<string> => Promise.resolve(id)))).resolves.toBe("corr-request");
-	});
-
-	it("opens a fresh id for background work, which nested work reuses", async () => {
-		const ids = await scope.run(async (outer: string): Promise<readonly (string | undefined)[]> => {
-			const inner = await scope.run(async (id: string): Promise<string> => Promise.resolve(id));
-			return [outer, inner, currentWorkCorrelationId()];
-		});
-
-		const [outer, inner, current] = ids;
-		expect(outer).toMatch(/\S/u);
-		expect(inner).toBe(outer);
-		expect(current).toBe(outer);
-		expect(currentWorkCorrelationId()).toBeUndefined();
 	});
 });
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 import { RewardBackupCodeSchema } from "../../claims/schemas/claim-enums";
 import { LocationFilterSchema } from "../../tenancy/schemas/location-filter";
 import { REWARD_LIST_DEFAULT_LIMIT } from "../../rewards/schemas/reward";

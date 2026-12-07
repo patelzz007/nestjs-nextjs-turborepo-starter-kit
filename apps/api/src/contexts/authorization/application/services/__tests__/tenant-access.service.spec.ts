@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { epochMs, type PermissionPair } from "@workspace/shared";
 
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { ActorContext } from "../../../../../platform/application/actor-context";
 import { StoreScope } from "../../../domain/access/store-scope";
 import { DelegationRefusedError, OwnerRequiredError, OwnerRoleProtectedError, RoleInUseError, StaleHoldersError } from "../../../domain/access/tenant-access.policy";

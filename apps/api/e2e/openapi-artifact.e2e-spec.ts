@@ -14,14 +14,16 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { serializeOpenApiArtifact } from "@kit/http";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildOpenApiDocument } from "../src/platform/presentation/http/api-docs";
-import { OPENAPI_ARTIFACT_PATH, serializeOpenApiArtifact } from "../src/platform/presentation/http/openapi/openapi-artifact";
 import { createE2eApp } from "./e2e-helpers";
 
 const REPOSITORY_ROOT: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+/** Repository-relative path of the committed artifact. */
+const OPENAPI_ARTIFACT_PATH = "docs/generated/openapi.json";
 
 describe("OpenAPI artifact (e2e)", () => {
 	let app: NestFastifyApplication;

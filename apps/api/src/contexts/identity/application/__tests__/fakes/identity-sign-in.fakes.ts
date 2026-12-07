@@ -6,6 +6,7 @@ import type { SessionLocationLookupPort } from "../../ports/session-location.por
 import type { UserSessionCachePort } from "../../ports/user-session-cache.port";
 import type { IdentitySettings } from "../../ports/identity-settings.port";
 import { LoginVerificationGate } from "../../services/login-verification.gate";
+import { SecondFactorChallenge } from "../../services/second-factor-challenge";
 import { SessionIssuer } from "../../services/session-issuer";
 import { FakeCredentialCrypto, FakeIdentityTokens, FixedClock, FixedGrants, InMemoryIdentityStore, SequentialIds, TEST_SETTINGS } from "./identity.fakes";
 
@@ -119,6 +120,8 @@ export interface SignInHarness {
 	readonly merchantAccess: ScriptedMerchantAccess;
 	readonly sessions: SessionIssuer;
 	readonly gate: LoginVerificationGate;
+	/** Opens LOGIN challenges with ids `challenge-1`, `challenge-2`, … */
+	readonly secondFactor: SecondFactorChallenge;
 }
 
 export function signInHarness(store: InMemoryIdentityStore, clock: FixedClock, settings: IdentitySettings = TEST_SETTINGS): SignInHarness {
@@ -131,5 +134,6 @@ export function signInHarness(store: InMemoryIdentityStore, clock: FixedClock, s
 	const merchantAccess = new ScriptedMerchantAccess();
 	const sessions = new SessionIssuer(store.uow, grants, merchantAccess, tokens, crypto, ids, new NoSessionLocations(), sessionCache, settings, clock);
 	const gate = new LoginVerificationGate(store.uow, verifications, crypto, settings, clock, sessions);
-	return { crypto, tokens, grants, ids, verifications, sessionCache, merchantAccess, sessions, gate };
+	const secondFactor = new SecondFactorChallenge(store.uow, tokens, new SequentialIds("challenge"));
+	return { crypto, tokens, grants, ids, verifications, sessionCache, merchantAccess, sessions, gate, secondFactor };
 }

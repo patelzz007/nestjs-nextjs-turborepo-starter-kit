@@ -5,7 +5,7 @@ import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 import { UserProfileChanged } from "../../../domain/events/identity.events";
 import { USER_SESSION_CACHE } from "../../ports/identity.tokens";
 import type { UserSessionCachePort } from "../../ports/user-session-cache.port";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * After commit: the cached `/auth/me` + `/auth/permissions` payloads of the user are dropped so the next

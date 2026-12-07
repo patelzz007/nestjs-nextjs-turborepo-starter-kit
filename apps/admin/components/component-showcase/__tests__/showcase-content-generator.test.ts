@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
+import { parseOverview } from "@workspace/tooling/showcase-core";
+
 import { SHOWCASE_CATALOG_ORDER } from "@/components/component-showcase/showcase-catalog";
 
 import {
@@ -11,14 +13,9 @@ import {
 	contentIndexSource,
 	contentModuleSource,
 	DOCS_FILE,
-	faqOf,
-	fencedBlocksOf,
-	listItemsOf,
 	OVERVIEW_FILE,
 	parseDocs,
-	parseOverview,
 	readComponentContent,
-	sectionsOf,
 	SHOWCASE_ALIAS,
 } from "../../../scripts/showcase-content";
 import { EXAMPLES_DIR, readComponentFeatures, type ComponentFeatures, type GeneratedFeature } from "../../../scripts/showcase-features";
@@ -71,52 +68,7 @@ const FEATURE: GeneratedFeature = {
 const COMPONENTS: readonly ComponentFeatures[] = readComponentFeatures(ROOT);
 
 describe("showcase content generator", () => {
-	it("splits Markdown at its ## headings, never inside a code fence, and refuses text before the first one", () => {
-		expect(sectionsOf(OVERVIEW, "x.md").map(({ title }) => title)).toEqual(["When to use", "When not to use", "Notes", "Keyboard keys", "Frequently asked questions"]);
-		expect(() => sectionsOf("stray\n## A\n", "x.md")).toThrow('x.md: text before the first "## " heading');
-	});
-
-	it("reads list sections, joining continuation lines, and refuses anything else in them", () => {
-		expect(listItemsOf({ title: "When to use", lines: ["- one", "  more", "- two"] }, "x.md")).toEqual(["one more", "two"]);
-		expect(() => listItemsOf({ title: "Notes", lines: ["prose"] }, "x.md")).toThrow('"## Notes" holds only "- " list items');
-		expect(() => listItemsOf({ title: "Notes", lines: [""] }, "x.md")).toThrow('"## Notes" is empty');
-	});
-
-	it("reads the FAQ as questions with answers", () => {
-		expect(faqOf({ title: "Frequently asked questions", lines: ["### Why?", "", "Because.", "", "### How?", "Like so."] }, "x.md")).toEqual([
-			{ question: "Why?", answer: "Because." },
-			{ question: "How?", answer: "Like so." },
-		]);
-		expect(() => faqOf({ title: "Frequently asked questions", lines: ["intro"] }, "x.md")).toThrow('must start with a "### " question');
-		expect(() => faqOf({ title: "Frequently asked questions", lines: ["### Why?"] }, "x.md")).toThrow('every FAQ question needs an answer ("Why?")');
-	});
-
-	it("parses an overview into its lists, its body and its FAQ", () => {
-		const overview = parseOverview(OVERVIEW, "kbd/overview.md");
-		expect(overview.whenToUse).toEqual(["Showing a **key**", "A shortcut in a menu, spread over two lines"]);
-		expect(overview.whenNotToUse).toEqual(["A button: use `Button`"]);
-		expect(overview.notes).toEqual(["Pair it with a tooltip"]);
-		expect(overview.body).toContain("## Keyboard keys");
-		expect(overview.body).toContain("## not a heading, it is code");
-		expect(overview.body).not.toContain("When to use");
-		expect(overview.faq).toEqual([{ question: "Can it show a chord?", answer: "Yes, group several keys." }]);
-	});
-
-	it("names the missing piece of an incomplete overview", () => {
-		expect(() => parseOverview("## When to use\n\n- a\n", "kbd/overview.md")).toThrow('kbd/overview.md: missing "## When not to use"');
-		expect(() => parseOverview("## When to use\n\n- a\n\n## When not to use\n\n- b\n\n## Frequently asked questions\n\n### Q\n\nA\n", "kbd/overview.md")).toThrow(
-			"needs at least one overview section",
-		);
-		expect(parseOverview(OVERVIEW.replace("## Notes\n\n- Pair it with a tooltip\n\n", ""), "kbd/overview.md").notes).toEqual([]);
-	});
-
-	it("finds the fenced blocks of one language", () => {
-		const markdown = "```showcase-example\nc-kbd-1\n```\n\n```tsx\nconst a = 1;\n```\n\n````showcase-example\nc-kbd-2\n````\n";
-		expect(fencedBlocksOf(markdown, "showcase-example")).toEqual(["c-kbd-1", "c-kbd-2"]);
-		expect(fencedBlocksOf(markdown, "tsx")).toEqual(["const a = 1;"]);
-	});
-
-	it("checks a docs page's API block and its examples", () => {
+	it("checks a docs page's API block and its examples, each with its page part", () => {
 		const docs = parseDocs("## Usage\n\n```showcase-example\nc-kbd-1\n```\n\n## API Reference\n\n```showcase-api\n```\n", "kbd/docs.md", [FEATURE]);
 		expect(docs.examples).toEqual([{ id: "c-kbd-1", label: "Basic", anchor: "basic", part: null, file: "kbd-1", source: FEATURE.source }]);
 		expect(() => parseDocs("## Usage\n\nNo API.\n", "kbd/docs.md", [FEATURE])).toThrow("needs exactly one ```showcase-api``` block (found 0)");

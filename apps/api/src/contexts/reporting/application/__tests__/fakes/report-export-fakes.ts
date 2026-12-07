@@ -3,18 +3,19 @@ import { Readable } from "node:stream";
 import type { AnalyticsExportFormat, JsonValue } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
+import type { Report, ReportRenderer } from "@kit/reports";
+
 import type { ReportExportAuditPort } from "../../ports/report-export-audit.port";
-import type { AnalyticsReportRenderer, ReportRendererPort } from "../../ports/report-renderer.port";
-import type { AnalyticsReport } from "../../reports/analytics-report";
+import type { ReportRendererPort } from "../../ports/report-renderer.port";
 
 /** Renders a report as its subject line, recording what it rendered. */
 export class TextReportRenderers implements ReportRendererPort {
-	public readonly rendered: { readonly format: AnalyticsExportFormat; readonly report: AnalyticsReport; readonly body: Readable }[] = [];
+	public readonly rendered: { readonly format: AnalyticsExportFormat; readonly report: Report; readonly body: Readable }[] = [];
 
-	public rendererFor(format: AnalyticsExportFormat): AnalyticsReportRenderer {
+	public rendererFor(format: AnalyticsExportFormat): ReportRenderer<AnalyticsExportFormat> {
 		return {
 			format,
-			render: (report: AnalyticsReport): Readable => {
+			render: (report: Report): Readable => {
 				const body = Readable.from([`${format}:${report.subjectKey}`]);
 				this.rendered.push({ format, report, body });
 				return body;

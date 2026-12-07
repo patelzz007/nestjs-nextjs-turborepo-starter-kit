@@ -8,7 +8,7 @@ import { InMemoryObjectStorage, imageRenditionsFor, storedFile } from "../../../
 import { FixedClock } from "../../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { RequestContextService } from "../../../../../platform/infrastructure/context/request-context";
-import { StreamChunkSchema, streamChunkToBuffer } from "../../../../../platform/infrastructure/storage/utils/object-stream.util";
+import { StreamChunkSchema, streamChunkToBuffer } from "@kit/storage";
 import { PrismaService } from "../../../../../prisma/prisma.service";
 import { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
 import { FileDeletion } from "../../../application/commands/delete-file/file-deletion";

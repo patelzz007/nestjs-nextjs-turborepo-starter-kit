@@ -1,9 +1,11 @@
 import type { LocationScopeType, LocationStatus, MembershipRole, PilotCity } from "@prisma/client";
 import { DAY_MS } from "@workspace/shared";
 
-import { deterministicUuid } from "./deterministic-uuid";
-import type { ProductSeedRow } from "./products";
-import { SeededRandom } from "./prng";
+import { ProductFactory, type ProductSeedRow } from "./factories/product.factory";
+import { padIndex } from "./factories/seed-text";
+import { seedFaker } from "./seed-faker";
+import { placesIn, type Place, type SeedState } from "./seed-places";
+import { uuid } from "./seed-uuid";
 
 // ---------------------------------------------------------------------------
 // `enterprise` scenario dataset — a PURE builder (no Prisma access) so the
@@ -15,14 +17,16 @@ import { SeededRandom } from "./prng";
 //     Re-running with another --seed therefore updates the same rows in place
 //     instead of piling up a second tenant.
 //   • Attributes (names, phones, addresses, prices, stock, dates) come from
-//     the seeded PRNG — the same --seed always produces identical values.
+//     @faker-js/faker (the seed's en_MY locale; real Kuala Lumpur and Melaka
+//     postcodes from seed-places.ts) seeded by
+//     --seed — the same --seed always produces identical values.
 //   • Timestamps are offsets from a FIXED epoch, never `Date.now()`.
 // ---------------------------------------------------------------------------
 
 /** Anchor for every generated timestamp: 2026-01-01T00:00:00.000Z. */
 export const ENTERPRISE_SEED_EPOCH_MS = 1_767_225_600_000;
 
-/** Namespace for {@link deterministicUuid} — keeps enterprise ids disjoint from other seeders. */
+/** Namespace for `uuid.uuidFor` — keeps enterprise ids disjoint from other seeders. */
 const ID_NAMESPACE = "enterprise-seed";
 
 export const ENTERPRISE_TENANT_SLUG = "northwind-enterprise";
@@ -53,87 +57,22 @@ const PENDING_LOCATION_EVERY_NTH = 10;
 
 const MAX_MEMBER_TENURE_DAYS = 720;
 const MAX_LOCATION_AGE_DAYS = 900;
-const MAX_PRODUCT_AGE_DAYS = 365;
-const MIN_STREET_NUMBER = 1;
-const MAX_STREET_NUMBER = 250;
-const MALAYSIA_MOBILE_MIN = 100_000_000;
-const MALAYSIA_MOBILE_MAX = 199_999_999;
-const MIN_PRICE_CENTS = 199;
-const MAX_PRICE_CENTS = 49_999;
-const MIN_COMPARE_AT_MARKUP_CENTS = 100;
-const MAX_COMPARE_AT_MARKUP_CENTS = 5_000;
-const MAX_STOCK_QUANTITY = 500;
-const MIN_WEIGHT_GRAMS = 50;
-const MAX_WEIGHT_GRAMS = 5_000;
-const COMPARE_AT_PROBABILITY = 0.25;
-const ACTIVE_PRODUCT_PROBABILITY = 0.92;
-const FEATURED_PRODUCT_PROBABILITY = 0.08;
-const CENTS_PER_UNIT = 100;
-const CENTS_DIGITS = 2;
 const CODE_PAD_WIDTH = 3;
 const MEMBER_PAD_WIDTH = 4;
 const SKU_PAD_WIDTH = 5;
 
 const OWNER_FULL_NAME = "Nadia Rahman";
 
-const FIRST_NAMES: readonly string[] = [
-	"Aisyah",
-	"Arjun",
-	"Chen",
-	"Daniel",
-	"Farah",
-	"Hafiz",
-	"Jia Hui",
-	"Kavitha",
-	"Lim",
-	"Mei Ling",
-	"Muthu",
-	"Nurul",
-	"Priya",
-	"Rizal",
-	"Siti",
-	"Tan",
-	"Wei Jie",
-	"Yusof",
-	"Zara",
-	"Hannah",
-];
-const LAST_NAMES: readonly string[] = [
-	"Abdullah",
-	"Chong",
-	"Das",
-	"Goh",
-	"Hassan",
-	"Ismail",
-	"Krishnan",
-	"Lee",
-	"Menon",
-	"Ng",
-	"Omar",
-	"Ramasamy",
-	"Salleh",
-	"Teo",
-	"Wong",
-	"Yap",
-];
-const STREET_NAMES: readonly string[] = [
-	"Jalan Ampang",
-	"Jalan Tun Razak",
-	"Jalan Sultan Ismail",
-	"Jalan Hang Tuah",
-	"Jalan Merdeka",
-	"Jalan Bunga Raya",
-	"Jalan Tun Perak",
-	"Jalan Melaka Raya",
-];
-const NEIGHBOURHOODS_BY_CITY: Readonly<Record<PilotCity, readonly string[]>> = {
-	KUALA_LUMPUR: ["Bukit Bintang", "Bangsar", "Mont Kiara", "Cheras", "Kepong", "Setapak", "Sentul", "Titiwangsa", "Brickfields", "Damansara"],
-	MELAKA: ["Bukit Katil", "Ayer Keroh", "Klebang", "Bukit Beruang", "Batu Berendam", "Jonker Walk"],
-};
 const CITIES: readonly PilotCity[] = ["KUALA_LUMPUR", "MELAKA"];
-const PRODUCT_BRANDS: readonly string[] = ["Northwind", "Harbour & Co", "Kampung Craft", "Selatan", "Straits Supply", "Tropika"];
-const PRODUCT_ADJECTIVES: readonly string[] = ["Classic", "Organic", "Premium", "Everyday", "Artisan", "Compact", "Deluxe", "Fresh"];
-const PRODUCT_NOUNS: readonly string[] = ["Coffee Beans", "Tea Blend", "Kaya Jar", "Tote Bag", "Water Bottle", "Snack Box", "Gift Card", "Travel Mug", "Spice Kit", "Candle"];
+
+/** The state (as seed-places.ts names it) of each pilot city: its real places come from there. */
+const STATE_OF_CITY: Readonly<Record<PilotCity, SeedState>> = { KUALA_LUMPUR: "Kuala Lumpur", MELAKA: "Melaka" };
+
+/** The real places of each pilot city (GeoNames postcodes, seed-places.ts). */
+const PLACES_OF_CITY: Readonly<Record<PilotCity, readonly Place[]>> = {
+	KUALA_LUMPUR: placesIn(STATE_OF_CITY.KUALA_LUMPUR),
+	MELAKA: placesIn(STATE_OF_CITY.MELAKA),
+};
 
 export interface EnterpriseTenantRow {
 	readonly id: string;
@@ -197,33 +136,11 @@ export class InvalidEnterpriseDatasetError extends Error {
 }
 
 function enterpriseId(key: string): string {
-	return deterministicUuid(ID_NAMESPACE, key);
+	return uuid.uuidFor(ID_NAMESPACE, key);
 }
 
 function epochMinusDays(days: number): bigint {
 	return BigInt(ENTERPRISE_SEED_EPOCH_MS - days * DAY_MS);
-}
-
-function padIndex(value: number, width: number): string {
-	return String(value).padStart(width, "0");
-}
-
-function formatCents(cents: number): string {
-	const units = Math.floor(cents / CENTS_PER_UNIT);
-	const remainder = cents % CENTS_PER_UNIT;
-	return `${String(units)}.${padIndex(remainder, CENTS_DIGITS)}`;
-}
-
-function slugify(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/&/g, "and")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "");
-}
-
-function mobilePhone(random: SeededRandom): string {
-	return `+60${String(random.int(MALAYSIA_MOBILE_MIN, MALAYSIA_MOBILE_MAX))}`;
 }
 
 function assertSizes(sizes: EnterpriseDatasetSizes, categoryIds: readonly string[]): void {
@@ -267,21 +184,22 @@ export function buildEnterpriseLocationId(index: number): string {
 }
 
 function buildLocations(seed: number, count: number): EnterpriseLocationRow[] {
-	const random = SeededRandom.derive(seed, "locations");
+	const faker = seedFaker(seed, "locations");
 	return Array.from({ length: count }, (_, index): EnterpriseLocationRow => {
-		const city = random.pick(CITIES);
-		const neighbourhood = random.pick(NEIGHBOURHOODS_BY_CITY[city]);
+		const city = faker.helpers.arrayElement(CITIES);
+		const place = faker.helpers.arrayElement(PLACES_OF_CITY[city]);
 		const code = `store-${padIndex(index + 1, CODE_PAD_WIDTH)}`;
+		const street = faker.location.street();
 		return {
 			id: buildEnterpriseLocationId(index),
-			name: `Northwind — ${neighbourhood} (${code})`,
+			name: `Northwind — ${street} (${code})`,
 			code,
-			addressText: `${String(random.int(MIN_STREET_NUMBER, MAX_STREET_NUMBER))} ${random.pick(STREET_NAMES)}, ${neighbourhood}`,
+			addressText: `${faker.location.buildingNumber()}, ${street}, ${place.postcode} ${place.city}`,
 			city,
-			contactPhone: mobilePhone(random),
+			contactPhone: faker.phone.number({ style: "international" }),
 			status: locationStatusAt(index),
 			isPrimary: index === 0,
-			createdAt: epochMinusDays(random.int(0, MAX_LOCATION_AGE_DAYS)),
+			createdAt: epochMinusDays(faker.number.int({ min: 0, max: MAX_LOCATION_AGE_DAYS })),
 		};
 	});
 }
@@ -308,54 +226,37 @@ function memberScope(memberIndex: number, role: MembershipRole, locations: reado
 }
 
 function buildMembers(seed: number, count: number, locations: readonly EnterpriseLocationRow[]): EnterpriseMemberRow[] {
-	const random = SeededRandom.derive(seed, "members");
+	const faker = seedFaker(seed, "members");
 	return Array.from({ length: count }, (_, memberIndex): EnterpriseMemberRow => {
 		const role = enterpriseMemberRoleAt(memberIndex);
-		const generatedName = `${random.pick(FIRST_NAMES)} ${random.pick(LAST_NAMES)}`;
+		const generatedName = faker.person.fullName();
 		return {
 			userId: enterpriseId(`user:${String(memberIndex)}`),
 			membershipId: enterpriseId(`membership:${String(memberIndex)}`),
 			email: memberIndex === 0 ? ENTERPRISE_OWNER_EMAIL : `member.${padIndex(memberIndex, MEMBER_PAD_WIDTH)}@${ENTERPRISE_EMAIL_DOMAIN}`,
 			fullName: memberIndex === 0 ? OWNER_FULL_NAME : generatedName,
-			phone: mobilePhone(random),
+			phone: faker.phone.number({ style: "international" }),
 			role,
 			scope: memberScope(memberIndex, role, locations),
-			joinedAt: epochMinusDays(random.int(0, MAX_MEMBER_TENURE_DAYS)),
+			joinedAt: epochMinusDays(faker.number.int({ min: 0, max: MAX_MEMBER_TENURE_DAYS })),
 		};
 	});
 }
 
+/**
+ * The tenant's catalogue: the shared product factory with the enterprise ids (`product:<0-based index>`), `ENT-`
+ * SKUs and the platform's categories, as of the dataset's fixed epoch.
+ *
+ * **Design:** reuses {@link ProductFactory} (DRY); only the catalogue's options differ (OCP).
+ */
 function buildProducts(seed: number, count: number, categoryIds: readonly string[]): ProductSeedRow[] {
-	const random = SeededRandom.derive(seed, "products");
-	const updatedAt = BigInt(ENTERPRISE_SEED_EPOCH_MS);
-	return Array.from({ length: count }, (_, index): ProductSeedRow => {
-		const sku = `ENT-${padIndex(index + 1, SKU_PAD_WIDTH)}`;
-		const brand = random.pick(PRODUCT_BRANDS);
-		const name = `${brand} ${random.pick(PRODUCT_ADJECTIVES)} ${random.pick(PRODUCT_NOUNS)}`;
-		const priceCents = random.int(MIN_PRICE_CENTS, MAX_PRICE_CENTS);
-		const hasCompareAt = random.chance(COMPARE_AT_PROBABILITY);
-		const compareAtCents = priceCents + random.int(MIN_COMPARE_AT_MARKUP_CENTS, MAX_COMPARE_AT_MARKUP_CENTS);
-		return {
-			id: enterpriseId(`product:${String(index)}`),
-			sku,
-			name,
-			slug: `${slugify(name)}-${sku.toLowerCase()}`,
-			shortDescription: `${brand} enterprise catalog item ${sku}.`,
-			description: `${name} — generated enterprise catalog item for load, pagination, and search testing.`,
-			price: formatCents(priceCents),
-			compareAtPrice: hasCompareAt ? formatCents(compareAtCents) : null,
-			stockQuantity: random.int(0, MAX_STOCK_QUANTITY),
-			categoryId: random.pick(categoryIds),
-			brand,
-			weightGrams: random.int(MIN_WEIGHT_GRAMS, MAX_WEIGHT_GRAMS),
-			imageUrl: null,
-			isActive: random.chance(ACTIVE_PRODUCT_PROBABILITY),
-			isFeatured: random.chance(FEATURED_PRODUCT_PROBABILITY),
-			version: 0,
-			createdAt: epochMinusDays(random.int(0, MAX_PRODUCT_AGE_DAYS)),
-			updatedAt,
-		};
+	const factory = new ProductFactory(seedFaker(seed, "products"), ENTERPRISE_SEED_EPOCH_MS, {
+		idOf: (sequence: number): string => enterpriseId(`product:${String(sequence - 1)}`),
+		skuPrefix: "ENT",
+		skuPadWidth: SKU_PAD_WIDTH,
+		categoryIds,
 	});
+	return factory.buildMany(count);
 }
 
 /** Builds the complete enterprise dataset for `seed`. Pure — safe to call in unit tests. */

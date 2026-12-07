@@ -11,8 +11,8 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { Public } from "../../../../platform/presentation/http/security/decorators/public.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
-import { inboundWebhookRequest } from "../../../webhooks/inbound/public-api";
+import { ZodResponse } from "@kit/http";
+import { inboundWebhookRequest } from "@kit/signature";
 import { ReceiveNotionWebhookCommand } from "../../application/commands/receive-notion-webhook/receive-notion-webhook.command";
 
 const NotionWebhookReceivedSchema = z.object({

@@ -9,13 +9,12 @@
  * Table privileges `app_runtime` must NOT hold (append-only and never-deleted tables) are declared in
  * withheld-privileges.ts: they are revoked after the blanket grant below, in the same transaction.
  */
-import { z } from "zod";
-
+import { DatabaseRoleNameSchema, type DatabaseRoleName } from "../../src/platform/infrastructure/database/database-security-names";
 import type { FunctionSignature } from "./generator/security-function";
 import type { ColumnOf, TableName } from "./table-types";
 
-export const DatabaseRoleNameSchema = z.enum(["app_runtime", "app_enumerator", "app_retention", "app_erasure", "analytics_consumer", "app_backup"]);
-export type DatabaseRoleName = z.output<typeof DatabaseRoleNameSchema>;
+// The names are declared beside the boot proof, which checks them on the applied database (src/ cannot import here).
+export { DatabaseRoleNameSchema, type DatabaseRoleName };
 
 /** A table privilege a role may be granted. */
 export type TablePrivilege = "SELECT" | "INSERT" | "UPDATE" | "DELETE";
@@ -106,7 +105,9 @@ export const DATABASE_ROLES: Readonly<Record<DatabaseRoleName, DatabaseRole>> = 
 		purpose: "The application role (API, workers, seed): DML on every table, filtered by RLS policies. Reached only via SET ROLE.",
 		attributes: SET_ROLE_ONLY,
 		memberOfApplyingLogin: true,
-		resetFirst: [],
+		// Reset first, in the same transaction as the grant, so a privilege granted by hand (a TRUNCATE, which row-level
+		// security never filters) does not outlive the next apply; the security doctor found one surviving (B.3).
+		resetFirst: ["tables"],
 		schemaUsage: true,
 		allTables: ALL_TABLE_PRIVILEGES,
 		allSequences: USE_SEQUENCES,

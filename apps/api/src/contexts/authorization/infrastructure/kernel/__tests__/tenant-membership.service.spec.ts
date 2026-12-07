@@ -7,7 +7,7 @@ import type { SystemDatabaseContext } from "../../../../../prisma/tenant-context
 import { TenantMembershipService } from "../tenant-membership.service";
 import { SERVES_EVERY_TENANT, servesOnly } from "../../../../../../e2e/support/served-tenants";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import type { ServedTenantPolicy } from "../../../../../platform/application/tenancy/served-tenant.port";
+import type { ServedTenantPolicy } from "@kit/tenancy";
 
 const mocks = vi.hoisted(() => ({
 	membershipFindFirst: vi.fn(),

@@ -134,9 +134,13 @@ Every signed-in web page (everything under `/dashboard`, and `/hello`) calls\
 renders. Without both session cookies (access + refresh) it redirects to\
 `/auth/login?redirect=<path>`; the login route's proxy refresh restores a refresh-only session and\
 sends the user back, and otherwise the login page returns the member to `<path>` once they sign in.\
-Both the proxy and the login page accept a target only through `isAllowedWebPostLoginRedirect`\
+Both the proxy and the login page accept a target only through `resolveWebPostLoginRedirect`\
 (`apps/web/contexts/identity/lib/routes.ts`: the home page or a signed-in page, never another origin), falling\
-back to `/dashboard`. It runs per page, not in the layout (layouts do not re-render on client\
+back to `/dashboard`. The open-redirect rule itself is written once, in\
+`@workspace/client/lib/navigation/auth-routes` (`resolveSafeRedirect`: one leading `/`, no backslash or control\
+character raw or decoded, no `//host` after dot segments, never the `/auth` section; the result is normalized), and\
+web, admin and merchant each pass only their allow-list; the same module's `AuthRouteClassifier` holds each app's\
+auth / token / signed-in route table (plan item F-03). It runs per page, not in the layout (layouts do not re-render on client\
 navigation), and it backs up the proxy rather than replacing it. A test scans `app/` and fails\
 when a protected page lacks the call.
 

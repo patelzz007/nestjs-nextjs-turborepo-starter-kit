@@ -1,0 +1,53 @@
+{
+	"name": "@kit/pg-backup",
+	"version": "0.0.0",
+	"description": "Full PostgreSQL dumps with a dedicated login: the installed pg_dump when it is new enough, a Docker image otherwise, the connection kept out of process lists.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*"
+	},
+	"peerDependencies": {
+		"pg": "^8.23.1",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"@types/pg": "8.23.1",
+		"pg": "^8.23.1",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

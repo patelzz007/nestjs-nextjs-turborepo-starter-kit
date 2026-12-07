@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { LOCAL_DOWNLOAD_TOKEN_PARAM } from "../../../../../platform/infrastructure/storage/adapters/local/local-object-storage.adapter";
-import { PUBLIC_ASSET_CACHE_CONTROL } from "../../../../../platform/infrastructure/storage/domain/public-delivery.port";
+import { LOCAL_DOWNLOAD_TOKEN_PARAM } from "@kit/storage/local";
+import { PUBLIC_ASSET_CACHE_CONTROL } from "@kit/storage";
 import { LOCAL_DOWNLOAD_TOKEN_QUERY_PARAM, LOCAL_PUBLIC_ASSET_CACHE_CONTROL } from "../../../application/ports/local-storage-transfer.port";
 
 describe("local storage transfer constants", () => {

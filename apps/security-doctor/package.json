@@ -1,0 +1,19 @@
+{
+	"name": "@workspace/security-doctor",
+	"version": "0.0.1",
+	"private": true,
+	"description": "The security doctor (tenant isolation plan B.7a): a Go binary that checks a deployed database enforces tenant isolation as apps/api/prisma/security declares it.",
+	"license": "MIT",
+	"scripts": {
+		"doctor": "go run .",
+		"build": "cross-env CGO_ENABLED=0 go build -trimpath -o dist/security-doctor .",
+		"format": "gofmt -w .",
+		"lint": "test -z \"$(gofmt -l .)\" && golangci-lint run ./...",
+		"typecheck": "go vet ./... && go vet -tags integration ./...",
+		"test": "sh scripts/test.sh unit",
+		"test:integration": "sh scripts/test.sh integration"
+	},
+	"devDependencies": {
+		"cross-env": "^10.1.0"
+	}
+}

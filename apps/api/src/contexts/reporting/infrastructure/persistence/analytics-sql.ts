@@ -4,8 +4,7 @@ import type { AnalyticsInterval } from "@workspace/shared";
 import { z } from "zod";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { ConcurrencyLimiter } from "../../../../platform/application/concurrency-limiter";
-import { DependencyUnavailableError } from "../../../../platform/application/errors/app-error";
+import { ConcurrencyLimiter, DependencyUnavailableError } from "@kit/core";
 import { databasePoolBudget } from "../../../../prisma/prisma-client-setup";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";

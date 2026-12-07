@@ -3,7 +3,7 @@ import { epochMs, SIGNUP_REFERRAL_CODE_TTL_MS } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { PrismaService } from "../../../../prisma/prisma.service";
 import { SignupReferralCodeError } from "../../application/errors/signup-referral.errors";
 import type { ReferralBonusStockPort } from "../../application/ports/referral-credit.port";

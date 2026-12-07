@@ -8,8 +8,7 @@ import { ApiController } from "../../../../platform/presentation/http/versioning
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { AcceptLegalTermsCommand } from "../../application/commands/accept-legal-terms/accept-legal-terms.command";
 import { LegalAcceptanceApplicationService } from "../../application/services/legal-acceptance.application-service";
 

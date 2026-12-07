@@ -10,7 +10,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { CustomerTierSnapshotPort } from "../../../../../platform/application/ports/customer-tier-snapshot.port";
 import type { SystemOperationName } from "../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";

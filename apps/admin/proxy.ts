@@ -165,7 +165,7 @@ async function handleRequest(request: NextRequest, next: () => NextResponse, att
 
 	if (isAuthRoute) {
 		if (isAuthenticated && hasAdminAccess && !isAdminTokenAuthPath(pathname)) {
-			const targetUrl: string = resolveAdminRedirectTarget(request.nextUrl.searchParams.get(LOGIN_REDIRECT_PARAM), CLIENT_ORIGIN);
+			const targetUrl: string = resolveAdminRedirectTarget(request.nextUrl.searchParams.get(LOGIN_REDIRECT_PARAM));
 			return applyRotatedCookies(NextResponse.redirect(new URL(targetUrl, request.url)), rotatedCookies);
 		}
 		if (!isAuthenticated && accessToken !== undefined) {

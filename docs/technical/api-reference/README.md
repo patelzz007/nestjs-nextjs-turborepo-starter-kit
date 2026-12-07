@@ -1,6 +1,6 @@
 ---
 title: "API reference"
-description: "Every endpoint of the API (516 operations), generated from the OpenAPI export with real seed-data samples."
+description: "Every endpoint of the API (529 operations), generated from the OpenAPI export with real seed-data samples."
 order: 1
 author: "Generated from the OpenAPI export"
 category: "API reference"
@@ -15,7 +15,7 @@ tags: ["api", "reference", "generated"]
 
 # API reference
 
-Every endpoint of `apps/api` — 516 operations, 227 with a sample captured from a freshly seeded API (`pnpm db:seed (development scenario)`). Read [API conventions](../api/README.md) first: the response envelope, authentication, the `X-Client-Type` and `X-Mutation-Intent` headers, errors and list queries apply to every endpoint below.
+Every endpoint of `apps/api` — 529 operations, 227 with a sample captured from a freshly seeded API (`pnpm db:seed (development scenario)`). Read [API conventions](../api/README.md) first: the response envelope, authentication, the `X-Client-Type` and `X-Mutation-Intent` headers, errors and list queries apply to every endpoint below.
 
 **Content type.** Every endpoint takes and returns `application/json` unless its *Content type* line names another (a file upload, a download, a live stream). Errors are always `application/json`.
 
@@ -26,14 +26,14 @@ Every endpoint of `apps/api` — 516 operations, 227 with a sample captured from
 
 | Page | Endpoints | Covers |
 | --- | --- | --- |
-| [Auth, sessions and account security](./auth-and-sessions.md) | 58 | Login, signup, email verification, password reset, two-factor authentication, MFA recovery, sessions, impersonation and support access. |
+| [Auth, sessions and account security](./auth-and-sessions.md) | 70 | Login, signup, email verification, password reset, two-factor authentication, MFA recovery, sessions, impersonation and support access. |
 | [Roles, permissions and audit](./access-control.md) | 33 | Platform RBAC administration, authorization decisions, the capability catalog and the HTTP audit log. |
 | [Platform administration (merchants, rewards review, analytics)](./platform-admin.md) | 25 | What platform admins do in the admin panel: invite merchants, review KYB and store requests, approve rewards, read platform sales. |
 | [Merchant tenants (portal API)](./merchant-tenants.md) | 75 | Everything the merchant portal calls under /tenants/{tenantSlug}: onboarding, KYB, stores, team, rewards, POS terminals, API keys, redemptions and analytics. |
 | [Customer rewards and claims](./customer-rewards.md) | 13 | The consumer app's API: browse rewards, share them with friends, accept the legal terms, claim with a one-time code, show the QR code and spending analytics. |
 | [Customer tiers](./customer-tiers.md) | 6 | Bronze, Silver, Gold and Diamond, earned by redemptions: whether tiers are on and the caller's tier, a customer's own progress and history, and the admin's tier rules (changed with a reason), a customer's standing and the tier distribution. |
 | [Point of sale and integrations (machine-to-machine)](./pos.md) | 13 | Terminal pairing, validating a customer's QR / backup code and recording the paid bill, plus the integration API (`/integration/*`: rewards, analytics, redemption history). Authenticated with a merchant API key, which names its own tenant. |
-| [Payments (Billplz, CHIP)](./payments.md) | 8 | A tenant asks for a payment through a configured gateway (an `Idempotency-Key` header makes a retry return the same payment), follows it and refunds it; the gateways' signed callbacks mark it paid. Amounts are in sen. |
+| [Payments (Billplz, CHIP)](./payments.md) | 9 | A tenant asks for a payment through a configured gateway (an `Idempotency-Key` header makes a retry return the same payment), follows it and refunds it; the gateways' signed callbacks mark it paid. Amounts are in sen. |
 | [Webhooks (outgoing and received)](./webhooks.md) | 13 | A business's endpoints for signed event deliveries (create, update, switch on or off, rotate the secret, send a test), the delivery log and redelivery (owner-only, `merchant:manage_webhooks`), and the admin's log of every webhook the platform received. |
 | [Docs publishing](./docs-publishing.md) | 7 | The Notion webhook, what the docs sync reports, and the Operations console's Docs sync page: the setup, the run history, starting a sync and the webhook verification token. |
 | [Privacy: your own data](./privacy.md) | 7 | "Download my data": one ZIP of everything the platform holds about the signed-in person (a manifest and one JSON file per section), audited, once a day, never while impersonating. |
@@ -78,6 +78,9 @@ Every endpoint of `apps/api` — 516 operations, 227 with a sample captured from
 | POST | [`/api/v1/auth/login/passkey/options`](./auth-and-sessions.md#post-apiv1authloginpasskeyoptions) | The navigator.credentials.get() options of a passwordless sign-in (no account is named) |
 | POST | [`/api/v1/auth/logout`](./auth-and-sessions.md#post-apiv1authlogout) | Logout from the current device (idempotent — always clears a browser client's auth cookies; client type mobile presents its refresh token as { refreshToken }) |
 | POST | [`/api/v1/auth/logout-all`](./auth-and-sessions.md#post-apiv1authlogout-all) | Logout from all devices, on every client type (refresh token: the httpOnly cookie for browser client types, { refreshToken } for client type mobile) |
+| POST | [`/api/v1/auth/magic-link`](./auth-and-sessions.md#post-apiv1authmagic-link) | Email a single-use sign-in link and code (the same answer whether or not the account exists) |
+| POST | [`/api/v1/auth/magic-link/redeem`](./auth-and-sessions.md#post-apiv1authmagic-linkredeem) | Sign in with a magic link's token |
+| POST | [`/api/v1/auth/magic-link/redeem-code`](./auth-and-sessions.md#post-apiv1authmagic-linkredeem-code) | Sign in with a magic link's six-digit code (on another device) |
 | GET | [`/api/v1/auth/me`](./auth-and-sessions.md#get-apiv1authme) | Get the currently authenticated user's profile |
 | POST | [`/api/v1/auth/mfa/recovery`](./auth-and-sessions.md#post-apiv1authmfarecovery) | Initiate an admin-reviewed MFA recovery request |
 | GET | [`/api/v1/auth/mfa/recovery/status`](./auth-and-sessions.md#get-apiv1authmfarecoverystatus) | Get the current MFA recovery request status |
@@ -102,6 +105,15 @@ Every endpoint of `apps/api` — 516 operations, 227 with a sample captured from
 | POST | [`/api/v1/auth/signup`](./auth-and-sessions.md#post-apiv1authsignup) | Register a new user account |
 | GET | [`/api/v1/auth/signup-referrals/dashboard`](./auth-and-sessions.md#get-apiv1authsignup-referralsdashboard) | Referrer dashboard: current code and shareability |
 | GET | [`/api/v1/auth/signup-referrals/referees`](./auth-and-sessions.md#get-apiv1authsignup-referralsreferees) | People who registered with the caller's referral code |
+| POST | [`/api/v1/auth/social/complete`](./auth-and-sessions.md#post-apiv1authsocialcomplete) | Complete a social sign-in with what the provider sent back and the kept binding |
+| GET | [`/api/v1/auth/social/identities`](./auth-and-sessions.md#get-apiv1authsocialidentities) | List the provider accounts linked to the caller's account, oldest first |
+| DELETE | [`/api/v1/auth/social/identities/{identityId}`](./auth-and-sessions.md#delete-apiv1authsocialidentitiesidentityid) | Unlink one of the caller's provider accounts (soft delete; 404 for any id that is not one of them) |
+| POST | [`/api/v1/auth/social/link/complete`](./auth-and-sessions.md#post-apiv1authsociallinkcomplete) | Complete linking a provider to the caller's account |
+| POST | [`/api/v1/auth/social/link/start`](./auth-and-sessions.md#post-apiv1authsociallinkstart) | Start linking a provider to the caller's account (403 during impersonation) |
+| GET | [`/api/v1/auth/social/providers`](./auth-and-sessions.md#get-apiv1authsocialproviders) | The sign-in providers this deployment offers, in button order (empty when none is configured) |
+| GET | [`/api/v1/auth/social/return`](./auth-and-sessions.md#get-apiv1authsocialreturn) | The provider's redirect URI: sends the person back to the app that started the sign-in (303) |
+| POST | [`/api/v1/auth/social/return`](./auth-and-sessions.md#post-apiv1authsocialreturn) | The provider's redirect URI for a form post (Apple's `response_mode=form_post`): as GET, 303 to the app |
+| POST | [`/api/v1/auth/social/start`](./auth-and-sessions.md#post-apiv1authsocialstart) | Start a social sign-in: answers the provider's URL and the binding secret the page keeps until it returns |
 | POST | [`/api/v1/auth/stop-impersonation`](./auth-and-sessions.md#post-apiv1authstop-impersonation) | Stop impersonating and restore the original admin session |
 | POST | [`/api/v1/auth/validate-reset-token`](./auth-and-sessions.md#post-apiv1authvalidate-reset-token) | Validate a password reset token without consuming it |
 | POST | [`/api/v1/auth/verify-email`](./auth-and-sessions.md#post-apiv1authverify-email) | Verify email address using a verification token |
@@ -280,10 +292,11 @@ Every endpoint of `apps/api` — 516 operations, 227 with a sample captured from
 | POST | [`/api/v1/payments/callbacks/billplz`](./payments.md#post-apiv1paymentscallbacksbillplz) | Billplz's bill callback (form-encoded, x_signature verified) |
 | POST | [`/api/v1/payments/callbacks/chip`](./payments.md#post-apiv1paymentscallbackschip) | CHIP's purchase callback (JSON, X-Signature verified with the company public key) |
 | POST | [`/api/v1/payments/callbacks/fake`](./payments.md#post-apiv1paymentscallbacksfake) | The fake gateway's callback (development and tests only; refused where it isn't configured) |
+| POST | [`/api/v1/payments/callbacks/hitpay`](./payments.md#post-apiv1paymentscallbackshitpay) | HitPay's payment request webhook (JSON, Hitpay-Signature verified with the webhook endpoint's salt; registered in HitPay's dashboard) |
 | GET | [`/api/v1/tenants/{tenantSlug}/payments`](./payments.md#get-apiv1tenantstenantslugpayments) | The tenant's payments, newest first |
 | POST | [`/api/v1/tenants/{tenantSlug}/payments`](./payments.md#post-apiv1tenantstenantslugpayments) | Ask for a payment: opens a checkout at the gateway (the same Idempotency-Key returns the same payment, never a second one) |
 | GET | [`/api/v1/tenants/{tenantSlug}/payments/{paymentId}`](./payments.md#get-apiv1tenantstenantslugpaymentspaymentid) | One payment |
-| POST | [`/api/v1/tenants/{tenantSlug}/payments/{paymentId}/refund`](./payments.md#post-apiv1tenantstenantslugpaymentspaymentidrefund) | Refund a paid payment in full through its gateway (CHIP; Billplz refunds in its own dashboard) |
+| POST | [`/api/v1/tenants/{tenantSlug}/payments/{paymentId}/refund`](./payments.md#post-apiv1tenantstenantslugpaymentspaymentidrefund) | Refund a paid payment in full through its gateway (CHIP, HitPay; Billplz refunds in its own dashboard) |
 | GET | [`/api/v1/tenants/{tenantSlug}/payments/providers`](./payments.md#get-apiv1tenantstenantslugpaymentsproviders) | The gateways this deployment can take payments through, and whether each refunds through its API |
 | GET | [`/api/v1/admin/webhooks/received`](./webhooks.md#get-apiv1adminwebhooksreceived) | List received webhooks (newest first) |
 | GET | [`/api/v1/admin/webhooks/received/{id}`](./webhooks.md#get-apiv1adminwebhooksreceivedid) | Get one received webhook |

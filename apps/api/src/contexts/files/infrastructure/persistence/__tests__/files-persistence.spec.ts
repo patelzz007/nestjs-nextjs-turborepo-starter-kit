@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { FILE_ID, ORG_ID, storedFile, UPLOADER_ID } from "../../../../../../e2e/support/file-lifecycle-fakes";
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { PrismaReadExecutor } from "../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import { FileReferenceGuardRegistry } from "../../../application/ports/file-reference.port";
 import { StoredFileAggregate } from "../../../domain/aggregates/stored-file.aggregate";

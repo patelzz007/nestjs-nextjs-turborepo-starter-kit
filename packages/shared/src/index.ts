@@ -30,13 +30,13 @@ export {
 	toValueList,
 	type JsonPrimitiveMember,
 	type RuntimeValue,
-} from "./lib/runtime-narrowing";
-export { buildOffsetPaginationMeta, type OffsetPaginationMeta } from "./lib/pagination-meta";
+} from "@kit/core/contracts";
+export { buildOffsetPaginationMeta, type OffsetPaginationMeta } from "@kit/core/contracts";
 export { DEFAULT_FILE_NAME_SEGMENT_MAX_LENGTH, safeFileNameSegment } from "./lib/file-name";
 export { itemAt } from "./lib/list-item";
 export { mapValue, requireMapValue } from "./lib/map-value";
 export { applyStateUpdate } from "./lib/state-update";
-export { LIST_SLOT_INDEX, type ListSlotIndex, type ListSlotKey } from "./lib/named-list-index";
+export { LIST_SLOT_INDEX, type ListSlotIndex, type ListSlotKey } from "@kit/core/contracts";
 export { newRowId, ROW_ID_ENTROPY_BYTES, rowIdFrom, RowIdError } from "./lib/row-id";
 export { maskEmailAddress, maskPhone } from "./lib/mask-contact";
 export { formatMessage, type MessageValue, type MessageValues } from "./lib/i18n/message-format";

@@ -1,5 +1,6 @@
 import { config as baseConfig } from "@workspace/oxlint-config/base";
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
+import { requireDesignDocConfig } from "@kit/config/oxlint/package";
 
-/** packages/tokens: the shared base rules. */
-export default composeConfigs(baseConfig, {});
+/** packages/tokens: the shared base rules and the design-documentation rule (D-03). */
+export default composeConfigs(baseConfig, { overrides: [requireDesignDocConfig] });

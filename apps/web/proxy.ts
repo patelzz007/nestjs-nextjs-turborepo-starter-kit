@@ -10,7 +10,7 @@ import { API_BASE_URL } from "@workspace/client/lib/api/config";
 import { withSecurityHeaders, type SecurityHeadersOptions } from "@workspace/client/lib/security/security-headers";
 import { decodeJwtPayload } from "@workspace/client/lib/contexts/identity/edge/jwt";
 import { getEnrollmentRedirectPath, isEnrollmentAllowedPath, isRestrictedSession } from "@workspace/client/lib/contexts/identity/edge/restricted-session";
-import { isAllowedWebPostLoginRedirect, isWebAuthPath, isWebProtectedPath, isWebTokenAuthPath } from "@/contexts/identity/lib/routes";
+import { isWebAuthPath, isWebProtectedPath, isWebTokenAuthPath, resolveWebPostLoginRedirect } from "@/contexts/identity/lib/routes";
 import { LOGIN_REDIRECT_PARAM, ROUTES } from "@/lib/routes";
 import { clientEnv } from "@/lib/env/env.client";
 import { serverEnv } from "@/lib/env/env.server";
@@ -164,8 +164,7 @@ async function routeRequest(request: NextRequest, next: () => NextResponse): Pro
 	// Login/signup bounce — but token flows (verify email, reset password) must
 	// still run when the user already has a session (common right after signup).
 	if (isAuthRoute && isAuthenticated && !isWebTokenAuthPath(pathname)) {
-		const redirectPath: string | null = request.nextUrl.searchParams.get(LOGIN_REDIRECT_PARAM);
-		const targetPath: string = redirectPath !== null && isAllowedWebPostLoginRedirect(redirectPath) ? redirectPath : DEFAULT_AUTHENTICATED_PATH;
+		const targetPath: string = resolveWebPostLoginRedirect(request.nextUrl.searchParams.get(LOGIN_REDIRECT_PARAM), DEFAULT_AUTHENTICATED_PATH);
 
 		return applyRotatedCookies(NextResponse.redirect(new URL(targetPath, request.url)), rotatedCookies);
 	}

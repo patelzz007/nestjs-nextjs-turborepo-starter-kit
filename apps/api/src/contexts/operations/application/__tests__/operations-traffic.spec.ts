@@ -3,16 +3,15 @@ import { describe, expect, it } from "vitest";
 
 import { localAppCache, ReportingLocalAppCache } from "../../../../../e2e/support/local-app-cache";
 import { RecordingRateLimiter } from "../../../../../e2e/support/recording-rate-limiter";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
-import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition, type CacheMemoryStats } from "../../../../platform/application/ports/app-cache.port";
+import { type Clock, NotFoundError } from "@kit/core";
+import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition, type CacheMemoryStats } from "@kit/cache";
 import type {
 	RateLimitExemptionEntry,
 	RateLimitExemptionListPort,
 	RateLimitRefusalsPort,
 	RecordedRateLimitRefusal,
 } from "../../../../platform/application/ports/rate-limit-insights.port";
-import type { PenaltyRule, RateLimitRequest, RateLimitSubject } from "../../../../platform/application/ports/rate-limiter.port";
+import type { PenaltyRule, RateLimitRequest, RateLimitSubject } from "@kit/rate-limit";
 import type { TenantRateLimitOverridesPort } from "../../../../platform/application/ports/tenant-rate-limit-overrides.port";
 import { RateLimitPolicyRegistry } from "../../../../platform/application/rate-limiting/rate-limit-policy-registry";
 import { OperationsTrafficService, RateLimitSubjectGoneError } from "../services/operations-traffic";

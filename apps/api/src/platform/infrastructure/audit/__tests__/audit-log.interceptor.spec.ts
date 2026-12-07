@@ -13,7 +13,8 @@ import { createAuditTrailDouble } from "../../../../../e2e/support/audit-trail-d
 import { createHttpContext, testRequest } from "../../../../../e2e/support/http-execution-context";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { PrismaService } from "../../../../prisma/prisma.service";
-import { LogService } from "../../logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../logging/logs.module";
 import { RequestContextService } from "../../context/request-context";
 import { HEALTH_PROBE_PATHS } from "../../http/probe-routes";
 import { GlobalExceptionFilter } from "../../../presentation/http/errors/global-exception.filter";
@@ -98,7 +99,7 @@ describe("AuditLogInterceptor + GlobalExceptionFilter (one row per request)", ()
 		app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter());
 		const config = createTestTypedConfig();
 		app.useGlobalInterceptors(new AuditLogInterceptor(app.get(Reflector), auditTrail));
-		app.useGlobalFilters(new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestContext), requestContext, auditTrail, config));
+		app.useGlobalFilters(new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestLogFieldsSource(requestContext)), requestContext, auditTrail, config));
 		app
 			.getHttpAdapter()
 			.getInstance()

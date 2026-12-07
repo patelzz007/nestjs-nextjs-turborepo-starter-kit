@@ -24,8 +24,7 @@ import { GetMerchantActor } from "../../../../platform/presentation/http/securit
 import { SkipAuthThrottle } from "../../../../platform/presentation/http/security/decorators/skip-auth-throttle.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { IssueApiKeyCommand } from "../../application/commands/issue-api-key/issue-api-key.command";
 import { RevokeApiKeyCommand } from "../../application/commands/revoke-api-key/revoke-api-key.command";
 import { ListApiKeysQuery } from "../../application/queries/list-api-keys/list-api-keys.query";

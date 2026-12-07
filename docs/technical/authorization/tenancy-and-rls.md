@@ -113,7 +113,7 @@ Policies compare rows with session settings:
 
 Queries take these settings from the transaction `TenantTransactionService` opens\
 (`src/prisma/tenant-transaction.service.ts`). Checkout of the shared pool\
-(`src/prisma/rls-pool.ts`) only switches the connection to `app_runtime`; it does\
+(`RlsPool`, `packages/database/src/rls/rls-pool.ts`) only switches the connection to `app_runtime`; it does\
 not copy the caller's user, tenant, or bypass onto the session. The settings are\
 transaction-local, so they end when the transaction ends and a pooled connection\
 cannot carry them to the next caller. The active scope still comes from\
@@ -303,7 +303,7 @@ a tenant creates or edits needs no new policy.
 ## 5. Applying RLS safely (`db:apply-security`)
 
 `prisma/security/apply.ts` runs the generated SQL files in `RLS_APPLY_ORDER`\
-(`prisma/security/apply-plan.ts`). Each file:
+(`@kit/rls`'s `buildRlsApplyPlan`, given `RLS_APPLY_LAYOUT` from `prisma/security/apply.ts`). Each file:
 
 1. runs on its own connection inside **one transaction**,
 2. with `SET LOCAL lock_timeout = '10s'`,

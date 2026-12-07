@@ -12,6 +12,9 @@ export { PasskeyDeviceError, passkeyErrorMessage, passkeysSupported } from "./pa
 export { PASSKEYS_COPY } from "./passkeys/labels";
 export { PasskeysSection } from "./passkeys/passkeys-section";
 export { usePasskeySignIn } from "./passkeys/use-passkey-sign-in";
+export { MAGIC_LINK_COPY, useMagicLinkSignIn } from "./auth/use-magic-link-sign-in";
+export { SocialSignInButtons } from "./auth/social-sign-in-buttons";
+export { SOCIAL_SIGN_IN_COPY, SocialCallbackParamsSchema, useSocialSignIn } from "./auth/use-social-sign-in";
 export { SignOutDialog } from "./auth/sign-out-dialog";
 export { useRefreshSession } from "./auth/use-refresh-session";
 export { useSignInStepHandler } from "./auth/use-sign-in-step";

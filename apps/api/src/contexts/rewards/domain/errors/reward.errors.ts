@@ -1,6 +1,10 @@
 import { rewardTypeGivesFreeItem, type CustomerTier, type RewardType } from "@workspace/shared";
 
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
+
+// Design (plan item A-10): fixed-message errors are one line, `class X extends domainError(code, message) {}`
+// (Factory Method; the literal code type is kept). Errors that carry values stay hand-written.
 
 /** Missing, deleted, in another tenant, or outside the caller's stores — all answered alike (no existence oracle). */
 export class RewardNotFoundError extends DomainError {
@@ -45,13 +49,7 @@ export class RewardTransitionNotAllowedError extends DomainError {
 }
 
 /** A rejection must say why: a blank reason is refused. */
-export class RewardRejectionReasonBlankError extends DomainError {
-	public readonly code = "REWARD_REJECTION_REASON_BLANK";
-
-	public constructor() {
-		super("A rejection reason cannot be blank.");
-	}
-}
+export class RewardRejectionReasonBlankError extends domainError("REWARD_REJECTION_REASON_BLANK", "A rejection reason cannot be blank.") {}
 
 export class RewardQuantityBelowReservedError extends DomainError {
 	public readonly code = "REWARD_QUANTITY_BELOW_RESERVED";
@@ -71,13 +69,7 @@ export class RewardQuantityInvalidError extends DomainError {
 }
 
 /** A money amount that is not a whole, non-negative number of minor units (sen). */
-export class InvalidMinorUnitsError extends DomainError {
-	public readonly code = "REWARD_AMOUNT_INVALID";
-
-	public constructor() {
-		super("An amount must be a whole, non-negative number of sen.");
-	}
-}
+export class InvalidMinorUnitsError extends domainError("REWARD_AMOUNT_INVALID", "An amount must be a whole, non-negative number of sen.") {}
 
 /** A reward's stored `rules` JSON does not match `RewardRulesSchema` — an integrity fault, never read as "no rules". */
 export class RewardRulesInvalidError extends DomainError {
@@ -97,39 +89,23 @@ export class RewardImagesInvalidError extends DomainError {
 	}
 }
 
-export class RewardImageNotFoundError extends DomainError {
-	public readonly code = "REWARD_IMAGE_NOT_FOUND";
+/** No reward image with that id in this tenant. */
+export class RewardImageNotFoundError extends domainError("REWARD_IMAGE_NOT_FOUND", "Reward image not found") {}
 
-	public constructor() {
-		super("Reward image not found");
-	}
-}
-
-export class RewardLocationInvalidError extends DomainError {
-	public readonly code = "REWARD_LOCATION_INVALID";
-
-	public constructor() {
-		super("One or more selected stores are invalid for this tenant");
-	}
-}
+/** A selected store that is not one of this tenant's. */
+export class RewardLocationInvalidError extends domainError("REWARD_LOCATION_INVALID", "One or more selected stores are invalid for this tenant") {}
 
 /** A reward was given to someone who is not one of the tenant's customers (or to no one). */
-export class RewardAudienceInvalidError extends DomainError {
-	public readonly code = "REWARD_AUDIENCE_INVALID";
-
-	public constructor() {
-		super("A reward can be given only to this business's customers — choose them from your customer list");
-	}
-}
+export class RewardAudienceInvalidError extends domainError(
+	"REWARD_AUDIENCE_INVALID",
+	"A reward can be given only to this business's customers — choose them from your customer list",
+) {}
 
 /** A reward for chosen customers cannot have referrals: referrals bring in new people. */
-export class RewardAudienceReferralsError extends DomainError {
-	public readonly code = "REWARD_AUDIENCE_REFERRALS";
-
-	public constructor() {
-		super("A reward for chosen customers cannot have referrals — give it to everyone, or turn referrals off");
-	}
-}
+export class RewardAudienceReferralsError extends domainError(
+	"REWARD_AUDIENCE_REFERRALS",
+	"A reward for chosen customers cannot have referrals — give it to everyone, or turn referrals off",
+) {}
 
 /** Why a reward cannot carry a minimum tier above Bronze (ADR 085). */
 export type RewardMinimumTierConflict = "chosen_customers" | "referrals";
@@ -152,13 +128,10 @@ export class RewardMinimumTierInvalidError extends DomainError {
 }
 
 /** Tiers are off for this deployment, so a reward cannot be given a minimum tier above Bronze. */
-export class RewardMinimumTierUnavailableError extends DomainError {
-	public readonly code = "REWARD_MINIMUM_TIER_UNAVAILABLE";
-
-	public constructor() {
-		super("Customer tiers are not available, so a reward is open to every customer");
-	}
-}
+export class RewardMinimumTierUnavailableError extends domainError(
+	"REWARD_MINIMUM_TIER_UNAVAILABLE",
+	"Customer tiers are not available, so a reward is open to every customer",
+) {}
 
 /** The customer is below the reward's minimum tier (ADR 085): they can see it, locked, but not claim it. */
 export class RewardTierLockedError extends DomainError {
@@ -185,39 +158,19 @@ export class RewardFreeItemInvalidError extends DomainError {
 }
 
 /** A store-limited caller named a store it does not manage (or asked for every store). */
-export class RewardLocationForbiddenError extends DomainError {
-	public readonly code = "TENANT_LOCATION_FORBIDDEN";
+export class RewardLocationForbiddenError extends domainError(
+	"TENANT_LOCATION_FORBIDDEN",
+	"You can only offer rewards at the stores you manage — select one or more of your stores",
+) {}
 
-	public constructor() {
-		super("You can only offer rewards at the stores you manage — select one or more of your stores");
-	}
-}
-
-export class RewardExpiredError extends DomainError {
-	public readonly code = "REWARD_EXPIRED";
-
-	public constructor() {
-		super("Reward expired");
-	}
-}
+/** The reward is past its end date. */
+export class RewardExpiredError extends domainError("REWARD_EXPIRED", "Reward expired") {}
 
 /** Nothing left to claim when the claim was checked. */
-export class RewardSoldOutError extends DomainError {
-	public readonly code = "REWARD_OUT_OF_STOCK";
-
-	public constructor() {
-		super("This reward is sold out");
-	}
-}
+export class RewardSoldOutError extends domainError("REWARD_OUT_OF_STOCK", "This reward is sold out") {}
 
 /** The unit was gone by the time the claim tried to reserve it (or the reward stopped being claimable). */
-export class RewardJustSoldOutError extends DomainError {
-	public readonly code = "REWARD_OUT_OF_STOCK";
-
-	public constructor() {
-		super("This reward just sold out");
-	}
-}
+export class RewardJustSoldOutError extends domainError("REWARD_OUT_OF_STOCK", "This reward just sold out") {}
 
 /** A release or redemption with no reserved unit to take it from — the counters drifted from the claims. */
 export class RewardReservationMissingError extends DomainError {
@@ -229,10 +182,4 @@ export class RewardReservationMissingError extends DomainError {
 }
 
 /** An acceptance must name the terms and privacy versions it accepts. */
-export class LegalVersionBlankError extends DomainError {
-	public readonly code = "VALIDATION_ERROR";
-
-	public constructor() {
-		super("Name the terms and privacy versions being accepted.");
-	}
-}
+export class LegalVersionBlankError extends domainError("VALIDATION_ERROR", "Name the terms and privacy versions being accepted.") {}

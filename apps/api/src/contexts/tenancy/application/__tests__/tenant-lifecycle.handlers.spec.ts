@@ -2,8 +2,8 @@ import { epochMs, TenantLifecycleStateSchema, type TenantLifecycleResponse } fro
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { Membership, type MembershipState } from "../../domain/aggregates/membership.aggregate";
 import { SuspensionAppeal } from "../../domain/aggregates/suspension-appeal.aggregate";

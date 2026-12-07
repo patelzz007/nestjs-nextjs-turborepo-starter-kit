@@ -15,7 +15,7 @@ import {
 import { z } from "zod";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { assertValidConfigContent } from "../../domain/policies/flag-rules.policy";
 import type { ExperimentStore } from "../ports/experiment.store";
 import type { FlagAdminStore, RevisionHeads } from "../ports/flag-admin.store";

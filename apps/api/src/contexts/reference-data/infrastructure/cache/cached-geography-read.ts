@@ -41,7 +41,7 @@ import {
 import { z } from "zod";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition, type CacheNamespaceControl } from "../../../../platform/application/ports/app-cache.port";
+import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition, type CacheNamespaceControl } from "@kit/cache";
 import type { GeoChildLevel } from "../../domain/policies/geo-cascade.policy";
 import type { GeoParentKind } from "../../domain/value-objects/geo-entity-kind.value-object";
 import type { GeographyCachePort } from "../../application/ports/geography-cache.port";

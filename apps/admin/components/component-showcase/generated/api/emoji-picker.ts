@@ -612,37 +612,40 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "findEmoji",
 		kind: "function",
 		module: "@workspace/ui/components/emoji-picker",
-		description: "Finds the emoji a value came from, any tone, or a custom emoji's `:shortcode:`.",
+		description:
+			"The emoji a stored value came from (any tone, or a custom emoji's `:shortcode:`), or `undefined`. **How to use:** `findEmoji(data.emojis, value)`. **Where to use:** turning a stored reaction back into its emoji for display. **Design:** pure, generic (returns the caller's own emoji type).",
 		props: [],
 		inherits: [],
-		signature: "(emojis: readonly EmojiPickerEmoji[], value: string | null | undefined) => EmojiPickerEmoji | undefined",
+		signature: "<TEmoji extends SearchableEmoji>(emojis: readonly TEmoji[], value: string | null | undefined) => TEmoji | undefined",
 	},
 	{
 		name: "getEmojiValue",
 		kind: "function",
 		module: "@workspace/ui/components/emoji-picker",
-		description: "The value a pick stores: the toned native emoji, or `:shortcode:` for a custom one.",
+		description:
+			"The value a pick stores: the toned native emoji, or `:shortcode:` for a custom one. **How to use:** `getEmojiValue(emoji, skinTone)`; tone 0 is the default (untoned) glyph, 1–5 the skin tones. **Where to use:** when a picker hands its selection to the caller. **Design:** pure; generic over the emoji type (DIP).",
 		props: [],
 		inherits: [],
-		signature: "(emoji: EmojiPickerEmoji, skinTone?: 0 | 1 | 2 | 3 | 4 | 5) => string",
+		signature: "(emoji: SearchableEmoji, skinTone?: EmojiSkinTone) => string",
 	},
 	{
 		name: "isEmojiValue",
 		kind: "function",
 		module: "@workspace/ui/components/emoji-picker",
-		description: "Whether a stored value is this emoji: any tone, with or without VS16.",
+		description:
+			"Whether a stored value is this emoji: any tone, with or without VS16. **Where to use:** marking the selected cell, finding a stored value's emoji. **Design:** pure (SRP).",
 		props: [],
 		inherits: [],
-		signature: "(emoji: EmojiPickerEmoji, value: string) => boolean",
+		signature: "(emoji: SearchableEmoji, value: string) => boolean",
 	},
 	{
 		name: "searchEmojis",
 		kind: "function",
 		module: "@workspace/ui/components/emoji-picker",
 		description:
-			"Ranks emoji against a query. Every word must match the name, a keyword or a shortcode; colons around a shortcode are ignored, so `:thumbsup:` works. Ties keep the input order.",
+			"Ranks emoji against a query. Every word must match the name, a keyword or a shortcode; colons around a shortcode are ignored, so `:thumbsup:` works; pasting an emoji itself ranks it first. Ties keep the input order. **How to use:** `searchEmojis(data.emojis, query, { limit: 50 })`. **Where to use:** the emoji pickers' search box and shortcode completion, web and native. **Design:** pure and generic over the caller's emoji type (DIP); scoring is a fixed table (OCP — re-weighting is data).",
 		props: [],
 		inherits: [],
-		signature: "(emojis: readonly EmojiPickerEmoji[], query: string, options?: SearchEmojisOptions) => EmojiPickerEmoji[]",
+		signature: "<TEmoji extends SearchableEmoji>(emojis: readonly TEmoji[], query: string, options?: SearchEmojisOptions) => TEmoji[]",
 	},
 ];

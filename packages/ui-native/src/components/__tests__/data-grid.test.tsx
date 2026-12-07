@@ -513,6 +513,14 @@ describe("DataGrid", () => {
 		expect(onFetchMore).toHaveBeenCalledTimes(1);
 	});
 
+	it("draws a virtualised list without a list footer when nothing more can be fetched", async () => {
+		await render(<Harness tableProps={{ virtualized: true, height: 300 }} />);
+		expect(screen.getByText("Ada")).toBeOnTheScreen();
+		await fireEvent(screen.getByTestId("grid-list"), "endReached");
+		expect(screen.queryByText("All records loaded")).toBeNull();
+		expect(screen.queryByText("Loading more…")).toBeNull();
+	});
+
 	it("scrolls the rows under a sticky header, or the header with them", async () => {
 		const { rerender } = await render(<Harness layout={{ headerSticky: true }} tableProps={{ height: 200 }} />);
 		expect(screen.getByText("Ada")).toBeOnTheScreen();

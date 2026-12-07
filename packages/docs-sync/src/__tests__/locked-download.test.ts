@@ -41,15 +41,18 @@ describe("downloadImage", () => {
 		).rejects.toThrow(message);
 	});
 
-	it.each(["127.0.0.1", "10.1.2.3", "172.16.0.9", "192.168.1.1", "169.254.169.254", "::1", "fe80::1", "fc00::1"])("refuses a host resolving to %s (SSRF)", async (address) => {
-		await expect(
-			downloadImage(
-				URL_OK,
-				HOSTS,
-				environment(() => image(), [address]),
-			),
-		).rejects.toThrow("private address");
-	});
+	it.each(["127.0.0.1", "10.1.2.3", "172.16.0.9", "192.168.1.1", "169.254.169.254", "::", "::1", "::ffff:10.0.0.1", "fe80::1", "fc00::1"])(
+		"refuses a host resolving to %s (SSRF)",
+		async (address) => {
+			await expect(
+				downloadImage(
+					URL_OK,
+					HOSTS,
+					environment(() => image(), [address]),
+				),
+			).rejects.toThrow("private address");
+		},
+	);
 
 	it("refuses a host that resolves to nothing", async () => {
 		await expect(

@@ -32,8 +32,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { OpenStatusIncidentCommand, PostStatusIncidentUpdateCommand } from "../../application/commands/status-page/status-page.commands";
 import { STATUS_PAGE, STATUS_PUBLIC_READ_OPERATION, STATUS_READ_OPERATION, STATUS_WRITE_OPERATION } from "../../application/ports/operations.tokens";
 import type { StatusPageService } from "../../application/services/status-page.service";

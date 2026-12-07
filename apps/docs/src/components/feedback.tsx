@@ -9,6 +9,13 @@ const VOTE_EVENT = "docs:feedback-vote";
 const VoteSchema = z.enum(["yes", "no"]);
 type Vote = z.output<typeof VoteSchema>;
 
+/**
+ * This browser's vote for a page, or `null` (none, unreadable, or storage unavailable).
+ *
+ * **How to use:** `readVote(location.pathname)`.
+ * **Where to use:** {@link Feedback}; tests.
+ * **Design:** Zod-parsed storage, so a tampered value reads as no vote.
+ */
 export function readVote(path: string): Vote | null {
 	try {
 		const vote = VoteSchema.safeParse(window.localStorage.getItem(`${FEEDBACK_STORAGE_PREFIX}${path}`));
@@ -18,6 +25,11 @@ export function readVote(path: string): Vote | null {
 	}
 }
 
+/**
+ * Remembers a vote and tells this tab's listeners.
+ *
+ * **Design:** a custom event covers this tab; `storage` covers the others.
+ */
 function writeVote(path: string, vote: Vote): void {
 	try {
 		window.localStorage.setItem(`${FEEDBACK_STORAGE_PREFIX}${path}`, vote);
@@ -27,6 +39,11 @@ function writeVote(path: string, vote: Vote): void {
 	window.dispatchEvent(new Event(VOTE_EVENT));
 }
 
+/**
+ * `useSyncExternalStore`'s subscription to vote changes.
+ *
+ * **Design:** external store pattern; returns its unsubscribe.
+ */
 function subscribe(onChange: () => void): () => void {
 	window.addEventListener("storage", onChange);
 	window.addEventListener(VOTE_EVENT, onChange);
@@ -36,6 +53,11 @@ function subscribe(onChange: () => void): () => void {
 	};
 }
 
+/**
+ * The server snapshot: no vote (storage is browser-only), so hydration matches.
+ *
+ * **Design:** SSR-safe external store.
+ */
 function noVoteOnTheServer(): Vote | null {
 	return null;
 }
@@ -45,7 +67,13 @@ export interface FeedbackProps {
 	readonly path: string;
 }
 
-/** "Was this page helpful?" — remembered per page in this browser only; nothing is sent anywhere. */
+/**
+ * "Was this page helpful?" — remembered per page in this browser only; nothing is sent anywhere.
+ *
+ * **How to use:** `<Feedback path={page.href} />`.
+ * **Where to use:** the end of an article.
+ * **Design:** privacy by default (no network); state in an external store.
+ */
 export function Feedback({ path }: FeedbackProps): ReactElement {
 	const getVote = useCallback((): Vote | null => readVote(path), [path]);
 	const vote = useSyncExternalStore(subscribe, getVote, noVoteOnTheServer);

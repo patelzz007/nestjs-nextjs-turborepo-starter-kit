@@ -1,8 +1,7 @@
 import { DAY_MS, epochMs, type EpochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
-import { ConflictError } from "../../../../platform/application/errors/app-error";
+import { TransactionalEventCollector, ConflictError } from "@kit/core";
 import { RewardReferral } from "../../domain/aggregates/reward-referral.aggregate";
 import { ReferrerCredited, SignupReferralSucceeded } from "../../domain/events/referral.events";
 import type { RewardReferralRepository, SignupReferralSuccessRepository } from "../../domain/repositories/referral.repositories";

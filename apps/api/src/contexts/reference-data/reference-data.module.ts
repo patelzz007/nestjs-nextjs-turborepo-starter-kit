@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import { APP_CACHE, type AppCache } from "../../platform/application/ports/app-cache.port";
+import { APP_CACHE, type AppCache } from "@kit/cache";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
 import { AuditTrailService } from "../../platform/infrastructure/audit/audit-trail.service";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";

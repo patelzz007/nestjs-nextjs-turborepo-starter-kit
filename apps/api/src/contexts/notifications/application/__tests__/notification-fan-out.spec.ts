@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { RecordingRateLimiter } from "../../../../../e2e/support/recording-rate-limiter";
 import { PHONE_CODE_NOTIFICATION } from "../../domain/catalog/types/security.types";
 import { BROADCAST_MESSAGE_NOTIFICATION } from "../../domain/catalog/types/platform.types";
-import { destinationHash } from "../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import type { StoredPreference } from "../../domain/policies/notification-rules";
 import type { BaseEmailProps, BaseEmailTemplate, EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
 import type { EmailRequestTransactionalPort } from "../ports/email-request.port";
@@ -433,7 +433,7 @@ describe("NotificationFanOut: preferences and fallbacks", () => {
 
 describe("NotificationFanOut: destinations", () => {
 	it("suppresses an email to an address that bounced or complained", async () => {
-		const { destinationHash } = await import("../../domain/policies/mask-destination");
+		const { destinationHash } = await import("@kit/notifications");
 		store.suppressions.add(`EMAIL|${destinationHash(PROFILE.email)}`);
 		const id = notify("notifications.test", TEST_PAYLOAD);
 
@@ -564,7 +564,7 @@ describe("NotificationFanOut: to a bare phone number or address", () => {
 	});
 
 	it("suppresses a code to a number that opted out", async () => {
-		const { destinationHash } = await import("../../domain/policies/mask-destination");
+		const { destinationHash } = await import("@kit/notifications");
 		store.suppressions.add(`SMS|${destinationHash(PHONE)}`);
 		const id = notify("security.phone-code", { code: "482913" }, { recipientUserId: null, contactAddress: PHONE, category: "SECURITY" });
 

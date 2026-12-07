@@ -5,6 +5,7 @@ import {
 	AccountLockedEmailTemplate,
 	AdminAlertEmailTemplate,
 	LoginVerificationEmailTemplate,
+	MagicLinkEmailTemplate,
 	PasswordChangedEmailTemplate,
 	PasswordResetEmailTemplate,
 	PasskeyAddedEmailTemplate,
@@ -14,7 +15,7 @@ import {
 	VerificationEmailTemplate,
 	type EmailRequestTransactionalPort,
 } from "../../../notifications/public-api";
-import type { IdentityEmailPort } from "../../application/ports/identity-email.port";
+import type { IdentityEmailPort, MagicLinkEmailSecrets } from "../../application/ports/identity-email.port";
 import { LOGIN_VERIFICATION_TTL_MINUTES } from "../../application/services/login-verification.gate";
 
 /**
@@ -39,6 +40,11 @@ export class IdentityEmailAdapter implements IdentityEmailPort {
 	public async sendVerificationEmail(email: string, verificationToken: string, clientType: string | undefined): Promise<void> {
 		const appUrl: string = this.config.resolveClientAppUrl(clientType);
 		await this.requests.request(new VerificationEmailTemplate({ to: email, verificationToken, expiresInHours: EMAIL_VERIFICATION_LINK_TTL_HOURS, appUrl }));
+	}
+
+	public async sendMagicLinkEmail(email: string, link: MagicLinkEmailSecrets, clientType: string | undefined): Promise<void> {
+		const appUrl: string = this.config.resolveClientAppUrl(clientType);
+		await this.requests.request(new MagicLinkEmailTemplate({ to: email, token: link.token, code: link.code, expiresInMinutes: link.expiresInMinutes, appUrl }));
 	}
 
 	public async sendPasswordResetEmail(email: string, resetToken: string, clientType: string | undefined): Promise<void> {

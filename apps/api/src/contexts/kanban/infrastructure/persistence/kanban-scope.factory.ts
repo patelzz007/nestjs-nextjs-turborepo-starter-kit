@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import { createFilesTransactionalPorts } from "../../../files/public-api";
 import type { KanbanScope } from "../../application/kanban-scope";
 import { PrismaKanbanActivityRepository, PrismaKanbanPeopleRepository } from "./prisma-kanban-activity.repository";

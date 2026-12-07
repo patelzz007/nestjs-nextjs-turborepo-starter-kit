@@ -4,7 +4,7 @@ import type { AuthorizationEvaluationStep } from "@workspace/shared";
 import { parsePrismaNullableJson } from "../../src/platform/infrastructure/utils/prisma-json";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { KERNEL_SEED_IDS } from "./authorization-kernel-rows";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 import { REWARD_SEED_IDS } from "./rewards";
@@ -32,7 +32,7 @@ const ONE_MINUTE_MS = 60_000;
  * A JSON-engine policy id as an old decision recorded it: the engine and its table were removed (ADR 067
  * Phase 4), but a decision's audit row keeps the ids it cited.
  */
-const RETIRED_POLICY_ID = deterministicUuid("kernel-seed-policy", "beruang-payment-cap-v2");
+const RETIRED_POLICY_ID = uuid.uuidFor("kernel-seed-policy", "beruang-payment-cap-v2");
 /** RFC 5737 documentation address of the Bukit Beruang till. */
 const CLIENT_IP = "192.0.2.58";
 const CLIENT_USER_AGENT = "Starter-POS/2.4.1 (Android 14; Sunmi V2 Pro)";
@@ -40,7 +40,7 @@ const CLIENT_USER_AGENT = "Starter-POS/2.4.1 (Android 14; Sunmi V2 Pro)";
 const DENY_DURATION_MS = 3;
 const ALLOW_DURATION_MS = 5;
 
-const id = (key: string): string => deterministicUuid(NAMESPACE, key);
+const id = (key: string): string => uuid.uuidFor(NAMESPACE, key);
 const requestId = (key: string): string => `seed-${id(`request:${key}`)}`;
 
 interface KernelDecisionRow {

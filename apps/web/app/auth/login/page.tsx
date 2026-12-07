@@ -3,7 +3,7 @@ import { isStringPrimitive } from "@workspace/shared";
 import * as React from "react";
 
 import { loadWebDemoAccounts } from "@/contexts/identity/lib/demo-accounts";
-import { isAllowedWebPostLoginRedirect } from "@/contexts/identity/lib/routes";
+import { resolveWebPostLoginRedirect } from "@/contexts/identity/lib/routes";
 import { LOGIN_REDIRECT_PARAM, ROUTES } from "@/lib/routes";
 
 import { WebLoginAuthLayout } from "../../../contexts/identity/components/login-auth-layout";
@@ -18,7 +18,7 @@ export interface WebLoginPageProps {
  * the browse page.
  */
 function resolveRedirectPath(redirect: string | string[] | undefined): string {
-	return isStringPrimitive(redirect) && isAllowedWebPostLoginRedirect(redirect) ? redirect : ROUTES.dashboard.browse;
+	return resolveWebPostLoginRedirect(isStringPrimitive(redirect) ? redirect : undefined, ROUTES.dashboard.browse);
 }
 
 /**

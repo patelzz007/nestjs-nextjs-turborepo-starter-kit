@@ -8,7 +8,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { WEBHOOK_DELIVERY_ERROR_MAX_LENGTH } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { GuardedHttpClient, type OutboundPostResult } from "../../../../../platform/infrastructure/http/outbound/guarded-http-client";
+import { GuardedHttpClient, type OutboundPostResult } from "@kit/outbound-guard";
 import type { WebhookSendOutcome, WebhookSendRequest, WebhookSenderPort } from "../../application/ports/webhook-sender.port";
 
 /** How long an endpoint has to answer: receivers should acknowledge first and work later. */

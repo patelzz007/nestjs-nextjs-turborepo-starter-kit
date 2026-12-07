@@ -3,7 +3,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueMessage, FILE_CATEGORY_POLICIES, type FileCategoryPolicy } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { FilesScope } from "../../files-scope";
 import { FILES_UNIT_OF_WORK, STORAGE_CLEANUP_ACTOR, STORED_FILE_READS } from "../../ports/files.tokens";

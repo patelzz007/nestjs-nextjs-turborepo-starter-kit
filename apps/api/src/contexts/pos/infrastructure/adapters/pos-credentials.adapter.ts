@@ -1,9 +1,9 @@
+import { issueApiKey } from "@kit/api-key";
 import { Inject, Injectable } from "@nestjs/common";
 import { PosPairingCodeSchema, PosTerminalIdSchema, type PosPairingCode } from "@workspace/shared";
 
 import { opensslRandBase64OneLine } from "../../../../platform/infrastructure/crypto/openssl-rand-base64";
 import { RewardCodeHasher } from "../../../../platform/infrastructure/crypto/reward-code-hasher";
-import { sha256Hex } from "../../../../platform/infrastructure/crypto/sha256";
 import { unambiguousCode } from "../../../../platform/infrastructure/crypto/unambiguous-code";
 import type { IssuedApiKeySecret, IssuedPairingSecret, PosCredentialsPort } from "../../application/ports/pos-credentials.port";
 import { API_KEY_PLAINTEXT_PREFIX, API_KEY_PREFIX_LENGTH } from "../../domain/value-objects/api-key-format.value-object";
@@ -35,7 +35,6 @@ export class PosCredentialsAdapter implements PosCredentialsPort {
 	}
 
 	public newApiKey(): IssuedApiKeySecret {
-		const plaintext = `${API_KEY_PLAINTEXT_PREFIX}${opensslRandBase64OneLine()}`;
-		return { plaintext, hash: sha256Hex(plaintext), prefix: plaintext.slice(0, API_KEY_PREFIX_LENGTH) };
+		return issueApiKey({ plaintextPrefix: API_KEY_PLAINTEXT_PREFIX, displayPrefixLength: API_KEY_PREFIX_LENGTH, secret: (): string => opensslRandBase64OneLine() });
 	}
 }

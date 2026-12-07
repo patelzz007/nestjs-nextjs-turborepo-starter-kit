@@ -29,7 +29,12 @@
  * `/// @extends BaseModel`; a model name is declared once; a managed block is closed.
  *
  * `pnpm db:schema` rewrites the file; `--check` fails when it is not already what the engine would write.
+ *
+ * Before the base model, `pnpm db:schema` merges each public package's model fragment into its fenced region
+ * ({@link applyFragments}, packages plan R4).
  */
+
+import { z } from "zod";
 
 /** The base model every model extends. */
 export const BASE_MODEL = "BaseModel";
@@ -123,6 +128,87 @@ function docsAbove(lines: readonly string[], index: number): readonly string[] {
 		start -= 1;
 	}
 	return lines.slice(start, index);
+}
+
+// ── Package fragments (packages plan R4) ──────────────────────────────────────────────────────────────────────
+//
+// A public package that owns tables ships them as `prisma/<package>.prisma` (its `./prisma` export). The app keeps
+// ONE schema.prisma (one generated client, one migration history, ADR 078): it names each package it includes with
+//
+//   // @fragment @kit/webhook
+//
+// and `pnpm db:schema` writes the package's models and enums right below, fenced by {@link fragmentStart} and
+// {@link fragmentEnd}, replacing whatever the fence held. The base model then reaches the fragment's models like any
+// other. A hand edit inside the fence is overwritten by the next run, and `db:schema --check` fails on it (drift).
+
+/** The directive naming a package whose fragment the schema includes. */
+const FRAGMENT_DIRECTIVE = /^\s*\/\/\s*@fragment\s+(?<name>\S+)\s*$/;
+/** A block a fragment may not declare: the app owns the generator and the datasource. */
+const APP_ONLY_BLOCK = /^\s*(?:generator|datasource)\s+\w+\s*\{/;
+/** Any fence line (to find a fence left without its directive). */
+const FRAGMENT_FENCE = /^\s*\/\/ ── (?:end )?fragment /;
+const FragmentNameSchema = z.object({ name: z.string() });
+
+/** The line that opens a package's fragment. */
+export function fragmentStart(name: string): string {
+	return `// ── fragment ${name}: managed by \`pnpm db:schema\` from the package's prisma/ file, do not edit ──`;
+}
+
+/** The line that closes a package's fragment. */
+export function fragmentEnd(name: string): string {
+	return `// ── end fragment ${name} ──`;
+}
+
+/** Reads a package's fragment text by package name. */
+export type FragmentReader = (packageName: string) => string;
+
+/** The fragment's lines, checked: models, enums and comments only, no fences of its own. */
+function fragmentLines(name: string, text: string): string[] {
+	const lines = text.replace(/\n+$/, "").split("\n");
+	const appOnly = lines.find((line: string): boolean => APP_ONLY_BLOCK.test(line));
+	if (appOnly !== undefined) {
+		throw new SchemaEngineError(`fragment ${name} may not declare \`${appOnly.trim()}\`: the app's schema owns the generator and datasource`);
+	}
+	if (lines.some((line: string): boolean => FRAGMENT_DIRECTIVE.test(line) || FRAGMENT_FENCE.test(line))) {
+		throw new SchemaEngineError(`fragment ${name} may not include another fragment`);
+	}
+	return lines;
+}
+
+/** The schema with every `// @fragment <package>` region rewritten from the package's fragment. */
+export function applyFragments(schema: string, readFragment: FragmentReader): string {
+	const lines = schema.split("\n");
+	const output: string[] = [];
+	const included = new Set<string>();
+	let index = 0;
+	while (index < lines.length) {
+		const line = lines.at(index) ?? "";
+		const directive = FRAGMENT_DIRECTIVE.exec(line);
+		if (directive === null) {
+			if (FRAGMENT_FENCE.test(line)) {
+				throw new SchemaEngineError(`\`${line.trim()}\` has no \`// @fragment\` directive right above it`);
+			}
+			output.push(line);
+			index += 1;
+			continue;
+		}
+		const { name } = FragmentNameSchema.parse(directive.groups);
+		if (included.has(name)) {
+			throw new SchemaEngineError(`fragment ${name} is included twice`);
+		}
+		included.add(name);
+		let next = index + 1;
+		if ((lines.at(next) ?? "").trim() === fragmentStart(name)) {
+			const end = lines.findIndex((candidate: string, at: number): boolean => at > next && candidate.trim() === fragmentEnd(name));
+			if (end === -1) {
+				throw new SchemaEngineError(`fragment ${name} is never closed with \`${fragmentEnd(name)}\``);
+			}
+			next = end + 1;
+		}
+		output.push(line, fragmentStart(name), ...fragmentLines(name, readFragment(name)), fragmentEnd(name));
+		index = next;
+	}
+	return output.join("\n");
 }
 
 /** The schema with every model's managed block rewritten from the base model. */

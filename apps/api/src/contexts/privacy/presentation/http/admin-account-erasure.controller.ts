@@ -26,8 +26,7 @@ import { PlatformOperation } from "../../../../platform/presentation/http/securi
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { ACCOUNT_ERASURE_SERVICE } from "../../application/ports/account-erasure.store";
 import type { AccountErasureService } from "../../application/services/account-erasure.service";
 

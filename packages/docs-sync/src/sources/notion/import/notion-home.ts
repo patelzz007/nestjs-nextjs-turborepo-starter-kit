@@ -47,11 +47,20 @@ interface TextPart {
 	readonly annotations: readonly Annotation[];
 }
 
-/** A run of text, plain or styled. */
+/**
+ * A run of text, plain or styled.
+ *
+ * **Design:** a terse builder so the page's copy reads as copy.
+ */
 function t(text: string, ...annotations: readonly Annotation[]): TextPart {
 	return { text, annotations };
 }
 
+/**
+ * Text parts as Notion rich text, annotations only where set.
+ *
+ * **Design:** pure mapping to the API shape.
+ */
 function richText(parts: readonly TextPart[]): object[] {
 	return parts.map(({ text, annotations }): object => ({
 		type: "text",
@@ -60,14 +69,29 @@ function richText(parts: readonly TextPart[]): object[] {
 	}));
 }
 
+/**
+ * A Notion text block of `type` (paragraph, heading, callout, toggle…), with any extra fields.
+ *
+ * **Design:** one factory for every text block type.
+ */
 function textBlock(type: string, parts: readonly TextPart[], extra: object = {}): object {
 	return { object: "block", type, [type]: { rich_text: richText(parts), ...extra } };
 }
 
+/**
+ * A Notion block linking to a database.
+ *
+ * **Design:** small block factory.
+ */
 function linkToDatabase(databaseId: string): object {
 	return { object: "block", type: "link_to_page", link_to_page: { type: "database_id", database_id: databaseId } };
 }
 
+/**
+ * A Notion column holding blocks.
+ *
+ * **Design:** small block factory.
+ */
 function column(children: readonly object[]): object {
 	return { object: "block", type: "column", column: { children: [...children] } };
 }
@@ -93,7 +117,13 @@ const WRITER_RULES: readonly (readonly TextPart[])[] = [
 	[t("Status "), t("Archived", "bold"), t(" takes a page off the site and keeps it here. Status has no effect on a folder.")],
 ];
 
-/** The tree of Docs Published, opened folder by folder. */
+/**
+ * The tree of Docs Published, opened folder by folder.
+ *
+ * **How to use:** `writer.createDatabaseView(databaseId, folderTreeView(dataSourceId, parentPropertyId))`.
+ * **Where to use:** the home layout.
+ * **Design:** pure view spec; Notion's sub-items show the Parent relation as a tree.
+ */
 export function folderTreeView(dataSourceId: string, parentPropertyId: string): ViewSpec {
 	return {
 		dataSourceId,
@@ -104,7 +134,13 @@ export function folderTreeView(dataSourceId: string, parentPropertyId: string): 
 	};
 }
 
-/** The home page's content, top to bottom, above the databases. */
+/**
+ * The home page's content, top to bottom, above the databases, with the linked views and the block each follows.
+ *
+ * **How to use:** `homePage(databases, parentPropertyId)`.
+ * **Where to use:** {@link applyHomeLayout}; tests.
+ * **Design:** pure: the layout is data, so it is tested without Notion.
+ */
 export function homePage(databases: HomeDatabases, parentPropertyId: string): HomePage {
 	const draftLinks = [databases.docsDrafts, databases.blogDrafts].flatMap((id): object[] => (id === null ? [] : [linkToDatabase(id)]));
 	const blocks: object[] = [];
@@ -181,8 +217,21 @@ export function homePage(databases: HomeDatabases, parentPropertyId: string): Ho
 	};
 }
 
-/** The page already holds something besides its databases, and replacing it was not asked for. */
+/**
+ * The page already holds something besides its databases, and replacing it was not asked for.
+ *
+ * **How to use:** thrown by {@link applyHomeLayout}; rerun with `--replace`.
+ * **Where to use:** the import CLI.
+ * **Design:** fail safe — a writer's content is never trashed without asking.
+ */
 export class HomePageNotEmptyError extends Error {
+	/**
+	 * @param count how many blocks would be moved to the trash
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message says how to proceed and that it is restorable.
+	 */
 	public constructor(count: number) {
 		super(`The page already has ${String(count)} block(s) besides its databases. Run with --replace to lay it out again: they go to Notion's trash (restorable for 30 days).`);
 		this.name = "HomePageNotEmptyError";
@@ -197,7 +246,11 @@ export interface HomeLayoutOptions {
 	readonly repository: Pick<ImportRepository, "readBytes">;
 }
 
-/** The page's own databases (not linked views of them) by title, its blank lines, and everything else on it. */
+/**
+ * The page's own databases (not linked views of them) by title, its blank lines, and everything else on it.
+ *
+ * **Design:** classification kept apart from the layout steps (SRP).
+ */
 async function sortChildren(
 	writer: NotionWriter,
 	children: readonly PageChild[],
@@ -222,6 +275,10 @@ async function sortChildren(
 /**
  * Lays out the page the Published databases sit on. The first time, Docs Published also gets the folder tree as a
  * view of its own. Answers the page's id.
+ *
+ * **How to use:** `await applyHomeLayout(writer, { docs, blog }, { replace: false, say, repository })`.
+ * **Where to use:** the import's `setup` and `layout` subcommands.
+ * **Design:** a script over the injected writer; refuses to replace content unless asked.
  */
 export async function applyHomeLayout(writer: NotionWriter, published: { readonly docs: string; readonly blog: string }, options: HomeLayoutOptions): Promise<string> {
 	const docs = await writer.databaseOf(published.docs);

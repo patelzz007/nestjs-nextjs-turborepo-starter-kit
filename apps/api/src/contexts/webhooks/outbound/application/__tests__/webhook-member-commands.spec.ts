@@ -8,7 +8,7 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import {
 	WebhookDeliveryInProgressError,
 	WebhookDeliveryNotFoundError,

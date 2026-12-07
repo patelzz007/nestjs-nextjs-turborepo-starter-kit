@@ -1,4 +1,4 @@
-import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "../../../../platform/application/ports/app-cache.port";
+import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "@kit/cache";
 import type { CatalogVersionSignal, FlagCatalogLoader, FlagCatalogSource } from "../../application/ports/flag-catalog.port";
 import { CatalogIndex } from "../../domain/catalog/catalog-index";
 import { FlagCatalogSchema, type FlagCatalog } from "../../domain/catalog/flag-catalog";

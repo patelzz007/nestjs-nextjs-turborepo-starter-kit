@@ -12,6 +12,7 @@ import type {
 	MfaConfig,
 	MobileConfig,
 	PasskeysConfig,
+	SocialSignInConfig,
 	GithubConfig,
 	SessionsConfig,
 	ObservabilityConfig,
@@ -25,7 +26,7 @@ import type {
 	DocsPublishingConfig,
 	InboundWebhooksConfig,
 } from "./api-config.schema";
-import { RedisNamespace } from "../platform/infrastructure/redis/redis-namespace";
+import { RedisNamespace } from "@kit/core";
 
 /** Client apps an auth flow can originate from (`X-Client-Type`). */
 const ADMIN_CLIENT_TYPE = "admin";
@@ -75,6 +76,11 @@ export class TypedConfigService {
 	/** The passkey relying party and the native apps sharing its passkeys (ADR 080). */
 	public get passkeys(): PasskeysConfig {
 		return this.config.passkeys;
+	}
+
+	/** The configured sign-in providers and the app schemes a phone sign-in may return to (@kit/social-sign-in). */
+	public get socialSignIn(): SocialSignInConfig {
+		return this.config.socialSignIn;
 	}
 
 	public get mobile(): MobileConfig {

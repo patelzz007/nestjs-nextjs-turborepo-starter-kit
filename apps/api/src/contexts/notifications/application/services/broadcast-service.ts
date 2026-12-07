@@ -38,8 +38,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { AuthorizationError, ConflictError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { type Clock, AuthorizationError, ConflictError, NotFoundError, ValidationError } from "@kit/core";
 import type { MerchantAccessPort } from "../../../../platform/application/ports/authorization.port";
 import type { TenantRateLimitOverridesPort } from "../../../../platform/application/ports/tenant-rate-limit-overrides.port";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";

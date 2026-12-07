@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -134,9 +135,9 @@ describe("Outgoing webhooks (e2e)", () => {
 		receiver = new TestReceiver();
 		receiverUrl = await receiver.start();
 		app = await createE2eApp();
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
-		otherOwner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
+		otherOwner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
 	});
 
 	afterEach(() => {

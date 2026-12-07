@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import {
 	AccessRequestPendingError,

@@ -1,6 +1,9 @@
+import { randomInt } from "node:crypto";
+
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { z } from "zod";
 
-import { MAX_RANDOM_SEED } from "./prng";
+import { MAX_RANDOM_SEED } from "./seed-faker";
 
 // ---------------------------------------------------------------------------
 // `pnpm db:seed` command-line contract.
@@ -20,13 +23,36 @@ export type SeedScenario = z.infer<typeof SeedScenarioSchema>;
 
 export const DEFAULT_SEED_SCENARIO: SeedScenario = "development";
 
-/** Default PRNG seed when `--seed` is omitted (any fixed value keeps runs reproducible). */
+/**
+ * The seed the generators start from until a run sets its own (`useSeedRandom`), and the fixed value specs replay.
+ * A real run never uses it implicitly any more: without `--seed` / `FAKER_SEED` it draws one (plan item P-10).
+ */
 export const DEFAULT_RANDOM_SEED = 1;
+
+/**
+ * Where a run's seed comes from when neither `--seed` nor `FAKER_SEED` names one.
+ *
+ * **Design:** Strategy (DIP) — the CLI injects {@link drawRandomSeed}; specs inject a fixed draw, so parsing stays pure.
+ */
+export type SeedDraw = () => number;
+
+/**
+ * Draws a fresh seed in `0…MAX_RANDOM_SEED` from the OS CSPRNG (plan item P-10, owner decision D9 / Q-7).
+ *
+ * **What it does:** returns a uniformly random integer the faker PRNG accepts, so every reseed writes new generated
+ * data; the seed CLI prints it, so the run can be replayed with `--seed N` or `FAKER_SEED=N`.
+ * **How to use:** `parseSeedArguments(argv, env, drawRandomSeed)` — the default third argument already is this.
+ * **Where to use:** the seed CLI only; never inside a seed module (they read the run's seed through `useSeedRandom`).
+ * **Design:** SRP — one job (draw a seed); it is the production {@link SeedDraw} strategy.
+ */
+export function drawRandomSeed(): number {
+	return randomInt(MAX_RANDOM_SEED + 1);
+}
 
 /** Human-readable summary of each scenario — rendered by `--help` and the docs. */
 export const SEED_SCENARIO_DESCRIPTIONS: Readonly<Record<SeedScenario, string>> = {
 	empty: "Reference data only: permissions, roles, role grants, capability catalog, ABAC demo condition. No users or tenants.",
-	minimal: "Reference data + ONE verified super admin (superadmin@example.com), nothing else: what a new product starts from.",
+	minimal: `Reference data + ONE verified super admin (${PLATFORM_ACCOUNTS.superAdmin.email}), nothing else: what a new product starts from.`,
 	development: "Reference data + the full demo dataset (test accounts, tenants, rewards, stores, products, geo). Default.",
 	enterprise: "Reference data + test accounts + one large deterministic tenant (many locations/stores/members/products). Honors --seed.",
 };
@@ -54,7 +80,7 @@ const SeedValueSchema = z
 const RawSeedArgumentsSchema = z
 	.object({
 		scenario: SeedScenarioSchema.default(DEFAULT_SEED_SCENARIO),
-		seed: SeedValueSchema.default(DEFAULT_RANDOM_SEED),
+		seed: SeedValueSchema,
 		allowDestructive: z.boolean().default(false),
 	})
 	.strict();
@@ -141,12 +167,40 @@ function tokenize(argv: readonly string[]): RawSeedArguments | "help" {
 	return raw;
 }
 
-/** Parses `process.argv.slice(2)` for the seed CLI. Throws {@link SeedArgumentError} on invalid input. */
-export function parseSeedArguments(argv: readonly string[]): SeedCommand {
+/** The environment variable that replays a seed run when `--seed` is not given (plan item P-10). */
+export const FAKER_SEED_ENV = "FAKER_SEED";
+
+/** The part of the environment the seed CLI reads. */
+export interface SeedEnvironment {
+	readonly [FAKER_SEED_ENV]?: string | undefined;
+}
+
+/**
+ * Parses `process.argv.slice(2)` for the seed CLI. Throws {@link SeedArgumentError} on invalid input.
+ *
+ * The PRNG seed comes from `--seed`, else from `FAKER_SEED`, else a fresh random draw (plan item P-10) — so every
+ * reseed writes new generated data, and a run printed as "seed 42" is replayed with either
+ * `pnpm db:seed -- --seed 42` or `FAKER_SEED=42 pnpm db:seed`.
+ *
+ * **How to use:** `parseSeedArguments(process.argv.slice(2), process.env)`; specs pass a fixed `draw`.
+ * **Where to use:** `prisma/seed.ts` only.
+ * **Design:** pure apart from the injected `draw` (Strategy/DIP: argv, env and the random source are passed in, so
+ * the spec needs no process state); one zod schema validates the value whichever source it came from (DRY).
+ */
+export function parseSeedArguments(argv: readonly string[], env: SeedEnvironment = {}, draw: SeedDraw = drawRandomSeed): SeedCommand {
 	const tokens = tokenize(argv);
 	if (tokens === "help") {
 		return { kind: "help" };
 	}
+	const fromEnv = env[FAKER_SEED_ENV];
+	if (tokens.seed === undefined && fromEnv !== undefined && fromEnv.length > 0) {
+		const envSeed = SeedValueSchema.safeParse(fromEnv);
+		if (!envSeed.success) {
+			throw new SeedArgumentError(`${FAKER_SEED_ENV}: ${z.prettifyError(envSeed.error)}`);
+		}
+		tokens.seed = fromEnv;
+	}
+	tokens.seed ??= String(draw());
 
 	const parsed = RawSeedArgumentsSchema.safeParse(tokens);
 	if (!parsed.success) {
@@ -164,7 +218,7 @@ export function formatSeedUsage(): string {
 		"",
 		"Options:",
 		`  --scenario <name>  Dataset to seed (default: ${DEFAULT_SEED_SCENARIO})`,
-		`  --seed <n>         PRNG seed for generated data, 0–${String(MAX_RANDOM_SEED)} (default: ${String(DEFAULT_RANDOM_SEED)})`,
+		`  --seed <n>         PRNG seed for generated data, 0–${String(MAX_RANDOM_SEED)} (default: ${FAKER_SEED_ENV}, else random — printed for replay)`,
 		`  ${ALLOW_DESTRUCTIVE_FLAG}  Seed a database that is not local development/test (rewrites the demo tenants' rows)`,
 		"  -h, --help         Show this message",
 		"",

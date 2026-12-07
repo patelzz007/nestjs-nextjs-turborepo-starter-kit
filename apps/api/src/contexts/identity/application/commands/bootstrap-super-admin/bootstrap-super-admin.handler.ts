@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EpochMs } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { UserAccount } from "../../../domain/aggregates/user-account.aggregate";
 import { BootstrapEmailTakenError, EmailAlreadyRegisteredError, SuperAdminAlreadyExistsError, SuperAdminRoleMissingError } from "../../../domain/errors/identity.errors";

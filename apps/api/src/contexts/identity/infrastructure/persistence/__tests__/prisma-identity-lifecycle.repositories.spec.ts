@@ -6,10 +6,10 @@ import { buildProviders } from "../../../../../../e2e/support/module-providers";
 import { createTestPublicUrls } from "../../../../../../e2e/support/public-urls";
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { InTransactionEventRegistry } from "../../../../../platform/application/events/in-transaction-event-registry";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { InTransactionEventRegistry, TransactionalEventCollector } from "@kit/core";
+import { MagicLink } from "@kit/magic-link";
 import { AuditTrailService } from "../../../../../platform/infrastructure/audit/audit-trail.service";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { FileCategoryAccessRegistry } from "../../../../files/public-api";
 import { NotificationsTransactionalPortsFactory } from "../../../../notifications/public-api";
 import { ImpersonationSession, type ImpersonationParty } from "../../../domain/aggregates/impersonation-session.aggregate";
@@ -36,6 +36,7 @@ import { PrismaAuthorizationChangeFeedReadRepository } from "../prisma-authoriza
 import { PrismaImpersonationSessionRepository } from "../prisma-impersonation-session.repository";
 import { PrismaMfaRecoveryRequestRepository } from "../prisma-mfa-recovery-request.repository";
 import { PrismaPasskeyRepository, PrismaWebAuthnChallengeRepository } from "../prisma-passkey.repository";
+import { PrismaMagicLinkRepository } from "../prisma-magic-link.repository";
 import { PrismaPasswordResetTokenRepository } from "../prisma-password-reset-token.repository";
 import { UserAvatarFileScopeFactory } from "../prisma-user-avatar-bindings";
 import { PrismaUserPreferenceRepository } from "../prisma-user-preference.repository";
@@ -348,6 +349,58 @@ describe("PrismaPasswordResetTokenRepository", () => {
 		await repository.saveConsumed(token);
 		await expect(repository.saveConsumed(token)).rejects.toBeInstanceOf(PasswordResetTokenInvalidError);
 		await expect(repository.retireStale(NOW, RETENTION_MS, RETENTION_MS)).resolves.toBe(2);
+	});
+});
+
+describe("PrismaMagicLinkRepository", () => {
+	const prisma = new RecordingPrisma();
+	const repository = new PrismaMagicLinkRepository(prisma.client);
+	const row = { id: "ml-1", userId: USER, tokenDigest: "digest", codeHash: "code-hash", expiresAt: BigInt(LATER), usedAt: null, failedCodeAttempts: 1 };
+
+	beforeEach(() => {
+		prisma.reset();
+	});
+
+	it("finds a usable link by digest and the account's newest usable link, or nothing", async () => {
+		prisma.answer("magicLinkToken.findFirst", row, null, { ...row, usedAt: BigInt(NOW) }, null);
+
+		await expect(repository.findUsableByDigest("digest", NOW)).resolves.toMatchObject({ id: "ml-1", snapshot: { expiresAt: LATER, usedAt: null, failedCodeAttempts: 1 } });
+		await expect(repository.findUsableByDigest("digest", NOW)).resolves.toBeNull();
+		await expect(repository.findLatestUsableOf(USER, NOW)).resolves.toMatchObject({ snapshot: { usedAt: NOW } });
+		await expect(repository.findLatestUsableOf(USER, NOW)).resolves.toBeNull();
+		expect(prisma.callsTo("magicLinkToken.findFirst").at(-1)).toMatchObject([{ where: { userId: USER, usedAt: null, isDeleted: false }, orderBy: { createdAt: "desc" } }]);
+	});
+
+	it("adds a link, expires open ones just before now, and consumes by compare-and-set", async () => {
+		prisma.answer("magicLinkToken.updateMany", { count: 3 }, { count: 1 }, { count: 0 });
+		const link = MagicLink.issue({ id: "ml-1", userId: USER, tokenDigest: "digest", codeHash: "code-hash" }, NOW);
+
+		await repository.add(link);
+		await repository.expireOpenLinksOf(USER, NOW);
+		await expect(repository.saveConsumed(link)).resolves.toBe(false);
+		expect(link.tryConsume(NOW)).toBe(true);
+		await expect(repository.saveConsumed(link)).resolves.toBe(true);
+		await expect(repository.saveConsumed(link)).resolves.toBe(false);
+
+		expect(prisma.callsTo("magicLinkToken.create")).toMatchObject([
+			[{ data: { id: "ml-1", userId: USER, tokenDigest: "digest", codeHash: "code-hash", failedCodeAttempts: 0 } }],
+		]);
+		expect(prisma.callsTo("magicLinkToken.updateMany").at(0)).toMatchObject([{ data: { expiresAt: NOW - 1 } }]);
+	});
+
+	it("counts a wrong code with one conditional increment, or nothing for a link no longer usable", async () => {
+		prisma.answer("magicLinkToken.updateManyAndReturn", [{ failedCodeAttempts: 2 }], []);
+
+		await expect(repository.recordFailedCode("ml-1", NOW)).resolves.toBe(2);
+		await expect(repository.recordFailedCode("ml-1", NOW)).resolves.toBeNull();
+		expect(prisma.callsTo("magicLinkToken.updateManyAndReturn").at(0)).toMatchObject([{ data: { failedCodeAttempts: { increment: 1 } } }]);
+	});
+
+	it("retires used and expired links in one soft-delete", async () => {
+		prisma.answer("magicLinkToken.updateMany", { count: 4 });
+
+		await expect(repository.retireStale(NOW, RETENTION_MS, RETENTION_MS)).resolves.toBe(4);
+		expect(prisma.callsTo("magicLinkToken.updateMany").at(0)).toMatchObject([{ data: { isDeleted: true, deletedAt: NOW } }]);
 	});
 });
 

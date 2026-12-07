@@ -26,14 +26,13 @@ import { z } from "zod";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { AdminAccessOnly } from "../../../../platform/presentation/http/security/decorators/admin-access.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { RATE_LIMIT_OVERRIDES_OPERATION } from "../../../../platform/application/shared-system-operations";
 import { OPERATIONS_TRAFFIC } from "../../application/ports/operations.tokens";
 import type { OperationsTrafficService } from "../../application/services/operations-traffic";

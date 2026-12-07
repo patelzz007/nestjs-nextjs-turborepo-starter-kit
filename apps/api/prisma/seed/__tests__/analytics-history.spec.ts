@@ -2,14 +2,14 @@ import { DAY_MS } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { ANALYTICS_HISTORY_DAYS, buildAnalyticsHistoryPlan, HISTORY_REWARDS, HISTORY_STORES, rewardWindow, type AnalyticsHistoryPlan } from "../analytics-history";
-import { SeededRandom } from "../prng";
+import { seedFaker } from "../seed-faker";
 
 const NOW = Date.UTC(2026, 9, 5, 4);
 const CUSTOMERS = Array.from({ length: 24 }, (_unused, index) => `customer-${String(index).padStart(2, "0")}`);
 const SEED = 42;
 
 function plan(seed: number = SEED): AnalyticsHistoryPlan {
-	return buildAnalyticsHistoryPlan({ random: SeededRandom.derive(seed, "analytics-history"), nowMs: NOW, customerIds: CUSTOMERS, tierCast: null });
+	return buildAnalyticsHistoryPlan({ random: seedFaker(seed, "analytics-history"), nowMs: NOW, customerIds: CUSTOMERS, tierCast: null });
 }
 
 describe("buildAnalyticsHistoryPlan", () => {
@@ -73,12 +73,12 @@ describe("buildAnalyticsHistoryPlan", () => {
 });
 
 describe("the scripted tier cast (ADR 085)", () => {
-	const [lapsing, lapsed] = CUSTOMERS;
+	const [lapsing, lapsed, lapsingGold] = CUSTOMERS;
 	const cast = buildAnalyticsHistoryPlan({
-		random: SeededRandom.derive(SEED, "analytics-history"),
+		random: seedFaker(SEED, "analytics-history"),
 		nowMs: NOW,
 		customerIds: CUSTOMERS,
-		tierCast: { lapsingUserId: lapsing ?? "", lapsedUserId: lapsed ?? "" },
+		tierCast: { lapsingUserId: lapsing ?? "", lapsedUserId: lapsed ?? "", lapsingGoldUserId: lapsingGold ?? "" },
 	});
 	const billsOf = (userId: string | undefined): readonly number[] =>
 		cast.claims.flatMap((claim) => (claim.userId === userId && claim.checkout !== null ? [claim.checkout.paidAt] : [])).sort((left, right) => left - right);
@@ -106,5 +106,21 @@ describe("the scripted tier cast (ADR 085)", () => {
 			expect(claim.claimedAt).toBeGreaterThanOrEqual(window.startMs);
 			expect(claim.checkout?.paidAt ?? 0).toBeLessThanOrEqual(claim.claimExpiresAt);
 		}
+	});
+
+	it("gives the Gold cast 26 bills taking turns between two merchants (a merchant counts at most 20), inside each reward's run", () => {
+		const goldClaims = cast.claims.filter((claim) => claim.userId === lapsingGold);
+		expect(goldClaims).toHaveLength(26);
+		expect(goldClaims.filter((claim) => claim.checkout?.storeKey === "kl")).toHaveLength(13);
+		expect(goldClaims.filter((claim) => claim.checkout?.storeKey === "mlk-katil")).toHaveLength(13);
+		for (const claim of goldClaims) {
+			const reward = HISTORY_REWARDS.find((entry) => entry.key === claim.rewardKey);
+			expect(reward).toBeDefined();
+			expect(claim.claimedAt).toBeGreaterThanOrEqual(reward === undefined ? Number.POSITIVE_INFINITY : rewardWindow(reward, NOW).startMs);
+		}
+		// The second bill leaves the 12-month window within the 14-day warning period: a warning down to Silver is pending.
+		const [, second] = billsOf(lapsingGold);
+		expect((second ?? 0) + 365 * DAY_MS - NOW).toBeLessThan(14 * DAY_MS);
+		expect((second ?? 0) + 365 * DAY_MS - NOW).toBeGreaterThan(0);
 	});
 });

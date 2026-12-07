@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FileUploadRequest, FileCategory, MerchantCapability, MembershipRole } from "@workspace/shared";
 
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { FileAccessSubject, FileActor } from "../../../files/public-api";
 import type { MembershipRoleLookupPort, MerchantCapabilityGatePort } from "../ports/tenant-file-access.port";
 import { KYB_EVIDENCE_CAPABILITIES, STORE_BRANDING_CAPABILITIES } from "../services/tenant-file-capabilities";

@@ -1,11 +1,17 @@
-import { JwtService } from "@nestjs/jwt";
+import { Logger } from "@nestjs/common";
 import type { FlatUserResponse } from "@workspace/shared";
-import { describe, expect, it } from "vitest";
+import jsonwebtoken from "jsonwebtoken";
+import { describe, expect, it, vi } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { TokenService } from "../token.service";
 
-const tokens = new TokenService(new JwtService(), createTestTypedConfig());
+const tokens = new TokenService(createTestTypedConfig());
+
+/** A token signed outside the service: any claims, any lifetime (none when omitted). */
+function signRaw(claims: Readonly<Record<string, string | null>>, secret: string, expiresIn?: number): string {
+	return jsonwebtoken.sign(claims, secret, expiresIn === undefined ? {} : { expiresIn });
+}
 
 const USER: FlatUserResponse = {
 	id: "user-1",
@@ -44,7 +50,6 @@ describe("TokenService.generateSessionTokens", () => {
 });
 
 const CONFIG = createTestTypedConfig();
-const jwt = new JwtService();
 /** A lifetime already over, so a token signed with it is expired on arrival. */
 const EXPIRED_SECONDS = -10;
 const CHALLENGE = { sub: "user-1", challengeId: "019b76da-a810-7000-8000-0000000000c1", purpose: "LOGIN", clientType: "web", deviceInfo: null, ipAddress: null };
@@ -59,8 +64,8 @@ describe("TokenService.generateTokens", () => {
 
 describe("TokenService verification failures", () => {
 	it("tells an expired access or refresh token from an invalid one", async () => {
-		const expiredAccess = await jwt.signAsync({ sub: "user-1" }, { secret: CONFIG.auth.jwtAccessSecret, expiresIn: EXPIRED_SECONDS });
-		const expiredRefresh = await jwt.signAsync({ sub: "user-1" }, { secret: CONFIG.auth.jwtRefreshSecret, expiresIn: EXPIRED_SECONDS });
+		const expiredAccess = signRaw({ sub: "user-1" }, CONFIG.auth.jwtAccessSecret, EXPIRED_SECONDS);
+		const expiredRefresh = signRaw({ sub: "user-1" }, CONFIG.auth.jwtRefreshSecret, EXPIRED_SECONDS);
 
 		await expect(tokens.verifyAccessToken(expiredAccess)).rejects.toMatchObject({ response: { error: "ACCESS_TOKEN_EXPIRED" } });
 		await expect(tokens.verifyAccessToken("not-a-jwt")).rejects.toMatchObject({ response: { error: "ACCESS_TOKEN_INVALID" } });
@@ -68,12 +73,18 @@ describe("TokenService verification failures", () => {
 		await expect(tokens.verifyRefreshToken("not-a-jwt")).rejects.toMatchObject({ response: { error: "REFRESH_TOKEN_INVALID" } });
 	});
 
-	it("refuses a correctly signed token whose payload is not the expected shape", async () => {
-		const strangeAccess = await jwt.signAsync({ sub: "user-1" }, { secret: CONFIG.auth.jwtAccessSecret });
-		const strangeRefresh = await jwt.signAsync({ sub: "user-1" }, { secret: CONFIG.auth.jwtRefreshSecret });
+	it("refuses a correctly signed token whose payload is not the expected shape, and logs it as a schema failure", async () => {
+		const error = vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);
+		const strangeAccess = signRaw({ sub: "user-1" }, CONFIG.auth.jwtAccessSecret);
+		const strangeRefresh = signRaw({ sub: "user-1" }, CONFIG.auth.jwtRefreshSecret);
 
 		await expect(tokens.verifyAccessToken(strangeAccess)).rejects.toMatchObject({ response: { error: "ACCESS_TOKEN_INVALID" } });
 		await expect(tokens.verifyRefreshToken(strangeRefresh)).rejects.toMatchObject({ response: { error: "REFRESH_TOKEN_INVALID" } });
+		expect(error.mock.calls.map(([message]) => String(message).split(":").at(0))).toStrictEqual([
+			"Access token payload failed schema validation",
+			"Refresh token payload failed schema validation",
+		]);
+		error.mockRestore();
 	});
 });
 
@@ -109,15 +120,30 @@ describe("TokenService two-factor challenge references", () => {
 			userId: "user-1",
 			challengeId: CHALLENGE.challengeId,
 			purpose: "LOGIN",
+			firstFactor: "PASSWORD",
 			clientType: "web",
 			deviceInfo: null,
 			ipAddress: null,
 		});
 	});
 
+	it("carries the first factor of a magic-link sign-in", async () => {
+		const ref: string = await tokens.signChallengeRef({
+			sub: "user-1",
+			challengeId: CHALLENGE.challengeId,
+			purpose: "LOGIN",
+			firstFactor: "MAGIC_LINK",
+			clientType: "web",
+			deviceInfo: null,
+			ipAddress: null,
+		});
+
+		await expect(tokens.verifyChallengeRef(ref)).resolves.toMatchObject({ purpose: "LOGIN", firstFactor: "MAGIC_LINK" });
+	});
+
 	it("refuses an expired, malformed or wrongly shaped reference", async () => {
-		const expired = await jwt.signAsync(CHALLENGE, { secret: CONFIG.auth.twoFactorPendingSecret, expiresIn: EXPIRED_SECONDS });
-		const strange = await jwt.signAsync({ sub: "user-1" }, { secret: CONFIG.auth.twoFactorPendingSecret });
+		const expired = signRaw(CHALLENGE, CONFIG.auth.twoFactorPendingSecret, EXPIRED_SECONDS);
+		const strange = signRaw({ sub: "user-1" }, CONFIG.auth.twoFactorPendingSecret);
 
 		await expect(tokens.verifyChallengeRef(expired)).rejects.toThrow("MFA challenge expired — sign in again");
 		await expect(tokens.verifyChallengeRef("not-a-jwt")).rejects.toThrow("Invalid or expired MFA challenge");

@@ -5,8 +5,7 @@ import { SchedulerRegistry } from "@nestjs/schedule";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
 import { IdempotencyRetentionService, type IdempotencyRetentionSummary } from "./idempotency-retention.service";
 import { IDEMPOTENCY_PURGE_INTERVAL_MS, IDEMPOTENCY_PURGE_SCHEDULER_ID, IDEMPOTENCY_RETENTION_OPERATION } from "./idempotency.constants";
-import { caughtErrorLogFields } from "../../application/errors/caught-error-log";
-import { InFlightWork } from "../../application/in-flight-work";
+import { caughtErrorLogFields, InFlightWork } from "@kit/core";
 
 /**
  * In-process retention schedule for deployments WITHOUT Redis (development,

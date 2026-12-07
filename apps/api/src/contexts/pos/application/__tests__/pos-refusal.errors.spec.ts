@@ -1,7 +1,7 @@
 import type { RedemptionInvalidReason } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { AppError } from "../../../../platform/application/errors/app-error";
+import { AppError } from "@kit/core";
 import { CheckoutIdempotencyKeyReusedError, MultipleCustomersError, RedemptionRefusedError } from "../../domain/errors/pos.errors";
 import { redemptionRefused, toPosWireError } from "../errors/pos-refusal.errors";
 

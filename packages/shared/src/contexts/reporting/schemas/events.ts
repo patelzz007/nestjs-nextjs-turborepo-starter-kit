@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ApiErrorCodeSchema } from "../../../schemas/api/api-error";
+import { ApiErrorCodeSchema } from "@kit/core/contracts";
 import { EmailLogStatusSchema } from "../../notifications/schemas/email";
 
 /** Whether the flow / action an event reports succeeded. */
@@ -9,7 +9,8 @@ const PlatformEventOutcomeSchema = z.enum(["succeeded", "failed"]);
 /** Completed credential/identity flow (signup, login, password reset, …). */
 export const AuthFlowEventSchema = z
 	.object({
-		flow: z.enum(["signup", "login", "forgot-password", "reset-password", "change-password", "verify-email"]),
+		// `magic-link-request` is asking for a sign-in email; redeeming the link (or completing a social sign-in) is `login`.
+		flow: z.enum(["signup", "login", "forgot-password", "reset-password", "change-password", "verify-email", "magic-link-request"]),
 		/** The user the flow acted on — null when the flow could not identify one. */
 		userId: z.string().nullable(),
 		/** Login origin ("web" | "admin") — null for flows without a client type. */

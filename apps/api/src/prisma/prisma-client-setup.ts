@@ -1,6 +1,6 @@
 import type { Logger } from "@nestjs/common";
 
-import { DATABASE_CONNECT_TIMEOUT_MS } from "./database-pool.constants";
+import { DATABASE_CONNECT_TIMEOUT_MS } from "@kit/database";
 
 /** One Prisma log subscription (`$on` events only: nothing is printed by Prisma itself). */
 export interface PrismaLogSubscription {

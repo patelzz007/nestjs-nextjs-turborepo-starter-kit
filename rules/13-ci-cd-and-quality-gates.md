@@ -253,7 +253,7 @@ The real configuration is `packages/oxlint-config`; [docs/technical/tooling/oxli
 
 - **Every category is off.** The rule set is the explicit lists in `packages/oxlint-config/rules/*.js`, so an oxlint upgrade never changes the gate on its own.
 - **Type-aware rules** (`no-unsafe-*`, `no-floating-promises`, `no-misused-promises`, `prefer-readonly`, …) run through oxlint-tsgolint against each file's nearest `tsconfig.json`.
-- **The non-negotiable bans** are `workspace/restricted-syntax` selectors (`packages/oxlint-config/restricted-syntax-rules.js`): `unknown` / `never` outside their allowed positions, `as` / `as const` / `<T>` casts, `z.any()` / `z.unknown()` / `z.never()`, the runtime `typeof`, `Array.isArray`, numeric-literal indices, hand-typed query keys, `organization*` identifiers.
+- **The non-negotiable bans** are `workspace/restricted-syntax` selectors (`packages/config/oxlint/restricted-syntax-rules.js`): `unknown` / `never` outside their allowed positions, `as` / `as const` / `<T>` casts, `z.any()` / `z.unknown()` / `z.never()`, the runtime `typeof`, `Array.isArray`, numeric-literal indices, hand-typed query keys, `organization*` identifiers.
 - `typescript/consistent-type-assertions` (`assertionStyle: "never"`), `typescript/no-non-null-assertion`, `typescript/explicit-function-return-type`, `typescript/explicit-member-accessibility`, `typescript/ban-ts-comment` and `typescript/no-explicit-any` are errors.
 - `options.reportUnusedDisableDirectives: "error"`; inline `oxlint-disable` / `eslint-disable` comments are forbidden by `00-non-negotiables.md` and caught in review.
 - Workspaces combine configs with `composeConfigs` (never oxlint's `extends`, which drops `env`, `globals`, `settings` and `ignorePatterns`).
@@ -269,11 +269,11 @@ Notes on what lint does and does not do:
 A gate that silently stopped checking is worse than none, so the configuration is tested like code:
 
 - **Boundary canaries** in the workspaces that own a boundary (`apps/web/__tests__/lint-boundaries.test.ts`, `packages/client/src/__tests__/lint-boundaries.test.ts`, `apps/api/src/__tests__/lint-boundaries.spec.ts`, `apps/analytics-consumer/src/__tests__/lint-boundaries.spec.ts`) lint deliberate violations against the workspace's **real** composed config and assert each rule fires.
-- **Rule and preset tests** in `packages/oxlint-config/__tests__/`: a `RuleTester` suite per repository rule, the selector bans, the presets (every rule an error, the one approved exception pinned) and the declarations.
+- **Rule and preset tests** in `packages/config/__tests__/` (`@kit/config`: a `RuleTester` suite per kit rule, the selector bans, the base and NestJS presets, the public package boundary) and `packages/oxlint-config/__tests__/` (this repository's presets and import boundaries, the one approved exception pinned); both test their declarations.
 
 ```ts
 // apps/web/__tests__/lint-boundaries.test.ts (shape)
-import { ruleIdsFor } from "@workspace/oxlint-config/testing";
+import { ruleIdsFor } from "@kit/config/oxlint/testing";
 import config from "../oxlint.config";
 
 it("rejects a Nest import in a component", () => {

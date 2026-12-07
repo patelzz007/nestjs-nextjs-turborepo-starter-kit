@@ -56,8 +56,22 @@ export interface ParsedMarkdown<TData> {
 
 const FRONTMATTER_PATTERN = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---(?:\r?\n|$)(?<body>[\s\S]*)$/;
 
-/** A front matter error that names the file, so a broken guide is found at once. */
+/**
+ * A front matter error that names the file, so a broken guide is found at once.
+ *
+ * **How to use:** thrown by {@link parseMarkdownFile}; it fails the build.
+ * **Where to use:** content loading.
+ * **Design:** a named error carrying the file.
+ */
 export class FrontmatterError extends Error {
+	/**
+	 * @param file the Markdown file
+	 * @param detail what is wrong (Zod's readable message)
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** message starts with the file.
+	 */
 	public constructor(
 		public readonly file: string,
 		detail: string,
@@ -67,7 +81,13 @@ export class FrontmatterError extends Error {
 	}
 }
 
-/** Splits `---` front matter from the body and validates it with `schema`; throws {@link FrontmatterError}. */
+/**
+ * Splits `---` front matter from the body and validates it with `schema`; throws {@link FrontmatterError}.
+ *
+ * **How to use:** `parseMarkdownFile(file, source, GuideFrontmatterSchema)`.
+ * **Where to use:** content loading and the covers script.
+ * **Design:** generic over the schema (the result keeps its type); validation at the boundary.
+ */
 export function parseMarkdownFile<TSchema extends z.ZodType>(file: string, source: string, schema: TSchema): ParsedMarkdown<z.output<TSchema>> {
 	const match = FRONTMATTER_PATTERN.exec(source);
 	if (match?.groups === undefined) {

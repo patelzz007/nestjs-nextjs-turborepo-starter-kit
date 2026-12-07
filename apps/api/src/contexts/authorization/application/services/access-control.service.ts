@@ -14,7 +14,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { PermissionPair } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { AccessDecider } from "../../domain/access/access-decider";
 import type { AccessFacts } from "../../domain/access/access-facts";
 import { isLiveAt } from "../../domain/access/access-facts";

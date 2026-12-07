@@ -16,6 +16,10 @@ export interface RouterContext {
  * preloads its page's data; TanStack Query owns client-fetched data (the search and endpoint indexes).
  * In-page jumps (the "On this page" timeline, `#` anchors) scroll smoothly through the CSS
  * `scroll-behavior`; a page change restores its position instantly instead of gliding there.
+ *
+ * **How to use:** called by TanStack Start (the framework's entry contract).
+ * **Where to use:** nowhere else.
+ * **Design:** Factory, so every request gets its own query client (no shared server state).
  */
 export function getRouter(): ReturnType<typeof createRouter<typeof routeTree, "never">> {
 	const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } } });

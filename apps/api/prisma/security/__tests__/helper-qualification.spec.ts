@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SESSION_FUNCTIONS } from "../generator/functions/session";
-import { buildSystemOperationScopesSql } from "../system-operation-scopes";
+import { buildSystemOperationScopesSql } from "@kit/rls";
 
 const UNPINNED: readonly { readonly name: string; readonly sql: string }[] = [
 	...SESSION_FUNCTIONS.map((fn) => ({ name: fn.name, sql: fn.definition })),

@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { TenancyConfigService } from "../../../../config/tenancy.config";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import type { TenantRouteLookup, TenantRouteRecord } from "../../../application/tenancy/tenant-source.port";

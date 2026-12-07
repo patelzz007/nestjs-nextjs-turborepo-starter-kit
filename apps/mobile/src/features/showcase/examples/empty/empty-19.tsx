@@ -23,17 +23,17 @@ function NodesIllustration(): React.JSX.Element | null {
 			<Circle cx="100" cy="60" r="6" fill={colors.primary} fillOpacity={0.3} />
 			<Circle cx="100" cy="60" r="2.5" fill={colors.primary} />
 			<Circle cx="44" cy="30" r="14" fill={colors.muted} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="37" y="26" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
-			<Rect x="40" y="32" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(37 26)" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
+			<Rect transform="translate(40 32)" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="44" cy="90" r="14" fill={colors.muted} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="37" y="86" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
-			<Rect x="40" y="92" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(37 86)" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
+			<Rect transform="translate(40 92)" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="156" cy="30" r="14" fill={colors.muted} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="149" y="26" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
-			<Rect x="152" y="32" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(149 26)" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
+			<Rect transform="translate(152 32)" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="156" cy="90" r="14" fill={colors.muted} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="149" y="86" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
-			<Rect x="152" y="92" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(149 86)" width="14" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.2} />
+			<Rect transform="translate(152 92)" width="8" height="2" rx="1" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="72" cy="40" r="2" fill={colors.primary} fillOpacity={0.15} />
 			<Circle cx="128" cy="80" r="2" fill={colors.primary} fillOpacity={0.15} />
 			<Circle cx="72" cy="80" r="1.5" fill={colors.mutedForeground} fillOpacity={0.1} />

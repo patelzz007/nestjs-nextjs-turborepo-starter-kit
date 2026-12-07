@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -62,8 +63,8 @@ describe("Own membership display name (e2e)", () => {
 		);
 		cashierUserId = z.string().parse(row.rows.at(0)?.userId);
 		seededDisplayName = row.rows.at(0)?.displayName ?? null;
-		owner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
-		cashier = await login(app, "jonker.cashier@melaka-rewards.demo", "JonkerCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.mlkCashier.email, MERCHANT_ACCOUNTS.mlkCashier.password, "merchant");
 	});
 
 	afterAll(async () => {

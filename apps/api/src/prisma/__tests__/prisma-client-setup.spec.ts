@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { describe, expect, it, vi } from "vitest";
 
-import { DATABASE_CONNECT_TIMEOUT_MS } from "../database-pool.constants";
+import { DATABASE_CONNECT_TIMEOUT_MS } from "@kit/database";
 import { closePrismaConnections, databasePoolBudget, logPrismaError, logPrismaQuery, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "../prisma-client-setup";
 
 describe("Prisma log event forwarding", () => {

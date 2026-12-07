@@ -36,6 +36,9 @@ export const PERSONAL_DATA_CLASSES: Readonly<Record<string, PersonalDataDecision
 	User: { class: "TOMBSTONE", reason: "Kept so every id still resolves; email, name, phone and password replaced, erasedAt set" },
 	// ── Identity ─────────────────────────────────────────────────────────────
 	PasswordResetToken: { class: "ERASE", reason: SESSION },
+	MagicLinkToken: { class: "ERASE", reason: SESSION },
+	SocialIdentity: { class: "ERASE", reason: "The person's linked Google, Apple, Microsoft, GitHub or Facebook accounts and what each last reported" },
+	SocialSignInAttempt: { class: "ERASE", reason: SESSION },
 	PasswordHistory: { class: "ERASE", reason: SESSION },
 	BackupCode: { class: "ERASE", reason: SESSION },
 	TwoFactorPendingSetup: { class: "ERASE", reason: SESSION },

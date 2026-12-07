@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, PublicStatusPageSchema, StatusIncidentListSchema, StatusIncidentSchema } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -51,7 +52,7 @@ describe("Public status page and its incidents (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		await grantSeedUsersFullSession(pool, ["superadmin@example.com", "alice.johnson@example.com"]);
+		await grantSeedUsersFullSession(pool, [PLATFORM_ACCOUNTS.superAdmin.email, DEMO_CUSTOMERS.alice.email]);
 		// The seed dates its "yesterday" incident from when the seed ran, and a reseed leaves it alone, so on a database
 		// seeded over a week ago it has left the page's window. This run's copy pins it to yesterday by this run's clock.
 		const yesterday = Date.now() - DAY_MS;
@@ -60,8 +61,8 @@ describe("Public status page and its incidents (e2e)", () => {
 			yesterday + RESOLVED_AFTER_MS,
 			YESTERDAYS_INCIDENT,
 		]);
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		customer = await login(app, "alice.johnson@example.com", "Alice@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		customer = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {

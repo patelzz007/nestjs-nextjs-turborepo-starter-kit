@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -13,8 +14,8 @@ import { seedTwoTenantFixture } from "../../support/two-tenant-fixture";
  * routes refuse them with the same 404 a missing tenant gets.
  */
 
-const CUSTOMER_EMAIL = "user@example.com";
-const CUSTOMER_PASSWORD = "User@123";
+const CUSTOMER_EMAIL = PLATFORM_ACCOUNTS.customer.email;
+const CUSTOMER_PASSWORD = PLATFORM_ACCOUNTS.customer.password;
 const HTTP_NOT_FOUND = 404;
 
 describe("tenancy multi: customers", () => {

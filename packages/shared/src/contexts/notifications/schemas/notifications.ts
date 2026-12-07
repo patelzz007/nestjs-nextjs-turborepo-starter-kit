@@ -4,7 +4,8 @@ import { MINUTES_PER_DAY } from "../../../lib/time";
 
 import { CLIENT_TYPE_QUERY_PARAM } from "../../../contracts/client-session";
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
+import { PushPlatformSchema } from "@kit/push/contracts";
 import { AuthClientTypeSchema } from "../../identity/schemas/auth";
 import { IanaTimeZoneSchema } from "../../reporting/schemas/analytics-time-zone";
 import { RichTextDocumentResponseSchema } from "./rich-text";
@@ -31,8 +32,9 @@ export type NotificationDeliveryStatus = z.output<typeof NotificationDeliverySta
 export const NotificationDigestFrequencySchema = z.enum(["OFF", "DAILY", "WEEKLY"]);
 export type NotificationDigestFrequency = z.output<typeof NotificationDigestFrequencySchema>;
 
-export const PushPlatformSchema = z.enum(["IOS", "ANDROID"]);
-export type PushPlatform = z.output<typeof PushPlatformSchema>;
+/** The two native push platforms; one source, `@kit/push`'s browser-safe contracts. */
+export { PushPlatformSchema };
+export type { PushPlatform } from "@kit/push/contracts";
 
 export const MarketingConsentScopeSchema = z.enum(["PLATFORM", "TENANT"]);
 export type MarketingConsentScope = z.output<typeof MarketingConsentScopeSchema>;
@@ -181,7 +183,7 @@ export const MarkNotificationsReadSchema = z
 	})
 	.strict()
 	.refine((input): boolean => (input.notificationIds === undefined) !== (input.markAll === undefined), {
-		message: "Send either notificationIds or markAll, not both",
+		error: "Send either notificationIds or markAll, not both",
 	});
 export type MarkNotificationsReadInput = z.output<typeof MarkNotificationsReadSchema>;
 
@@ -328,7 +330,7 @@ export const SetMarketingConsentSchema = z
 		source: z.enum(["SIGNUP", "FIRST_CLAIM", "SETTINGS"]),
 	})
 	.strict()
-	.refine((input): boolean => (input.scope === "TENANT") === (input.tenantId !== null), { message: "A tenant consent names its tenant; a platform consent names none" });
+	.refine((input): boolean => (input.scope === "TENANT") === (input.tenantId !== null), { error: "A tenant consent names its tenant; a platform consent names none" });
 export type SetMarketingConsentInput = z.output<typeof SetMarketingConsentSchema>;
 
 export const LeaveTenantSchema = z.object({ tenantId: z.uuid() }).strict();
@@ -357,7 +359,7 @@ export const RegisterPushDeviceSchema = z
 	})
 	.strict()
 	.refine((device): boolean => device.platform === "ANDROID" || device.installationId === null, {
-		message: "Only an Android install has a Firebase Installation ID (APNs addresses iOS by token)",
+		error: "Only an Android install has a Firebase Installation ID (APNs addresses iOS by token)",
 		path: ["installationId"],
 	});
 export type RegisterPushDeviceInput = z.output<typeof RegisterPushDeviceSchema>;

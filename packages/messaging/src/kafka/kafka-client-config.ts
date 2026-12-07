@@ -49,6 +49,10 @@ export type KafkaClientLogWriter = (entry: KafkaClientLogEntry) => void;
  * Builds a {@link KafkaLogSink} that turns every diagnostic into a
  * {@link KafkaClientLogEntry} and hands it to the writer of its level —
  * shared by the API producer (Nest logger) and the analytics consumer (JSON logger).
+ *
+ * **How to use:** `kafkaLogSinkFrom({ error: (entry) => log.error(entry), warn: …, info: …, debug: … })`.
+ * **Where to use:** wiring a Kafka client's diagnostics into any logger.
+ * **Design:** Adapter factory (per-level writers → {@link KafkaLogSink}).
  */
 export function kafkaLogSinkFrom(writers: Readonly<Record<keyof KafkaLogSink, KafkaClientLogWriter>>): KafkaLogSink {
 	const entry = (message: string, context: KafkaLogContext): KafkaClientLogEntry => ({
@@ -100,6 +104,10 @@ export const KAFKA_CLIENT_ERROR_EVENT = "error";
  * not reach (warn — the client retries) and any `error` it emits (error — and
  * an `error` with no listener would crash the process). A broker that stays
  * down fails every retry; pass an `AggregatingKafkaLogSink` to fold that storm.
+ *
+ * **How to use:** `observeKafkaClient(producer, sink, "producer")` right after creating the client.
+ * **Where to use:** every Kafka client (producer, admin, consumer).
+ * **Design:** Observer registration (client events → sink).
  */
 export function observeKafkaClient(client: KafkaClientEventSource, sink: KafkaLogSink, namespace: string): void {
 	client.on(KAFKA_BROKER_FAILED_EVENT, (payload: KafkaBrokerFailure): void => {
@@ -143,6 +151,11 @@ const SASL_MECHANISM_VALUES: Readonly<Record<KafkaSaslMechanism, SASLMechanismVa
 /** Reads the CA bundle a TLS connection verifies the brokers against. */
 export type KafkaCaFileReader = (path: string) => Buffer;
 
+/**
+ * The production CA reader: the file's bytes.
+ *
+ * **Design:** default Strategy of {@link buildKafkaClientOptions}'s `readCa`.
+ */
 const readCaFile: KafkaCaFileReader = (path: string): Buffer => readFileSync(path);
 
 /**
@@ -150,6 +163,10 @@ const readCaFile: KafkaCaFileReader = (path: string): Buffer => readFileSync(pat
  * explicit retries, TLS and SASL. TLS verifies the broker certificates (against
  * the CA file when one is set, otherwise the system trust store) — there is
  * deliberately no switch to turn verification off.
+ *
+ * **How to use:** `new Producer({ ...buildKafkaClientOptions({ clientId, brokers, security }), … })`.
+ * **Where to use:** every Kafka client the repo opens.
+ * **Design:** pure Factory of client options (one configuration, DRY); the CA reader is injectable.
  */
 export function buildKafkaClientOptions(options: KafkaConnectionOptions, readCa: KafkaCaFileReader = readCaFile): KafkaClientOptions {
 	const { tls, sasl } = options.security;

@@ -110,7 +110,7 @@ export const CreateStatusIncidentSchema = z
 		components: z
 			.array(StatusComponentKeySchema)
 			.min(1)
-			.refine((keys) => new Set(keys).size === keys.length, { message: "List each part once" }),
+			.refine((keys) => new Set(keys).size === keys.length, { error: "List each part once" }),
 		/** The first update; the incident starts as INVESTIGATING. */
 		message: MessageSchema,
 	})

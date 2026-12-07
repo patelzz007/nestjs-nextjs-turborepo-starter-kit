@@ -35,7 +35,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "source",
 				type: "DataTableSource<TData>",
-				defaultValue: null,
+				defaultValue: "CLIENT_SOURCE",
 				description: '`{ mode: "client" }` (default), `{ mode: "server", … }` or `{ mode: "infinite", … }`.',
 				required: false,
 			},

@@ -50,22 +50,49 @@ const ABORT_ERROR_NAME = "AbortError";
  */
 export const AbortErrorSchema = z.object({ name: z.literal(ABORT_ERROR_NAME) });
 
-/** `path` already carries its query string (`resolveRequest` builds it). */
+/**
+ * The absolute URL of a call: the API version prefix (this build's, or `version`) plus `path`, against `baseUrl`.
+ * `path` already carries its query string (`resolveRequest` builds it).
+ *
+ * **How to use:** `buildUrl(context.baseUrl, "/auth/me")` → `https://api…/api/v1/auth/me`.
+ * **Where to use:** the request layer and the transports.
+ * **Design:** the one URL builder (DRY); `URL` handles joining and encoding.
+ */
 export function buildUrl(baseUrl: string, path: string, version?: ApiVersion): string {
 	const prefix: string = version === undefined ? API_VERSION_PREFIX : apiVersionPrefix(version);
 	return new URL(`${prefix}${path}`, baseUrl).toString();
 }
 
+/**
+ * The mutation-intent header the API's CSRF guard requires on state-changing calls.
+ *
+ * **How to use:** `{ ...mutationIntentHeaders() }`.
+ * **Where to use:** {@link mergeProcedureHeaders} and the file-download request.
+ * **Design:** one definition of the header pair (DRY).
+ */
 export function mutationIntentHeaders(): Record<string, string> {
 	return { [MUTATION_INTENT_HEADER]: MUTATION_INTENT_VALUE };
 }
 
-/** `X-App-Version` (the shared `APP_VERSION_HEADER`, ADR 033) when the client has a version (mobile); nothing otherwise. */
+/**
+ * `X-App-Version` (the shared `APP_VERSION_HEADER`, ADR 033) when the client has a version (mobile); nothing
+ * otherwise.
+ *
+ * **How to use:** `{ ...appVersionHeader(context.appVersion) }`.
+ * **Where to use:** request and refresh header builders.
+ * **Design:** an optional header as a spreadable record (no conditionals at call sites).
+ */
 export function appVersionHeader(appVersion: string | undefined): Record<string, string> {
 	return appVersion === undefined ? {} : { [APP_VERSION_HEADER]: appVersion };
 }
 
-/** `Authorization: Bearer <token>` when an access token is held; nothing otherwise. */
+/**
+ * `Authorization: Bearer <token>` when an access token is held; nothing otherwise.
+ *
+ * **How to use:** `{ ...bearerAuthorizationHeader(await provider.getAccessToken()) }`.
+ * **Where to use:** the token transport.
+ * **Design:** an optional header as a spreadable record.
+ */
 export function bearerAuthorizationHeader(accessToken: string | null): Record<string, string> {
 	return accessToken === null ? {} : { [AUTHORIZATION_HEADER]: `Bearer ${accessToken}` };
 }
@@ -74,6 +101,10 @@ export function bearerAuthorizationHeader(accessToken: string | null): Record<st
  * The headers of one procedure call. The procedure's own headers come first;
  * the mutation-intent, client-type and app-version headers come last, so
  * nothing a call site passes can drop or rewrite them.
+ *
+ * **How to use:** `mergeProcedureHeaders(context.clientType, call.headers, context.appVersion)`.
+ * **Where to use:** the request layer.
+ * **Design:** security by ordering — client-owned headers always win over caller-supplied ones.
  */
 export function mergeProcedureHeaders(clientType: AuthClientType, headers: Record<string, string> | undefined, appVersion?: string): Record<string, string> {
 	return { ...headers, ...mutationIntentHeaders(), ...clientTypeHeader(clientType), ...appVersionHeader(appVersion) };

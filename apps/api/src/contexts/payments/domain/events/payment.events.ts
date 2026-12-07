@@ -1,6 +1,6 @@
 import type { EpochMs, PaymentCurrency, PaymentProviderName } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 import type { PaymentIntentState } from "../aggregates/payment-intent.aggregate";
 
 /** The settled statuses another context can react to (a webhook to the tenant's systems, ADR 082). */

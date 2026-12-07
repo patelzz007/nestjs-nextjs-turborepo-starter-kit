@@ -34,11 +34,9 @@ import {
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodBody, ZodParam, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParam } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { TenantAccessService } from "../../application/services/tenant-access.service";
 
 /**

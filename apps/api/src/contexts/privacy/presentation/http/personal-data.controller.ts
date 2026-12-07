@@ -11,7 +11,7 @@ import { ApiController } from "../../../../platform/presentation/http/versioning
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodFileResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodFileResponse } from "@kit/http";
 import { ExportPersonalDataQuery } from "../../application/queries/export-personal-data/export-personal-data.query";
 import type { PersonalDataExport } from "../../application/queries/export-personal-data/export-personal-data.handler";
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { systemActor } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { USER_OWNED_DATA_SCOPE } from "../../../../../platform/infrastructure/unit-of-work/actor-to-rls-context";
 import { PrismaReadExecutor } from "../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import type { NotificationsTransactionalPorts } from "../../../../notifications/public-api";
@@ -13,16 +13,13 @@ import { OPS_CONSOLE_READ_OPERATION, STATUS_PUBLIC_READ_OPERATION } from "../../
 import { PrismaLoadTestTenant } from "../../load-test/prisma-load-test-tenant";
 import { createOperationsReadScope, OperationsScopeFactory } from "../operations-scope.factory";
 import { PrismaOperationsReads } from "../prisma-operations.reads";
-import {
-	PrismaLoadTestRepository,
-	PrismaOpsAlertRecipientsReader,
-	PrismaOpsAlertRepository,
-	PrismaOpsBackupRepository,
-	PrismaOpsHistoryRepository,
-	PrismaOpsRestoreDrillRepository,
-	PrismaOpsServerRepository,
-	PrismaOpsSettingsRepository,
-} from "../prisma-operations.repositories";
+import { PrismaLoadTestRepository } from "../prisma-load-test.repository";
+import { PrismaOpsAlertRecipientsReader, PrismaOpsAlertRepository } from "../prisma-ops-alert.repository";
+import { PrismaOpsBackupRepository } from "../prisma-ops-backup.repository";
+import { PrismaOpsHistoryRepository } from "../prisma-ops-history.repository";
+import { PrismaOpsRestoreDrillRepository } from "../prisma-ops-restore-drill.repository";
+import { PrismaOpsServerRepository } from "../prisma-ops-server.repository";
+import { PrismaOpsSettingsRepository } from "../prisma-ops-settings.repository";
 import { PrismaPublicStatusReads } from "../prisma-public-status.reads";
 import { PrismaStatusIncidentRepository } from "../prisma-status-incident.repository";
 

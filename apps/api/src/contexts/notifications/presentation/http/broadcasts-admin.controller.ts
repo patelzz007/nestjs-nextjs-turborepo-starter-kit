@@ -28,8 +28,7 @@ import { AdminAccessOnly } from "../../../../platform/presentation/http/security
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { BROADCAST_SERVICE } from "../../application/ports/notifications.tokens";
 import { BROADCASTS_AUDIENCE_OPERATION, BROADCASTS_WRITE_OPERATION, type BroadcastSender, type BroadcastService } from "../../application/services/broadcast-service";
 

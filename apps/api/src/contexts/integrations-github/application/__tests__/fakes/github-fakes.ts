@@ -27,7 +27,7 @@ import type {
 import { Subject, type Observable } from "rxjs";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { InMemoryUnitOfWork } from "../../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { GithubLinkedTokenRejectedError, GithubStoredTokenUnreadableError } from "../../errors/github.errors";
 import type { GithubScope } from "../../github-scope";

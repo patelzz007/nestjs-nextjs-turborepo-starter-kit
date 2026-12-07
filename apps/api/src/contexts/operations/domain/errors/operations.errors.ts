@@ -4,8 +4,11 @@
 // Design patterns:
 //   - Each failure is its own DomainError subclass (OOP: one class, one reason), named by the
 //     domain; the HTTP status is a presentation decision (`domain-error-status.map.ts`).
+//   - Fixed-message errors are one line over `domainError(code, message)` (plan A-10, Factory Method);
+//     errors that carry values stay hand-written subclasses.
 
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 import type { DomainErrorCode } from "../../../../platform/domain/errors/error-codes";
 
 /** Missing or revoked — both answered alike. */
@@ -26,13 +29,10 @@ export class OpsServerNameTakenError extends DomainError {
 }
 
 /** The agent's token matches no live server: wrong, rotated, or the server was revoked. */
-export class OpsAgentTokenInvalidError extends DomainError {
-	public readonly code: DomainErrorCode = "OPS_AGENT_TOKEN_INVALID";
-
-	public constructor() {
-		super("The server agent's token is not valid. Rotate the token in the operations console and update the agent.");
-	}
-}
+export class OpsAgentTokenInvalidError extends domainError(
+	"OPS_AGENT_TOKEN_INVALID",
+	"The server agent's token is not valid. Rotate the token in the operations console and update the agent.",
+) {}
 
 export class OpsInstanceNotFoundError extends DomainError {
 	public readonly code: DomainErrorCode = "OPS_INSTANCE_NOT_FOUND";
@@ -73,13 +73,7 @@ export class OpsBackupNotReadyError extends DomainError {
 }
 
 /** One backup at a time: a second would compete with the first for the same database. */
-export class OpsBackupInProgressError extends DomainError {
-	public readonly code: DomainErrorCode = "OPS_BACKUP_IN_PROGRESS";
-
-	public constructor() {
-		super("A backup is already queued or running. Wait for it to finish.");
-	}
-}
+export class OpsBackupInProgressError extends domainError("OPS_BACKUP_IN_PROGRESS", "A backup is already queued or running. Wait for it to finish.") {}
 
 /** No backup login (BACKUP_DATABASE_URL) or no object storage: nothing can be backed up here. */
 export class OpsBackupNotConfiguredError extends DomainError {
@@ -91,13 +85,7 @@ export class OpsBackupNotConfiguredError extends DomainError {
 }
 
 /** A backup download needs a second-factor proof younger than the step-up window. */
-export class OpsBackupStepUpRequiredError extends DomainError {
-	public readonly code: DomainErrorCode = "MFA_STEP_UP_REQUIRED";
-
-	public constructor() {
-		super("Confirm it's you with your authenticator before downloading a backup.");
-	}
-}
+export class OpsBackupStepUpRequiredError extends domainError("MFA_STEP_UP_REQUIRED", "Confirm it's you with your authenticator before downloading a backup.") {}
 
 /** Load testing is off on this deployment (`LOAD_TESTING_ENABLED`, and the production override). */
 export class LoadTestingDisabledError extends DomainError {
@@ -153,13 +141,7 @@ export class LoadTestEndpointInvalidError extends DomainError {
 }
 
 /** The purge refuses while a load test is queued or running: it would delete rows the run is writing. */
-export class LoadTestPurgeBlockedError extends DomainError {
-	public readonly code: DomainErrorCode = "LOAD_TEST_PURGE_BLOCKED";
-
-	public constructor() {
-		super("Wait for the running load test to finish before purging its data.");
-	}
-}
+export class LoadTestPurgeBlockedError extends domainError("LOAD_TEST_PURGE_BLOCKED", "Wait for the running load test to finish before purging its data.") {}
 
 /** A status-page incident that doesn't exist (or was removed). */
 export class StatusIncidentNotFoundError extends DomainError {

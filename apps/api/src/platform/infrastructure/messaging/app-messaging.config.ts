@@ -1,6 +1,6 @@
 import { ALL_QUEUE_NAMES, QUEUE_NAMES } from "@workspace/shared";
 
-import type { MessagingModuleOptions } from "@workspace/messaging/nest";
+import type { MessagingModuleOptions } from "@kit/messaging/nest";
 
 import type { MessagingConfig } from "../../../config/api-config.schema";
 

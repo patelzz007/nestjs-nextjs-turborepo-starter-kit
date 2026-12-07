@@ -57,14 +57,32 @@ const OUTSIDE = -1;
 const HEX_COLOR_PATTERN = /^#(?<red>[0-9a-f]{2})(?<green>[0-9a-f]{2})(?<blue>[0-9a-f]{2})$/u;
 const NUMBER_PATTERN = /-?\d+(?:\.\d+)?/gu;
 
-/** Thrown for a colour that is not `#rrggbb`, or a facet path that is not a polygon of number pairs. */
+/**
+ * Thrown for a colour that is not `#rrggbb`, or a facet path that is not a polygon of number pairs.
+ *
+ * **How to use:** thrown by {@link rasterizeTile}; fix the brand mark or the colour token.
+ * **Where to use:** the rasterizer.
+ * **Design:** a named error, so a bad input fails generation instead of drawing garbage.
+ */
 export class UnsupportedIconInputError extends Error {
+	/**
+	 * @param detail what could not be drawn.
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message starts with what failed (rasterizing the icon).
+	 */
 	public constructor(detail: string) {
 		super(`Cannot rasterize the icon: ${detail}`);
 		this.name = "UnsupportedIconInputError";
 	}
 }
 
+/**
+ * `#rrggbb` as its three channels; throws {@link UnsupportedIconInputError} for anything else.
+ *
+ * **Design:** a validating parser with named regex groups (no index reads).
+ */
 function parseHex(color: string): Rgb {
 	const groups = HEX_COLOR_PATTERN.exec(color)?.groups;
 	if (groups?.red === undefined || groups.green === undefined || groups.blue === undefined) {
@@ -73,7 +91,11 @@ function parseHex(color: string): Rgb {
 	return { red: Number.parseInt(groups.red, HEX_RADIX), green: Number.parseInt(groups.green, HEX_RADIX), blue: Number.parseInt(groups.blue, HEX_RADIX) };
 }
 
-/** A facet's polygon (`M x y L x y … Z`), moved into tile coordinates. */
+/**
+ * A facet's polygon (`M x y L x y … Z`), moved into tile coordinates.
+ *
+ * **Design:** pure geometry helper; rejects an odd coordinate count rather than guessing.
+ */
 function facetPolygon(facet: BrandMarkFacet, spec: TileSpec): readonly Point[] {
 	const numbers = [...facet.path.matchAll(NUMBER_PATTERN)].map(([match]) => Number(match));
 	if (numbers.length % 2 !== 0) {
@@ -87,7 +109,11 @@ function facetPolygon(facet: BrandMarkFacet, spec: TileSpec): readonly Point[] {
 	return points;
 }
 
-/** Where a horizontal line crosses a convex polygon, or `null` when it misses. */
+/**
+ * Where a horizontal line crosses a convex polygon, or `null` when it misses.
+ *
+ * **Design:** pure scanline-intersection helper (one span per convex facet).
+ */
 function polygonSpan(polygon: readonly Point[], y: number): Span | null {
 	let from = Number.POSITIVE_INFINITY;
 	let to = Number.NEGATIVE_INFINITY;
@@ -102,14 +128,23 @@ function polygonSpan(polygon: readonly Point[], y: number): Span | null {
 	return from <= to ? { from, to } : null;
 }
 
-/** Where a horizontal line crosses the rounded square. Every sample row lies inside it (`0 < y < size`), so it always does. */
+/**
+ * Where a horizontal line crosses the rounded square. Every sample row lies inside it (`0 < y < size`), so it always
+ * does.
+ *
+ * **Design:** pure geometry helper (circle inset in the corner rows).
+ */
 function roundedSquareSpan(size: number, radius: number, y: number): Span {
 	const distanceIntoCorner = y < radius ? radius - y : y > size - radius ? y - (size - radius) : 0;
 	const inset = radius - Math.sqrt(Math.max(0, radius ** 2 - distanceIntoCorner ** 2));
 	return { from: inset, to: size - inset };
 }
 
-/** Marks `share` on the sample columns a span covers (sample column `index` sits at `(index + ½) × step`). */
+/**
+ * Marks `share` on the sample columns a span covers (sample column `index` sits at `(index + ½) × step`).
+ *
+ * **Design:** a typed-array fill per span (no per-sample geometry), which is what keeps rendering fast.
+ */
 function fillSpan(shares: Float32Array, span: Span | null, step: number, share: number): void {
 	if (span === null) {
 		return;
@@ -131,6 +166,8 @@ interface RowColors {
  * samples has its colour terms computed once; every sample still adds them in
  * the same order as a per-sample loop, so the sums — and the bytes — are
  * exactly the same.
+ *
+ * **Design:** run-length optimisation that keeps the arithmetic order identical (byte-identical output).
  */
 function accumulateSampleRow(sums: Float64Array, shares: Float32Array, samplesPerAxis: number, colors: RowColors): void {
 	let column = 0;
@@ -160,7 +197,11 @@ function accumulateSampleRow(sums: Float64Array, shares: Float32Array, samplesPe
 	}
 }
 
-/** Whether two pixel rows were sampled identically (and so draw identical pixels). */
+/**
+ * Whether two pixel rows were sampled identically (and so draw identical pixels).
+ *
+ * **Design:** lets a flat row be copied instead of recomputed.
+ */
 function sameSamples(left: Float32Array, right: Float32Array): boolean {
 	for (let index = 0; index < left.length; index += 1) {
 		if (left[index] !== right[index]) {
@@ -170,7 +211,15 @@ function sameSamples(left: Float32Array, right: Float32Array): boolean {
 	return true;
 }
 
-/** RGBA bytes, row by row, of the mark (on its tile, unless `tileColor` is null) drawn into `pixels` × `pixels`. */
+/**
+ * RGBA bytes, row by row, of the mark (on its tile, unless `tileColor` is null) drawn into `pixels` × `pixels`,
+ * anti-aliased by supersampling (4 × 4 per pixel for small icons, 2 × 2 from 512 px).
+ *
+ * **How to use:** `encodePng(size, size, rasterizeTile(tileSpec, BRAND_MARK_FACETS, size))`.
+ * **Where to use:** the favicon and mobile-asset renderers.
+ * **Design:** pure arithmetic (no canvas, no dependency) — deterministic pixels for committed icons; scanline spans
+ * and row reuse keep a 1024 px icon to milliseconds.
+ */
 export function rasterizeTile(spec: TileSpec, facets: readonly BrandMarkFacet[], pixels: number): Uint8Array {
 	const tile = spec.tileColor === null ? null : parseHex(spec.tileColor);
 	const colors: RowColors = { tile, base: tile ?? NO_TILE, mark: parseHex(spec.markColor) };

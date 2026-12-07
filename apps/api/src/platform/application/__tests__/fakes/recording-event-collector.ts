@@ -1,6 +1,5 @@
-import { TransactionalEventCollector } from "../../events/transactional-event-collector";
-import type { AggregateRoot } from "../../../domain/aggregate-root";
-import type { DomainEvent } from "../../../domain/domain-event";
+import { TransactionalEventCollector } from "@kit/core";
+import type { AggregateRoot, DomainEvent } from "@kit/core";
 
 /**
  * A real {@link TransactionalEventCollector} that also keeps every event ever

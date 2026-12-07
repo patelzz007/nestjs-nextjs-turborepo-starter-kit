@@ -312,7 +312,7 @@ export const RegisterOpsServerSchema = z
 	.strict()
 	.refine((input) => input.providerServerId === null || OpsCloudProviderSchema.safeParse(input.provider).success, {
 		path: ["providerServerId"],
-		message: "Only a cloud server (DigitalOcean, Linode, Vultr, Hetzner) has a provider server id",
+		error: "Only a cloud server (DigitalOcean, Linode, Vultr, Hetzner) has a provider server id",
 	});
 export type RegisterOpsServerInput = z.output<typeof RegisterOpsServerSchema>;
 

@@ -1,7 +1,6 @@
 import type { FileCategory } from "@workspace/shared";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 
 /** Why a file cannot be deleted yet. Owners report one; the files context answers with the matching documented error. */
 export type FileReferenceBlock = "REWARD_IMAGE" | "KYB_EVIDENCE" | "BROADCAST_IMAGE";

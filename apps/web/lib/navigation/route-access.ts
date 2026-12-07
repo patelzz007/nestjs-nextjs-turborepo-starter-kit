@@ -52,6 +52,10 @@ export const WEB_ROUTE_ACCESS: readonly WebRouteAccessRule[] = [
 	{ pattern: ROUTES.auth.forgotPassword, audience: "guest" },
 	// Token flows run with or without a session (e.g. right after signup).
 	{ pattern: ROUTES.auth.resetPassword, audience: "public" },
+	// POST /auth/magic-link/redeem — @Public
+	{ pattern: ROUTES.auth.magicLink, audience: "public" },
+	// POST /auth/social/complete (@Public) · POST /auth/social/link/complete — any session (a link returns here too)
+	{ pattern: ROUTES.auth.socialCallback, audience: "public" },
 	{ pattern: ROUTES.auth.verifyEmail, audience: "public" },
 	{ pattern: ROUTE_PATTERNS.verifyEmailToken, audience: "public" },
 	// GET /rewards — @Public, shown inside the signed-in shell

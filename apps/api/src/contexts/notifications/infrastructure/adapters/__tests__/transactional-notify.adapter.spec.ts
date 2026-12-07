@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { FixedClock } from "../../../../../platform/application/__tests__/fixed-clock";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { NotifyRequestError, type NotifyRequest } from "../../../application/ports/notify.port";
 import { defineNotificationType } from "../../../domain/catalog/notification-type";
 import { BROADCAST_MESSAGE_NOTIFICATION, SHOWCASE_NOTIFICATION, type ShowcasePayload } from "../../../domain/catalog/types/platform.types";
-import { destinationHash } from "../../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import { PHONE_CODE_NOTIFICATION } from "../../../domain/catalog/types/security.types";
 import { TransactionalNotify, type NotifyDatabase } from "../transactional-notify.adapter";
 

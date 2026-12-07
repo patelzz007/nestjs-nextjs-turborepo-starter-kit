@@ -1,13 +1,14 @@
+import type { Report } from "@kit/reports";
 import { EpochMsSchema } from "@workspace/shared";
 
-import type { AnalyticsReport } from "../../src/contexts/reporting/application/reports/analytics-report";
+import { reportCurrencyOf } from "../../src/contexts/reporting/application/reports/analytics-report.builder";
 
 /** Monday 2026-09-07 00:00 in Kuala Lumpur. */
 export const FIXTURE_WEEK_START = Date.UTC(2026, 8, 6, 16);
 const WEEK_MS = 7 * 86_400_000;
 
 /** A small, fully known report: two weekly buckets, one table of every cell kind, hostile text. */
-export function buildFixtureReport(overrides: Partial<AnalyticsReport> = {}): AnalyticsReport {
+export function buildFixtureReport(overrides: Partial<Report> = {}): Report {
 	return {
 		brand: "Starter",
 		title: "Analytics report",
@@ -22,7 +23,7 @@ export function buildFixtureReport(overrides: Partial<AnalyticsReport> = {}): An
 			previousFrom: EpochMsSchema.parse(FIXTURE_WEEK_START - 2 * WEEK_MS),
 			previousTo: EpochMsSchema.parse(FIXTURE_WEEK_START),
 		},
-		currency: "MYR",
+		currency: reportCurrencyOf("MYR"),
 		kpis: [
 			{ label: "Sales", unit: "money", comparison: { value: 123_450, previous: 100_000, change: 23_450, changePercent: 23.5 } },
 			{ label: "Bills", unit: "count", comparison: { value: 42, previous: 0, change: 42, changePercent: null } },

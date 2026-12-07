@@ -20,17 +20,8 @@ import "server-only";
 //   client (mutation intent + Origin checks, audit, cookies). Mutation leaves
 //   are absent from the server caller's type and runtime tree.
 
-import {
-	ApiResponseContractError,
-	assertCompleteRouterTree,
-	mapRouterTree,
-	parseResponseText,
-	resolveRequest,
-	type ApiResponseContractIssue,
-	type MutationDef,
-	type QueryDef,
-	type RouterTree,
-} from "@workspace/api-client";
+import { ApiResponseContractError, parseResponseText, type ApiResponseContractIssue } from "@kit/api-client";
+import { assertCompleteRouterTree, mapRouterTree, resolveRequest, type MutationDef, type QueryDef, type RouterTree } from "@workspace/api-client";
 import {
 	LIST_SLOT_INDEX,
 	AUTH_COOKIE_NAMES,

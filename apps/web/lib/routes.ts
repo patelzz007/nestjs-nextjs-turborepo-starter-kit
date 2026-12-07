@@ -31,6 +31,10 @@ export interface WebAuthRoutes {
 	readonly forgotPassword: Route;
 	readonly resetPassword: Route;
 	readonly verifyEmail: Route;
+	/** The page a magic-link email opens (`?token=`). */
+	readonly magicLink: Route;
+	/** Where a social sign-in provider sends the person back (`?state=&code=`). */
+	readonly socialCallback: Route;
 }
 
 export interface WebDashboardRoutes {
@@ -88,6 +92,8 @@ export const ROUTES: WebRoutes = {
 		forgotPassword: appRoute(APP_LINKS.auth.forgotPassword),
 		resetPassword: appRoute(APP_LINKS.auth.resetPassword),
 		verifyEmail: appRoute(APP_LINKS.auth.verifyEmail),
+		magicLink: appRoute(APP_LINKS.auth.magicLink),
+		socialCallback: appRoute(APP_LINKS.auth.socialCallback),
 	},
 	dashboard: {
 		browse: appRoute(DASHBOARD_PREFIX),

@@ -27,8 +27,7 @@ import { AdminAccessOnly } from "../../../../platform/presentation/http/security
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { TIER_READ_SERVICE, TIER_SETTINGS_SERVICE, TIER_SETTINGS_WRITE_OPERATION, TIER_STANDING_READ_OPERATION } from "../../application/ports/tiers.tokens";
 import type { TierReadService } from "../../application/services/tier-read.service";
 import type { TierSettingsService } from "../../application/services/tier-settings.service";

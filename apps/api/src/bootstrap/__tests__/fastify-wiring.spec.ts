@@ -9,8 +9,9 @@ import { z } from "zod";
 import { createTestTypedConfig } from "../../../e2e/support/test-api-env";
 import { RequestMetricsRecorder } from "../../contexts/operations/public-api";
 import { RequestContextService } from "../../platform/infrastructure/context/request-context";
-import { LogService } from "../../platform/infrastructure/logging/logs.service";
-import { HttpServerClosing } from "../../platform/presentation/http/lifecycle/http-server-closing";
+import { LOG_FIELDS_SOURCE, LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../platform/infrastructure/logging/logs.module";
+import { HttpServerClosing } from "@kit/http";
 import { apiVersionOfUrl } from "../fastify-api-version";
 import { fastifyErrorStatus, registerFastifyHooks, sunsetHeaderFor } from "../register-fastify-hooks";
 import { registerFastifyPlugins } from "../register-fastify-plugins";
@@ -27,7 +28,15 @@ const SUNSET_AT = epochMs(1_798_761_600_000);
 const SUNSET_HEADER = "Fri, 01 Jan 2027 00:00:00 GMT";
 
 class WiringModule {}
-Module({ providers: [RequestContextService, LogService, RequestMetricsRecorder, HttpServerClosing] })(WiringModule);
+Module({
+	providers: [
+		RequestContextService,
+		{ provide: LOG_FIELDS_SOURCE, useFactory: requestLogFieldsSource, inject: [RequestContextService] },
+		LogService,
+		RequestMetricsRecorder,
+		HttpServerClosing,
+	],
+})(WiringModule);
 
 /** How a probe app differs from the default (development, no hardening, no deprecated version). */
 interface WiringOptions {

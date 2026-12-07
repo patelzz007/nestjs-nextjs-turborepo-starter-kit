@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { TENANT_SEED_IDS } from "../prisma/seed/tenants";
 import { getApiConfig } from "../src/config/api-config";
+import { TWO_TENANT_FIXTURE } from "./support/two-tenant-fixture";
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const MS_PER_DAY = 86_400_000;
@@ -32,7 +33,9 @@ describe("Seeded review and lifecycle states (integration)", () => {
 			   FROM public."TenantAccessRequest" r
 			   LEFT JOIN public."Membership" m
 			     ON m."tenantId" = r."tenantId" AND m."userId" = r."userId" AND m."isDeleted" = false
-			  WHERE r.status <> 'PENDING'`,
+			  WHERE r.status <> 'PENDING' AND NOT (r."tenantId" = ANY ($1::text[]))`,
+			// The seed's requests only: another spec on this worker's database may have written the two-tenant fixture's.
+			[[TWO_TENANT_FIXTURE.tenantA, TWO_TENANT_FIXTURE.tenantB, TWO_TENANT_FIXTURE.tenantS]],
 		);
 		expect(reviewed.rows.map((row) => row.status).sort()).toEqual(["APPROVED", "REJECTED"]);
 		for (const row of reviewed.rows) {

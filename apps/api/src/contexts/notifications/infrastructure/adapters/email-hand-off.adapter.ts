@@ -3,10 +3,9 @@ import { CaughtValueSchema, type NotificationEmailRequestedPayload } from "@work
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { systemActor } from "../../../../platform/application/actor-context";
-import type { SystemCommandOrigin } from "../../../../platform/application/ports/command-audit.port";
+import { readCaughtErrorMessage, type SystemCommandOrigin } from "@kit/core";
 import { SystemCommandDispatcher } from "../../../../platform/application/system-command-dispatcher";
 import type { OutboxEmailRequestTarget } from "../../../../platform/infrastructure/outbox/outbox-email-relay";
-import { readCaughtErrorMessage } from "../../../../platform/infrastructure/utils/caught-error";
 import { DeliverEmailCommand } from "../../application/commands/deliver-email/deliver-email.command";
 import { EmailDeliveryRetryRequestedError } from "../../application/commands/deliver-email/deliver-email.errors";
 import { EmailQueueService } from "./email-queue.adapter";

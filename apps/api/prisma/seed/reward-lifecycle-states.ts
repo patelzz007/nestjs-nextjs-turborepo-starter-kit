@@ -7,9 +7,9 @@ import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
 
 import { prisma } from "./client";
 import { seedCodeHash } from "./reward-code-hashing";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenants";
-import { POS_CODE_LOCKOUT_MS } from "../../src/contexts/pos/public-api";
+import { POS_CODE_LOCKOUT_MS } from "../../src/contexts/pos/domain/policies/code-lockout.policy";
 import { seedCheckout } from "./reward-checkout";
 import { seedAttributionToken } from "./referral-tokens";
 
@@ -45,7 +45,7 @@ const NAMESPACE = "reward-seed-lifecycle";
 const MINUTE_MS = 60_000;
 
 function id(key: string): string {
-	return deterministicUuid(NAMESPACE, key);
+	return uuid.uuidFor(NAMESPACE, key);
 }
 
 function daysAgo(now: number, days: number): number {

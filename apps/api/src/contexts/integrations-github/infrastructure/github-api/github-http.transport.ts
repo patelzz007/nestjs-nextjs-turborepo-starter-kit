@@ -9,10 +9,6 @@
 // rules for talking to GitHub.
 
 import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
-import { CaughtValueSchema, caughtValueMessage, JsonValueSchema, toGithubFullName, type JsonValue } from "@workspace/shared";
-import { z } from "zod";
-
-import { TypedConfigService } from "../../../../config/typed-config.service";
 import {
 	GITHUB_GRAPHQL_API_URL,
 	GITHUB_JSON_MEDIA_TYPE,
@@ -20,7 +16,12 @@ import {
 	GITHUB_RATE_LIMIT_REMAINING_HEADER,
 	GITHUB_REST_API_VERSION,
 	GITHUB_RETRY_AFTER_HEADER,
-} from "./github.constants";
+	type GithubGraphqlEnvelopeWire,
+} from "@kit/github";
+import { CaughtValueSchema, caughtValueMessage, JsonValueSchema, toGithubFullName, type JsonValue } from "@workspace/shared";
+import { z } from "zod";
+
+import { TypedConfigService } from "../../../../config/typed-config.service";
 import {
 	describeTarget,
 	GithubCommitNotFoundError,
@@ -35,7 +36,6 @@ import {
 	GithubWriteRejectedError,
 	type GithubReadTarget,
 } from "../../application/errors/github.errors";
-import type { GithubGraphqlEnvelopeWire } from "./github.wire-schemas";
 
 /** The HTTP boundary — `fetch` in production, a fake in tests. */
 export type GithubFetch = (url: string, init: RequestInit) => Promise<Response>;

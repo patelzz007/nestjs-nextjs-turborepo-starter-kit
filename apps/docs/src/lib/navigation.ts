@@ -52,21 +52,45 @@ const SEPARATOR_PATTERN = /^---\s*(?<title>.+?)\s*---$/;
 
 const DOCS_PREFIX = "/docs/";
 
-/** Public URL of a guide. Ids keep their case (`README`, `ADDING-A-FEATURE`). */
+/**
+ * Public URL of a guide. Ids keep their case (`README`, `ADDING-A-FEATURE`).
+ *
+ * **How to use:** `docHref("technical/database")` → `/docs/technical/database`.
+ * **Where to use:** every link to a guide.
+ * **Design:** pure; the inverse of {@link guideIdFromPath}.
+ */
 export function docHref(id: string): string {
 	return `${DOCS_PREFIX}${id}`;
 }
 
-/** The guide a path shows (`/docs/technical/database` → `technical/database`), or `null` off the guides. */
+/**
+ * The guide a path shows (`/docs/technical/database` → `technical/database`), or `null` off the guides.
+ *
+ * **How to use:** `guideIdFromPath(location.pathname)`.
+ * **Where to use:** the sidebar's current-page highlight.
+ * **Design:** pure; the inverse of {@link docHref}.
+ */
 export function guideIdFromPath(pathname: string): string | null {
 	return pathname.startsWith(DOCS_PREFIX) && pathname.length > DOCS_PREFIX.length ? decodeURIComponent(pathname.slice(DOCS_PREFIX.length)) : null;
 }
 
+/**
+ * A guide as a sidebar item (title, description, link, icon).
+ *
+ * **Design:** pure mapping.
+ */
 function toNavItem(guide: GuideSummary): NavItem {
 	return { id: guide.id, title: guide.title, description: guide.description, href: docHref(guide.id), icon: docIcon(guide.id) };
 }
 
-/** Builds the ordered sidebar sections from `meta.json` + every guide. */
+/**
+ * Builds the ordered sidebar sections from `meta.json` + every guide. Guides `meta.json` does not list (and that
+ * are not superseded) go to a final "More guides" section, so nothing published is unreachable.
+ *
+ * **How to use:** `buildNavSections(meta, guides)`.
+ * **Where to use:** the server content loader.
+ * **Design:** pure; the order comes from data, not code.
+ */
 export function buildNavSections(meta: DocsMeta, guides: readonly GuideSummary[]): readonly NavSection[] {
 	const byId = new Map(guides.map((guide) => [guide.id, guide]));
 	const sections: { title: string; items: NavItem[] }[] = [];
@@ -112,12 +136,24 @@ export interface SidebarSection {
 	readonly items: readonly SidebarItem[];
 }
 
-/** The sections trimmed to what the guide tree draws (no descriptions or links: those are rebuilt from the id). */
+/**
+ * The sections trimmed to what the guide tree draws (no descriptions or links: those are rebuilt from the id).
+ *
+ * **How to use:** `sidebarSections(sections)`.
+ * **Where to use:** the page payload every route carries.
+ * **Design:** smaller payload on every page (performance).
+ */
 export function sidebarSections(sections: readonly NavSection[]): readonly SidebarSection[] {
 	return sections.map((section) => ({ title: section.title, items: section.items.map((item) => ({ id: item.id, title: item.title, icon: item.icon })) }));
 }
 
-/** Sidebar order as one list (drives previous / next links). */
+/**
+ * Sidebar order as one list (drives previous / next links).
+ *
+ * **How to use:** `flattenNav(sections)`.
+ * **Where to use:** {@link findNeighbours}; search.
+ * **Design:** pure.
+ */
 export function flattenNav(sections: readonly NavSection[]): readonly NavItem[] {
 	return sections.flatMap((section) => section.items);
 }
@@ -127,7 +163,13 @@ export interface Neighbours {
 	readonly next: NavItem | null;
 }
 
-/** Previous / next guide in sidebar order (`null` at either end or when not in the sidebar). */
+/**
+ * Previous / next guide in sidebar order (`null` at either end or when not in the sidebar).
+ *
+ * **How to use:** `const { previous, next } = findNeighbours(sections, id)`.
+ * **Where to use:** the guide page's pager.
+ * **Design:** pure.
+ */
 export function findNeighbours(sections: readonly NavSection[], id: string): Neighbours {
 	const flat = flattenNav(sections);
 	const index = flat.findIndex((item) => item.id === id);
@@ -137,7 +179,13 @@ export function findNeighbours(sections: readonly NavSection[], id: string): Nei
 	return { previous: flat[index - 1] ?? null, next: flat[index + 1] ?? null };
 }
 
-/** The section a guide sits in (for breadcrumbs), if any. */
+/**
+ * The section a guide sits in (for breadcrumbs), if any.
+ *
+ * **How to use:** `findSection(sections, id)?.title`.
+ * **Where to use:** the guide page's breadcrumb.
+ * **Design:** pure.
+ */
 export function findSection(sections: readonly NavSection[], id: string): NavSection | null {
 	return sections.find((section) => section.items.some((item) => item.id === id)) ?? null;
 }
@@ -145,7 +193,13 @@ export function findSection(sections: readonly NavSection[], id: string): NavSec
 /** Stable id for a content file path; the renderer owns it (relative links resolve to the same ids). */
 export { contentId } from "@workspace/docs-renderer/markdown/content-id";
 
-/** Anchor id for a section heading on the learning-center page: `Architecture & Auth` → `architecture-auth`. */
+/**
+ * Anchor id for a section heading on the learning-center page: `Architecture & Auth` → `architecture-auth`.
+ *
+ * **How to use:** `<section id={sectionSlug(title)}>`.
+ * **Where to use:** the learning center.
+ * **Design:** pure.
+ */
 export function sectionSlug(title: string): string {
 	return title
 		.toLowerCase()
@@ -156,7 +210,13 @@ export function sectionSlug(title: string): string {
 /** Number of colour tones the learning-center icon tiles cycle through (`--tile-1` … `--tile-6`). */
 export const TILE_TONES = 6;
 
-/** 1-based tile tone for the card at `index` within its section. */
+/**
+ * 1-based tile tone for the card at `index` within its section.
+ *
+ * **How to use:** `style={{ "--tile": tileTone(index) }}`.
+ * **Where to use:** the learning center's icon tiles.
+ * **Design:** pure cycle over {@link TILE_TONES}.
+ */
 export function tileTone(index: number): number {
 	return (index % TILE_TONES) + 1;
 }

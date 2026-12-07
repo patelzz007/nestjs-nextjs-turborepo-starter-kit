@@ -1,0 +1,57 @@
+{
+	"name": "@kit/fcm",
+	"version": "0.0.0",
+	"description": "Firebase Cloud Messaging HTTP v1 in Effect with a Promise façade: service-account OAuth access tokens (RS256 JWT, cached), the send operation with every documented field, and an Android PlatformPushSender for @kit/push. No Firebase Admin SDK.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@kit/effect": "workspace:*",
+		"@kit/push": "workspace:*"
+	},
+	"peerDependencies": {
+		"@effect/platform-node": "^4.2.0",
+		"effect": "^4.2.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.2.0",
+		"@effect/vitest": "4.2.0",
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"effect": "4.2.0",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

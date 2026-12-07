@@ -180,11 +180,16 @@ the full build story.
 | --- | --- | --- |
 | `apps/web` | `@workspace/typescript-config/nextjs.json` | `@/*` path alias only; `customConditions: ["development"]`; Next include globs |
 | `apps/admin` | `@workspace/typescript-config/nextjs.json` | Same as web (also `apps/merchant`) |
-| `apps/api` | `@workspace/typescript-config/nestjs.json` | The full program (`noEmit`, specs, `test/`, `prisma/`, scripts); `tsconfig.typecheck.json` is the production program — see below |
+| `apps/api` | `@kit/config/tsconfig/nestjs.json` | The full program (`noEmit`, specs, `test/`, `prisma/`, scripts); `tsconfig.typecheck.json` is the production program — see below |
 | `packages/client` | `@workspace/typescript-config/react-library.json` | `module: ESNext`, `moduleResolution: bundler`, `customConditions: ["development"]`; hosts auth / API client code |
 | `packages/ui` | `@workspace/typescript-config/react-library.json` | `module: ESNext`, `moduleResolution: bundler`, `@workspace/ui/*` alias |
-| `packages/shared` | `@workspace/typescript-config/base.json` | `module: ESNext`, `moduleResolution: bundler`, `noEmit: true`, `lib: ["es2022"]` |
-| repo root `tsconfig.json` | `@workspace/typescript-config/base.json` | Nothing extra |
+| `packages/shared` | `@kit/config/tsconfig/base.json` | `module: ESNext`, `moduleResolution: bundler`, `noEmit: true`, `lib: ["es2022"]` |
+| repo root `tsconfig.json` | `@kit/config/tsconfig/base.json` | Nothing extra |
+| every public kit package | `@kit/config/tsconfig/base.json` or `nestjs.json` | Nothing from `@workspace/*` (packages plan R14); written by `pnpm tools scaffold-package` |
+
+`base.json` and `nestjs.json` live in the public `@kit/config` package (`packages/config/tsconfig/`);
+`@workspace/typescript-config` keeps only the frontend configs (`nextjs.json`, `react-library.json`), which extend
+the kit's `base.json`.
 
 > [!NOTE]
 > **Why do** **`packages/shared`****,** **`packages/client`****, and** **`packages/ui`** **use** **`bundler`****\
@@ -405,7 +410,7 @@ this error, make sure the file is included in a tsconfig that has node types, or
 
 ## 7. Adding / changing configs
 
-1. **Shared by everything** → edit `packages/typescript-config/base.json`.
+1. **Shared by everything** → edit `packages/config/tsconfig/base.json` (the public `@kit/config`; add a changeset).
 2. **Only for Next.js apps** → edit `nextjs.json`.
 3. **Only for the API** → edit `nestjs.json`.
 4. **Only for one workspace** → edit that workspace's `tsconfig.json`.

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 
 import { apiEnvFilePath } from "../scripts/lib/env-file.js";
+import { TSX_WORKSPACE_SOURCE_ARGS } from "../scripts/lib/tsx-workspace-source.js";
 import { applyRowLevelSecurity } from "./security/apply.js";
 
 const apiDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,7 +20,7 @@ loadEnv({ path: apiEnvFilePath(apiDir), quiet: true });
 
 await applyRowLevelSecurity();
 
-const seed = spawnSync("tsx", ["prisma/seed.ts"], {
+const seed = spawnSync("tsx", [...TSX_WORKSPACE_SOURCE_ARGS, "prisma/seed.ts"], {
 	cwd: apiDir,
 	stdio: "inherit",
 	shell: false,

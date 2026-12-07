@@ -3,7 +3,13 @@ import type { ReactElement } from "react";
 
 import { GITHUB_URL, SITE_NAME } from "@/lib/site";
 
-/** The footer under every page that has no reading rail of its own. */
+/**
+ * The footer under every page that has no reading rail of its own.
+ *
+ * **How to use:** `<SiteFooter />`.
+ * **Where to use:** the root layout.
+ * **Design:** static presentational component.
+ */
 export function SiteFooter(): ReactElement {
 	return (
 		<footer className="border-t border-border bg-(--docs-chrome)">

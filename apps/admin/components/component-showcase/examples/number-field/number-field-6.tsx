@@ -18,13 +18,13 @@ const STEPPER_MIN = 0;
 const DEFAULT_AMOUNT = 5;
 
 const AmountSchema = z
-	.number({ message: "Amount must be a number." })
-	.min(MIN_AMOUNT, { message: `Amount must be at least ${String(MIN_AMOUNT)}.` })
-	.max(MAX_AMOUNT, { message: `Amount must be at most ${String(MAX_AMOUNT)}.` });
+	.number({ error: "Amount must be a number." })
+	.min(MIN_AMOUNT, { error: `Amount must be at least ${String(MIN_AMOUNT)}.` })
+	.max(MAX_AMOUNT, { error: `Amount must be at most ${String(MAX_AMOUNT)}.` });
 
 /** A cleared number field reports `null`; the refinement turns that into the "must be a number" message. */
 const AmountFormSchema = z.object({
-	amount: AmountSchema.nullable().refine((amount: number | null): boolean => amount !== null, { message: "Amount must be a number." }),
+	amount: AmountSchema.nullable().refine((amount: number | null): boolean => amount !== null, { error: "Amount must be a number." }),
 });
 
 type AmountFormValues = z.input<typeof AmountFormSchema>;

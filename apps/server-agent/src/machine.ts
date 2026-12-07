@@ -24,16 +24,33 @@ const HUNDRED = 100;
 const LINUX = "linux";
 /** Pseudo and container file systems that are not "the disk". */
 const IGNORED_FS: ReadonlySet<string> = new Set(["tmpfs", "devtmpfs", "overlay", "squashfs", "devfs", "autofs", "proc", "sysfs"]);
+/** The longest process name reported (the API's contract caps it too). */
+const MAX_PROCESS_NAME_LENGTH = 120;
 
+/**
+ * `value` as a percent in 0–100 (a non-finite reading counts as 0).
+ *
+ * **Design:** pure helper (SRP); a platform glitch can never send an impossible percent.
+ */
 function clampPercent(value: number): number {
 	return Math.min(HUNDRED, Math.max(0, Number.isFinite(value) ? value : 0));
 }
 
+/**
+ * `value`, or 0 when it is missing, non-finite or negative.
+ *
+ * **Design:** pure helper (SRP) normalising the library's optional readings.
+ */
 function nonNegative(value: number | null | undefined): number {
 	return value === null || value === undefined || !Number.isFinite(value) ? 0 : Math.max(0, value);
 }
 
-/** Percent of inodes in use on a mount (`statfs`), or `null` when the file system does not count them. */
+/**
+ * Percent of inodes in use on a mount (`statfs`), or `null` when the file system does not count them or cannot be
+ * read.
+ *
+ * **Design:** honest gaps — an unknown figure is `null`, never a made-up zero.
+ */
 async function inodesPercent(readings: Pick<MachineReadings, "statfs">, mount: string): Promise<number | null> {
 	try {
 		const stats = await readings.statfs(mount);
@@ -43,12 +60,35 @@ async function inodesPercent(readings: Pick<MachineReadings, "statfs">, mount: s
 	}
 }
 
-/** Linux iowait between two `/proc/stat` readings, in percent. */
+/**
+ * Linux iowait between two `/proc/stat` readings, in percent.
+ *
+ * **How to use:** `const meter = new IowaitMeter(); await meter.percent();` each sample (the first answers `null`:
+ * a rate needs two readings).
+ * **Where to use:** `SystemInformationMachine` on Linux.
+ * **Design:** encapsulation — the previous reading is private state; the `/proc/stat` reader is injectable (DIP), so
+ * tests feed it text.
+ */
 export class IowaitMeter {
 	private _previous: { readonly iowait: number; readonly total: number } | null = null;
 
+	/**
+	 * @param _readStat reads `/proc/stat` (the real file by default).
+	 *
+	 * **How to use:** `new IowaitMeter()`, or `new IowaitMeter(async () => fixture)` in a test.
+	 * **Where to use:** see the class.
+	 * **Design:** constructor injection with a production default.
+	 */
 	public constructor(private readonly _readStat: () => Promise<string> = (): Promise<string> => readFile("/proc/stat", "utf8")) {}
 
+	/**
+	 * The iowait percent since the previous call, or `null` (first call, unreadable or malformed `/proc/stat`, or a
+	 * counter that did not advance).
+	 *
+	 * **How to use:** `await meter.percent()`.
+	 * **Where to use:** once per sample.
+	 * **Design:** a failed read is an unknown figure, not a failed sample (honest gaps).
+	 */
 	public async percent(): Promise<number | null> {
 		// An unreadable /proc/stat (a container without /proc, a hardened host) is an unknown figure, not a failed
 		// sample: before 2026-11-22 the read's rejection failed the whole report, and the agent sent nothing.
@@ -126,15 +166,39 @@ export const SYSTEM_READINGS: MachineReadings = {
 	now: () => Date.now(),
 };
 
+/**
+ * This machine, read for the agent: the host's facts and one live sample (CPU, memory, disks, I/O, network,
+ * processes).
+ *
+ * **How to use:** `new SystemInformationMachine()`; tests pass fake `MachineReadings`.
+ * **Where to use:** `main.ts`, as the agent's `Machine`.
+ * **Design:** Adapter — `systeminformation`, `node:os` and `node:fs` behind the `Machine` port (DIP); honest gaps
+ * (`null` where a platform does not report a figure).
+ */
 export class SystemInformationMachine implements Machine {
 	private readonly _iowait: IowaitMeter;
 	private readonly _readings: MachineReadings;
 
+	/**
+	 * @param readings the machine's readings (the real libraries by default)
+	 * @param iowait the iowait meter (a fresh one by default)
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** constructor injection with production defaults.
+	 */
 	public constructor(readings: MachineReadings = SYSTEM_READINGS, iowait: IowaitMeter = new IowaitMeter()) {
 		this._readings = readings;
 		this._iowait = iowait;
 	}
 
+	/**
+	 * The host's facts: name, OS, kernel, CPU model and cores, memory, uptime ("unknown" where the platform is blank).
+	 *
+	 * **How to use:** `await machine.facts()`.
+	 * **Where to use:** every report (the API keeps the host card current).
+	 * **Design:** Adapter method — library shapes to the shared `OpsHostFacts` contract.
+	 */
 	public async facts(): Promise<OpsHostFacts> {
 		const si = this._readings;
 		const [os, cpu, memory] = await Promise.all([si.osInfo(), si.cpu(), si.mem()]);
@@ -150,6 +214,15 @@ export class SystemInformationMachine implements Machine {
 		};
 	}
 
+	/**
+	 * One live sample, every reading taken in parallel; pseudo file systems are left out and only the busiest
+	 * processes are listed.
+	 *
+	 * **How to use:** `await machine.sample()`.
+	 * **Where to use:** each agent tick.
+	 * **Design:** Adapter method — library shapes to the shared `OpsServerLive` contract; Linux-only figures are
+	 * `null` elsewhere.
+	 */
 	public async sample(): Promise<OpsServerLive> {
 		const si = this._readings;
 		const linux: boolean = si.platform === LINUX;
@@ -201,7 +274,7 @@ export class SystemInformationMachine implements Machine {
 				.slice(0, OPS_TOP_PROCESS_COUNT)
 				.map((process) => ({
 					pid: process.pid,
-					name: process.name.slice(0, 120) || "unknown",
+					name: process.name.slice(0, MAX_PROCESS_NAME_LENGTH) || "unknown",
 					cpuPercent: nonNegative(process.cpu),
 					memoryBytes: Math.round(nonNegative(process.memRss) * KIB),
 				})),

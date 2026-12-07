@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, RewardReferralAttributionResponseSchema, RewardReferralLinkResponseSchema } from "@workspace/shared";
@@ -96,10 +97,10 @@ describe("Reward referral links (e2e)", () => {
 				});
 			}
 		});
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		await markSeedUserEmailVerified(pool, "bob.smith@example.com");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
-		bob = await login(app, "bob.smith@example.com", "Bob@123");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.bob.email);
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
+		bob = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 		bobId = z.object({ id: z.string() }).parse((await pool.query(`SELECT id FROM public."User" WHERE email = 'bob.smith@example.com'`)).rows.at(0)).id;
 	});
 
@@ -129,7 +130,7 @@ describe("Reward referral links (e2e)", () => {
 		const recorded = await post(alice, "/referrals/attribution", { attributionToken: link.attributionToken });
 		expect(recorded.statusCode, recorded.body).toBe(201);
 		expect(parseSuccessEnvelope(recorded, RewardReferralAttributionResponseSchema).data.rewardId).toBe(referableRewardId);
-		const pending = await pendingAttributionOf("alice.johnson@example.com");
+		const pending = await pendingAttributionOf(DEMO_CUSTOMERS.alice.email);
 		expect(pending.pendingAttributionToken).toBe(link.attributionToken);
 		expect(Number(pending.pendingAttributionExpiresAt)).toBeGreaterThan(Date.now());
 	});

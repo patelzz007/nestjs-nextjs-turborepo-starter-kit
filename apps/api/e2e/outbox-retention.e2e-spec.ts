@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { MaintenanceSchedulerRegistry } from "../src/platform/infrastructure/jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry } from "@kit/jobs";
+import { QUEUE_JOB_OPTIONS } from "@workspace/shared";
 import { fakeMaintenanceQueue } from "../src/platform/infrastructure/jobs/__tests__/fake-maintenance-queue";
 
 import { Pool } from "pg";
@@ -59,7 +60,10 @@ describe("Outbox retention (integration)", () => {
 		await prisma.ensureConnected();
 		const retention = new OutboxRetentionService(new OutboxRetentionRepository(new TenantTransactionService(prisma, new RequestContextService())));
 		// The scheduler is only a constructor dependency here; its Redis registration is not exercised.
-		processor = new OutboxRetentionProcessor(new OutboxRetentionScheduler(config, fakeMaintenanceQueue(), new MaintenanceSchedulerRegistry()), retention);
+		processor = new OutboxRetentionProcessor(
+			new OutboxRetentionScheduler(config, fakeMaintenanceQueue(), new MaintenanceSchedulerRegistry(QUEUE_JOB_OPTIONS.maintenance)),
+			retention,
+		);
 		// Superuser pool — fixtures, verification and cleanup only (bypasses RLS).
 		verifier = new Pool({ connectionString: DATABASE_URL });
 	});

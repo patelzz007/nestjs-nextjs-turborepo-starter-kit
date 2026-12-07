@@ -1,85 +1,50 @@
+import {
+	distinctPermissionPairs as kitDistinctPermissionPairs,
+	RbacEscalationPolicy,
+	type RbacActor,
+	type RbacPermissionPair,
+	type RbacTargetAccount,
+} from "@kit/authorization";
+
 import { AccessDeniedError } from "../errors/authorization.errors";
-import { permissionKeyOf } from "../rbac-catalog";
 
-/** The authenticated administrator performing an authorization-management change. */
-export interface RbacActor {
-	readonly userId: string;
-	readonly isSuperAdmin: boolean;
-}
-
-/** The account a user-level RBAC change targets. */
-export interface RbacTargetAccount {
-	readonly userId: string;
-	readonly isSuperAdmin: boolean;
-}
-
-/** An `ACTION:RESOURCE` pair a change hands out or takes away. */
-export interface RbacPermissionPair {
-	readonly action: string;
-	readonly resource: string;
-}
+export type { RbacActor, RbacPermissionPair, RbacTargetAccount } from "@kit/authorization";
 
 /**
- * Privilege-escalation rules for authorization administration (spec §68, §69). Platform SuperAdmins are
+ * Privilege-escalation rules for authorization administration (spec §68, §69) — `@kit/authorization`'s policy, every
+ * refusal this product's `PERMISSION_DENIED` (the response never says which rule failed). Platform SuperAdmins are
  * exempt: they already hold everything.
  *
- * 1. **No self-escalation.** An actor cannot change their own role assignments or direct permissions,
- *    nor edit a role they currently hold.
- * 2. **Subset rule.** An actor can only grant, assign, restore, remove, or make inheritable permissions
- *    they themselves hold with GLOBAL reach. Removal counts: a lesser administrator cannot strip a role
- *    or a grant it could not have handed out.
- * 3. **SuperAdmin accounts.** Only a SuperAdmin changes a SuperAdmin's RBAC state.
- *
- * Every refusal is the same `PERMISSION_DENIED`: the response never says which rule failed.
+ * 1. **No self-escalation.** 2. **Subset rule** (GLOBAL reach). 3. **SuperAdmin accounts** only by a SuperAdmin.
  */
+const ESCALATION: RbacEscalationPolicy = new RbacEscalationPolicy((): Error => new AccessDeniedError());
+
+/** Whether the actor's changes need the reach checks (everyone but a SuperAdmin). */
 export function needsReachCheck(actor: RbacActor): boolean {
-	return !actor.isSuperAdmin;
+	return ESCALATION.needsReachCheck(actor);
 }
 
 /** Rule 1: an actor never changes its own assignments. */
 export function assertNotSelf(actor: RbacActor, targetUserId: string): void {
-	if (needsReachCheck(actor) && actor.userId === targetUserId) {
-		throw new AccessDeniedError();
-	}
+	ESCALATION.assertNotSelf(actor, targetUserId);
 }
 
 /** Rule 3: a non-SuperAdmin never changes a SuperAdmin account. */
 export function assertCanManageAccount(actor: RbacActor, target: RbacTargetAccount): void {
-	if (needsReachCheck(actor) && target.isSuperAdmin) {
-		throw new AccessDeniedError();
-	}
+	ESCALATION.assertCanManageAccount(actor, target);
 }
 
-/**
- * Rule 1 for role edits: `heldRoleLineage` is every role the actor holds,
- * deleted and inactive ones included (a restore or re-activation can bring any of them back).
- */
+/** Rule 1 for role edits: `heldRoleLineage` is every role the actor holds, deleted and inactive ones included. */
 export function assertNotHoldingRole(actor: RbacActor, heldRoleLineage: ReadonlySet<string>, roleId: string): void {
-	if (needsReachCheck(actor) && heldRoleLineage.has(roleId)) {
-		throw new AccessDeniedError();
-	}
+	ESCALATION.assertNotHoldingRole(actor, heldRoleLineage, roleId);
 }
 
 /** The distinct pairs of `required`, keyed `ACTION:RESOURCE` (the reach check asks the kernel once per pair). */
 export function distinctPermissionPairs(required: readonly RbacPermissionPair[]): RbacPermissionPair[] {
-	const unique = new Map<string, RbacPermissionPair>();
-	for (const pair of required) {
-		unique.set(permissionKeyOf(pair), pair);
-	}
-	return [...unique.values()];
+	return kitDistinctPermissionPairs(required);
 }
 
-/**
- * Rule 2: every pair in `required` must be in `heldGlobally` (the `ACTION:RESOURCE` keys the actor holds
- * with GLOBAL reach — no tenant, no resource).
- */
+/** Rule 2: every pair in `required` must be in `heldGlobally` (the keys the actor holds with GLOBAL reach). */
 export function assertHoldsEveryPermission(actor: RbacActor, required: readonly RbacPermissionPair[], heldGlobally: ReadonlySet<string>): void {
-	if (!needsReachCheck(actor)) {
-		return;
-	}
-	for (const pair of required) {
-		if (!heldGlobally.has(permissionKeyOf(pair))) {
-			throw new AccessDeniedError();
-		}
-	}
+	ESCALATION.assertHoldsEveryPermission(actor, required, heldGlobally);
 }

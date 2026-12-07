@@ -41,6 +41,8 @@ export const Route = createRootRouteWithContext<RouterContext>()({
  * The HTML document. The theme is applied before first paint, so `<html>`'s classes differ from the server's;
  * extensions add attributes to `<body>`. `suppressHydrationWarning` exempts only those two elements' own
  * attributes — any real mismatch below them is still reported.
+ *
+ * **Design:** the theme bootstrap runs in `<head>` before paint (no flash).
  */
 function RootDocument({ children }: { readonly children: ReactNode }): ReactElement {
 	return (
@@ -58,7 +60,11 @@ function RootDocument({ children }: { readonly children: ReactNode }): ReactElem
 	);
 }
 
-/** Every page: skip link, header, the page, footer; search and the kit's labels around them all. */
+/**
+ * Every page: skip link, header, the page, footer; search and the kit's labels around them all.
+ *
+ * **Design:** the one place page-wide listeners start (and stop).
+ */
 function RootLayout(): ReactElement {
 	const sections = Route.useLoaderData();
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -87,7 +93,11 @@ function RootLayout(): ReactElement {
 	);
 }
 
-/** A page that failed to load: say so, and how to recover. */
+/**
+ * A page that failed to load: say so, and how to recover.
+ *
+ * **Design:** a route error boundary that never shows a stack.
+ */
 function RouteError({ error }: ErrorComponentProps): ReactElement {
 	const detail = error instanceof Error ? error.message : "Something went wrong while loading it.";
 	return (

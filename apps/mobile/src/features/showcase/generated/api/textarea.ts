@@ -48,7 +48,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "InputVariant",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "",
 				required: false,
 			},

@@ -2,8 +2,7 @@ import type { Prisma } from "@prisma/client";
 
 import type { PublicUrlResolve } from "../../../../config/public-url.resolver";
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { AuditTrailService } from "../../../../platform/infrastructure/audit/audit-trail.service";
 import type { NotificationsTransactionalPortsFactory } from "../../../notifications/public-api";
 import { createAuthorizationTransactionalPorts } from "../../../authorization/public-api";
@@ -13,9 +12,11 @@ import { IdentityEmailAdapter } from "../adapters/identity-email.adapter";
 import { TransactionalRequestAudit } from "../adapters/request-audit.adapter";
 import { PrismaDeviceSessionRepository } from "./prisma-device-session.repository";
 import { PrismaImpersonationSessionRepository } from "./prisma-impersonation-session.repository";
+import { PrismaMagicLinkRepository } from "./prisma-magic-link.repository";
 import { PrismaMfaRecoveryRequestRepository } from "./prisma-mfa-recovery-request.repository";
 import { PrismaPasskeyRepository, PrismaWebAuthnChallengeRepository } from "./prisma-passkey.repository";
 import { PrismaPasswordResetTokenRepository } from "./prisma-password-reset-token.repository";
+import { PrismaSocialIdentityRepository, PrismaSocialSignInAttemptRepository } from "./prisma-social-sign-in.repositories";
 import { PrismaTwoFactorEnrollmentRepository, PrismaTwoFactorLoginChallengeRepository } from "./prisma-two-factor.repository";
 import { PrismaUserAccountRepository } from "./prisma-user-account.repository";
 import { PrismaUserPreferenceRepository } from "./prisma-user-preference.repository";
@@ -43,6 +44,9 @@ export class IdentityScopeFactory implements ScopeFactory<IdentityScope, Prisma.
 		return {
 			accounts: new PrismaUserAccountRepository(db),
 			resetTokens: new PrismaPasswordResetTokenRepository(db),
+			magicLinks: new PrismaMagicLinkRepository(db),
+			socialAttempts: new PrismaSocialSignInAttemptRepository(db),
+			socialIdentities: new PrismaSocialIdentityRepository(db),
 			twoFactor: new PrismaTwoFactorEnrollmentRepository(db),
 			challenges: new PrismaTwoFactorLoginChallengeRepository(db),
 			passkeys: new PrismaPasskeyRepository(db),

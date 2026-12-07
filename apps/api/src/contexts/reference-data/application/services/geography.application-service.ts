@@ -40,7 +40,7 @@ import type {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { cascadeDeleteOrder, GEO_CASCADE_LEVELS } from "../../domain/policies/geo-cascade.policy";
 import {

@@ -1,7 +1,7 @@
 import { APP_LINKS, type NotificationSurface } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import type { LegacyInboxNotice } from "../../../notifications/public-api";

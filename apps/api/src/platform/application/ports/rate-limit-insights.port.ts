@@ -2,7 +2,7 @@
 // platform/application/ports/rate-limit-insights.port.ts — what the admin Rate limits page reads (ADR 071)
 // ============================================
 
-import type { RateLimitSubject, RateLimitSubjectKind } from "./rate-limiter.port";
+import type { RateLimitSubject, RateLimitSubjectKind } from "@kit/rate-limit";
 
 /** One refusal from the capped log: masked, with an opaque reference to lift its penalty. */
 export interface RecordedRateLimitRefusal {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery } from "../../../schemas/api/list-query";
+import { defineListQuery } from "@kit/core/contracts";
 import { TenantSlugParamSchema } from "./tenant";
 
 /**

@@ -1,6 +1,6 @@
 import { DynamicModule, Module } from "@nestjs/common";
 
-import { registerMessagingInfrastructureModule, resolveMessagingOptions } from "@workspace/messaging/nest";
+import { registerMessagingInfrastructureModule, resolveMessagingOptions } from "@kit/messaging/nest";
 
 import { getApiConfig } from "../../../config/api-config";
 import { OutboxQueueModule } from "../outbox/outbox-queue.module";
@@ -9,7 +9,7 @@ import { buildAppMessagingConfig } from "./app-messaging.config";
 
 /**
  * Application messaging entry point.
- * Generic brokers live in `@workspace/messaging`; domain processors stay in feature modules.
+ * Generic brokers live in `@kit/messaging`; domain processors stay in feature modules.
  */
 @Module({})
 export class AppMessagingModule {

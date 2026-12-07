@@ -16,6 +16,7 @@
 // link, watch and preference.
 // Idempotent: every row is upserted on a deterministic id; a re-run converges.
 
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import type {
 	KanbanActivityField,
 	KanbanActivityKind,
@@ -33,7 +34,7 @@ import type {
 import { DAY_MS, kanbanItemKey, type UserPreferenceKey, type UserPreferenceValue } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { PDF_BYTES, PNG_BYTES } from "./files";
 import { requireRow } from "./require-row";
 import { createSeedFileWriter, type SeedFileWriter, type SeedObject, type StoredSeedObject } from "./stored-file-seed-writer";
@@ -45,13 +46,13 @@ const COMMENT_SPACING_HOURS = 5;
 /** How many days before the seed run every item was created (its first history entry). */
 const CREATED_DAYS_AGO = 21;
 
-const ADMIN = "admin@example.com";
-const MANAGER = "manager@example.com";
-const SUPERADMIN = "superadmin@example.com";
-const ALICE = "alice.johnson@example.com";
-const CAROL = "carol.white@example.com";
-const EVE = "eve.davis@example.com";
-const FRANK = "frank.miller@example.com";
+const ADMIN = PLATFORM_ACCOUNTS.admin.email;
+const MANAGER = PLATFORM_ACCOUNTS.manager.email;
+const SUPERADMIN = PLATFORM_ACCOUNTS.superAdmin.email;
+const ALICE = DEMO_CUSTOMERS.alice.email;
+const CAROL = DEMO_CUSTOMERS.carol.email;
+const EVE = DEMO_CUSTOMERS.eve.email;
+const FRANK = DEMO_CUSTOMERS.frank.email;
 
 /** The seeded staff who report, work on, comment on and attach to the board's items. */
 const STAFF_EMAILS: readonly string[] = [ADMIN, MANAGER, SUPERADMIN, ALICE, CAROL, EVE, FRANK];
@@ -953,6 +954,21 @@ const ACTIVITY: readonly ActivitySeed[] = [
 	{ item: "feature-reward-media", actor: EVE, kind: "UPDATED", field: "PRIORITY", from: "LOW", to: "MEDIUM", daysAgo: 4 },
 	{ item: "multi-tenancy", actor: ADMIN, kind: "UPDATED", field: "LABELS", from: "q4", to: "q4, foundations", daysAgo: 8 },
 	{ item: "offline-claim-states", actor: EVE, kind: "UPDATED", field: "PARENT", from: "Reward media", to: null, daysAgo: 6 },
+	// Every other field an edit can change, and an unticked criterion (P-07: each activity kind and field is seeded).
+	{ item: "story-revoke-sweep", actor: CAROL, kind: "UPDATED", field: "TITLE", from: "Revoke sweep", to: "Sweep revoked referral codes nightly", daysAgo: 9 },
+	{
+		item: "story-revoke-sweep",
+		actor: CAROL,
+		kind: "UPDATED",
+		field: "DESCRIPTION",
+		from: null,
+		to: "Run after the fraud scorer so a revoked code never pays out.",
+		daysAgo: 9,
+	},
+	{ item: "story-revoke-sweep", actor: SUPERADMIN, kind: "UPDATED", field: "TEAM", from: "Platform", to: "Growth", daysAgo: 8 },
+	{ item: "story-revoke-sweep", actor: SUPERADMIN, kind: "UPDATED", field: "START", from: null, to: "next Monday", daysAgo: 8 },
+	{ item: "story-board-hierarchy", actor: MANAGER, kind: "UPDATED", field: "PROGRESS", from: "40%", to: "60%", daysAgo: 1 },
+	{ item: "story-board-hierarchy", actor: ADMIN, kind: "UNCHECKED", field: "ACCEPTANCE_CRITERIA", from: "A task cannot be created without its story", to: null, daysAgo: 1 },
 ];
 
 /** The comments an item gets, oldest first; an item with more comments than lines reuses them in order. */
@@ -980,15 +996,15 @@ function daysFromNow(days: number): bigint {
 }
 
 function columnId(key: string): string {
-	return deterministicUuid(NAMESPACE, `column-${key}`);
+	return uuid.uuidFor(NAMESPACE, `column-${key}`);
 }
 
 function commentId(item: string, index: number): string {
-	return deterministicUuid(NAMESPACE, `comment-${item}-${String(index)}`);
+	return uuid.uuidFor(NAMESPACE, `comment-${item}-${String(index)}`);
 }
 
 function itemId(key: string): string {
-	return deterministicUuid(NAMESPACE, `task-${key}`);
+	return uuid.uuidFor(NAMESPACE, `task-${key}`);
 }
 
 /** A column's title and board, from its seed key. */
@@ -1212,7 +1228,7 @@ async function seedComments(item: ItemSeed, staffId: StaffId): Promise<void> {
 
 async function seedWatcher(item: string, userId: string, removed: boolean): Promise<void> {
 	const row = {
-		id: deterministicUuid(NAMESPACE, `watcher-${item}-${userId}`),
+		id: uuid.uuidFor(NAMESPACE, `watcher-${item}-${userId}`),
 		taskId: itemId(item),
 		userId,
 		isDeleted: removed,
@@ -1225,7 +1241,7 @@ async function seedWatcher(item: string, userId: string, removed: boolean): Prom
 async function seedChecklist(checklist: ChecklistSeed, staffId: StaffId): Promise<void> {
 	for (const [position, item] of checklist.rows.entries()) {
 		const row = {
-			id: deterministicUuid(NAMESPACE, `checklist-${checklist.item}-${checklist.list}-${String(position)}`),
+			id: uuid.uuidFor(NAMESPACE, `checklist-${checklist.item}-${checklist.list}-${String(position)}`),
 			taskId: itemId(checklist.item),
 			list: checklist.list,
 			depth: item.depth,
@@ -1243,7 +1259,7 @@ async function seedChecklist(checklist: ChecklistSeed, staffId: StaffId): Promis
 
 async function seedRemovedStep(staffId: StaffId): Promise<void> {
 	const row = {
-		id: deterministicUuid(NAMESPACE, `checklist-${REMOVED_STEP.item}-removed`),
+		id: uuid.uuidFor(NAMESPACE, `checklist-${REMOVED_STEP.item}-removed`),
 		taskId: itemId(REMOVED_STEP.item),
 		list: "STEPS",
 		depth: 0,
@@ -1263,7 +1279,7 @@ async function seedRemovedStep(staffId: StaffId): Promise<void> {
 async function seedLevelCounters(): Promise<void> {
 	for (const level of ["EPIC", "FEATURE", "STORY", "TASK", "SUBTASK"] satisfies KanbanItemType[]) {
 		const row = {
-			id: deterministicUuid(NAMESPACE, `counter-${level}`),
+			id: uuid.uuidFor(NAMESPACE, `counter-${level}`),
 			level,
 			lastNumber: [...ALL_ITEMS, DELETED_ITEM].filter((item) => item.type === level).length,
 		} satisfies Prisma.KanbanLevelCounterUncheckedCreateInput;
@@ -1285,7 +1301,7 @@ async function seedLevelCounters(): Promise<void> {
 async function seedPreferences(staffId: StaffId): Promise<void> {
 	for (const preference of PREFERENCES) {
 		const userId = staffId(preference.email);
-		const id = deterministicUuid(NAMESPACE, `preference-${preference.email}-${preference.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `preference-${preference.email}-${preference.key}`);
 		const live = await prisma.userPreference.findFirst({ where: { userId, key: preference.key, isDeleted: false }, select: { id: true } });
 		if (live !== null && live.id !== id) {
 			continue;
@@ -1306,7 +1322,7 @@ async function seedPreferences(staffId: StaffId): Promise<void> {
 
 async function seedLink(link: LinkSeed, staffId: StaffId): Promise<void> {
 	const row = {
-		id: deterministicUuid(NAMESPACE, `link-${link.key}`),
+		id: uuid.uuidFor(NAMESPACE, `link-${link.key}`),
 		sourceTaskId: itemId(link.source),
 		targetTaskId: itemId(link.target),
 		kind: link.kind,
@@ -1326,7 +1342,7 @@ async function seedHistory(staffId: StaffId): Promise<void> {
 async function upsertActivity(key: string, entry: ActivitySeed, staffId: StaffId): Promise<void> {
 	const at = daysFromNow(-entry.daysAgo);
 	const row = {
-		id: deterministicUuid(NAMESPACE, `activity-${key}`),
+		id: uuid.uuidFor(NAMESPACE, `activity-${key}`),
 		taskId: itemId(entry.item),
 		actorId: staffId(entry.actor),
 		kind: entry.kind,
@@ -1382,7 +1398,7 @@ async function seedAttachments(item: ItemSeed, uploader: string, seedReadyFile: 
 
 /** One READY item attachment file of its uploader, and its attachment row. */
 async function seedAttachmentFile(attachment: AttachmentSeed, seedReadyFile: SeedReadyFile): Promise<SeededAttachment> {
-	const fileId = deterministicUuid(NAMESPACE, `file-${attachment.key}-${attachment.attachment}`);
+	const fileId = uuid.uuidFor(NAMESPACE, `file-${attachment.key}-${attachment.attachment}`);
 	const object: SeedObject = {
 		id: fileId,
 		category: "KANBAN_TASK_ATTACHMENT",
@@ -1397,7 +1413,7 @@ async function seedAttachmentFile(attachment: AttachmentSeed, seedReadyFile: See
 	const stored = await seedReadyFile(object);
 	const attachedAt = BigInt(Date.now() - attachment.daysAgo * DAY_MS);
 	const row = {
-		id: deterministicUuid(NAMESPACE, `attachment-${attachment.key}-${attachment.attachment}`),
+		id: uuid.uuidFor(NAMESPACE, `attachment-${attachment.key}-${attachment.attachment}`),
 		taskId: itemId(attachment.key),
 		commentId: attachment.commentId ?? null,
 		fileId,

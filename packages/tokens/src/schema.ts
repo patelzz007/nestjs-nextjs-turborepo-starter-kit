@@ -136,7 +136,7 @@ export const PaletteReferenceSchema = z
 		scale: PaletteScaleSchema,
 		step: PaletteStepNameSchema,
 	})
-	.refine(({ scale, step }) => PALETTE_STEP_SCHEMAS[scale].safeParse(step).success, { message: "The palette scale has no such step" });
+	.refine(({ scale, step }) => PALETTE_STEP_SCHEMAS[scale].safeParse(step).success, { error: "The palette scale has no such step" });
 export type PaletteReference = z.infer<typeof PaletteReferenceSchema>;
 
 // ─── Semantic colours ─────────────────────────────────────────────────────

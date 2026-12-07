@@ -3,8 +3,7 @@ import { Inject, Injectable, Logger, type BeforeApplicationShutdown, type OnModu
 import { SchedulerRegistry } from "@nestjs/schedule";
 
 import { AUTHORIZATION_CHANGE_SWEEP_INTERVAL_MS, AuthorizationChangeSweep, type AuthorizationChangeSweepResult } from "../../application/services/authorization-change-sweep";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
-import { InFlightWork } from "../../../../platform/application/in-flight-work";
+import { caughtErrorLogFields, InFlightWork } from "@kit/core";
 
 export const AUTHORIZATION_CHANGE_SWEEP_SCHEDULER_ID = "identity.authorization-change-sweep";
 

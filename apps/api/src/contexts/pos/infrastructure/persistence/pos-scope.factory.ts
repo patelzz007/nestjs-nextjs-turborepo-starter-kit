@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { CustomerTierSnapshotPort } from "../../../../platform/application/ports/customer-tier-snapshot.port";
 import type { RewardCodeHasher } from "../../../../platform/infrastructure/crypto/reward-code-hasher";
 import { createClaimsTransactionalPorts } from "../../../claims/public-api";

@@ -1,0 +1,82 @@
+{
+	"name": "@kit/cache",
+	"version": "0.0.0",
+	"description": "One cache for a service: declared caches kept in-process, in Redis or both, with single flight, leases, stale-while-revalidate, broadcast invalidation, a circuit breaker and encryption of personal data at rest in Redis.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./contracts": {
+			"development": {
+				"types": "./src/contracts/index.ts",
+				"default": "./src/contracts/index.ts"
+			},
+			"types": "./dist/contracts/index.d.ts",
+			"default": "./dist/contracts/index.js"
+		},
+		"./redis": {
+			"development": {
+				"types": "./src/redis/index.ts",
+				"default": "./src/redis/index.ts"
+			},
+			"types": "./dist/redis/index.d.ts",
+			"default": "./dist/redis/index.js"
+		},
+		"./testing": {
+			"development": {
+				"types": "./src/testing/index.ts",
+				"default": "./src/testing/index.ts"
+			},
+			"types": "./dist/testing/index.d.ts",
+			"default": "./dist/testing/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@kit/encryption": "workspace:*"
+	},
+	"peerDependencies": {
+		"ioredis": "^6.1.1",
+		"zod": "^4.6.7"
+	},
+	"peerDependenciesMeta": {
+		"ioredis": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"ioredis": "^6.1.1",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

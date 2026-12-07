@@ -27,7 +27,15 @@ const APP_PAGE_ROUTES = listAppPageRoutes();
  * assertions below fail when an entry is added, so this list cannot silently
  * fall behind the module.
  */
-const AUTH_PAGE_PATHS: readonly string[] = [ROUTES.auth.login, ROUTES.auth.signup, ROUTES.auth.forgotPassword, ROUTES.auth.resetPassword, ROUTES.auth.verifyEmail];
+const AUTH_PAGE_PATHS: readonly string[] = [
+	ROUTES.auth.login,
+	ROUTES.auth.signup,
+	ROUTES.auth.forgotPassword,
+	ROUTES.auth.resetPassword,
+	ROUTES.auth.verifyEmail,
+	ROUTES.auth.magicLink,
+	ROUTES.auth.socialCallback,
+];
 const DASHBOARD_PAGE_PATHS: readonly string[] = [
 	ROUTES.dashboard.browse,
 	ROUTES.dashboard.wallet,

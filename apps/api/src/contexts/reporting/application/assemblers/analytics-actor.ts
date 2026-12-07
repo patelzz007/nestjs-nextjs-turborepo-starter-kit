@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The human behind the request, recorded on system reads made on their behalf; `null` for machine callers. */
 export function actorUserIdOf(actor: ActorContext): string | null {

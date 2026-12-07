@@ -16,7 +16,7 @@
 // the app env modules build the source record and hand it in.
 
 import { z } from "zod";
-import { LIST_SLOT_INDEX } from "../lib/named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 
 // ── Field schemas ──────────────────────────────────────────────────────────
 

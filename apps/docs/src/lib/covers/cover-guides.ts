@@ -16,7 +16,13 @@ export interface CoverGuide extends CoverSource {
 	readonly cover: string | undefined;
 }
 
-/** Every guide under `docsRoot` (a path ending in `/`), sorted by slug. */
+/**
+ * Every guide under `docsRoot` (a path ending in `/`), sorted by slug.
+ *
+ * **How to use:** `readCoverGuides(DOCS_ROOT)`.
+ * **Where to use:** `scripts/covers.ts`; tests.
+ * **Design:** front matter validated by the same schema the site uses.
+ */
 export function readCoverGuides(docsRoot: string): readonly CoverGuide[] {
 	const files = readdirSync(docsRoot, { recursive: true, encoding: "utf8" }).filter(
 		(file) => file.endsWith(MARKDOWN_EXTENSION) && !NOT_GUIDES.some((folder) => file.startsWith(folder)),

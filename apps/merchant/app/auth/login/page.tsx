@@ -4,7 +4,7 @@ import { AuthLayout } from "@workspace/ui/components/auth-layout";
 import * as React from "react";
 
 import { loadMerchantDemoAccounts } from "@/contexts/identity/lib/demo-accounts";
-import { isAllowedMerchantPostLoginRedirect } from "@/contexts/identity/lib/routes";
+import { resolveMerchantPostLoginRedirect } from "@/contexts/identity/lib/routes";
 import { ROUTES } from "@/lib/routes";
 import { BRAND_NAME } from "@workspace/tokens";
 
@@ -27,7 +27,7 @@ function singleParam(value: string | string[] | undefined): string | undefined {
 export default async function MerchantLoginPage({ searchParams }: MerchantLoginPageProps): Promise<React.JSX.Element> {
 	const params = await searchParams;
 	const redirect = singleParam(params.redirect);
-	const redirectPath = redirect !== undefined && isAllowedMerchantPostLoginRedirect(redirect) ? redirect : ROUTES.home;
+	const redirectPath = resolveMerchantPostLoginRedirect(redirect, ROUTES.home);
 	const email = EmailAddressSchema.safeParse(singleParam(params.email));
 	const demoAccounts = await loadMerchantDemoAccounts();
 

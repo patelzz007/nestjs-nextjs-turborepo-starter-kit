@@ -13,16 +13,17 @@ import type {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { defineKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import type { SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import {
+	defineKeyset,
+	type ListKeyset,
+	type SortColumns,
 	fieldWhere,
 	toPrismaBooleanFilter,
 	toPrismaComparableFilter,
 	toPrismaNullableComparableFilter,
 	toPrismaNullableStringFilter,
 	toPrismaStringFilter,
-} from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+} from "@kit/database";
 
 // ── Geo list queries → Prisma (explicit field → column mapping; docs/technical/api/list-queries.md) ──
 

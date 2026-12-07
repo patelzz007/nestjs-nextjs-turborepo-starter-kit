@@ -1,9 +1,10 @@
+import type { RefreshCall } from "@kit/api-client";
 import { apiContract, REFRESH_TOKEN_MAX_LENGTH } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BodyTokenPair } from "../body-token-contract";
 import { buildUrl } from "../http";
-import { createBodyTokenRefresh, createSingleFlightRefresh, type RefreshCall, type RefreshResult } from "../refresh";
+import { createBodyTokenRefresh } from "../refresh";
 import { firstFetchCall, inputUrl, jsonResponse, MemoryTokenProvider, rotatedTokensBody, type FetchImpl } from "../testing";
 
 const BASE_URL = "http://api.test";
@@ -17,34 +18,6 @@ function bodyTokenRefresh(tokens: MemoryTokenProvider): RefreshCall {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
-});
-
-describe("createSingleFlightRefresh", () => {
-	it("runs one refresh for concurrent callers and hands every caller its result", async () => {
-		let finish: (result: RefreshResult) => void = () => undefined;
-		const underlying = vi.fn<RefreshCall>(
-			() =>
-				new Promise<RefreshResult>((resolve) => {
-					finish = resolve;
-				}),
-		);
-		const refresh = createSingleFlightRefresh(underlying);
-
-		const callers = Promise.all([refresh(), refresh(), refresh()]);
-		finish("ok");
-
-		await expect(callers).resolves.toEqual(["ok", "ok", "ok"]);
-		expect(underlying).toHaveBeenCalledTimes(1);
-	});
-
-	it("starts a new refresh once the previous one settled, even after a rejection", async () => {
-		const underlying = vi.fn<RefreshCall>().mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce("expired");
-		const refresh = createSingleFlightRefresh(underlying);
-
-		await expect(refresh()).rejects.toThrow("boom");
-		await expect(refresh()).resolves.toBe("expired");
-		expect(underlying).toHaveBeenCalledTimes(2);
-	});
 });
 
 describe("createBodyTokenRefresh", () => {

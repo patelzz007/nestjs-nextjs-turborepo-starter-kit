@@ -1,0 +1,69 @@
+{
+	"name": "@kit/config",
+	"version": "0.0.0",
+	"description": "Shared TypeScript and oxlint configuration for the kit's packages: strict compiler options, the type-safety rules and the kit's own lint rules.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"oxlint",
+		"tsconfig",
+		"LICENSE",
+		"README.md"
+	],
+	"exports": {
+		"./tsconfig/base.json": "./tsconfig/base.json",
+		"./tsconfig/nestjs.json": "./tsconfig/nestjs.json",
+		"./oxlint/base": {
+			"types": "./oxlint/base.d.ts",
+			"default": "./oxlint/base.js"
+		},
+		"./oxlint/compose": {
+			"types": "./oxlint/compose.d.ts",
+			"default": "./oxlint/compose.js"
+		},
+		"./oxlint/nestjs": {
+			"types": "./oxlint/nestjs.d.ts",
+			"default": "./oxlint/nestjs.js"
+		},
+		"./oxlint/package": {
+			"types": "./oxlint/package.d.ts",
+			"default": "./oxlint/package.js"
+		},
+		"./oxlint/plugin": {
+			"types": "./oxlint/plugin/index.d.ts",
+			"default": "./oxlint/plugin/index.js"
+		},
+		"./oxlint/restricted-syntax-rules": {
+			"types": "./oxlint/restricted-syntax-rules.d.ts",
+			"default": "./oxlint/restricted-syntax-rules.js"
+		},
+		"./oxlint/testing": {
+			"types": "./oxlint/testing.d.ts",
+			"default": "./oxlint/testing.js"
+		},
+		"./oxlint/types": {
+			"types": "./oxlint/types.d.ts"
+		}
+	},
+	"dependencies": {
+		"@darraghor/eslint-plugin-nestjs-typed": "^7.5.10",
+		"eslint-plugin-turbo": "^2.11.13",
+		"oxlint": "1.96.0",
+		"typescript": "6.0.3"
+	},
+	"peerDependencies": {
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"oxfmt": "0.81.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

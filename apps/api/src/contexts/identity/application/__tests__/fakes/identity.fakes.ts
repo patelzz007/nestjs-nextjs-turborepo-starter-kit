@@ -8,6 +8,7 @@ import {
 	type JsonValue,
 	type OwnProfile,
 	type RefreshTokenPayload,
+	type TwoFactorChallengeRefPayload,
 	type AccessTokenPayload,
 	type UserPermissions,
 	type UserPreference,
@@ -17,10 +18,20 @@ import {
 
 import type { BreachedPasswordCheckPort, BreachedPasswordVerdict } from "../../ports/breached-password.port";
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
+import { MagicLink, type MagicLinkRepository, type MagicLinkState } from "@kit/magic-link";
+import {
+	SocialIdentity,
+	SocialSignInAttempt,
+	type SocialIdentityRepository,
+	type SocialIdentityState,
+	type SocialProvider,
+	type SocialSignInAttemptRepository,
+	type SocialSignInAttemptState,
+} from "@kit/social-sign-in";
 import type { SystemOperationName } from "../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { SlimRole, UserGrantsReadPort } from "../../../../../platform/application/ports/authorization.port";
 import type { DefaultRoleAssignmentPort, PlatformRoleAssignmentOutcome, PlatformRoleAssignmentRequest } from "../../../../authorization/public-api";
 import type { AcceptedSignupReferral, SignupReferralPort, SignupReferralSummary, TransactionalSignupReferralPort } from "../../../../referrals/public-api";
@@ -62,7 +73,7 @@ import type { AuthFlowSubjectPort } from "../../ports/auth-flow.port";
 import type { AuthenticatorPort, TotpSecretCipherPort } from "../../ports/authenticator.port";
 import type { CredentialCryptoPort } from "../../ports/credential-crypto.port";
 import type { IdGeneratorPort } from "../../ports/id-generator.port";
-import type { IdentityEmailPort } from "../../ports/identity-email.port";
+import type { IdentityEmailPort, MagicLinkEmailSecrets } from "../../ports/identity-email.port";
 import type { IdentitySettings } from "../../ports/identity-settings.port";
 import type { IdentityTelemetryPort, SessionActionTelemetry } from "../../ports/identity-telemetry.port";
 import type { IdentityTokensPort, SessionTokenOptions, SessionTokens, VerifiedChallengeRef } from "../../ports/identity-tokens.port";
@@ -390,6 +401,166 @@ export class InMemoryResetTokens implements PasswordResetTokenRepository {
 	}
 }
 
+/** Magic links by id; the compare-and-set and the conditional increment behave as the Prisma repository's. */
+export class InMemoryMagicLinks implements MagicLinkRepository {
+	public readonly rows = new Map<string, MagicLinkState>();
+
+	private static usable(row: MagicLinkState, now: number): boolean {
+		return MagicLink.rehydrate(row).isUsableAt(now);
+	}
+
+	public findUsableByDigest(tokenDigest: string, now: number): Promise<MagicLink | null> {
+		const row: MagicLinkState | undefined = [...this.rows.values()].find(
+			(candidate: MagicLinkState): boolean => candidate.tokenDigest === tokenDigest && InMemoryMagicLinks.usable(candidate, now),
+		);
+		return Promise.resolve(row === undefined ? null : MagicLink.rehydrate(row));
+	}
+
+	public findLatestUsableOf(userId: string, now: number): Promise<MagicLink | null> {
+		const row: MagicLinkState | undefined = [...this.rows.values()]
+			.reverse()
+			.find((candidate: MagicLinkState): boolean => candidate.userId === userId && InMemoryMagicLinks.usable(candidate, now));
+		return Promise.resolve(row === undefined ? null : MagicLink.rehydrate(row));
+	}
+
+	public expireOpenLinksOf(userId: string, now: number): Promise<void> {
+		for (const row of [...this.rows.values()]) {
+			if (row.userId === userId && InMemoryMagicLinks.usable(row, now)) {
+				this.rows.set(row.id, { ...row, expiresAt: now - 1 });
+			}
+		}
+		return Promise.resolve();
+	}
+
+	public add(link: MagicLink): Promise<void> {
+		this.rows.set(link.id, link.snapshot);
+		return Promise.resolve();
+	}
+
+	public saveConsumed(link: MagicLink): Promise<boolean> {
+		const stored: MagicLinkState | undefined = this.rows.get(link.id);
+		const { usedAt } = link.snapshot;
+		if (stored === undefined || usedAt === null || !InMemoryMagicLinks.usable(stored, usedAt)) {
+			return Promise.resolve(false);
+		}
+		this.rows.set(link.id, link.snapshot);
+		return Promise.resolve(true);
+	}
+
+	public recordFailedCode(linkId: string, now: number): Promise<number | null> {
+		const stored: MagicLinkState | undefined = this.rows.get(linkId);
+		if (stored === undefined || !InMemoryMagicLinks.usable(stored, now)) {
+			return Promise.resolve(null);
+		}
+		const failedCodeAttempts: number = stored.failedCodeAttempts + 1;
+		this.rows.set(linkId, { ...stored, failedCodeAttempts });
+		return Promise.resolve(failedCodeAttempts);
+	}
+
+	public retireStale(now: number, usedRetentionMs: number, expiredGraceMs: number): Promise<number> {
+		let retired = 0;
+		for (const row of [...this.rows.values()]) {
+			const usedLongAgo: boolean = row.usedAt !== null && row.usedAt <= now - usedRetentionMs;
+			const expiredLongAgo: boolean = row.usedAt === null && row.expiresAt <= now - expiredGraceMs;
+			if (usedLongAgo || expiredLongAgo) {
+				this.rows.delete(row.id);
+				retired += 1;
+			}
+		}
+		return Promise.resolve(retired);
+	}
+}
+
+/** Started social sign-ins by id, with the compare-and-set consumption of the real repository. */
+export class InMemorySocialAttempts implements SocialSignInAttemptRepository {
+	public readonly rows = new Map<string, SocialSignInAttemptState>();
+
+	public findByStateDigest(stateDigest: string): Promise<SocialSignInAttempt | null> {
+		const row = [...this.rows.values()].find((candidate: SocialSignInAttemptState): boolean => candidate.stateDigest === stateDigest);
+		return Promise.resolve(row === undefined ? null : SocialSignInAttempt.rehydrate(row));
+	}
+
+	public add(attempt: SocialSignInAttempt): Promise<void> {
+		this.rows.set(attempt.id, attempt.snapshot);
+		return Promise.resolve();
+	}
+
+	public saveConsumed(attempt: SocialSignInAttempt): Promise<boolean> {
+		const stored = this.rows.get(attempt.id);
+		const { usedAt } = attempt.snapshot;
+		if (stored === undefined || usedAt === null || !SocialSignInAttempt.rehydrate(stored).isUsableAt(usedAt)) {
+			return Promise.resolve(false);
+		}
+		this.rows.set(attempt.id, attempt.snapshot);
+		return Promise.resolve(true);
+	}
+
+	public retireStale(now: number, graceMs: number): Promise<number> {
+		let retired = 0;
+		for (const row of [...this.rows.values()]) {
+			if ((row.usedAt ?? row.expiresAt) <= now - graceMs) {
+				this.rows.delete(row.id);
+				retired += 1;
+			}
+		}
+		return Promise.resolve(retired);
+	}
+}
+
+/** Linked identities by id; `add` refuses a live duplicate `(provider, subject)` like the partial unique index. */
+export class InMemorySocialIdentities implements SocialIdentityRepository {
+	public readonly rows = new Map<string, SocialIdentityState>();
+	public readonly unlinked = new Map<string, number>();
+	/** Set to make the next `add` lose a race (another request linked the same provider account first). */
+	public raceOnNextAdd: SocialIdentityState | null = null;
+
+	public findByProviderSubject(provider: SocialProvider, subject: string): Promise<SocialIdentity | null> {
+		const row = this.live().find((candidate: SocialIdentityState): boolean => candidate.provider === provider && candidate.subject === subject);
+		return Promise.resolve(row === undefined ? null : SocialIdentity.rehydrate(row));
+	}
+
+	public listOf(userId: string): Promise<readonly SocialIdentity[]> {
+		return Promise.resolve(
+			this.live()
+				.filter((row: SocialIdentityState): boolean => row.userId === userId)
+				.map((row: SocialIdentityState) => SocialIdentity.rehydrate(row)),
+		);
+	}
+
+	public findOwnedBy(id: string, userId: string): Promise<SocialIdentity | null> {
+		const row = this.live().find((candidate: SocialIdentityState): boolean => candidate.id === id && candidate.userId === userId);
+		return Promise.resolve(row === undefined ? null : SocialIdentity.rehydrate(row));
+	}
+
+	public add(identity: SocialIdentity): Promise<boolean> {
+		const winner = this.raceOnNextAdd;
+		if (winner !== null) {
+			this.raceOnNextAdd = null;
+			this.rows.set(winner.id, winner);
+		}
+		const { provider, subject } = identity.snapshot;
+		if (this.live().some((row: SocialIdentityState): boolean => row.provider === provider && row.subject === subject)) {
+			return Promise.resolve(false);
+		}
+		this.rows.set(identity.id, identity.snapshot);
+		return Promise.resolve(true);
+	}
+
+	public save(identity: SocialIdentity): Promise<void> {
+		this.rows.set(identity.id, identity.snapshot);
+		return Promise.resolve();
+	}
+
+	public unlink(identity: SocialIdentity, now: number): Promise<void> {
+		this.unlinked.set(identity.id, now);
+		return Promise.resolve();
+	}
+
+	private live(): readonly SocialIdentityState[] {
+		return [...this.rows.values()].filter((row: SocialIdentityState): boolean => !this.unlinked.has(row.id));
+	}
+}
+
 /** Enrollments kept as live aggregates (their writes are `pendingChanges`, recorded on save). */
 export class InMemoryTwoFactor implements TwoFactorEnrollmentRepository {
 	public readonly enrollments = new Map<string, TwoFactorEnrollment>();
@@ -581,6 +752,11 @@ export class RecordingIdentityEmails implements IdentityEmailPort {
 		return this.record("password_reset", email, resetToken);
 	}
 
+	/** Recorded as `<token> <code> <minutes>m`, so a test can sign in with either secret. */
+	public sendMagicLinkEmail(email: string, link: MagicLinkEmailSecrets): Promise<void> {
+		return this.record("magic_link", email, `${link.token} ${link.code} ${String(link.expiresInMinutes)}m`);
+	}
+
 	public sendAccountLockedEmail(email: string): Promise<void> {
 		return this.record("account_locked", email, null);
 	}
@@ -768,6 +944,9 @@ export class InMemoryIdentityStore {
 	public readonly impersonations = new InMemoryImpersonations();
 	public readonly mfaRecoveries = new InMemoryMfaRecoveries();
 	public readonly resetTokens = new InMemoryResetTokens();
+	public readonly magicLinks = new InMemoryMagicLinks();
+	public readonly socialAttempts = new InMemorySocialAttempts();
+	public readonly socialIdentities = new InMemorySocialIdentities();
 	public readonly twoFactor = new InMemoryTwoFactor();
 	public readonly challenges = new InMemoryChallenges();
 	public readonly passkeys = new InMemoryPasskeys();
@@ -785,6 +964,9 @@ export class InMemoryIdentityStore {
 		impersonations: this.impersonations,
 		mfaRecoveries: this.mfaRecoveries,
 		resetTokens: this.resetTokens,
+		magicLinks: this.magicLinks,
+		socialAttempts: this.socialAttempts,
+		socialIdentities: this.socialIdentities,
 		twoFactor: this.twoFactor,
 		challenges: this.challenges,
 		passkeys: this.passkeys,
@@ -810,6 +992,7 @@ export class InMemoryIdentityStore {
 			restorableMap(this.impersonations.rows),
 			restorableMap(this.mfaRecoveries.rows),
 			restorableMap(this.resetTokens.rows),
+			restorableMap(this.magicLinks.rows),
 			restorableMap(this.challenges.rows),
 			restorableMap(this.passkeys.rows),
 			restorableMap(this.webAuthnChallenges.rows),
@@ -886,6 +1069,8 @@ export class FakeIdentityTokens implements IdentityTokensPort {
 	public readonly refreshTokens = new Map<string, RefreshTokenPayload>();
 	public readonly challengeRefs = new Map<string, VerifiedChallengeRef>();
 	public readonly accessTokensIssued: { readonly userId: string; readonly sessionId: string }[] = [];
+	/** Every challenge reference signed, in order. */
+	public readonly signedChallengeRefs: TwoFactorChallengeRefPayload[] = [];
 	private rotation = 0;
 
 	public generateSessionTokens(user: FlatUserResponse, sessionId: string, options: SessionTokenOptions): Promise<SessionTokens> {
@@ -913,7 +1098,8 @@ export class FakeIdentityTokens implements IdentityTokensPort {
 		return Promise.resolve(token.replace("verify:", ""));
 	}
 
-	public signChallengeRef(): Promise<string> {
+	public signChallengeRef(payload: TwoFactorChallengeRefPayload): Promise<string> {
+		this.signedChallengeRefs.push(payload);
 		return Promise.resolve("challenge-ref");
 	}
 

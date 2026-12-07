@@ -1,5 +1,5 @@
 {
-	"extends": "@workspace/typescript-config/base.json",
+	"extends": "@kit/config/tsconfig/base.json",
 	"compilerOptions": {
 		// Run on Node directly by the sync CLI (type stripping), so this package must use erasable syntax only. That
 		// cannot be switched on here: `development` type-checks @workspace/shared's source, which uses parameter properties.

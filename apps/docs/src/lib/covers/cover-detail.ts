@@ -88,7 +88,13 @@ const SECTION_HEADING_PATTERN = /^## (?<heading>.+?)\s*#*\s*$/gmu;
 const SUBSECTION_HEADING_PATTERN = /^#{2,3} (?<heading>.+?)\s*#*\s*$/gmu;
 const DECISION_TAG = "adr";
 
-/** Inline Markdown reduced to its text: emphasis, code spans and links lose their marks. */
+/**
+ * Inline Markdown reduced to its text: emphasis, code spans and links lose their marks.
+ *
+ * **How to use:** `plainText("**Bold** [link](x)")` → `"Bold link"`.
+ * **Where to use:** cover text from headings and descriptions.
+ * **Design:** pure, named regex groups.
+ */
 export function plainText(markdown: string): string {
 	return markdown
 		.replace(/!?\[(?<label>[^\]]*)\]\([^)]*\)/gu, "$<label>")
@@ -97,12 +103,25 @@ export function plainText(markdown: string): string {
 		.trim();
 }
 
-/** `text` cut to `columns`, ending in "…" when it was longer. */
+/**
+ * `text` cut to `columns`, ending in "…" when it was longer.
+ *
+ * **How to use:** `clip(line, CARD_MAX_COLUMNS)`.
+ * **Where to use:** any cover text with a fixed width.
+ * **Design:** pure.
+ */
 export function clip(text: string, columns: number): string {
 	return text.length <= columns ? text : `${text.slice(0, columns - ELLIPSIS.length).trimEnd()}${ELLIPSIS}`;
 }
 
-/** A fence's lines, without the blank lines around them, cut to the card's lines and columns (the card's edge ends a longer fence). */
+/**
+ * A fence's lines, without the blank lines around them, cut to the card's lines and columns (the card's edge ends a
+ * longer fence).
+ *
+ * **How to use:** `cardLines(fence.content)`.
+ * **Where to use:** code and terminal cards.
+ * **Design:** pure; tabs become two spaces so widths are predictable.
+ */
 export function cardLines(code: string): readonly string[] {
 	return code
 		.replace(/\t/gu, "  ")
@@ -112,7 +131,13 @@ export function cardLines(code: string): readonly string[] {
 		.map((line) => clip(line.trimEnd(), CARD_MAX_COLUMNS));
 }
 
-/** A shell fence as terminal lines: `# notes` stay comments; a command's trailing `# note` is dropped. */
+/**
+ * A shell fence as terminal lines: `# notes` stay comments; a command's trailing `# note` is dropped.
+ *
+ * **How to use:** `terminalLines(shellFences.join("\n"))`.
+ * **Where to use:** terminal cards.
+ * **Design:** pure.
+ */
 export function terminalLines(code: string): readonly TerminalLine[] {
 	return cardLines(code)
 		.filter((line) => line.trim().length > 0)
@@ -129,6 +154,10 @@ export function terminalLines(code: string): readonly TerminalLine[] {
  * Whether `source` makes a readable card: Pele draws it, and it fits {@link DIAGRAM_BOX_WIDTH} ×
  * {@link DIAGRAM_BOX_HEIGHT} at {@link MIN_DIAGRAM_SCALE} or more. A diagram Pele cannot parse, or one so big
  * its labels would shrink past reading, is passed over.
+ *
+ * **How to use:** `isReadableDiagram(mermaidSource)`.
+ * **Where to use:** choosing a diagram card.
+ * **Design:** renders with the same engine the site uses, so the check matches what is drawn.
  */
 export function isReadableDiagram(source: string): boolean {
 	try {
@@ -145,11 +174,20 @@ interface Candidate {
 	readonly lines: number;
 }
 
+/**
+ * How many lines trimmed text has.
+ *
+ * **Design:** pure helper.
+ */
 function lineCount(content: string): number {
 	return content.trim().split("\n").length;
 }
 
-/** The card for one fence (shell fences are gathered apart), or `null` when it cannot stand for the guide. */
+/**
+ * The card for one fence (shell fences are gathered apart), or `null` when it cannot stand for the guide.
+ *
+ * **Design:** one candidate per fence; the chooser decides.
+ */
 function fenceCandidate(language: string | undefined, content: string): Candidate | null {
 	if (language === undefined || lineCount(content) < MIN_FENCE_LINES) {
 		return null;
@@ -166,7 +204,11 @@ function fenceCandidate(language: string | undefined, content: string): Candidat
 	return resolved === undefined ? null : { detail: { kind: "code", language: resolved, code }, lines: lineCount(code) };
 }
 
-/** Every shell command the guide gives, in order, as one terminal (a single command says too little alone). */
+/**
+ * Every shell command the guide gives, in order, as one terminal (a single command says too little alone).
+ *
+ * **Design:** shell fences combined into one candidate.
+ */
 function terminalCandidate(fences: readonly string[]): Candidate | null {
 	if (fences.length === 0) {
 		return null;
@@ -178,6 +220,8 @@ function terminalCandidate(fences: readonly string[]): Candidate | null {
 /**
  * The fullest card the guide's code can make: the first candidate that fills {@link FULL_CARD_LINES}, else
  * the one with the most lines (the first of equals), else `null` when none reaches {@link MIN_FENCE_LINES}.
+ *
+ * **Design:** deterministic choice (first of equals), so covers never change without a content change.
  */
 function bestCodeCandidate(body: string): Candidate | null {
 	const parts = markdownFences(body).filter((part) => part.type === "code");
@@ -190,6 +234,11 @@ function bestCodeCandidate(body: string): Candidate | null {
 	);
 }
 
+/**
+ * The headings `pattern` matches outside code fences, as plain text.
+ *
+ * **Design:** pure; code is excluded so `#` comments are never headings.
+ */
 function headingsAt(body: string, pattern: RegExp): readonly string[] {
 	return markdownFences(body)
 		.filter((part) => part.type === "text")
@@ -197,18 +246,35 @@ function headingsAt(body: string, pattern: RegExp): readonly string[] {
 		.filter((heading) => heading.length > 0);
 }
 
-/** The guide's section headings outside its code: its `##` ones, or with its `###` ones when it has under three. */
+/**
+ * The guide's section headings outside its code: its `##` ones, or with its `###` ones when it has under three.
+ *
+ * **How to use:** `sectionHeadings(guide.body)`.
+ * **Where to use:** outline cards.
+ * **Design:** pure.
+ */
 export function sectionHeadings(body: string): readonly string[] {
 	const sections = headingsAt(body, SECTION_HEADING_PATTERN);
 	return sections.length >= OUTLINE_MIN_HEADINGS ? sections : headingsAt(body, SUBSECTION_HEADING_PATTERN);
 }
 
-/** An ADR's status word, from its `## Status` section or its `**Status:**` line; `null` when it names none. */
+/**
+ * An ADR's status word, from its `## Status` section or its `**Status:**` line; `null` when it names none.
+ *
+ * **How to use:** `decisionStatus(adr.body)` → `"Accepted"`.
+ * **Where to use:** decision cards.
+ * **Design:** pure; both ADR styles in the repo are read.
+ */
 export function decisionStatus(body: string): string | null {
 	const text = STATUS_SECTION_PATTERN.exec(body)?.groups?.text ?? STATUS_LINE_PATTERN.exec(body)?.groups?.text ?? "";
 	return STATUS_WORD_PATTERN.exec(text)?.groups?.word ?? null;
 }
 
+/**
+ * The decision card of an ADR: number, title without its prefix, status, summary and tags.
+ *
+ * **Design:** pure mapping.
+ */
 function decisionDetail(source: CoverSource, number: string): CoverDetail {
 	return {
 		kind: "decision",
@@ -220,7 +286,14 @@ function decisionDetail(source: CoverSource, number: string): CoverDetail {
 	};
 }
 
-/** The card a guide's cover shows (see the table above). */
+/**
+ * The card a guide's cover shows (see the table above): decision, full code card, outline, smaller code card, or
+ * summary, in that order.
+ *
+ * **How to use:** `coverDetail({ slug, title, description, tags, body })`.
+ * **Where to use:** `coverSpec`.
+ * **Design:** a priority chain (Chain of Responsibility in plain code); pure and deterministic.
+ */
 export function coverDetail(source: CoverSource): CoverDetail {
 	const number = ADR_SLUG_PATTERN.exec(source.slug)?.groups?.number;
 	if (number !== undefined) {

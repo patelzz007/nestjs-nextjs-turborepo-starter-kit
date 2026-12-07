@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { Idempotent } from "../../../../../platform/presentation/http/idempotency/idempotent.decorator";
 import { REQUIRED_PERMISSION_KEY } from "../../../../../platform/presentation/http/security/decorators/route-requirements.metadata";
-import { ResponseContract } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ResponseContract } from "@kit/http";
 import { AdminAccessGuard } from "../../../../../platform/presentation/http/security/guards/admin-access.guard";
 import { IS_PUBLIC_KEY } from "../../../../../platform/presentation/http/security/decorators/public.decorator";
 import { GithubAccountController } from "../github-account.controller";

@@ -1,14 +1,12 @@
 import { Module } from "@nestjs/common";
 
-import { CLOCK } from "../application/clock.port";
-import { COMMAND_AUDIT } from "../application/ports/command-audit.port";
-import { CORRELATION_SCOPE } from "../application/ports/correlation-scope.port";
-import { OPERATIONAL_ALERTS } from "../application/ports/operational-alert.port";
+import { CLOCK, COMMAND_AUDIT, CORRELATION_SCOPE } from "@kit/core";
+import { OperationalAlertsLogModule } from "@kit/logging";
 import { SystemCommandDispatcher } from "../application/system-command-dispatcher";
 import { AuditLogModule } from "./audit/audit-log.module";
 import { AuditTrailCommandAudit } from "./audit/audit-trail-command-audit";
-import { AsyncLocalCorrelationScope } from "./context/work-correlation";
-import { LoggerOperationalAlerts } from "./logging/logger-operational-alerts";
+import { AsyncLocalCorrelationScope } from "@kit/core/node";
+import { RequestContextService } from "./context/request-context";
 import { SystemClock } from "./system-clock";
 
 /**
@@ -17,18 +15,21 @@ import { SystemClock } from "./system-clock";
  * `CqrsModule` here would create a second bus (review finding 5).
  */
 @Module({
-	imports: [AuditLogModule],
+	// `OperationalAlertsLogModule` (`@kit/logging`) provides OPERATIONAL_ALERTS as a log line; re-exported below.
+	imports: [AuditLogModule, OperationalAlertsLogModule],
 	providers: [
 		SystemClock,
 		{ provide: CLOCK, useExisting: SystemClock },
 		AuditTrailCommandAudit,
 		{ provide: COMMAND_AUDIT, useExisting: AuditTrailCommandAudit },
-		AsyncLocalCorrelationScope,
-		{ provide: CORRELATION_SCOPE, useExisting: AsyncLocalCorrelationScope },
-		LoggerOperationalAlerts,
-		{ provide: OPERATIONAL_ALERTS, useExisting: LoggerOperationalAlerts },
+		// `@kit/core/node`'s scope is framework-free (no decorators): Nest builds it over the request context.
+		{
+			provide: CORRELATION_SCOPE,
+			useFactory: (requestContext: RequestContextService): AsyncLocalCorrelationScope => new AsyncLocalCorrelationScope(requestContext),
+			inject: [RequestContextService],
+		},
 		SystemCommandDispatcher,
 	],
-	exports: [SystemCommandDispatcher, CLOCK, OPERATIONAL_ALERTS],
+	exports: [SystemCommandDispatcher, CLOCK, OperationalAlertsLogModule],
 })
 export class SystemCommandModule {}

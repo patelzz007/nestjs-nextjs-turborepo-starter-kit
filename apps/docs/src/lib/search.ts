@@ -46,7 +46,13 @@ const SCORE = {
 	pageBonus: 3,
 } satisfies Readonly<Record<string, number>>;
 
-/** Markdown → searchable plain text (code blocks, markup, links and HTML removed). */
+/**
+ * Markdown → searchable plain text (code blocks, markup, links and HTML removed), capped in length.
+ *
+ * **How to use:** `toPlainText(entry.body)`.
+ * **Where to use:** building the search index.
+ * **Design:** pure; capped so the index stays small.
+ */
 export function toPlainText(markdown: string): string {
 	return markdown
 		.replace(/```[\s\S]*?```/g, " ")
@@ -61,7 +67,13 @@ export function toPlainText(markdown: string): string {
 		.slice(0, MAX_INDEXED_CHARACTERS);
 }
 
-/** Lower-cased, de-duplicated query terms. */
+/**
+ * Lower-cased, de-duplicated query terms.
+ *
+ * **How to use:** `queryTerms(input.value)`.
+ * **Where to use:** {@link searchIndex}; result highlighting.
+ * **Design:** pure.
+ */
 export function queryTerms(query: string): readonly string[] {
 	return [
 		...new Set(
@@ -73,7 +85,12 @@ export function queryTerms(query: string): readonly string[] {
 	];
 }
 
-/** Only called for a term `scoreEntry` already found in the lower-cased text, so the index is never -1. */
+/**
+ * A short excerpt of `text` around the first `term`. Only called for a term `scoreEntry` already found in the
+ * lower-cased text, so the index is never -1.
+ *
+ * **Design:** pure helper.
+ */
 function excerptAround(text: string, term: string): string {
 	const index = text.toLowerCase().indexOf(term);
 	const start = Math.max(0, index - EXCERPT_RADIUS);
@@ -81,6 +98,12 @@ function excerptAround(text: string, term: string): string {
 	return `${start > 0 ? "…" : ""}${text.slice(start, end).trim()}${end < text.length ? "…" : ""}`;
 }
 
+/**
+ * An entry's score when it contains every term (title beats section beats text; pages and title prefixes get a
+ * bonus), or `null` when any term is missing.
+ *
+ * **Design:** pure; weights are named data.
+ */
 function scoreEntry(entry: SearchEntry, terms: readonly string[], phrase: string): SearchHit | null {
 	const title = entry.title.toLowerCase();
 	const context = entry.context.toLowerCase();
@@ -106,7 +129,13 @@ function scoreEntry(entry: SearchEntry, terms: readonly string[], phrase: string
 	return { entry, score, excerpt: firstTextOnlyTerm === null ? "" : excerptAround(entry.text, firstTextOnlyTerm) };
 }
 
-/** Entries matching every query term, best first. */
+/**
+ * Entries matching every query term, best first (ties by title).
+ *
+ * **How to use:** `searchIndex(index, query, 20)`.
+ * **Where to use:** the search dialog and page.
+ * **Design:** pure, in-memory; no search service needed for a docs site.
+ */
 export function searchIndex(index: readonly SearchEntry[], query: string, limit: number): readonly SearchHit[] {
 	const terms = queryTerms(query);
 	if (terms.length === 0) {

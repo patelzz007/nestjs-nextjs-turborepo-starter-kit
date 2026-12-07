@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { signResendWebhook, TEST_RESEND_WEBHOOK_SECRET } from "../../../../../../e2e/support/resend-webhook-signature";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import type { Clock } from "../../../../../platform/application/clock.port";
-import { inboundWebhookRequest, TWILIO_SIGNATURE_HEADER, twilioSignature, type InboundWebhookRequest } from "../../../../webhooks/inbound/public-api";
+import type { Clock } from "@kit/core";
+import { inboundWebhookRequest, TWILIO_SIGNATURE_HEADER, twilioSignature, type InboundWebhookRequest } from "@kit/signature";
 import { ConfiguredNotificationWebhookVerifiers } from "../notification-webhook-verifiers.adapter";
 
 const PUBLIC_URL = "https://api.example.test";

@@ -1,34 +1,15 @@
 import type { Role, User } from "@prisma/client";
 import * as bcrypt from "bcrypt";
+import { GENERATED_ACCOUNT_PASSWORD } from "@workspace/demo-accounts";
 
 import { prisma } from "./client";
 import { upsertLiveUserByEmail } from "./live-user";
 import { SEED_DEVICE_PROFILES, SEED_MOBILE_PROFILES, SEED_SESSION_LOCATIONS, seedSessionRow } from "./device-sessions";
-import { daysAgo, daysFromNow, rand, randInt, randomIpv4 } from "./helpers";
+import { daysAgo, daysFromNow, randomIpv4, sectionFaker } from "./helpers";
+import { SEED_VOLUME } from "./volume";
 
-/** Display names of the additional demo users; user N gets `user-NN@example.com`. */
-const NAMES: readonly string[] = [
-	"Liam Smith",
-	"Olivia Johnson",
-	"Noah Davis",
-	"Emma Brown",
-	"Oliver Wilson",
-	"Ava Taylor",
-	"William Anderson",
-	"Sophie Thomas",
-	"James Jackson",
-	"Mia White",
-	"Benjamin Harris",
-	"Charlotte Martin",
-	"Lucas Thompson",
-	"Amelia Garcia",
-	"Henry Martinez",
-	"Harper Robinson",
-	"Alexander Clark",
-	"Evelyn Rodriguez",
-	"Daniel Lewis",
-	"Abigail Lee",
-];
+/** How many additional demo users there are (P-06 volume); user N gets `user-NN@example.com` and a generated name. */
+const EXTRA_USER_COUNT: number = SEED_VOLUME.extraUsers;
 
 /** Email of the `index`-th additional demo user. */
 function extraUserEmail(index: number): string {
@@ -36,26 +17,26 @@ function extraUserEmail(index: number): string {
 }
 
 /** Every account {@link generateAdditionalSeedData} owns — the seed's cleanup is scoped to these. */
-export const EXTRA_SEED_USER_EMAILS: readonly string[] = NAMES.map((_name, index) => extraUserEmail(index));
+export const EXTRA_SEED_USER_EMAILS: readonly string[] = Array.from({ length: EXTRA_USER_COUNT }, (_slot, index) => extraUserEmail(index));
 
-/** The extra accounts before this position are active; the last three are inactive. */
-export const ACTIVE_EXTRA_USER_COUNT = 17;
+/** The extra accounts before this position are active; the last {@link SEED_VOLUME}`.inactiveExtraUsers` are inactive. */
+export const ACTIVE_EXTRA_USER_COUNT: number = SEED_VOLUME.extraUsers - SEED_VOLUME.inactiveExtraUsers;
 
 /** The active extra accounts (the ones that can sign in, claim and redeem). */
 export const ACTIVE_EXTRA_SEED_USER_EMAILS: readonly string[] = EXTRA_SEED_USER_EMAILS.slice(0, ACTIVE_EXTRA_USER_COUNT);
 
-/** Additional seed data: 20 extra customer accounts (3 inactive), each with a web and a mobile device session. */
+/** Additional seed data: the extra customer accounts (some inactive), each with a web and a mobile device session. */
 export async function generateAdditionalSeedData(roles: Role[], userRole: Role): Promise<User[]> {
 	const hash = (pw: string): Promise<string> => bcrypt.hash(pw, 10);
-	const defaultPassword = await hash("User@123");
+	const defaultPassword = await hash(GENERATED_ACCOUNT_PASSWORD);
 
 	const createdUsers: User[] = [];
+	const faker = sectionFaker("extra-users");
 
-	for (const [i, name] of NAMES.entries()) {
-		const email = extraUserEmail(i);
+	for (const [i, email] of EXTRA_SEED_USER_EMAILS.entries()) {
 		const isActive = i < ACTIVE_EXTRA_USER_COUNT;
 
-		const fullName = name;
+		const fullName = faker.person.fullName();
 		const u = await upsertLiveUserByEmail(email, { fullName, isActive }, { email, passwordHash: defaultPassword, fullName, isActive, isSuperAdmin: false });
 		createdUsers.push(u);
 
@@ -67,8 +48,8 @@ export async function generateAdditionalSeedData(roles: Role[], userRole: Role):
 		});
 
 		// Two device sessions per user: the web app on a desktop and the mobile app.
-		const desktopIp: string = randomIpv4();
-		const phoneIp: string = randomIpv4();
+		const desktopIp: string = randomIpv4(faker);
+		const phoneIp: string = randomIpv4(faker);
 		await prisma.refreshToken.createMany({
 			data: [
 				seedSessionRow({
@@ -78,21 +59,21 @@ export async function generateAdditionalSeedData(roles: Role[], userRole: Role):
 					signInMethod: "PASSWORD_NEW_DEVICE_CODE",
 					ipAddress: desktopIp,
 					lastIpAddress: desktopIp,
-					location: rand([...SEED_SESSION_LOCATIONS, null]),
-					createdAt: daysAgo(randInt(1, 6)),
-					lastActiveAt: daysAgo(randInt(0, 1)),
+					location: faker.helpers.arrayElement([...SEED_SESSION_LOCATIONS, null]),
+					createdAt: daysAgo(faker.number.int({ min: 1, max: 6 })),
+					lastActiveAt: daysAgo(faker.number.int({ min: 0, max: 1 })),
 					expiresAt: daysFromNow(7),
 				}),
 				seedSessionRow({
 					userId: u.id,
 					tokenHash: `rt_${u.id}_m_${String(Date.now() + 1)}`,
-					profile: rand(SEED_MOBILE_PROFILES),
+					profile: faker.helpers.arrayElement(SEED_MOBILE_PROFILES),
 					signInMethod: "PASSWORD",
 					ipAddress: phoneIp,
-					lastIpAddress: randomIpv4(),
-					location: rand(SEED_SESSION_LOCATIONS),
-					createdAt: daysAgo(randInt(2, 6)),
-					lastActiveAt: daysAgo(randInt(0, 1)),
+					lastIpAddress: randomIpv4(faker),
+					location: faker.helpers.arrayElement(SEED_SESSION_LOCATIONS),
+					createdAt: daysAgo(faker.number.int({ min: 2, max: 6 })),
+					lastActiveAt: daysAgo(faker.number.int({ min: 0, max: 1 })),
 					expiresAt: daysFromNow(7),
 				}),
 			],

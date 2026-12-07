@@ -1,7 +1,7 @@
 import { HttpStatus } from "@nestjs/common";
 import { ApiErrorCodes } from "@workspace/shared";
 
-import { AppError } from "../../application/errors/app-error";
+import { AppError } from "@kit/core";
 
 /**
  * 500 — the state change succeeded but its audit row could not be written.

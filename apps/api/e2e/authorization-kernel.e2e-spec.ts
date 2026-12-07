@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -42,9 +43,9 @@ describe("Authorization Kernel (e2e, seeded database)", () => {
 		app = await createE2eApp();
 		kernel = app.get(AuthorizationKernelService);
 		pool = new Pool({ connectionString: DATABASE_URL });
-		userId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "user@example.com");
-		managerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "manager@example.com");
-		mlkOwnerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "jonker.owner@melaka-rewards.demo");
+		userId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.customer.email);
+		managerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.manager.email);
+		mlkOwnerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, MERCHANT_ACCOUNTS.mlkOwner.email);
 		readDashboardPermissionId = await idFor(pool, `SELECT id FROM public."Permission" WHERE action = 'READ' AND resource = 'ADMIN_DASHBOARD' AND scope = $1`, "GLOBAL");
 		readReportPermissionId = await idFor(pool, `SELECT id FROM public."Permission" WHERE action = 'READ' AND resource = 'REPORT' AND scope = $1`, "GLOBAL");
 	});
@@ -59,7 +60,7 @@ describe("Authorization Kernel (e2e, seeded database)", () => {
 	});
 
 	it("allows the seeded admin dashboard permission for Admin-role users", async () => {
-		const adminId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "admin@example.com");
+		const adminId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.admin.email);
 
 		expect(await decide(() => kernel.can({ subject: { userId: adminId }, action: "READ", resource: "ADMIN_DASHBOARD" }))).toBe("ALLOW");
 	});

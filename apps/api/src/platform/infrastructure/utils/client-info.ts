@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 
-import { readUserAgentHeader } from "../http/user-agent-header";
+import { readUserAgentHeader } from "@kit/http/request-info";
 
 /** The calling device and client IP, as stored on sessions, impersonation logs and invitations. */
 export interface ClientInfo {
@@ -12,7 +12,7 @@ export interface ClientInfo {
 /**
  * Device (User-Agent, bounded) and client IP of a request. The IP is Fastify's
  * `request.ip`, computed with the SAME trusted-proxy list and semantics as the
- * request context (`TRUST_PROXY`, platform/infrastructure/http/client-ip.ts): a forwarding
+ * request context (`TRUST_PROXY`, `@kit/http/request-info`'s `resolveClientIp`): a forwarding
  * header from an untrusted peer is never believed.
  */
 export function extractClientInfo(req: Pick<FastifyRequest, "headers" | "ip">): ClientInfo {

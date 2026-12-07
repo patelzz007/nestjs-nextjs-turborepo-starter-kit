@@ -73,8 +73,10 @@ RLS ([ADR 012](../../adr/012-system-operations.md)). Each name has one purpose a
 - `app_rls_bypass()` refuses a bypass that does not name its operation;
 - every use is logged (`rls.system_operation`) and recorded in the request's audit entry.
 
-Adding one: add the name to `SystemOperationSchema` and `SYSTEM_OPERATIONS` (a missing definition\
-is a compile error), pick `app_enumerator` when read-only cross-tenant access suffices, and\
+Adding one: add the name to `SystemOperationSchema` and its definition to the owning context's list in\
+`apps/api/src/prisma/system-operations/<context>.ts`, which the registry composes into `SYSTEM_OPERATIONS` (a missing\
+definition is a compile error; a name in two lists fails the registry spec), pick `app_enumerator` when read-only\
+cross-tenant access suffices, and\
 document it in [Tenancy §3.1](../authorization/tenancy-and-rls.md).
 
 ## Withheld privileges
@@ -97,7 +99,7 @@ catalog; `db:check-rls-manifest` rejects unknown tables and hand-written `REVOKE
 with** **`FORCE ROW LEVEL SECURITY`**. So the API never queries as that user:
 
 - `PrismaService` is a Prisma 7 client on the `PrismaPg` driver adapter over `RlsPool`\
-(`apps/api/src/prisma/rls-pool.ts`, a `pg.Pool` subclass). `DB_POOL_MAX` (default 10, minimum 2) is\
+(`@kit/database`, `packages/database/src/rls/rls-pool.ts`, a `pg.Pool` subclass). `DB_POOL_MAX` (default 10, minimum 2) is\
 the replica's whole connection budget: `databasePoolBudget` (`apps/api/src/prisma/prisma-client-setup.ts`)\
 gives the system pool 1 connection (2 from a budget of 10) and this request pool the rest.
 - One bound for waiting on a connection: a checkout waits at most `DATABASE_CONNECT_TIMEOUT_MS` (5 s,\

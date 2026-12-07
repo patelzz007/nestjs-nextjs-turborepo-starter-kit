@@ -203,7 +203,13 @@ export const REFERENCE_PAGES: readonly ReferencePage[] = [
 	},
 ];
 
-/** The page an operation lives on: the page of its first tag. */
+/**
+ * The page an operation lives on: the page of its first tag (`undefined` when no page takes it).
+ *
+ * **How to use:** `pageForTags(endpoint.operation.tags)?.slug`.
+ * **Where to use:** the reference renderer and the endpoint index.
+ * **Design:** the one placement rule (DRY), so a page and its index link always agree.
+ */
 export function pageForTags(tags: readonly string[]): ReferencePage | undefined {
 	const [first] = tags;
 	return first === undefined ? undefined : REFERENCE_PAGES.find((page) => page.tags.includes(first));

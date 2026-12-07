@@ -107,7 +107,7 @@ describe("System operations are enforced by the database (integration)", () => {
 	it("runs TenantEnumeratorService under the enumerator role end to end", async () => {
 		const enumerator = new TenantEnumeratorService(
 			new TenantTransactionService(prisma, new RequestContextService()),
-			new TenantJobContextService(new TypedConfigService(getApiConfig())),
+			new TenantJobContextService(new TypedConfigService(getApiConfig()), new RequestContextService()),
 		);
 
 		const ids: string[] = await enumerator.listActiveTenantIds();

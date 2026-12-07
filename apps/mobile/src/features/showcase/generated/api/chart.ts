@@ -53,7 +53,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "BarChart",
 		kind: "component",
 		module: "@workspace/ui-native/components/chart",
-		description: "",
+		description: "Bars per category and series; a tap on a category selects it and shows its values above the plot.",
 		props: [
 			{
 				name: "orientation",
@@ -169,7 +169,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "AreaChart",
 		kind: "component",
 		module: "@workspace/ui-native/components/chart",
-		description: "",
+		description: "Areas or lines across the categories; a tap on a category selects it, marks it with a guide line and shows its values.",
 		props: [
 			{
 				name: "curve",
@@ -291,7 +291,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "PieChart",
 		kind: "component",
 		module: "@workspace/ui-native/components/chart",
-		description: "",
+		description: "A pie or donut; a tap on a slice (or its legend entry) makes it the active one.",
 		props: [
 			{
 				name: "slices",
@@ -385,7 +385,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "RadarChart",
 		kind: "component",
 		module: "@workspace/ui-native/components/chart",
-		description: "",
+		description: "One shape across several axes, on a ring grid, with the axis names around it.",
 		props: [
 			{
 				name: "data",
@@ -465,7 +465,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "RadialBarChart",
 		kind: "component",
 		module: "@workspace/ui-native/components/chart",
-		description: "",
+		description: "Concentric bars, each a share of `max`, with a legend of their values.",
 		props: [
 			{
 				name: "bars",

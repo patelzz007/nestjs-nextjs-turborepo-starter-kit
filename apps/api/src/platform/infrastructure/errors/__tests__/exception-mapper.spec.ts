@@ -13,12 +13,19 @@ import { ThrottlerException } from "@nestjs/throttler";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { ZodValidationPipe } from "../../../presentation/http/validation/pipes/zod-validation.pipe";
+import { ZodValidationPipe } from "@kit/http";
 import { AuthorizationException } from "../../../../contexts/authorization/public-api";
-import { AppVersionUnsupportedError, ConflictError, NotFoundError } from "../../../application/errors/app-error";
-import { STANDARD_ERROR_MESSAGES } from "../../../domain/errors/error-codes";
-import { HTTP_STATUS_UPGRADE_REQUIRED, isServerErrorStatus, standardCodeForStatus } from "../../../application/errors/http-status";
-import { mapException, type ExceptionMappingOptions, type MappedError } from "../exception-mapper";
+import {
+	AppVersionUnsupportedError,
+	ConflictError,
+	NotFoundError,
+	STANDARD_ERROR_MESSAGES,
+	HTTP_STATUS_UPGRADE_REQUIRED,
+	isServerErrorStatus,
+	standardCodeForStatus,
+} from "@kit/core";
+import type { ExceptionMappingOptions, MappedError } from "@kit/http";
+import { mapException } from "../exception-mapper";
 
 const PRODUCTION: ExceptionMappingOptions = { exposeInternalErrors: false };
 const DEVELOPMENT: ExceptionMappingOptions = { exposeInternalErrors: true };

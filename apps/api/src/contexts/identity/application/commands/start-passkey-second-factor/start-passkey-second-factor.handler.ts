@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EpochMs, PasskeyAuthenticationOptions, PasskeyAuthenticationOptionsResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import type { Passkey } from "../../../domain/aggregates/passkey.aggregate";
 import type { TwoFactorLoginChallenge } from "../../../domain/aggregates/two-factor-login-challenge.aggregate";

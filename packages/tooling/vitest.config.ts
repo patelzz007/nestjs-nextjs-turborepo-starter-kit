@@ -11,7 +11,8 @@ export default defineConfig({
 			// Every source file counts, tested or not; test helpers in `__tests__/` are not product code.
 			include: ["src/**/*.ts"],
 			exclude: ["src/**/__tests__/**", "src/testing/**"],
-			thresholds: { lines: 99, statements: 99, functions: 98, branches: 95 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 	},
 });

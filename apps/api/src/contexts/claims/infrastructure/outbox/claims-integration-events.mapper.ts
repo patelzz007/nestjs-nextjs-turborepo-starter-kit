@@ -1,7 +1,7 @@
 import { RewardPlatformEventSchema, type PlatformEventInput } from "@workspace/shared";
 
 import type { IntegrationEventMapper } from "../../../../platform/application/events/integration-event-mapper";
-import type { DomainEvent } from "../../../../platform/domain/domain-event";
+import type { DomainEvent } from "@kit/core";
 import { ClaimExpired } from "../../domain/events/claim.events";
 
 /**

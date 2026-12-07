@@ -1,7 +1,7 @@
 import { Logger } from "@nestjs/common";
 import { QUEUE_JOB_OPTIONS, QUEUE_NAMES } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import { MaintenanceSchedulerRegistry } from "../../jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry } from "@kit/jobs";
 import { fakeMaintenanceQueue, type FakeMaintenanceQueue } from "../../jobs/__tests__/fake-maintenance-queue";
 
 import { PrismaService } from "../../../../prisma/prisma.service";
@@ -21,8 +21,9 @@ import {
 	OUTBOX_RETENTION_SCHEDULER_ID,
 } from "../outbox-retention.constants";
 import { OutboxRetentionProcessor, OutboxRetentionScheduler } from "../outbox-retention.processor";
-import { OutboxRetentionRepository, type SettledOutboxStatus } from "../outbox-retention.repository";
-import { OUTBOX_PURGE_POLICY, OutboxRetentionService, type OutboxRetentionSummary } from "../outbox-retention.service";
+import type { OutboxRetentionSummary, SettledOutboxStatus } from "@kit/outbox";
+import { OutboxRetentionRepository } from "../outbox-retention.repository";
+import { OUTBOX_PURGE_POLICY, OutboxRetentionService } from "../outbox-retention.service";
 import { RequestContextService } from "../../context/request-context";
 
 const START_EPOCH_MS = 1_790_812_800_000;
@@ -154,7 +155,20 @@ describe("OutboxRetentionService", () => {
 		const summary: OutboxRetentionSummary = await new OutboxRetentionService(new InMemoryOutboxRows([])).purgeSettled();
 
 		expect(log).toHaveBeenCalledTimes(1);
-		expect(log).toHaveBeenCalledWith({ event: "outbox.retention_summary", ...summary });
+		// Flat scalar fields (a structured log line), one group per settled status.
+		expect(log).toHaveBeenCalledWith({
+			event: "outbox.retention_summary",
+			publishedDeleted: 0,
+			publishedBatches: 1,
+			publishedDurationMs: summary.published.durationMs,
+			publishedStoppedBy: "drained",
+			publishedCutoffEpochMs: summary.published.cutoffEpochMs,
+			deadLetteredDeleted: 0,
+			deadLetteredBatches: 1,
+			deadLetteredDurationMs: summary.deadLettered.durationMs,
+			deadLetteredStoppedBy: "drained",
+			deadLetteredCutoffEpochMs: summary.deadLettered.cutoffEpochMs,
+		});
 		expect(warn).not.toHaveBeenCalled();
 	});
 
@@ -174,7 +188,7 @@ describe("OutboxRetentionScheduler", () => {
 		upsert: FakeMaintenanceQueue["upsertJobScheduler"];
 	} {
 		const queue = fakeMaintenanceQueue();
-		const registry = new MaintenanceSchedulerRegistry();
+		const registry = new MaintenanceSchedulerRegistry(QUEUE_JOB_OPTIONS.maintenance);
 		const config = createTestTypedConfig(redisUrl === undefined ? {} : { REDIS_URL: redisUrl });
 		return { scheduler: new OutboxRetentionScheduler(config, queue, registry), registry, upsert: queue.upsertJobScheduler };
 	}
@@ -216,7 +230,7 @@ describe("OutboxRetentionProcessor", () => {
 	function processorWith(purge: () => Promise<OutboxRetentionSummary>): OutboxRetentionProcessor {
 		const retention = new OutboxRetentionService(new InMemoryOutboxRows([]));
 		vi.spyOn(retention, "purgeSettled").mockImplementation(purge);
-		const scheduler = new OutboxRetentionScheduler(createTestTypedConfig(), fakeMaintenanceQueue(), new MaintenanceSchedulerRegistry());
+		const scheduler = new OutboxRetentionScheduler(createTestTypedConfig(), fakeMaintenanceQueue(), new MaintenanceSchedulerRegistry(QUEUE_JOB_OPTIONS.maintenance));
 		return new OutboxRetentionProcessor(scheduler, retention);
 	}
 

@@ -16,6 +16,7 @@ import path from "node:path";
 
 import { z } from "zod";
 
+import { uniqueAnchors } from "../../showcase-core/index.ts";
 import type { ShowcaseLayout } from "./layout.ts";
 
 export const FEATURE_MANIFEST = "features.json";
@@ -93,30 +94,6 @@ export interface ComponentFeatures {
 	readonly slug: string;
 	readonly features: readonly GeneratedFeature[];
 	readonly guidelines: readonly GeneratedGuideline[];
-}
-
-/** `data-grid` → `DataGrid`. */
-export function pascalCaseOf(kebab: string): string {
-	return kebab
-		.split("-")
-		.map((part: string): string => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-		.join("");
-}
-
-/** `data-grid` → `DATA_GRID`. */
-export function constantCaseOf(kebab: string): string {
-	return kebab.toUpperCase().replace(/-/gu, "_");
-}
-
-/** Anchors for `labels`, made unique within one component (`basic`, `basic-2`). */
-export function uniqueAnchors(labels: readonly string[], anchorOf: (label: string) => string): string[] {
-	const seen = new Map<string, number>();
-	return labels.map((label: string): string => {
-		const base = anchorOf(label);
-		const count = (seen.get(base) ?? 0) + 1;
-		seen.set(base, count);
-		return count === 1 ? base : `${base}-${String(count)}`;
-	});
 }
 
 function parsed<T>(schema: z.ZodType<T>, json: string, file: string): T {

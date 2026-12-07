@@ -1,10 +1,10 @@
+import type { RefreshResult } from "@kit/api-client";
 import { APP_VERSION_MAX_LENGTH, DataValueSchema, singleResponse } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { ApiClientConfigSchema, createApiClientContext, InvalidApiClientConfigError, type ApiClientConfig } from "../config";
 import { AUTHORIZATION_HEADER } from "../http";
-import type { RefreshResult } from "../refresh";
 import { fetchQuery } from "../request";
 import { defineQuery } from "../router";
 import { firstFetchCall, headersOf, jsonResponse, MemoryTokenProvider, type FetchImpl } from "../testing";

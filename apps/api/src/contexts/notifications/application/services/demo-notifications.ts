@@ -1,6 +1,6 @@
 import type { NotificationAttachment } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { SHOWCASE_NOTIFICATION, TEST_NOTIFICATION, type ShowcasePayload } from "../../domain/catalog/types/platform.types";
 import { NEW_SIGN_IN_NOTIFICATION } from "../../domain/catalog/types/security.types";
 import type { NotificationQueues } from "../ports/notification-queues.port";

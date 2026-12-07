@@ -1,9 +1,8 @@
 import { actingUserId, type ActorContext } from "../../application/actor-context";
-import type { ScopeFactory } from "../../application/events/in-transaction-event-handler";
-import { TransactionalEventCollector } from "../../application/events/transactional-event-collector";
+import type { ScopeFactory, DomainEvent } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { SystemOperationName } from "../../application/system-operation-names";
 import type { UnitOfWork } from "../../application/unit-of-work.port";
-import type { DomainEvent } from "../../domain/domain-event";
 import { systemRlsContext } from "../../../prisma/rls-context";
 import { TENANT_DATA_SCOPE, toRlsTransactionScope, type RlsScopeOptions, type RlsTransactionScope } from "./actor-to-rls-context";
 import type { AfterCommitPublisher } from "./after-commit-publisher";

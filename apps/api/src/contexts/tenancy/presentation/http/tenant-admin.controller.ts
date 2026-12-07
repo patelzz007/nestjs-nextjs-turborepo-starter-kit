@@ -16,8 +16,7 @@ import { RequirePermission } from "../../../../platform/presentation/http/securi
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { ProvisionTenantFromPlatformInviteCommand } from "../../application/commands/provision-tenant-from-platform-invite/provision-tenant-from-platform-invite.command";
 import { PROVISION_PLATFORM_INVITE_OPERATION } from "../../application/ports/tenants.tokens";
 

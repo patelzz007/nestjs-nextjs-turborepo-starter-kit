@@ -43,6 +43,11 @@ const DRAFT_STATUS = "Draft";
 const IN_REVIEW_STATUS = "In Review";
 const ARCHIVED_STATUS = "Archived";
 
+/**
+ * A select property's schema with these options.
+ *
+ * **Design:** small schema factory.
+ */
 function selectProperty(names: readonly string[]): object {
 	return { type: "select", select: { options: names.map((name) => ({ name })) } };
 }
@@ -50,7 +55,11 @@ function selectProperty(names: readonly string[]): object {
 const TEXT_PROPERTY = { type: "rich_text", rich_text: {} };
 const LAST_UPDATED_PROPERTY = { type: "date", date: {} };
 
-/** The properties every docs database has (plan §3). The title property is named Title so the source can read it. */
+/**
+ * The properties every docs database has (plan §3). The title property is named Title so the source can read it.
+ *
+ * **Design:** one schema for all four databases; only the statuses differ.
+ */
 function databaseProperties(statuses: readonly string[]): object {
 	return {
 		[NOTION_PROPERTIES.title]: { type: "title", title: {} },
@@ -117,15 +126,29 @@ export interface PageChild {
 	readonly blank: boolean;
 }
 
+/**
+ * A text property value.
+ *
+ * **Design:** small value factory.
+ */
 function richText(content: string): object {
 	return { rich_text: [{ type: "text", text: { content } }] };
 }
 
-/** Commas are not allowed in a select option. */
+/**
+ * Commas are not allowed in a select option.
+ *
+ * **Design:** pure; replaced, not dropped, so the words stay readable.
+ */
 function optionName(name: string): string {
 	return name.replaceAll(",", " ");
 }
 
+/**
+ * A docs row's Kind and Parent values; none for the blog.
+ *
+ * **Design:** pure mapping.
+ */
 function treePropertiesOf(tree: TreePosition | null): object {
 	if (tree === null) {
 		return {};
@@ -136,6 +159,11 @@ function treePropertiesOf(tree: TreePosition | null): object {
 	};
 }
 
+/**
+ * A page's property values as the API takes them; nulls left out.
+ *
+ * **Design:** pure mapping.
+ */
 function propertiesOf(page: PageProperties): object {
 	return {
 		[NOTION_PROPERTIES.title]: { title: [{ type: "text", text: { content: page.title } }] },
@@ -154,7 +182,11 @@ function propertiesOf(page: PageProperties): object {
 	};
 }
 
-/** A view as the API takes it, wherever it is placed. */
+/**
+ * A view as the API takes it, wherever it is placed.
+ *
+ * **Design:** shared by database and linked views (DRY).
+ */
 function viewBody(view: ViewSpec): object {
 	return {
 		data_source_id: view.dataSourceId,
@@ -165,7 +197,11 @@ function viewBody(view: ViewSpec): object {
 	};
 }
 
-/** A block as the API takes it: its children are sent separately, so nesting can be any depth. */
+/**
+ * A block as the API takes it: its children are sent separately, so nesting can be any depth.
+ *
+ * **Design:** pure mapping.
+ */
 function requestBlock(block: NotionBlockInput): object {
 	return { object: "block", type: block.type, [block.type]: block.content };
 }
@@ -173,6 +209,8 @@ function requestBlock(block: NotionBlockInput): object {
 /**
  * Table rows must arrive with their table, because the API refuses a table with no rows, but at most a batch of
  * them: Notion refuses more than 100 in one request. `append` adds the rest to the table afterwards.
+ *
+ * **Design:** pure; the one exception to "children separately".
  */
 function requestBlockWithRows(block: NotionBlockInput): object {
 	if (block.type !== "table") {
@@ -181,19 +219,45 @@ function requestBlockWithRows(block: NotionBlockInput): object {
 	return { object: "block", type: "table", table: { ...block.content, children: block.children.slice(0, APPEND_BATCH_SIZE).map(requestBlock) } };
 }
 
-/** The children `append` still has to add under a block it just created: a table's rows past the first batch. */
+/**
+ * The children `append` still has to add under a block it just created: a table's rows past the first batch.
+ *
+ * **Design:** pure; pairs with {@link requestBlockWithRows}.
+ */
 function childrenLeftFor(block: NotionBlockInput): readonly NotionBlockInput[] {
 	return block.type === "table" ? block.children.slice(APPEND_BATCH_SIZE) : block.children;
 }
 
+/**
+ * Everything the setup and import write to Notion: databases, the folder tree, pages, blocks, views and uploads.
+ *
+ * **How to use:** `new NotionWriter(new NotionClient(writeToken, LIVE_NOTION_ENVIRONMENT))`.
+ * **Where to use:** the one-time setup and import only; the sync never writes to Notion.
+ * **Design:** Gateway over the write endpoints, on the shared client (pacing, retries, validation); every method
+ * that can be run twice is safe to run twice.
+ */
 export class NotionWriter {
 	private readonly _client: NotionClient;
 
+	/**
+	 * @param client a client holding the write token
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** constructor injection.
+	 */
 	public constructor(client: NotionClient) {
 		this._client = client;
 	}
 
-	/** The four databases of plan §3, under one parent page, with Docs Published's folder tree. Answers each one's data source id. */
+	/**
+	 * The four databases of plan §3, under one parent page, with Docs Published's folder tree. Answers each one's data
+	 * source id.
+	 *
+	 * **How to use:** `await writer.createDatabases(parentPageId)`.
+	 * **Where to use:** `setup`.
+	 * **Design:** one schema, two status sets.
+	 */
 	public async createDatabases(parentPageId: string): Promise<DocsDatabases> {
 		const published = [PUBLISHED_STATUS, ARCHIVED_STATUS];
 		const drafts = [DRAFT_STATUS, IN_REVIEW_STATUS];
@@ -210,6 +274,10 @@ export class NotionWriter {
 	/**
 	 * Gives a docs database its folder tree, if it has none yet: Kind (Page or Folder) and Parent, a relation to the
 	 * same database whose partner, Sub-items, is what Notion nests rows by. Safe to run again. Answers Parent's id.
+	 *
+	 * **How to use:** `const parentPropertyId = await writer.ensureDocsTree(docsDataSourceId)`.
+	 * **Where to use:** setup, layout and the import.
+	 * **Design:** idempotent; adds only what is missing.
 	 */
 	public async ensureDocsTree(dataSourceId: string): Promise<string> {
 		const existing = await this.dataSource(dataSourceId);
@@ -232,7 +300,13 @@ export class NotionWriter {
 		return parent.id;
 	}
 
-	/** Gives a database made before it existed its Last updated date. Safe to run again. */
+	/**
+	 * Gives a database made before it existed its Last updated date. Safe to run again.
+	 *
+	 * **How to use:** `await writer.ensureLastUpdated(dataSourceId)`.
+	 * **Where to use:** the import, before creating pages.
+	 * **Design:** idempotent schema migration.
+	 */
 	public async ensureLastUpdated(dataSourceId: string): Promise<void> {
 		const existing = await this.dataSource(dataSourceId);
 		if (existing.properties[NOTION_PROPERTIES.lastUpdated] === undefined) {
@@ -240,7 +314,13 @@ export class NotionWriter {
 		}
 	}
 
-	/** The database a data source belongs to, and the page that database sits on (null when it is not on a page). */
+	/**
+	 * The database a data source belongs to, and the page that database sits on (null when it is not on a page).
+	 *
+	 * **How to use:** `const { databaseId, pageId } = await writer.databaseOf(dataSourceId)`.
+	 * **Where to use:** the home layout.
+	 * **Design:** read-only lookup.
+	 */
 	public async databaseOf(dataSourceId: string): Promise<{ readonly databaseId: string; readonly pageId: string | null }> {
 		const { parent } = await this.dataSource(dataSourceId);
 		const database = await this._client.request({ method: "GET", path: `/databases/${parent.database_id}` }, DatabaseSchema);
@@ -250,6 +330,10 @@ export class NotionWriter {
 	/**
 	 * Whether a database block is a database itself, rather than a linked view of one shown on a page: the data
 	 * source of an original belongs to it, a linked view's to another database.
+	 *
+	 * **How to use:** `await writer.isOriginalDatabase(block.id)`.
+	 * **Where to use:** the home layout, so it never trashes a real database.
+	 * **Design:** read-only lookup.
 	 */
 	public async isOriginalDatabase(databaseId: string): Promise<boolean> {
 		const database = await this._client.request({ method: "GET", path: `/databases/${databaseId}` }, DatabaseSchema);
@@ -257,12 +341,18 @@ export class NotionWriter {
 		return source !== undefined && (await this.dataSource(source.id)).parent.database_id === databaseId;
 	}
 
-	/** A page's top-level blocks, in order. */
+	/**
+	 * A page's top-level blocks, in order.
+	 *
+	 * **How to use:** `await writer.pageChildren(pageId)`.
+	 * **Where to use:** the home layout.
+	 * **Design:** follows every cursor (encoded, as the client does).
+	 */
 	public async pageChildren(pageId: string): Promise<readonly PageChild[]> {
 		const children: PageChild[] = [];
 		let cursor: string | null = null;
 		do {
-			const query = cursor === null ? "" : `&start_cursor=${cursor}`;
+			const query = cursor === null ? "" : `&start_cursor=${encodeURIComponent(cursor)}`;
 			const listed: z.output<typeof ChildrenSchema> = await this._client.request(
 				{ method: "GET", path: `/blocks/${pageId}/children?page_size=${String(APPEND_BATCH_SIZE)}${query}` },
 				ChildrenSchema,
@@ -280,12 +370,24 @@ export class NotionWriter {
 		return children;
 	}
 
-	/** Moves a block, or a linked view's block, to the trash. */
+	/**
+	 * Moves a block, or a linked view's block, to the trash.
+	 *
+	 * **How to use:** `await writer.trashBlock(blockId)`.
+	 * **Where to use:** the home layout with `--replace`.
+	 * **Design:** restorable, never a hard delete.
+	 */
 	public async trashBlock(blockId: string): Promise<void> {
 		await this._client.request({ method: "PATCH", path: `/blocks/${blockId}`, body: { in_trash: true } }, CreatedSchema);
 	}
 
-	/** Puts blocks, already in the API's shape, at the top of a page. Answers their ids, in order. */
+	/**
+	 * Puts blocks, already in the API's shape, at the top of a page. Answers their ids, in order.
+	 *
+	 * **How to use:** `const ids = await writer.prependBlocks(pageId, page.blocks)`.
+	 * **Where to use:** the home layout.
+	 * **Design:** one request; ids returned so views can follow given blocks.
+	 */
 	public async prependBlocks(pageId: string, blocks: readonly object[]): Promise<readonly string[]> {
 		const appended = await this._client.request(
 			{ method: "PATCH", path: `/blocks/${pageId}/children`, body: { position: { type: "start" }, children: [...blocks] } },
@@ -294,7 +396,13 @@ export class NotionWriter {
 		return appended.results.map((block) => block.id);
 	}
 
-	/** Gives a page an emoji icon and a cover uploaded with `uploadImage`. */
+	/**
+	 * Gives a page an emoji icon and a cover uploaded with `uploadImage`.
+	 *
+	 * **How to use:** `await writer.decoratePage(pageId, "📚", uploadId)`.
+	 * **Where to use:** the home layout.
+	 * **Design:** one PATCH.
+	 */
 	public async decoratePage(pageId: string, emoji: string, coverUploadId: string): Promise<void> {
 		await this._client.request(
 			{ method: "PATCH", path: `/pages/${pageId}`, body: { icon: { type: "emoji", emoji }, cover: { type: "file_upload", file_upload: { id: coverUploadId } } } },
@@ -302,12 +410,24 @@ export class NotionWriter {
 		);
 	}
 
-	/** Adds a view to a database itself, as a tab beside its others. */
+	/**
+	 * Adds a view to a database itself, as a tab beside its others.
+	 *
+	 * **How to use:** `await writer.createDatabaseView(databaseId, folderTreeView(…))`.
+	 * **Where to use:** the home layout.
+	 * **Design:** shares the view body with linked views.
+	 */
 	public async createDatabaseView(databaseId: string, view: ViewSpec): Promise<void> {
 		await this._client.request({ method: "POST", path: "/views", body: { database_id: databaseId, ...viewBody(view) } }, CreatedSchema);
 	}
 
-	/** Shows a database on a page, through a view of its own, right after a given block. */
+	/**
+	 * Shows a database on a page, through a view of its own, right after a given block.
+	 *
+	 * **How to use:** `await writer.createLinkedView(pageId, anchorBlockId, view)`.
+	 * **Where to use:** the home layout.
+	 * **Design:** shares the view body with database views.
+	 */
 	public async createLinkedView(pageId: string, afterBlockId: string, view: ViewSpec): Promise<void> {
 		await this._client.request(
 			{
@@ -319,6 +439,13 @@ export class NotionWriter {
 		);
 	}
 
+	/**
+	 * Creates an empty page with its properties (and cover) in a data source. Answers its id.
+	 *
+	 * **How to use:** `const id = await writer.createPage(dataSourceId, properties, cover)`.
+	 * **Where to use:** the import.
+	 * **Design:** creation only; bodies are appended later, so links between pages can resolve.
+	 */
 	public async createPage(dataSourceId: string, page: PageProperties, cover: object | null): Promise<string> {
 		const created = await this._client.request(
 			{
@@ -331,7 +458,13 @@ export class NotionWriter {
 		return created.id;
 	}
 
-	/** Moves every page of a data source to Notion's trash, where it can be restored for 30 days. Answers how many. */
+	/**
+	 * Moves every page of a data source to Notion's trash, where it can be restored for 30 days. Answers how many.
+	 *
+	 * **How to use:** `await writer.trashAllPages(dataSourceId)`.
+	 * **Where to use:** `clearImportTargets` only.
+	 * **Design:** restorable, never a hard delete.
+	 */
 	public async trashAllPages(dataSourceId: string): Promise<number> {
 		const pages = await this._client.queryAll(dataSourceId, null);
 		for (const page of pages) {
@@ -340,7 +473,13 @@ export class NotionWriter {
 		return pages.length;
 	}
 
-	/** Appends blocks in batches, then each block's children under it. */
+	/**
+	 * Appends blocks in batches, then each block's children under it.
+	 *
+	 * **How to use:** `await writer.append(pageId, blocks)`.
+	 * **Where to use:** the import's fill step.
+	 * **Design:** recursive, batch-sized to Notion's request limit.
+	 */
 	public async append(parentId: string, blocks: readonly NotionBlockInput[]): Promise<void> {
 		for (let start = 0; start < blocks.length; start += APPEND_BATCH_SIZE) {
 			const batch = blocks.slice(start, start + APPEND_BATCH_SIZE);
@@ -358,7 +497,13 @@ export class NotionWriter {
 		}
 	}
 
-	/** Uploads a repository image; answers what a block or cover refers to it by. */
+	/**
+	 * Uploads a repository image; answers what a block or cover refers to it by.
+	 *
+	 * **How to use:** `const id = await writer.uploadImage("cover.png", bytes, "image/png")`.
+	 * **Where to use:** the import and the home layout.
+	 * **Design:** Notion's two-step upload (create, then send).
+	 */
 	public async uploadImage(name: string, bytes: Uint8Array<ArrayBuffer>, contentType: string): Promise<string> {
 		const upload = await this._client.request({ method: "POST", path: "/file_uploads", body: { filename: name, content_type: contentType } }, FileUploadSchema);
 		const form = new FormData();
@@ -367,14 +512,29 @@ export class NotionWriter {
 		return upload.id;
 	}
 
+	/**
+	 * A data source with its properties and parent.
+	 *
+	 * **Design:** validated read.
+	 */
 	private dataSource(dataSourceId: string): Promise<z.output<typeof DataSourceSchema>> {
 		return this._client.request({ method: "GET", path: `/data_sources/${dataSourceId}` }, DataSourceSchema);
 	}
 
+	/**
+	 * Adds or changes a data source's properties.
+	 *
+	 * **Design:** validated write; answers the updated data source.
+	 */
 	private updateDataSource(dataSourceId: string, properties: object): Promise<z.output<typeof DataSourceSchema>> {
 		return this._client.request({ method: "PATCH", path: `/data_sources/${dataSourceId}`, body: { properties } }, DataSourceSchema);
 	}
 
+	/**
+	 * Creates one database with the docs schema; answers its data source id.
+	 *
+	 * **Design:** throws when Notion answers without a data source, rather than return a bad id.
+	 */
 	private async createDatabase(parentPageId: string, title: string, statuses: readonly string[]): Promise<string> {
 		const created = await this._client.request(
 			{

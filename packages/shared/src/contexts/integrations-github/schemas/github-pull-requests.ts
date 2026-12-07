@@ -687,7 +687,7 @@ export const SubmitGithubPullRequestReviewSchema = z
 	.strict()
 	.refine((review): boolean => review.event === "approve" || review.body.length > 0, {
 		path: ["body"],
-		message: "Write a summary to comment or request changes",
+		error: "Write a summary to comment or request changes",
 	});
 
 export type SubmitGithubPullRequestReviewInput = z.output<typeof SubmitGithubPullRequestReviewSchema>;

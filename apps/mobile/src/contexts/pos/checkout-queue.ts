@@ -9,7 +9,8 @@
 // Kept in Secure Store (a reward code is a bearer credential, like the till's API key), as one bounded value: at
 // most MAX_QUEUED_CHECKOUTS, so the queue stays within what Secure Store holds on every platform.
 
-import { ApiError, ApiResponseContractError } from "@workspace/api-client";
+import { ApiResponseContractError } from "@kit/api-client";
+import { ApiError } from "@workspace/api-client";
 import { RedemptionCheckoutSchema, type RedemptionCheckoutInput } from "@workspace/shared";
 import { z } from "zod";
 

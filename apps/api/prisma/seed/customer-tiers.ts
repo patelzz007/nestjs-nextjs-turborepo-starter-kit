@@ -19,6 +19,7 @@
 //
 // Re-runnable: the tier tables hold nothing but this seed's rows, so they are cleared and rebuilt.
 
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import {
 	CustomerTierSchema,
 	DEFAULT_TIER_RULES,
@@ -36,7 +37,7 @@ import { z } from "zod";
 import { CustomerTierStanding } from "../../src/contexts/tiers/domain/aggregates/customer-tier-standing.aggregate";
 import type { CountedRedemption } from "../../src/contexts/tiers/domain/policies/tier-window.policy";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 /** The settings row's key (one row for the platform). */
 const SETTINGS_KEY = "default";
@@ -131,13 +132,13 @@ export interface CustomerTiersSeedSummary {
 }
 
 export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSeedSummary> {
-	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: "superadmin@example.com", isDeleted: false }, select: { id: true } });
+	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: PLATFORM_ACCOUNTS.superAdmin.email, isDeleted: false }, select: { id: true } });
 	const rules = DEFAULT_TIER_RULES;
 	const settingsAt = BigInt(nowMs - RULES_SET_DAYS_AGO * MS_PER_DAY);
 	await prisma.customerTierSettings.upsert({
 		where: { key: SETTINGS_KEY },
 		create: {
-			id: deterministicUuid(NAMESPACE, "settings"),
+			id: uuid.uuidFor(NAMESPACE, "settings"),
 			key: SETTINGS_KEY,
 			...rules,
 			reason: "Launch rules from ADR 085",
@@ -184,7 +185,7 @@ export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSee
 		warnings += state.warning === null ? 0 : 1;
 		await prisma.customerTierStanding.create({
 			data: {
-				id: deterministicUuid(NAMESPACE, `standing:${userId}`),
+				id: uuid.uuidFor(NAMESPACE, `standing:${userId}`),
 				userId,
 				tier: state.tier,
 				countedRedemptions: state.countedRedemptions,
@@ -203,7 +204,7 @@ export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSee
 		if (history.length > 0) {
 			await prisma.customerTierChange.createMany({
 				data: history.map((change, position) => ({
-					id: deterministicUuid(NAMESPACE, `change:${userId}:${String(position)}`),
+					id: uuid.uuidFor(NAMESPACE, `change:${userId}:${String(position)}`),
 					userId,
 					fromTier: change.fromTier,
 					toTier: change.toTier,
@@ -229,7 +230,7 @@ export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSee
 
 	for (const { key, minimumTier } of MINIMUM_TIER_REWARDS) {
 		await prisma.reward.updateMany({
-			where: { id: deterministicUuid("reward-seed-history-reward", key), referralsEnabled: false, audienceType: "EVERYONE" },
+			where: { id: uuid.uuidFor("reward-seed-history-reward", key), referralsEnabled: false, audienceType: "EVERYONE" },
 			data: { minimumTier },
 		});
 	}

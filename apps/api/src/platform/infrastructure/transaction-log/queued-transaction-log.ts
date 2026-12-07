@@ -7,7 +7,7 @@ import type { HttpAuditEntry } from "../audit/http-audit-entry";
 import { TransactionLogFileWriter } from "./transaction-log-file-writer";
 import { TRANSACTION_LOG_APPEND_JOB_NAME, TRANSACTION_LOG_GLOBAL_CONCURRENCY } from "./transaction-log.constants";
 import { TransactionLog } from "./transaction-log.port";
-import { caughtErrorLogFields } from "../../application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /** The queue calls this log makes (a BullMQ `Queue` satisfies it; tests pass a fake). */
 export type TransactionLogQueue = Pick<Queue<TransactionLogWriteJob>, "add" | "setGlobalConcurrency">;

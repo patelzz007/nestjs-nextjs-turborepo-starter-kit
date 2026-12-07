@@ -1,5 +1,5 @@
 import type { TypedConfigService } from "../../../config/typed-config.service";
-import type { Clock } from "../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { DocsSyncDispatcherPort, DocsWebhookHandshakeStorePort } from "../application/ports/docs-publishing.ports";
 import { GithubWorkflowDispatcher } from "./github-workflow.dispatcher";
 import { InMemoryWebhookHandshakeStore, RedisWebhookHandshakeStore, type HandshakeRedis } from "./webhook-handshake.stores";

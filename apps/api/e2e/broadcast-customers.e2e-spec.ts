@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, LIST_MAX_LIMIT } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ import { createE2eApp, grantSeedUsersFullSession, login, uniqueClientIp, type In
 
 const PageSchema = z.object({ data: z.array(z.object({ userId: z.string(), fullName: z.string() })), meta: z.looseObject({}) });
 const IdRowsSchema = z.array(z.object({ userId: z.string() }));
-const OWNER_EMAIL = "brew.owner@kl-rewards.demo";
+const OWNER_EMAIL = MERCHANT_ACCOUNTS.klOwner.email;
 
 /** Enhancement 5.5: a draft broadcast's picked people looked up by id, so each is named whatever page they are on. */
 describe("Broadcast customers looked up by id (e2e)", () => {
@@ -36,7 +37,7 @@ describe("Broadcast customers looked up by id (e2e)", () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
 		await grantSeedUsersFullSession(pool, [OWNER_EMAIL]);
-		owner = await login(app, OWNER_EMAIL, "BrewOwner@123", "merchant");
+		owner = await login(app, OWNER_EMAIL, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const ofKl = `FROM public."TenantCustomer" tc JOIN public."Tenant" t ON t.id = tc."tenantId" WHERE t.slug = $1 AND tc."isDeleted" = false`;
 		klCustomers = await idsOf(`SELECT tc."userId" AS "userId" ${ofKl} ORDER BY tc."lastClaimedAt" ASC`, [TENANT_SEED_SLUGS.kl]);
 		// Someone who is not this store's customer at all (they must never be returned).

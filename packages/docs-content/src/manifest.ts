@@ -66,14 +66,34 @@ export type Manifest = z.output<typeof ManifestSchema>;
 
 export const EMPTY_MANIFEST: Manifest = { version: MANIFEST_VERSION, entries: [], tombstones: [] };
 
-/** A manifest that does not match the schema: a workspace-level problem, so the batch stops. */
+/**
+ * A manifest that does not match the schema: a workspace-level problem, so the batch stops.
+ *
+ * **How to use:** thrown by {@link parseManifest}; catch it where a run decides to stop.
+ * **Where to use:** the sync engine's run boundary.
+ * **Design:** a named error type, so the engine tells a corrupt manifest from a single document's failure.
+ */
 export class CorruptManifestError extends Error {
+	/**
+	 * @param detail what was wrong (the parser's or the schema's message).
+	 *
+	 * **How to use:** `new CorruptManifestError(String(error))`.
+	 * **Where to use:** {@link parseManifest}.
+	 * **Design:** the message names the file, so the log says where to look.
+	 */
 	public constructor(detail: string) {
 		super(`${MANIFEST_PATH} is corrupt: ${detail}`);
 		this.name = "CorruptManifestError";
 	}
 }
 
+/**
+ * The manifest stored in `text`. Throws {@link CorruptManifestError} on invalid JSON or a schema mismatch.
+ *
+ * **How to use:** `parseManifest(await readFile(MANIFEST_PATH, "utf8"))`.
+ * **Where to use:** the sync engine and the checks that read `docs/sync/manifest.json`.
+ * **Design:** a Zod boundary (rules/28) that turns both failure kinds into one domain error.
+ */
 export function parseManifest(text: string): Manifest {
 	try {
 		return ManifestSchema.parse(parseJson(text));
@@ -83,11 +103,22 @@ export function parseManifest(text: string): Manifest {
 	}
 }
 
+/**
+ * Orders records by `sourceId` (code-unit order, locale-independent).
+ *
+ * **Design:** a comparator shared by entries and tombstones (DRY).
+ */
 function byIdentity(left: { readonly sourceId: string }, right: { readonly sourceId: string }): number {
 	return left.sourceId < right.sourceId ? -1 : Number(left.sourceId > right.sourceId);
 }
 
-/** The manifest as stored: sorted, so the same state always gives the same bytes. */
+/**
+ * The manifest as stored: sorted, tab-indented, newline-terminated, so the same state always gives the same bytes.
+ *
+ * **How to use:** `await writeFile(MANIFEST_PATH, serialiseManifest(manifest))`.
+ * **Where to use:** the sync engine, when it writes the manifest.
+ * **Design:** pure, deterministic serialisation (a stable diff in pull requests).
+ */
 export function serialiseManifest(manifest: Manifest): string {
 	const sorted: Manifest = { ...manifest, entries: [...manifest.entries].sort(byIdentity), tombstones: [...manifest.tombstones].sort(byIdentity) };
 	return `${JSON.stringify(sorted, null, JSON_INDENT)}\n`;

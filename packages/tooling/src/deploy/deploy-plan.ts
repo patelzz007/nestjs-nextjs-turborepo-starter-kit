@@ -90,8 +90,13 @@ export function buildSteps(envDir: string): readonly { readonly name: string; re
 	return [
 		{ name: "install", argv: ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env: {} },
 		{ name: "build", argv: ["pnpm", "turbo", "run", "build", ...PLATFORM_APPS.map(({ workspace }) => `--filter=${workspace}...`)], env: {} },
+		// A static Linux binary (CGO off): the server runs it without Node; the release builds it with the pinned Go.
+		{ name: "build security doctor", argv: ["pnpm", "--filter", toolingConfig.workspaces.securityDoctor, "build"], env: {} },
 		{ name: "migrate", argv: ["pnpm", "--filter", toolingConfig.workspaces.api, "db:deploy"], env: migrationEnv },
 		{ name: "reference data", argv: ["pnpm", "--filter", toolingConfig.workspaces.api, "db:sync-reference-data"], env: migrationEnv },
+		// Before the switch, as the RUNTIME login (what the API will see): a finding stops the release while the old
+		// one keeps serving (tenant isolation plan B.8). Read-only.
+		{ name: "security doctor", argv: ["pnpm", "--filter", toolingConfig.workspaces.api, "db:security-doctor"], env: { DOTENV_PATH: path.join(envDir, "api.env") } },
 	];
 }
 

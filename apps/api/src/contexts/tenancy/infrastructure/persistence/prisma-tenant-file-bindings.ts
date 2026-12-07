@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
+import type { ScopeFactory } from "@kit/core";
 import type { TenantAssetSlot, TenantFileBindings, TenantFileScope } from "../../application/ports/tenant-file-bindings.port";
 import { newRowId } from "@workspace/shared";
 

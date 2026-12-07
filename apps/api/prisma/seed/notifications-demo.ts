@@ -7,21 +7,24 @@
 // lifecycle with a report and strikes, rate-limit overrides, and a reward given to chosen customers.
 // Re-running converges: rows are upserted by deterministic id.
 
-import type { NotificationChannel, Prisma } from "@prisma/client";
+import type { NotificationChannel, NotificationDeliveryStatus, NotificationSurface, Prisma } from "@prisma/client";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS, SEED_MERCHANTS } from "@workspace/demo-accounts";
 import { DAY_MS, type RichTextDocument } from "@workspace/shared";
 
 import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
 import { BROADCAST_MESSAGE_NOTIFICATION } from "../../src/contexts/notifications/domain/catalog/types/platform.types";
 import { NEW_SIGN_IN_NOTIFICATION } from "../../src/contexts/notifications/domain/catalog/types/security.types";
+import { OPERATIONS_ALERT_NOTIFICATION } from "../../src/contexts/notifications/domain/catalog/types/operations.types";
+import { REFERRER_CREDITED_NOTIFICATION, REWARD_APPROVED_NOTIFICATION } from "../../src/contexts/notifications/domain/catalog/types/rewards.types";
 import { isoWeek } from "../../src/contexts/notifications/domain/broadcasts/broadcast-policy";
-import { DEFAULT_NOTIFICATION_LOCALE, type NotificationRenderContext } from "../../src/contexts/notifications/domain/catalog/notification-type";
-import { destinationHash } from "../../src/contexts/notifications/domain/policies/mask-destination";
-import { PLATFORM_PREFERENCE_KEY } from "../../src/contexts/notifications/domain/policies/notification-rules";
+import { DEFAULT_NOTIFICATION_LOCALE, type NotificationRenderContext, type NotificationType } from "../../src/contexts/notifications/domain/catalog/notification-type";
+import { destinationHash, PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
 import { encryptInstallationId } from "../../src/contexts/notifications/application/services/push-address";
 import { GcmPushTokenCipher } from "../../src/contexts/notifications/infrastructure/crypto/gcm-push-token.cipher";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { SEED_DEVICE_PROFILES, seedSessionRow } from "./device-sessions";
+import { uuid } from "./seed-uuid";
 import { EXTRA_SEED_USER_EMAILS } from "./extra-users";
 import { requireRow } from "./require-row";
 import { REWARD_SEED_IDS } from "./rewards";
@@ -61,14 +64,16 @@ const SEED_RENDER_CONTEXT: NotificationRenderContext = {
 
 /** The fixed ids of the rows below (deterministic, so e2e suites and re-runs find the same rows). */
 export const NOTIFICATION_SEED_IDS = Object.freeze({
-	privateReward: deterministicUuid(NAMESPACE, "reward.private"),
-	sentBroadcast: deterministicUuid(NAMESPACE, "broadcast.kl.sent"),
-	scheduledBroadcast: deterministicUuid(NAMESPACE, "broadcast.kl.scheduled"),
-	draftBroadcast: deterministicUuid(NAMESPACE, "broadcast.kl.draft"),
-	pausedBroadcast: deterministicUuid(NAMESPACE, "broadcast.kl.paused"),
-	cancelledBroadcast: deterministicUuid(NAMESPACE, "broadcast.mlk.cancelled"),
-	platformBroadcast: deterministicUuid(NAMESPACE, "broadcast.platform.sent"),
-	pendingPlatformBroadcast: deterministicUuid(NAMESPACE, "broadcast.platform.pending"),
+	privateReward: uuid.uuidFor(NAMESPACE, "reward.private"),
+	sentBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.sent"),
+	scheduledBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.scheduled"),
+	draftBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.draft"),
+	pausedBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.paused"),
+	cancelledBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.mlk.cancelled"),
+	platformBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.platform.sent"),
+	pendingPlatformBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.platform.pending"),
+	sendingBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.sending"),
+	failedBroadcast: uuid.uuidFor(NAMESPACE, "broadcast.kl.failed"),
 });
 
 export interface NotificationsDemoSummary {
@@ -85,6 +90,7 @@ interface SeedPeople {
 	readonly otherCustomerId: string;
 	readonly klOwnerId: string;
 	readonly mlkOwnerId: string;
+	readonly mlkManagerId: string;
 	readonly adminId: string;
 	readonly superAdminId: string;
 }
@@ -158,7 +164,7 @@ type SeedConsent = Omit<Prisma.MarketingConsentUncheckedCreateInput, "id" | "wor
 async function seedMarketingConsent(people: SeedPeople, now: number): Promise<void> {
 	const rows: SeedConsent[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "consent.platform"),
+			id: uuid.uuidFor(NAMESPACE, "consent.platform"),
 			userId: people.customerId,
 			scope: "PLATFORM",
 			tenantId: null,
@@ -169,7 +175,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
 			occurredAt: at(now, 90 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "consent.kl"),
+			id: uuid.uuidFor(NAMESPACE, "consent.kl"),
 			userId: people.customerId,
 			scope: "TENANT",
 			tenantId: TENANT_SEED_IDS.klTenant,
@@ -180,7 +186,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
 			occurredAt: at(now, 30 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "consent.mlk"),
+			id: uuid.uuidFor(NAMESPACE, "consent.mlk"),
 			userId: people.customerId,
 			scope: "TENANT",
 			tenantId: TENANT_SEED_IDS.mlkTenant,
@@ -191,7 +197,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
 			occurredAt: at(now, 20 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "consent.other.kl"),
+			id: uuid.uuidFor(NAMESPACE, "consent.other.kl"),
 			userId: people.otherCustomerId,
 			scope: "TENANT",
 			tenantId: TENANT_SEED_IDS.klTenant,
@@ -202,7 +208,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
 			occurredAt: at(now, 40 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "consent.other.kl.left"),
+			id: uuid.uuidFor(NAMESPACE, "consent.other.kl.left"),
 			userId: people.otherCustomerId,
 			scope: "TENANT",
 			tenantId: TENANT_SEED_IDS.klTenant,
@@ -213,7 +219,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
 			occurredAt: at(now, DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "consent.other.platform"),
+			id: uuid.uuidFor(NAMESPACE, "consent.other.platform"),
 			userId: people.otherCustomerId,
 			scope: "PLATFORM",
 			tenantId: null,
@@ -236,7 +242,7 @@ async function seedMarketingConsent(people: SeedPeople, now: number): Promise<vo
  * customer of (a customer link comes only from a claim), so a broadcast can be tried on them straight
  * after a seed.
  */
-export const TEST_ACCOUNT_EMAILS: readonly string[] = ["superadmin@example.com", "bishenpatel123@gmail.com"];
+export const TEST_ACCOUNT_EMAILS: readonly string[] = [PLATFORM_ACCOUNTS.superAdmin.email, DEMO_CUSTOMERS.bishen.email];
 
 async function seedTestAccountConsent(now: number): Promise<number> {
 	const accounts = await prisma.user.findMany({ where: { email: { in: [...TEST_ACCOUNT_EMAILS] }, isDeleted: false }, select: { id: true, email: true } });
@@ -246,7 +252,7 @@ async function seedTestAccountConsent(now: number): Promise<number> {
 	});
 	const rows: SeedConsent[] = accounts.flatMap((account): SeedConsent[] => [
 		{
-			id: deterministicUuid(NAMESPACE, `consent.test.${account.email}.platform`),
+			id: uuid.uuidFor(NAMESPACE, `consent.test.${account.email}.platform`),
 			userId: account.id,
 			scope: "PLATFORM",
 			tenantId: null,
@@ -259,7 +265,7 @@ async function seedTestAccountConsent(now: number): Promise<number> {
 		...links
 			.filter((link) => link.userId === account.id)
 			.map((link): SeedConsent => ({
-				id: deterministicUuid(NAMESPACE, `consent.test.${account.email}.${link.tenantId}`),
+				id: uuid.uuidFor(NAMESPACE, `consent.test.${account.email}.${link.tenantId}`),
 				userId: account.id,
 				scope: "TENANT",
 				tenantId: link.tenantId,
@@ -282,7 +288,7 @@ async function seedTestAccountConsent(now: number): Promise<number> {
 async function seedNotificationSettings(people: SeedPeople): Promise<void> {
 	const preferences: Prisma.NotificationPreferenceUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "preference.marketing.email"),
+			id: uuid.uuidFor(NAMESPACE, "preference.marketing.email"),
 			userId: people.customerId,
 			tenantKey: PLATFORM_PREFERENCE_KEY,
 			category: "MARKETING",
@@ -290,7 +296,7 @@ async function seedNotificationSettings(people: SeedPeople): Promise<void> {
 			enabled: false,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "preference.kl.push"),
+			id: uuid.uuidFor(NAMESPACE, "preference.kl.push"),
 			userId: people.customerId,
 			tenantKey: TENANT_SEED_IDS.klTenant,
 			category: "MARKETING",
@@ -298,33 +304,87 @@ async function seedNotificationSettings(people: SeedPeople): Promise<void> {
 			enabled: true,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "preference.product.push"),
+			id: uuid.uuidFor(NAMESPACE, "preference.product.push"),
 			userId: people.customerId,
 			tenantKey: PLATFORM_PREFERENCE_KEY,
 			category: "PRODUCT",
 			channel: "PUSH",
 			enabled: false,
 		},
+		// Switches only a person can turn off (none is a mandatory channel of its category, `mandatoryChannels`).
+		{
+			id: uuid.uuidFor(NAMESPACE, "preference.security.sms"),
+			userId: people.customerId,
+			tenantKey: PLATFORM_PREFERENCE_KEY,
+			category: "SECURITY",
+			channel: "SMS",
+			enabled: false,
+		},
+		{
+			id: uuid.uuidFor(NAMESPACE, "preference.account.in-app"),
+			userId: people.klOwnerId,
+			tenantKey: TENANT_SEED_IDS.klTenant,
+			category: "ACCOUNT",
+			channel: "IN_APP",
+			enabled: false,
+		},
+		{
+			id: uuid.uuidFor(NAMESPACE, "preference.transactional.email"),
+			userId: people.customerId,
+			tenantKey: PLATFORM_PREFERENCE_KEY,
+			category: "TRANSACTIONAL",
+			channel: "EMAIL",
+			enabled: false,
+		},
+		{
+			id: uuid.uuidFor(NAMESPACE, "preference.operations.email"),
+			userId: people.adminId,
+			tenantKey: PLATFORM_PREFERENCE_KEY,
+			category: "OPERATIONS",
+			channel: "EMAIL",
+			enabled: false,
+		},
 	];
 	for (const row of preferences) {
 		await prisma.notificationPreference.upsert({ where: { id: row.id ?? "" }, create: row, update: row });
 	}
-	const schedule: Prisma.NotificationScheduleUncheckedCreateInput = {
-		userId: people.customerId,
-		quietHoursEnabled: true,
-		quietStartMinute: QUIET_START_MINUTE,
-		quietEndMinute: QUIET_END_MINUTE,
-		timeZone: CUSTOMER_TIME_ZONE,
-		digestFrequency: "DAILY",
-	};
-	await prisma.notificationSchedule.upsert({ where: { userId: people.customerId }, create: schedule, update: schedule });
+	// The customer gets a daily digest in quiet hours; the admin a weekly one; the KL owner turned digests off.
+	const schedules: readonly Prisma.NotificationScheduleUncheckedCreateInput[] = [
+		{
+			userId: people.customerId,
+			quietHoursEnabled: true,
+			quietStartMinute: QUIET_START_MINUTE,
+			quietEndMinute: QUIET_END_MINUTE,
+			timeZone: CUSTOMER_TIME_ZONE,
+			digestFrequency: "DAILY",
+		},
+		{
+			userId: people.adminId,
+			quietHoursEnabled: false,
+			quietStartMinute: QUIET_START_MINUTE,
+			quietEndMinute: QUIET_END_MINUTE,
+			timeZone: CUSTOMER_TIME_ZONE,
+			digestFrequency: "WEEKLY",
+		},
+		{
+			userId: people.klOwnerId,
+			quietHoursEnabled: false,
+			quietStartMinute: QUIET_START_MINUTE,
+			quietEndMinute: QUIET_END_MINUTE,
+			timeZone: CUSTOMER_TIME_ZONE,
+			digestFrequency: "OFF",
+		},
+	];
+	for (const schedule of schedules) {
+		await prisma.notificationSchedule.upsert({ where: { userId: schedule.userId }, create: schedule, update: schedule });
+	}
 }
 
 /** A hard-bounced address still suppressed, and a phone number whose STOP was lifted by support. */
 async function seedSuppressions(people: SeedPeople, now: number): Promise<void> {
 	const rows: Prisma.NotificationSuppressionUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "suppression.bounce"),
+			id: uuid.uuidFor(NAMESPACE, "suppression.bounce"),
 			channel: "EMAIL",
 			destinationHash: destinationHash("old.address@bounced.example.com"),
 			maskedDestination: "o•••@bounced.example.com",
@@ -336,7 +396,7 @@ async function seedSuppressions(people: SeedPeople, now: number): Promise<void> 
 			updatedAt: at(now, 12 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "suppression.stop.lifted"),
+			id: uuid.uuidFor(NAMESPACE, "suppression.stop.lifted"),
 			channel: "SMS",
 			destinationHash: destinationHash("+60123456789"),
 			maskedDestination: "+60••••6789",
@@ -347,6 +407,19 @@ async function seedSuppressions(people: SeedPeople, now: number): Promise<void> 
 			createdAt: at(now, 9 * DAY_MS),
 			updatedAt: at(now, 2 * DAY_MS),
 		},
+		// An invitee who never signed up followed the email's unsubscribe link (`unsubscribeContact`).
+		{
+			id: uuid.uuidFor(NAMESPACE, "suppression.unsubscribed"),
+			channel: "EMAIL",
+			destinationHash: destinationHash("former.invitee@example.com"),
+			maskedDestination: "unsubscribed contact",
+			cause: "UNSUBSCRIBED",
+			liftedAt: null,
+			liftedBy: null,
+			liftReason: null,
+			createdAt: at(now, 5 * DAY_MS),
+			updatedAt: at(now, 5 * DAY_MS),
+		},
 	];
 	for (const row of rows) {
 		await prisma.notificationSuppression.upsert({ where: { id: row.id ?? "" }, create: row, update: row });
@@ -355,6 +428,8 @@ async function seedSuppressions(people: SeedPeople, now: number): Promise<void> 
 
 interface SeedDevice {
 	readonly key: string;
+	readonly userId: string;
+	readonly surface: NotificationSurface;
 	readonly platform: Prisma.PushDeviceUncheckedCreateInput["platform"];
 	readonly token: string;
 	/** Android's Firebase Installation ID, which FCM sends by (5.3); iOS has none. */
@@ -376,10 +451,31 @@ async function seedPushDevices(people: SeedPeople, now: number): Promise<{ reado
 	}
 	const sessions = await prisma.refreshToken.findMany({ where: { userId: people.customerId }, orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true } });
 	const [current, older] = sessions;
-	const session = requireRow(current, "a refresh token of user@example.com");
+	const session = requireRow(current, `a refresh token of ${PLATFORM_ACCOUNTS.customer.email}`);
+	// A push device is registered from a signed-in mobile session: the staff phones get theirs here.
+	const mobileSessionOf = async (userId: string, key: string): Promise<string> => {
+		const id = uuid.uuidFor(NAMESPACE, `push-session.${key}`);
+		const row = seedSessionRow({
+			id,
+			userId,
+			tokenHash: `rt_${id}_push`,
+			profile: SEED_DEVICE_PROFILES.mobileIphone,
+			signInMethod: "PASSWORD",
+			ipAddress: "203.0.113.40",
+			lastIpAddress: "203.0.113.40",
+			location: null,
+			createdAt: now - 30 * DAY_MS,
+			lastActiveAt: now - HOUR_MS,
+			expiresAt: now + 7 * DAY_MS,
+		});
+		await prisma.refreshToken.upsert({ where: { id }, create: row, update: row });
+		return id;
+	};
 	const devices: readonly SeedDevice[] = [
 		{
 			key: "android",
+			userId: people.customerId,
+			surface: "CUSTOMER",
 			platform: "ANDROID",
 			token: "seed-fcm-token-pixel-8",
 			installationId: "fSeedPixel8Install0001",
@@ -390,6 +486,8 @@ async function seedPushDevices(people: SeedPeople, now: number): Promise<{ reado
 		},
 		{
 			key: "ios",
+			userId: people.customerId,
+			surface: "CUSTOMER",
 			platform: "IOS",
 			token: "seed-apns-token-iphone-12",
 			installationId: null,
@@ -398,15 +496,41 @@ async function seedPushDevices(people: SeedPeople, now: number): Promise<{ reado
 			appVersion: "1.2.3",
 			revoked: true,
 		},
+		// The Melaka manager's phone on the merchant app (owners stay without one: their review notices fall back to
+		// email), and the admin's on the admin app — each surface's own registration.
+		{
+			key: "merchant-iphone",
+			userId: people.mlkManagerId,
+			surface: "MERCHANT",
+			platform: "IOS",
+			token: "seed-apns-token-mlk-manager",
+			installationId: null,
+			sessionId: await mobileSessionOf(people.mlkManagerId, "mlk-manager"),
+			label: "iPhone 15",
+			appVersion: "1.4.0",
+			revoked: false,
+		},
+		{
+			key: "admin-android",
+			userId: people.adminId,
+			surface: "ADMIN",
+			platform: "ANDROID",
+			token: "seed-fcm-token-admin",
+			installationId: "fSeedAdminInstall0001",
+			sessionId: await mobileSessionOf(people.adminId, "admin"),
+			label: "Galaxy S24",
+			appVersion: "1.4.0",
+			revoked: false,
+		},
 	];
 	for (const device of devices) {
-		const id = deterministicUuid(NAMESPACE, `device.${device.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `device.${device.key}`);
 		const row: Prisma.PushDeviceUncheckedCreateInput = {
 			id,
-			userId: people.customerId,
+			userId: device.userId,
 			deviceSessionId: device.sessionId,
 			platform: device.platform,
-			surface: "CUSTOMER",
+			surface: device.surface,
 			tokenCiphertext: cipher.encrypt(device.token, id),
 			tokenHash: destinationHash(device.token),
 			installationIdCiphertext: encryptInstallationId(cipher, device.installationId, id),
@@ -420,7 +544,7 @@ async function seedPushDevices(people: SeedPeople, now: number): Promise<{ reado
 		};
 		await prisma.pushDevice.upsert({ where: { id }, create: row, update: row });
 	}
-	return { activeDeviceId: deterministicUuid(NAMESPACE, "device.android"), count: devices.length };
+	return { activeDeviceId: uuid.uuidFor(NAMESPACE, "device.android"), count: devices.length };
 }
 
 /**
@@ -437,7 +561,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 		{ key: "sign-in.expired", createdAt: at(now, 200 * DAY_MS), deleted: true, groupKey: null, notBefore: at(now, 200 * DAY_MS - MINUTE_MS) },
 	];
 	for (const notice of notices) {
-		const id = deterministicUuid(NAMESPACE, `notification.${notice.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `notification.${notice.key}`);
 		const softDelete = notice.deleted ? { isDeleted: true, deletedAt: at(now, DAY_MS), deletedBy: "notifications.retention" } : {};
 		const notification: Prisma.NotificationUncheckedCreateInput = {
 			id,
@@ -459,7 +583,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 			...softDelete,
 		};
 		await prisma.notification.upsert({ where: { id }, create: notification, update: notification });
-		const inAppId = deterministicUuid(NAMESPACE, `in-app.${notice.key}`);
+		const inAppId = uuid.uuidFor(NAMESPACE, `in-app.${notice.key}`);
 		const inApp: Prisma.InAppNotificationUncheckedCreateInput = {
 			id: inAppId,
 			notificationId: id,
@@ -481,7 +605,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 			...softDelete,
 		};
 		await prisma.inAppNotification.upsert({ where: { id: inAppId }, create: inApp, update: inApp });
-		const emailId = deterministicUuid(NAMESPACE, `delivery.${notice.key}.email`);
+		const emailId = uuid.uuidFor(NAMESPACE, `delivery.${notice.key}.email`);
 		const sent = notice.createdAt + BigInt(SECOND_MS);
 		const deliveries: Prisma.NotificationDeliveryUncheckedCreateInput[] = [
 			{
@@ -501,7 +625,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 				...softDelete,
 			},
 			{
-				id: deterministicUuid(NAMESPACE, `delivery.${notice.key}.push`),
+				id: uuid.uuidFor(NAMESPACE, `delivery.${notice.key}.push`),
 				notificationId: id,
 				recipientUserId: people.customerId,
 				tenantId: null,
@@ -516,7 +640,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 				...softDelete,
 			},
 			{
-				id: deterministicUuid(NAMESPACE, `delivery.${notice.key}.sms`),
+				id: uuid.uuidFor(NAMESPACE, `delivery.${notice.key}.sms`),
 				notificationId: id,
 				recipientUserId: people.customerId,
 				tenantId: null,
@@ -536,7 +660,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 		}
 	}
 	// A team invite to someone with no account yet: addressed by contact, never an inbox row.
-	const inviteId = deterministicUuid(NAMESPACE, "notification.invite");
+	const inviteId = uuid.uuidFor(NAMESPACE, "notification.invite");
 	const address = "new.cashier@example.com";
 	const invite: Prisma.NotificationUncheckedCreateInput = {
 		id: inviteId,
@@ -555,7 +679,7 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 	};
 	await prisma.notification.upsert({ where: { id: inviteId }, create: invite, update: invite });
 	const inviteDelivery: Prisma.NotificationDeliveryUncheckedCreateInput = {
-		id: deterministicUuid(NAMESPACE, "delivery.invite.email"),
+		id: uuid.uuidFor(NAMESPACE, "delivery.invite.email"),
 		notificationId: inviteId,
 		recipientUserId: null,
 		tenantId: TENANT_SEED_IDS.klTenant,
@@ -571,6 +695,137 @@ async function seedNotifications(people: SeedPeople, activeDeviceId: string | nu
 	};
 	await prisma.notificationDelivery.upsert({ where: { id: inviteDelivery.id ?? "" }, create: inviteDelivery, update: inviteDelivery });
 	return notices.length + 1;
+}
+
+/** One channel's delivery of a seeded catalogue notice, in the state the fan-out or a worker left it. */
+interface SeedNoticeDelivery {
+	readonly channel: NotificationChannel;
+	readonly status: NotificationDeliveryStatus;
+	readonly reason?: string;
+	readonly maskedDestination?: string;
+}
+
+/** A notice of a real catalogue type, to one person on one surface (P-07: every category, surface and delivery state). */
+interface SeedCatalogNotice {
+	readonly key: string;
+	readonly type: NotificationType;
+	readonly recipientUserId: string;
+	readonly tenantId: string | null;
+	readonly surface: NotificationSurface;
+	readonly deliveries: readonly SeedNoticeDelivery[];
+	readonly agoMs: number;
+}
+
+/**
+ * Notices of three more catalogue types, rendered by the catalogue's own in-app copy from each type's sample payload:
+ * a customer's referral reward (TRANSACTIONAL: in-app delivered, email queued behind the provider, push mid-send),
+ * a merchant's approved reward (MERCHANT surface: the push still pending), and an operations alert to an admin
+ * (OPERATIONS, ADMIN surface: the email suppressed because the address bounced before).
+ *
+ * **How to use:** called once by {@link seedNotificationsDemo}; returns how many notices it wrote.
+ * **Where to use:** the development scenario's notifications demo.
+ * **Design:** a data table of notices (OCP: another state is another row), one writer for all of them (DRY/SRP).
+ */
+async function seedCatalogNotices(people: SeedPeople, now: number): Promise<number> {
+	const notices: readonly SeedCatalogNotice[] = [
+		{
+			key: "referrer-credited",
+			type: REFERRER_CREDITED_NOTIFICATION,
+			recipientUserId: people.customerId,
+			tenantId: null,
+			surface: "CUSTOMER",
+			deliveries: [
+				{ channel: "IN_APP", status: "DELIVERED" },
+				{ channel: "EMAIL", status: "QUEUED", maskedDestination: "u•••@example.com" },
+				{ channel: "PUSH", status: "SENDING", maskedDestination: "Pixel 8" },
+			],
+			agoMs: 5 * MINUTE_MS,
+		},
+		{
+			key: "reward-approved",
+			type: REWARD_APPROVED_NOTIFICATION,
+			recipientUserId: people.klOwnerId,
+			tenantId: TENANT_SEED_IDS.klTenant,
+			surface: "MERCHANT",
+			deliveries: [
+				{ channel: "IN_APP", status: "DELIVERED" },
+				{ channel: "PUSH", status: "PENDING" },
+			],
+			agoMs: MINUTE_MS,
+		},
+		{
+			key: "operations-alert",
+			type: OPERATIONS_ALERT_NOTIFICATION,
+			recipientUserId: people.adminId,
+			tenantId: null,
+			surface: "ADMIN",
+			deliveries: [
+				{ channel: "IN_APP", status: "DELIVERED" },
+				{ channel: "EMAIL", status: "SUPPRESSED", reason: "suppressed", maskedDestination: "a•••@example.com" },
+			],
+			agoMs: 3 * HOUR_MS,
+		},
+	];
+	for (const notice of notices) {
+		const id = uuid.uuidFor(NAMESPACE, `notification.${notice.key}`);
+		const createdAt = at(now, notice.agoMs);
+		const payload = notice.type.samplePayloadJson();
+		const rendering = rendered(notice.type.renderInApp(payload, DEFAULT_NOTIFICATION_LOCALE, SEED_RENDER_CONTEXT), `${notice.key} in-app copy`);
+		const notification: Prisma.NotificationUncheckedCreateInput = {
+			id,
+			recipientUserId: notice.recipientUserId,
+			recipientKey: notice.recipientUserId,
+			contactAddress: null,
+			tenantId: notice.tenantId,
+			typeKey: notice.type.key,
+			category: notice.type.category,
+			dedupeKey: notice.key,
+			payload,
+			locale: DEFAULT_NOTIFICATION_LOCALE,
+			fannedOutAt: createdAt + BigInt(SECOND_MS),
+			createdAt,
+			updatedAt: createdAt,
+		};
+		await prisma.notification.upsert({ where: { id }, create: notification, update: notification });
+		const inAppId = uuid.uuidFor(NAMESPACE, `in-app.${notice.key}`);
+		const inApp: Prisma.InAppNotificationUncheckedCreateInput = {
+			id: inAppId,
+			notificationId: id,
+			userId: notice.recipientUserId,
+			tenantId: notice.tenantId,
+			surface: notice.surface,
+			typeKey: notice.type.key,
+			category: notice.type.category,
+			title: rendering.title,
+			body: rendering.body,
+			link: rendering.link,
+			icon: rendering.icon,
+			groupCount: 1,
+			createdAt,
+			updatedAt: createdAt,
+		};
+		await prisma.inAppNotification.upsert({ where: { id: inAppId }, create: inApp, update: inApp });
+		for (const delivery of notice.deliveries) {
+			const deliveryId = uuid.uuidFor(NAMESPACE, `delivery.${notice.key}.${delivery.channel}`);
+			const row: Prisma.NotificationDeliveryUncheckedCreateInput = {
+				id: deliveryId,
+				notificationId: id,
+				recipientUserId: notice.recipientUserId,
+				tenantId: notice.tenantId,
+				typeKey: notice.type.key,
+				channel: delivery.channel,
+				status: delivery.status,
+				reason: delivery.reason ?? null,
+				attempts: delivery.status === "SENDING" ? 1 : 0,
+				maskedDestination: delivery.maskedDestination ?? null,
+				deliveredAt: delivery.status === "DELIVERED" ? createdAt + BigInt(SECOND_MS) : null,
+				createdAt,
+				updatedAt: createdAt,
+			};
+			await prisma.notificationDelivery.upsert({ where: { id: deliveryId }, create: row, update: row });
+		}
+	}
+	return notices.length;
 }
 
 interface SeedBroadcast {
@@ -743,6 +998,47 @@ async function seedBroadcasts(people: SeedPeople, now: number): Promise<number> 
 				updatedAt: at(now, HOUR_MS),
 			},
 		},
+		// Mid-send: the fan-out started a minute ago and has not completed.
+		{
+			id: ids.sendingBroadcast,
+			row: {
+				id: ids.sendingBroadcast,
+				tenantId: TENANT_SEED_IDS.klTenant,
+				authorUserId: people.klOwnerId,
+				status: "SENDING",
+				category: "MARKETING",
+				channels: TENANT_CHANNELS,
+				title: "Rainy-day hot chocolate",
+				body: bodyOf("It's pouring in Bukit Bintang — hot chocolate is half price until 6."),
+				audienceFilter: tenantAudience(null),
+				sendMode: "INSTANT",
+				startsAt: at(now, MINUTE_MS),
+				sendingWeek: isoWeek(now - MINUTE_MS),
+				audienceCount: SENT_AUDIENCE,
+				sendingStartedAt: at(now, MINUTE_MS),
+				createdAt: at(now, 2 * HOUR_MS),
+				updatedAt: at(now, MINUTE_MS),
+			},
+		},
+		// Refused at its start time: a link in it became blocked (`sendCheck` → FAILED; it cannot resume).
+		{
+			id: ids.failedBroadcast,
+			row: {
+				id: ids.failedBroadcast,
+				tenantId: TENANT_SEED_IDS.klTenant,
+				authorUserId: people.klOwnerId,
+				status: "FAILED",
+				category: "MARKETING",
+				channels: TENANT_CHANNELS,
+				title: "Partner giveaway",
+				body: bodyOf("Enter our partner's giveaway for a year of free coffee."),
+				audienceFilter: tenantAudience(null),
+				sendMode: "INSTANT",
+				startsAt: at(now, 2 * DAY_MS),
+				createdAt: at(now, 3 * DAY_MS),
+				updatedAt: at(now, 2 * DAY_MS),
+			},
+		},
 	];
 	for (const broadcast of broadcasts) {
 		await prisma.broadcast.upsert({ where: { id: broadcast.id }, create: broadcast.row, update: broadcast.row });
@@ -758,7 +1054,7 @@ async function seedBroadcastInbox(people: SeedPeople, offer: RichTextDocument, s
 		broadcastId: NOTIFICATION_SEED_IDS.sentBroadcast,
 		title: "Weekend latte offer",
 		preview: "Two-for-one lattes all weekend at Brew & Bean KL.",
-		senderName: "Brew & Bean KL",
+		senderName: SEED_MERCHANTS.kl.displayName,
 		senderLogoUrl: null,
 	});
 	const rendering = rendered(BROADCAST_MESSAGE_NOTIFICATION.renderInApp(payload, DEFAULT_NOTIFICATION_LOCALE, SEED_RENDER_CONTEXT), "broadcast in-app copy");
@@ -766,7 +1062,7 @@ async function seedBroadcastInbox(people: SeedPeople, offer: RichTextDocument, s
 		["customer", people.customerId, true],
 		["other", people.otherCustomerId, false],
 	] satisfies [string, string, boolean][]) {
-		const id = deterministicUuid(NAMESPACE, `broadcast.notification.${key}`);
+		const id = uuid.uuidFor(NAMESPACE, `broadcast.notification.${key}`);
 		const notification: Prisma.NotificationUncheckedCreateInput = {
 			id,
 			recipientUserId: userId,
@@ -783,7 +1079,7 @@ async function seedBroadcastInbox(people: SeedPeople, offer: RichTextDocument, s
 			updatedAt: BigInt(sentAt),
 		};
 		await prisma.notification.upsert({ where: { id }, create: notification, update: notification });
-		const inAppId = deterministicUuid(NAMESPACE, `broadcast.in-app.${key}`);
+		const inAppId = uuid.uuidFor(NAMESPACE, `broadcast.in-app.${key}`);
 		const inApp: Prisma.InAppNotificationUncheckedCreateInput = {
 			id: inAppId,
 			notificationId: id,
@@ -797,7 +1093,7 @@ async function seedBroadcastInbox(people: SeedPeople, offer: RichTextDocument, s
 			richBody: offer,
 			link: rendering.link,
 			icon: rendering.icon,
-			senderName: "Brew & Bean KL",
+			senderName: SEED_MERCHANTS.kl.displayName,
 			senderLogoUrl: "https://placehold.co/96x96/png?text=BB",
 			broadcastId: NOTIFICATION_SEED_IDS.sentBroadcast,
 			readAt: read ? BigInt(sentAt + HOUR_MS) : null,
@@ -812,7 +1108,7 @@ async function seedBroadcastInbox(people: SeedPeople, offer: RichTextDocument, s
 async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<void> {
 	const reports: Prisma.BroadcastReportUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "report.open"),
+			id: uuid.uuidFor(NAMESPACE, "report.open"),
 			broadcastId: NOTIFICATION_SEED_IDS.pausedBroadcast,
 			tenantId: TENANT_SEED_IDS.klTenant,
 			reporterUserId: people.otherCustomerId,
@@ -823,7 +1119,7 @@ async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<v
 			updatedAt: at(now, 4 * HOUR_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "report.upheld"),
+			id: uuid.uuidFor(NAMESPACE, "report.upheld"),
 			broadcastId: NOTIFICATION_SEED_IDS.cancelledBroadcast,
 			tenantId: TENANT_SEED_IDS.mlkTenant,
 			reporterUserId: people.customerId,
@@ -835,12 +1131,26 @@ async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<v
 			createdAt: at(now, 6 * DAY_MS),
 			updatedAt: at(now, 5 * DAY_MS),
 		},
+		// Reviewed and dismissed: the sent offer was not offensive.
+		{
+			id: uuid.uuidFor(NAMESPACE, "report.dismissed"),
+			broadcastId: NOTIFICATION_SEED_IDS.sentBroadcast,
+			tenantId: TENANT_SEED_IDS.klTenant,
+			reporterUserId: people.customerId,
+			reason: "OFFENSIVE",
+			note: "I don't like the wording.",
+			status: "DISMISSED",
+			reviewedBy: people.adminId,
+			reviewedAt: at(now, 2 * DAY_MS),
+			createdAt: at(now, 3 * DAY_MS),
+			updatedAt: at(now, 2 * DAY_MS),
+		},
 	];
 	for (const report of reports) {
 		await prisma.broadcastReport.upsert({ where: { id: report.id ?? "" }, create: report, update: report });
 	}
 	const mlkStrike: Prisma.TenantBroadcastStrikeUncheckedCreateInput = {
-		id: deterministicUuid(NAMESPACE, "strike.mlk"),
+		id: uuid.uuidFor(NAMESPACE, "strike.mlk"),
 		tenantId: TENANT_SEED_IDS.mlkTenant,
 		broadcastId: NOTIFICATION_SEED_IDS.cancelledBroadcast,
 		issuedBy: people.adminId,
@@ -856,7 +1166,7 @@ async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<v
 	}
 	for (let strike = 1; strike <= STRIKES_TO_DISABLE; strike += 1) {
 		const key = `banned.${String(strike)}`;
-		const broadcastId = deterministicUuid(NAMESPACE, `broadcast.${key}`);
+		const broadcastId = uuid.uuidFor(NAMESPACE, `broadcast.${key}`);
 		const issuedAt = at(now, (40 - strike * 10) * DAY_MS);
 		const broadcast: Prisma.BroadcastUncheckedCreateInput = {
 			id: broadcastId,
@@ -875,7 +1185,7 @@ async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<v
 		};
 		await prisma.broadcast.upsert({ where: { id: broadcastId }, create: broadcast, update: broadcast });
 		const row: Prisma.TenantBroadcastStrikeUncheckedCreateInput = {
-			id: deterministicUuid(NAMESPACE, `strike.${key}`),
+			id: uuid.uuidFor(NAMESPACE, `strike.${key}`),
 			tenantId: banned.id,
 			broadcastId,
 			issuedBy: people.adminId,
@@ -892,7 +1202,7 @@ async function seedReportsAndStrikes(people: SeedPeople, now: number): Promise<v
 async function seedRateLimitOverrides(people: SeedPeople, now: number): Promise<void> {
 	const rows: Prisma.TenantRateLimitOverrideUncheckedCreateInput[] = [
 		{
-			id: deterministicUuid(NAMESPACE, "override.traffic"),
+			id: uuid.uuidFor(NAMESPACE, "override.traffic"),
 			tenantId: TENANT_SEED_IDS.klTenant,
 			policyName: "TENANT_TRAFFIC",
 			limit: RAISED_TRAFFIC_PER_SECOND,
@@ -904,7 +1214,7 @@ async function seedRateLimitOverrides(people: SeedPeople, now: number): Promise<
 			updatedAt: at(now, DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "override.broadcasts"),
+			id: uuid.uuidFor(NAMESPACE, "override.broadcasts"),
 			tenantId: TENANT_SEED_IDS.klTenant,
 			policyName: "TENANT_BROADCASTS",
 			limit: RAISED_WEEKLY_BROADCASTS,
@@ -916,7 +1226,7 @@ async function seedRateLimitOverrides(people: SeedPeople, now: number): Promise<
 			updatedAt: at(now, 2 * DAY_MS),
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "override.traffic.removed"),
+			id: uuid.uuidFor(NAMESPACE, "override.traffic.removed"),
 			tenantId: TENANT_SEED_IDS.mlkTenant,
 			policyName: "API_KEY_TRAFFIC",
 			limit: RAISED_TRAFFIC_PER_SECOND,
@@ -988,7 +1298,7 @@ async function seedPrivateReward(people: SeedPeople, now: number): Promise<void>
 	];
 	for (const member of members) {
 		const row: Prisma.RewardAudienceMemberUncheckedCreateInput = {
-			id: deterministicUuid(NAMESPACE, `audience.${member.key}`),
+			id: uuid.uuidFor(NAMESPACE, `audience.${member.key}`),
 			tenantId: source.tenantId,
 			rewardId: id,
 			userId: member.userId,
@@ -1002,7 +1312,11 @@ async function seedPrivateReward(people: SeedPeople, now: number): Promise<void>
 }
 
 /** Everything above, for user@example.com and an extra seeded customer who both claimed from Brew & Bean KL. */
-export async function seedNotificationsDemo(people: Omit<SeedPeople, "otherCustomerId" | "klOwnerId" | "mlkOwnerId">, now: number): Promise<NotificationsDemoSummary> {
+export async function seedNotificationsDemo(
+	people: Omit<SeedPeople, "otherCustomerId" | "klOwnerId" | "mlkOwnerId" | "mlkManagerId">,
+	now: number,
+): Promise<NotificationsDemoSummary> {
+	const mlkManager = await prisma.user.findFirstOrThrow({ where: { email: MERCHANT_ACCOUNTS.mlkManager.email, isDeleted: false }, select: { id: true } });
 	const other = await prisma.rewardClaim.findFirst({
 		where: { isDeleted: false, reward: { tenantId: TENANT_SEED_IDS.klTenant }, user: { email: { in: [...EXTRA_SEED_USER_EMAILS] } } },
 		orderBy: [{ createdAt: "asc" }, { id: "asc" }],
@@ -1013,6 +1327,7 @@ export async function seedNotificationsDemo(people: Omit<SeedPeople, "otherCusto
 		otherCustomerId: requireRow(other ?? undefined, "an extra customer with a Brew & Bean KL claim").userId,
 		klOwnerId: REWARD_SEED_IDS.klOwnerUser,
 		mlkOwnerId: REWARD_SEED_IDS.mlkOwnerUser,
+		mlkManagerId: mlkManager.id,
 	};
 	await seedPrivateReward(all, now);
 	const tenantCustomers = await seedTenantCustomers(all, now);
@@ -1021,7 +1336,7 @@ export async function seedNotificationsDemo(people: Omit<SeedPeople, "otherCusto
 	await seedNotificationSettings(all);
 	await seedSuppressions(all, now);
 	const devices = await seedPushDevices(all, now);
-	const notifications = await seedNotifications(all, devices.activeDeviceId, now);
+	const notifications = (await seedNotifications(all, devices.activeDeviceId, now)) + (await seedCatalogNotices(all, now));
 	const broadcasts = await seedBroadcasts(all, now);
 	await seedRateLimitOverrides(all, now);
 	return { tenantCustomers, testAccountConsents, notifications, broadcasts, devices: devices.count };

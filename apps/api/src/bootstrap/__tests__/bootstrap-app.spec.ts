@@ -11,9 +11,11 @@ import { TypedConfigService } from "../../config/typed-config.service";
 import { RequestMetricsRecorder } from "../../contexts/operations/public-api";
 import { ACCESS_TOKEN_STATE, ACCESS_TOKEN_VERIFIER } from "../../platform/application/ports/access-token.port";
 import { RequestContextService } from "../../platform/infrastructure/context/request-context";
-import { LogService } from "../../platform/infrastructure/logging/logs.service";
-import { HealthService } from "../../platform/presentation/http/health/health.service";
-import { HttpServerClosing } from "../../platform/presentation/http/lifecycle/http-server-closing";
+import { LOG_FIELDS_SOURCE, LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../platform/infrastructure/logging/logs.module";
+import { HEALTH_DATABASE_PROBE, HealthService, MODULE_HEALTH_INDICATORS } from "@kit/health";
+import { prismaDatabaseProbe } from "../../platform/presentation/http/health/health.module";
+import { HttpServerClosing } from "@kit/http";
 import { PrismaService } from "../../prisma/prisma.service";
 import { bootstrapApp } from "../bootstrap-app";
 
@@ -33,10 +35,13 @@ Module({
 		{ provide: TypedConfigService, useValue: createTestTypedConfig() },
 		{ provide: PrismaService, useValue: new RecordingPrisma().client },
 		RequestContextService,
+		{ provide: LOG_FIELDS_SOURCE, useFactory: requestLogFieldsSource, inject: [RequestContextService] },
 		LogService,
 		RequestMetricsRecorder,
 		HttpServerClosing,
 		HealthService,
+		{ provide: HEALTH_DATABASE_PROBE, useFactory: prismaDatabaseProbe, inject: [PrismaService] },
+		{ provide: MODULE_HEALTH_INDICATORS, useValue: [] },
 		{
 			provide: ACCESS_TOKEN_VERIFIER,
 			useValue: {

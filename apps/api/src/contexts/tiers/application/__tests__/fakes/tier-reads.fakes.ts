@@ -1,7 +1,7 @@
 import { DEFAULT_TIER_RULES, type CustomerTier, type CustomerTierChange, type EpochMs, type TierRules, type TierSettingsResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { CountedRedemption } from "../../../domain/policies/tier-window.policy";
 import type { StoredTierDistribution, StoredTierStanding, TierReadPort } from "../../ports/tier-reads.port";
 import type { TierSettingsStore } from "../../ports/tier-settings.store";

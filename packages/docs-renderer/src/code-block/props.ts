@@ -63,7 +63,13 @@ export const COLLAPSE_AFTER_LINES = 30;
 /** How many lines a collapsed block shows. */
 export const COLLAPSED_LINES = 20;
 
-/** Presentation defaults for a fence: numbers + folding for real code, collapse for long blocks. */
+/**
+ * Presentation defaults for a fence: numbers + folding for real code, collapse for long blocks.
+ *
+ * **How to use:** `{ ...presentationFor(language, lines.length), lines, language, title }`.
+ * **Where to use:** the markdown code-block plugin.
+ * **Design:** one presentation policy for every fence (DRY), driven by the language and size.
+ */
 export function presentationFor(language: string, lineCount: number): Pick<DocsCodeBlockProps, "showLineNumbers" | "foldable" | "maxLines"> {
 	const code = !PLAIN_LANGUAGES.has(language.toLowerCase());
 	return {
@@ -73,12 +79,24 @@ export function presentationFor(language: string, lineCount: number): Pick<DocsC
 	};
 }
 
-/** JSON for an inline `<script type="application/json">`: `<` is escaped so the payload can never close the tag. */
+/**
+ * JSON for an inline `<script type="application/json">`: `<` is escaped so the payload can never close the tag.
+ *
+ * **How to use:** `` `<script type="application/json">${serializeProps(props)}</script>` ``.
+ * **Where to use:** `renderCodeBlockIsland`.
+ * **Design:** security — script-breakout safe by construction; {@link parseProps} is its inverse.
+ */
 export function serializeProps(props: DocsCodeBlockProps): string {
 	return JSON.stringify(props).replace(/</g, "\\u003c");
 }
 
-/** Parses a serialised payload (throws on anything the build did not produce). */
+/**
+ * Parses a serialised payload (throws on anything the build did not produce).
+ *
+ * **How to use:** `parseProps(script.textContent ?? "")`.
+ * **Where to use:** the docs app's hydration script.
+ * **Design:** a Zod boundary on page data (rules/28).
+ */
 export function parseProps(json: string): DocsCodeBlockProps {
 	return DocsCodeBlockPropsSchema.parse(JSON.parse(json));
 }

@@ -1,6 +1,6 @@
 import type { PlatformEventInput } from "@workspace/shared";
 
-import type { DomainEvent } from "../../domain/domain-event";
+import type { DomainEvent } from "@kit/core";
 
 /** Maps a domain event to an existing outbox payload, or null when it stays in-process. */
 export interface IntegrationEventMapper {

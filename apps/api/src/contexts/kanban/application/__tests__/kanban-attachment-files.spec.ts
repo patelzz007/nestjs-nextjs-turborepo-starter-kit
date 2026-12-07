@@ -1,7 +1,7 @@
 import { epochMs, type AuthorizationRequest, type EpochMs, type FileUploadRequest } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import { FileDeleted, type FileAccessSubject, type FileActor } from "../../../files/public-api";
 import { ReleaseKanbanAttachmentsOnFileDeleted } from "../event-handlers/in-transaction/release-kanban-attachments-on-file-deleted.in-transaction-handler";
 import type { KanbanAttachmentBindings, KanbanAttachmentFileScope } from "../ports/kanban-attachment-bindings.port";

@@ -1,6 +1,6 @@
 import { ApiErrorCodes } from "@workspace/shared";
 
-import { AuthenticationError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError, NotFoundError, ValidationError } from "@kit/core";
 import { GEO_ENTITY_LABEL, type GeoEntityKind } from "../../domain/value-objects/geo-entity-kind.value-object";
 
 /** 404 — the row is missing or soft-deleted. */

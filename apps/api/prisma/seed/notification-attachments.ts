@@ -15,11 +15,11 @@ import { SHOWCASE_MESSAGES, SHOWCASE_PHOTO_COUNT, SHOWCASE_PHOTO_MIN_WIDTH } fro
 import { SHOWCASE_NOTIFICATION } from "../../src/contexts/notifications/domain/catalog/types/platform.types";
 import { NOTIFICATION_ATTACHMENT_FILE_SELECT, notificationAttachmentOf } from "../../src/contexts/notifications/infrastructure/persistence/notification-attachment.mapper";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { seedInboxNotification } from "./inbox-notifications";
 import { createSeedFileWriter } from "./stored-file-seed-writer";
 
-const STATEMENT_ID: string = deterministicUuid("notification-attachments", "october-statement");
+const STATEMENT_ID: string = uuid.uuidFor("notification-attachments", "october-statement");
 const STATEMENT = join(dirname(fileURLToPath(import.meta.url)), "assets", "notification-attachments", "october-statement.pdf");
 const UPLOADED_DAYS_AGO = 2;
 const HOUR_MS = 3_600_000;

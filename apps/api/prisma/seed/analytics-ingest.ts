@@ -11,7 +11,7 @@ import {
 	type KafkaRecord,
 	type MessageHandlerDeps,
 	type ProcessingRetrySettings,
-} from "@workspace/messaging/inbox";
+} from "@workspace/analytics-inbox";
 
 import { getApiConfig } from "../../src/config/api-config";
 import { prisma } from "./client";

@@ -17,15 +17,33 @@ const HTTPS_PROTOCOL = "https:";
 const REDIRECT_MIN_STATUS = 300;
 const REDIRECT_MAX_STATUS = 399;
 
-/** A file the downloader refused. The message is written for the page's author. */
+/**
+ * A file the downloader refused. The message is written for the page's author.
+ *
+ * **How to use:** thrown by {@link downloadImage}; the sync records it against the page.
+ * **Where to use:** the sources' asset handling.
+ * **Design:** a named error, so a refused file is a per-document problem, not a crash.
+ */
 export class AssetRefusedError extends Error {
+	/**
+	 * @param reason why the file was refused, in the author's terms
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the reason is the whole message.
+	 */
 	public constructor(reason: string) {
 		super(reason);
 		this.name = "AssetRefusedError";
 	}
 }
 
-/** The private, loopback and link-local ranges an address must not fall in. */
+/**
+ * The private, loopback, link-local and unspecified ranges an address must not fall in. IPv4-mapped IPv6 addresses
+ * (`::ffff:10.0.0.1`) are matched against the IPv4 rules by `BlockList` itself.
+ *
+ * **Design:** security (SSRF) — one block list, built once.
+ */
 function privateAddresses(): BlockList {
 	const list = new BlockList();
 	list.addSubnet("0.0.0.0", 8, "ipv4");
@@ -35,6 +53,8 @@ function privateAddresses(): BlockList {
 	list.addSubnet("169.254.0.0", 16, "ipv4");
 	list.addSubnet("172.16.0.0", 12, "ipv4");
 	list.addSubnet("192.168.0.0", 16, "ipv4");
+	// The unspecified address: connecting to it reaches this machine on Linux and macOS.
+	list.addAddress("::", "ipv6");
 	list.addAddress("::1", "ipv6");
 	list.addSubnet("fc00::", 7, "ipv6");
 	list.addSubnet("fe80::", 10, "ipv6");
@@ -50,6 +70,11 @@ interface ImageSignature {
 	readonly matches: (bytes: Uint8Array) => boolean;
 }
 
+/**
+ * Whether `bytes` holds `expected` at `offset` (a magic-number check).
+ *
+ * **Design:** pure helper shared by every image signature (DRY).
+ */
 function startsWith(bytes: Uint8Array, expected: readonly number[], offset = 0): boolean {
 	return expected.every((byte, index) => bytes.at(offset + index) === byte);
 }
@@ -86,12 +111,22 @@ export const LIVE_DOWNLOAD_ENVIRONMENT: DownloadEnvironment = {
 	},
 };
 
+/**
+ * Whether a resolved address falls in a private range.
+ *
+ * **Design:** pure predicate over the shared block list.
+ */
 function isPrivate(address: string): boolean {
 	return PRIVATE_ADDRESSES.check(address, isIP(address) === IPV6_FAMILY ? "ipv6" : "ipv4");
 }
 
 const IPV6_FAMILY = 6;
 
+/**
+ * Refuses a hop that is not HTTPS, not on an allowed host, or resolves to a private address.
+ *
+ * **Design:** security guard run on every redirect hop, so a redirect cannot escape it.
+ */
 async function assertAllowed(url: URL, allowedHosts: ReadonlySet<string>, environment: DownloadEnvironment): Promise<void> {
 	if (url.protocol !== HTTPS_PROTOCOL) {
 		throw new AssetRefusedError(`Only HTTPS files can be downloaded, not ${url.protocol}`);
@@ -105,7 +140,11 @@ async function assertAllowed(url: URL, allowedHosts: ReadonlySet<string>, enviro
 	}
 }
 
-/** Reads a body up to the cap, stopping as soon as it is exceeded. */
+/**
+ * Reads a body up to the cap, stopping as soon as it is exceeded.
+ *
+ * **Design:** streaming read, so an oversized file is never held in memory.
+ */
 async function readCapped(response: Response): Promise<Uint8Array> {
 	const chunks: Uint8Array[] = [];
 	let total = 0;
@@ -122,12 +161,24 @@ async function readCapped(response: Response): Promise<Uint8Array> {
 	return Buffer.concat(chunks);
 }
 
+/**
+ * The response's media type, lower-cased, without parameters (`image/png; x=y` → `image/png`).
+ *
+ * **Design:** pure helper.
+ */
 function contentTypeOf(response: Response): string {
 	const [type = ""] = (response.headers.get("content-type") ?? "").split(";");
 	return type.trim().toLowerCase();
 }
 
-/** Downloads one image under every rule above. */
+/**
+ * Downloads one image under every rule above: HTTPS, allowed hosts, no private addresses on any hop, at most three
+ * redirects, a size cap, a timeout, and bytes that match the declared image type.
+ *
+ * **How to use:** `await downloadImage(url, NOTION_FILE_HOSTS, LIVE_DOWNLOAD_ENVIRONMENT)`.
+ * **Where to use:** a source's `downloadAsset`; nothing else fetches remote files.
+ * **Design:** security (SSRF, content sniffing); the network is injected (DIP), so every refusal is unit-tested.
+ */
 export async function downloadImage(address: string, allowedHosts: ReadonlySet<string>, environment: DownloadEnvironment): Promise<DownloadedAsset> {
 	let url = new URL(address);
 	for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {

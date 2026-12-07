@@ -20,8 +20,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
 import { GetUser } from "../../../../platform/presentation/http/security/decorators/get-user.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { ResetOwnPreferenceCommand } from "../../application/commands/reset-own-preference/reset-own-preference.command";
 import { SetOwnPreferenceCommand } from "../../application/commands/set-own-preference/set-own-preference.command";
 import { AccountApplicationService } from "../../application/services/account.application-service";

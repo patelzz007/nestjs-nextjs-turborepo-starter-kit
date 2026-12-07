@@ -5,7 +5,7 @@ import { z } from "zod";
 import { CompletePasskeyRegistrationSchema } from "@workspace/shared";
 
 import { AJV_WARMUP_BATCH_SIZE, collectSchemas, warmupAjvValidators } from "../ajv-warmup";
-import { ZodValidationPipe } from "../validation/pipes/zod-validation.pipe";
+import { ZodValidationPipe } from "@kit/http";
 
 /** Fresh schemas (validators are cached per schema reference), more than one batch of them. */
 function schemas(count: number): z.ZodType[] {

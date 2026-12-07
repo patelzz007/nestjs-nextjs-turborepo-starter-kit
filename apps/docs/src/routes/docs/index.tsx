@@ -12,6 +12,11 @@ export const Route = createFileRoute("/docs/")({
 	component: GuidesPage,
 });
 
+/**
+ * `/docs`: the learning center.
+ *
+ * **Design:** a thin route view over loader data.
+ */
 function GuidesPage(): ReactElement {
 	return <LearningCenterView center={Route.useLoaderData()} />;
 }

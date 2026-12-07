@@ -5,6 +5,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
 	DatabaseRoleSchema,
+	SYSTEM_OPERATION_GROUPS,
 	SYSTEM_OPERATIONS,
 	SystemOperationSchema,
 	isAllowlistedSystemOperation,
@@ -27,8 +28,14 @@ const REGISTRY_FILE: string = join(SOURCE_ROOT, "prisma", "system-operation.regi
 /** The allowlist itself: naming an operation there is its definition, not a use. */
 const NAMES_FILE: string = join(SOURCE_ROOT, "platform", "application", "system-operation-names.ts");
 
-/** Every non-test TypeScript file under `src/`, except the registry and the name list. */
+/** The per-context definition lists (A-11): naming an operation there is its definition, not a use. */
+const DEFINITIONS_DIRECTORY: string = join(SOURCE_ROOT, "prisma", "system-operations");
+
+/** Every non-test TypeScript file under `src/`, except the registry, its definition lists and the name list. */
 function sourceFiles(directory: string): string[] {
+	if (directory === DEFINITIONS_DIRECTORY) {
+		return [];
+	}
 	return readdirSync(directory).flatMap((entry: string): string[] => {
 		const path: string = join(directory, entry);
 		if (statSync(path).isDirectory()) {
@@ -41,6 +48,14 @@ function sourceFiles(directory: string): string[] {
 describe("system-operation registry", () => {
 	it("defines every allowlisted name exactly once", () => {
 		expect(Object.keys(SYSTEM_OPERATIONS).sort()).toEqual([...SystemOperationSchema.options].sort());
+	});
+
+	it("takes each definition from exactly one context's list (A-11): no name in two lists, none left out", () => {
+		const namesPerList: readonly string[][] = Object.values(SYSTEM_OPERATION_GROUPS).map((group) => Object.keys(group));
+		const allNames: readonly string[] = namesPerList.flat();
+		expect(new Set(allNames).size).toBe(allNames.length);
+		expect([...allNames].sort()).toEqual([...SystemOperationSchema.options].sort());
+		expect(namesPerList.every((names) => names.length > 0)).toBe(true);
 	});
 
 	it("has no dead entries: every operation is used by application code", () => {

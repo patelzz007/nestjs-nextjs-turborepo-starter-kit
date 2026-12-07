@@ -35,6 +35,7 @@
 // always there: an absent fact says so ("not sent", "none") rather than
 // disappearing, so a reader never wonders whether it was forgotten.
 
+import { DayFileNaming } from "@kit/transaction-log";
 import { z } from "zod";
 
 import { localDateInTimeZone, wallClockDateInTimeZone, type AuditErrorDetail, type AuditErrorLink, type JsonValue } from "@workspace/shared";
@@ -67,8 +68,8 @@ const SECTION_BODY_INDENT = "    ";
 export const TRANSACTION_LOG_FILE_PREFIX = "transactions-";
 export const TRANSACTION_LOG_FILE_EXTENSION = ".txt";
 
-/** A day file's name, with the day as a named group (rules/27). */
-const DAY_FILE_PATTERN = /^transactions-(?<day>\d{4}-\d{2}-\d{2})\.txt$/;
+/** The day files' naming (`@kit/transaction-log`). */
+export const TRANSACTION_LOG_FILE_NAMING: DayFileNaming = new DayFileNaming(TRANSACTION_LOG_FILE_PREFIX, TRANSACTION_LOG_FILE_EXTENSION);
 
 /** A wall-clock reading written as ISO (`2026-10-26T20:06:44.442Z`), split into `2026-10-26` and `20:06:44.442`. */
 const ISO_TIME_PATTERN = /^(?<day>\d{4}-\d{2}-\d{2})T(?<time>[\d:.]+)Z$/;
@@ -314,10 +315,10 @@ export function localDayOf(epochMs: number, timeZone: string): string {
 
 /** `transactions-2026-10-26.txt` for any instant on 26 October 2026 in `timeZone` (local midnight to midnight). */
 export function transactionLogFileName(epochMs: number, timeZone: string): string {
-	return `${TRANSACTION_LOG_FILE_PREFIX}${localDayOf(epochMs, timeZone)}${TRANSACTION_LOG_FILE_EXTENSION}`;
+	return TRANSACTION_LOG_FILE_NAMING.fileName(localDayOf(epochMs, timeZone));
 }
 
 /** The day (`YYYY-MM-DD`) of a day file, or `null` for any other file in the folder. */
 export function transactionLogFileDay(fileName: string): string | null {
-	return DAY_FILE_PATTERN.exec(fileName)?.groups?.day ?? null;
+	return TRANSACTION_LOG_FILE_NAMING.dayOf(fileName);
 }

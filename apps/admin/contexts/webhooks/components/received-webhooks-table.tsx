@@ -100,7 +100,7 @@ function DeliveryIdCell({ deliveryId }: { readonly deliveryId: string | null }):
 }
 
 /**
- * Received webhooks — every request a provider (GitHub, Resend, Billplz, CHIP,
+ * Received webhooks — every request a provider (GitHub, Resend, Billplz, CHIP, HitPay,
  * Twilio) sent the API, verified or not (ADR 081). The page owns the data
  * (`GET /admin/webhooks/received`), the columns and the badges; the shared
  * `DataTable` renders it. Search, the provider / outcome / signature filters,

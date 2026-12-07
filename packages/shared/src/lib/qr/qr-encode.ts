@@ -32,7 +32,7 @@ export const QrEncodeOptionsSchema = z
 	})
 	.strict()
 	.refine((options: { readonly minVersion: number; readonly maxVersion: number }): boolean => options.minVersion <= options.maxVersion, {
-		message: "minVersion must not exceed maxVersion",
+		error: "minVersion must not exceed maxVersion",
 		path: ["minVersion"],
 	});
 

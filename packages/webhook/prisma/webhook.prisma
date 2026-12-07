@@ -1,0 +1,213 @@
+// ── Inbound: received webhooks ───────────────────────────────────────────────────────────────────
+// Requires the product's `enum ReceivedWebhookProvider` (who may send this server webhooks).
+
+/// What the signature check said. Mirrors `ReceivedWebhookVerificationSchema` in @kit/webhook/contracts.
+enum ReceivedWebhookVerification {
+  VALID
+  /// Signed, but not by the provider's key, over other bytes, or outside the provider's timestamp tolerance.
+  INVALID
+  /// No signature at all.
+  MISSING
+  /// This server has no key for the provider, so nothing could be checked (answered 503 so it retries).
+  NOT_CONFIGURED
+}
+
+/// What a received webhook came to. Mirrors `ReceivedWebhookOutcomeSchema` in @kit/webhook/contracts.
+enum ReceivedWebhookOutcome {
+  /// Claimed and handed to its owning context, which has not answered yet.
+  PROCESSING
+  /// The owning context applied or stored it.
+  RECORDED
+  /// The owning context already had it (a delivery recorded before this log, or under another id).
+  DUPLICATE
+  /// Verified, but nothing this server acts on (a GitHub ping, a tracking event, an unknown payment).
+  IGNORED
+  /// Refused: a bad or missing signature, an unconfigured provider, or a signed body the owner cannot read.
+  REJECTED
+  /// The owning context failed; the provider retries and the next delivery is processed again.
+  FAILED
+}
+
+/// Every webhook a provider sent this server (ADR 081), verified or not: the one log of inbound
+/// deliveries, and the idempotency guard — a delivery is claimed once by (provider, providerDeliveryId),
+/// so a redelivery answers the provider's 2xx without being processed again. Only a verified delivery
+/// carries an id (an unsigned request can never claim, and so never block, a real one). No payload is
+/// kept: its SHA-256 and size only, and an allowlist of non-secret headers (ADR 081 §Storage).
+/// Infrastructure log, not a business entity: never soft-deleted; rows past the retention are pruned.
+/// RLS: bypass-only (`app_rls_bypass_on('ReceivedWebhook')`, operations `webhooks.inbound.record` / `.read`).
+/// @extends BaseModel
+model ReceivedWebhook {
+  provider           ReceivedWebhookProvider
+  /// The delivery's identity: the provider's own id (GitHub, Resend) or one derived from signed fields
+  /// (Billplz, CHIP, the fake gateway, Twilio — ADR 081 §Delivery ids). Null when the signature did not verify.
+  providerDeliveryId String?                     @db.VarChar(255)
+  /// The provider's name for what happened (`pull_request`, `email.delivered`, `paid`, `status.delivered`); null when unknown.
+  eventType          String?                     @db.VarChar(100)
+  verification       ReceivedWebhookVerification
+  outcome            ReceivedWebhookOutcome
+  /// The HTTP status this server answered with; null while PROCESSING.
+  httpStatus         Int?
+  /// Hex SHA-256 of the raw body, to tell two deliveries' bodies apart without keeping either.
+  payloadSha256      String                      @db.VarChar(64)
+  payloadBytes       Int
+  /// The allowlisted request headers (event and delivery headers, content type, user agent) — never a
+  /// signature, an authorization header or a cookie.
+  headers            Json
+  /// The request's correlation id: its row in the HTTP audit trail (ADR 025).
+  correlationId      String?                     @db.VarChar(128)
+  /// Why it was refused or failed, one line, no payload content.
+  errorSummary       String?                     @db.VarChar(500)
+  /// When it first arrived (epoch ms).
+  receivedAt         BigInt
+  /// When it last arrived — a redelivery moves it.
+  lastReceivedAt     BigInt
+  /// When processing was last claimed; a PROCESSING claim older than the lease is taken over by a redelivery.
+  claimedAt          BigInt?
+  /// When the owning context answered.
+  completedAt        BigInt?
+  /// How many times it was handed to its owning context (a FAILED or REJECTED delivery is handed over again).
+  attempts           Int                         @default(1)
+  /// Redeliveries answered without processing.
+  duplicateCount     Int                         @default(0)
+
+  @@unique([provider, providerDeliveryId])
+  @@index([receivedAt(sort: Desc), id])
+  @@index([provider, receivedAt(sort: Desc)])
+  @@index([outcome, receivedAt(sort: Desc)])
+  /// The retention prune (`lastReceivedAt < cutoff`): a row is kept while its delivery is still being redelivered.
+  @@index([lastReceivedAt])
+}
+
+// ── Outbound: outgoing webhooks for integrators ──────────────────────────────────────────────────
+// Requires the product's `model Tenant` (back-relations `webhookEndpoints`, `webhookEvents`) and `model User`
+// (back-relation `webhookEndpointsCreated`, relation name "WebhookEndpointCreator").
+
+/// Mirrors `WebhookEndpointStatusSchema` in @kit/webhook/contracts.
+enum WebhookEndpointStatus {
+  ACTIVE
+  DISABLED
+}
+
+/// Why an endpoint is off. Mirrors `WebhookEndpointDisabledReasonSchema` in @kit/webhook/contracts.
+enum WebhookEndpointDisabledReason {
+  /// A member turned it off.
+  MANUAL
+  /// The platform turned it off: too many deliveries in a row gave up (ADR 082).
+  FAILING
+}
+
+/// Where one delivery is. Mirrors `WebhookDeliveryStatusSchema` in @kit/webhook/contracts.
+enum WebhookDeliveryStatus {
+  /// Waiting for its first attempt, or for a redelivery a member asked for.
+  PENDING
+  /// The last attempt failed; the next one is due at `nextAttemptAt`.
+  FAILED
+  /// The endpoint answered 2xx.
+  SUCCEEDED
+  /// Every attempt failed; no more are made.
+  DEAD
+  /// The endpoint was disabled or removed before the delivery went out.
+  CANCELLED
+}
+
+/// An integrator's HTTPS endpoint that a tenant's events are POSTed to, signed with its secret (ADR 082).
+/// The aggregate: subscribed types, status (a member's switch, or the auto-disable after
+/// `consecutiveFailures` dead deliveries), and the secret with its rotation grace. Secrets are AES-256-GCM
+/// encrypted with `WEBHOOK_SECRET_ENCRYPTION_KEYS` (`v<key version>:iv:tag:ciphertext`, the endpoint id as
+/// additional authenticated data). Every change increments `version` (compare-and-set).
+/// RLS: tenant members read and write their tenant's endpoints; the delivery worker reaches them through
+/// the `webhooks.deliver` system operation.
+/// @extends BaseModel
+model WebhookEndpoint {
+  tenantId                 String
+  url                      String                         @db.VarChar(2048)
+  description              String                         @default("") @db.VarChar(200)
+  /// The v1 catalog types it receives (`WebhookSubscribableEventTypeSchema`).
+  eventTypes               String[]                       @db.VarChar(64)
+  status                   WebhookEndpointStatus          @default(ACTIVE)
+  disabledReason           WebhookEndpointDisabledReason?
+  disabledAt               BigInt?
+  /// The current signing secret, encrypted (never returned after create / rotate).
+  secretCiphertext         String                         @db.Text
+  /// The current secret's last characters, to tell secrets apart in the console.
+  secretHint               String                         @db.VarChar(4)
+  /// The secret before the last rotation, encrypted; it also signs until `previousSecretExpiresAt`.
+  previousSecretCiphertext String?                        @db.Text
+  previousSecretExpiresAt  BigInt?
+  /// Deliveries in a row that went DEAD; any success resets it. At the threshold the endpoint disables itself.
+  consecutiveFailures      Int                            @default(0)
+  lastDeliveryAt           BigInt?
+  createdByUserId          String
+  /// Optimistic concurrency: every save is `WHERE version = <read version>` and increments it.
+  version                  Int                            @default(0)
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  creator    User              @relation("WebhookEndpointCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  deliveries WebhookDelivery[]
+
+  /// Composite target of the tenant-scoped foreign keys (multi-tenancy plan §7).
+  @@unique([tenantId, id])
+  @@index([tenantId, isDeleted, createdAt(sort: Desc)])
+}
+
+/// One event of the public webhook catalog (ADR 082), written by an in-transaction handler in the SAME
+/// transaction as the change it describes: an event exists if and only if its change committed. The
+/// fan-out creates its deliveries and stamps `fannedOutAt`. A log, not a business entity: never
+/// soft-deleted; rows past the retention window are purged with their deliveries.
+/// RLS: append-only INSERT of a fresh (not fanned-out) row from any app session, like `OutboxEvent`;
+/// read and update are bypass-only (`webhooks.fan_out`, `webhooks.deliver`, `webhooks.retention`).
+/// @extends BaseModel
+model WebhookEvent {
+  tenantId    String
+  /// The versioned catalog type (`WebhookEventTypeSchema`, e.g. `claim.redeemed`).
+  eventType   String  @db.VarChar(64)
+  /// The envelope version (`WEBHOOK_API_VERSION`).
+  apiVersion  String  @db.VarChar(16)
+  /// The type's public payload (`data` of the envelope): ids and business facts only, no personal data.
+  payload     Json
+  /// When the change happened (epoch ms) — the envelope's `createdAt`.
+  occurredAt  BigInt
+  /// When the fan-out created its deliveries; null until then.
+  fannedOutAt BigInt?
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  deliveries WebhookDelivery[]
+
+  @@unique([tenantId, id])
+  @@index([fannedOutAt, occurredAt])
+  @@index([createdAt])
+}
+
+/// One event's delivery to one endpoint (ADR 082): the delivery log. Its id is the `Webhook-Id` header,
+/// stable across retries. Attempts back off exponentially with jitter up to a cap; after the last one the
+/// delivery is DEAD. A log, not a business entity: never soft-deleted; purged with its event.
+/// RLS: tenant members read their tenant's deliveries and queue a redelivery or a test; the fan-out and the
+/// delivery worker write through the `webhooks.fan_out` / `webhooks.deliver` system operations.
+/// @extends BaseModel
+model WebhookDelivery {
+  tenantId       String
+  endpointId     String
+  eventId        String
+  /// The event's type, copied so the log filters and shows it without reading the event.
+  eventType      String                @db.VarChar(64)
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  /// When the next attempt is due (also the claim lease while an attempt runs); null once settled.
+  nextAttemptAt  BigInt?
+  lastAttemptAt  BigInt?
+  /// The endpoint's HTTP status on the last attempt; null when it never answered.
+  lastStatusCode Int?
+  /// What went wrong on the last attempt, cut to 500 characters.
+  lastError      String?               @db.VarChar(500)
+  lastDurationMs Int?
+  deliveredAt    BigInt?
+
+  endpoint WebhookEndpoint @relation(fields: [tenantId, endpointId], references: [tenantId, id], onDelete: Cascade)
+  event    WebhookEvent    @relation(fields: [tenantId, eventId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([endpointId, eventId])
+  @@index([status, nextAttemptAt])
+  @@index([tenantId, createdAt(sort: Desc), id])
+  @@index([endpointId, createdAt(sort: Desc)])
+  @@index([eventId])
+}

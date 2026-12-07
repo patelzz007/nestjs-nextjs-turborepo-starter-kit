@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, apiRoutes, DataChangeLogDetailSchema, DataChangeLogSummarySchema, JsonValueSchema, LIST_SLOT_INDEX } from "@workspace/shared";
@@ -80,7 +81,7 @@ describe("Row-level data-change trail (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 	});
 
 	afterAll(async () => {
@@ -99,7 +100,7 @@ describe("Row-level data-change trail (e2e)", () => {
 			changedColumns: [],
 			oldData: null,
 			actorKind: "USER",
-			actorUserId: await userId("superadmin@example.com"),
+			actorUserId: await userId(PLATFORM_ACCOUNTS.superAdmin.email),
 			systemOperation: "geo.reference_data.write",
 			databaseRole: "app_runtime",
 		});
@@ -112,7 +113,7 @@ describe("Row-level data-change trail (e2e)", () => {
 			method: "POST",
 			url: `${API_VERSION_PREFIX}/auth/login`,
 			headers: mutationHeaders({ "x-forwarded-for": "198.51.100.77" }),
-			payload: { email: "superadmin@example.com", password: "SuperAdmin@123" },
+			payload: { email: PLATFORM_ACCOUNTS.superAdmin.email, password: PLATFORM_ACCOUNTS.superAdmin.password },
 		});
 		expect(response.headers["set-cookie"], response.body).toEqual(expect.arrayContaining([expect.stringMatching(/^refreshToken=/)]));
 
@@ -259,7 +260,7 @@ describe("Row-level data-change trail (e2e)", () => {
 		const page = ChangeListEnvelopeSchema.parse(list.json());
 		expect(page.meta.total).toBe(1);
 		const [summary] = page.data;
-		expect(summary).toMatchObject({ tableName: "Region", operation: "INSERT", actorKind: "USER", actor: { email: "superadmin@example.com" }, correlationId });
+		expect(summary).toMatchObject({ tableName: "Region", operation: "INSERT", actorKind: "USER", actor: { email: PLATFORM_ACCOUNTS.superAdmin.email }, correlationId });
 		expect(summary).not.toHaveProperty("newData");
 
 		const detail = await app.inject({ method: "GET", url: `${DATA_CHANGES_URL}/${z.string().parse(summary?.id)}`, headers: { cookie: cookie(superAdmin) } });

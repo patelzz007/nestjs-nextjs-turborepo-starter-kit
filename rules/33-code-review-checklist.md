@@ -33,6 +33,8 @@ Use this as a literal, item-by-item checklist on every PR — not a vague "does 
 - [ ] Authorization enforced, and explicitly mapped for every new/changed endpoint (permission, ownership, tenant, ReBAC, RLS — `10-security-auth-authorization.md`)
 - [ ] Server-side validation exists independently of any frontend validation — never assumed to already be "covered" by the client (`05-contracts-zod-api.md`)
 - [ ] Tenant/org boundary enforced
+- [ ] Fields that need a different permission sit on their own route with their own verb, never filtered per role inside one route; a read that drives buttons carries `viewerCapabilities` from the same decider (`10-security-auth-authorization.md` → Field-level rules)
+- [ ] A new tenant table has its `tenant-boundaries.ts` line, and the isolation sweep has a tenant B row for it (ADR 098)
 - [ ] Input validated
 - [ ] Pagination bounded
 - [ ] Sort fields allowlisted

@@ -4,7 +4,7 @@ import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { MiddlewareConsumer, Type } from "@nestjs/common";
+import type { MiddlewareConsumer, Provider, Type } from "@nestjs/common";
 import { MODULE_METADATA } from "@nestjs/common/constants";
 import { TestingModule } from "@nestjs/testing";
 import { describe, expect, it } from "vitest";
@@ -39,6 +39,33 @@ function isNestModule(value: object): boolean {
 	const type = ClassSchema.safeParse(value);
 	// A dynamic module's class: `@Module({})` writes no metadata; its static `register()` builds the module.
 	return type.success && (MODULE_KEYS.some((key: string): boolean => Reflect.hasOwnMetadata(key, type.data)) || Reflect.get(type.data, "register") instanceof Function);
+}
+
+/**
+ * A module file may export a kit's module already bound to this app (`export const LogsModule: DynamicModule =
+ * LoggingModule.forRoot(…)`): a `{ module, providers }` value whose class is itself a Nest module.
+ */
+const BoundDynamicModuleSchema = z.object({
+	module: ClassSchema.refine(isNestModule),
+	providers: z.array(z.custom<Provider>(() => true)).default([]),
+});
+
+/** The module classes a file exports, directly or as the class of a bound dynamic module, with the providers the binding adds. */
+function exportedModules(exported: Readonly<Record<string, object>>): { readonly modules: readonly Type[]; readonly boundProviders: readonly Provider[] } {
+	const modules: Type[] = [];
+	const boundProviders: Provider[] = [];
+	for (const value of Object.values(exported)) {
+		const type = ClassSchema.safeParse(value);
+		if (type.success && isNestModule(type.data)) {
+			modules.push(type.data);
+		}
+		const bound = BoundDynamicModuleSchema.safeParse(value);
+		if (bound.success) {
+			modules.push(bound.data.module);
+			boundProviders.push(...bound.data.providers);
+		}
+	}
+	return { modules, boundProviders };
 }
 
 /**
@@ -83,16 +110,13 @@ describe("Nest modules", () => {
 	it.each(files)("%s declares at least one Nest module with its metadata", async (file: string) => {
 		const exported = ExportsSchema.parse(await import(join(SRC_DIR, file)));
 
-		expect(Object.values(exported).some(isNestModule)).toBe(true);
+		expect(exportedModules(exported).modules.length).toBeGreaterThan(0);
 	});
 
 	it.each(files)("%s builds every provider it declares, and the module class runs its own hooks", async (file: string) => {
 		const exported = ExportsSchema.parse(await import(join(SRC_DIR, file)));
-		const modules: readonly Type[] = Object.values(exported).flatMap((value: object): Type[] => {
-			const type = ClassSchema.safeParse(value);
-			return type.success && isNestModule(type.data) ? [type.data] : [];
-		});
-		const providers = modules.flatMap(declaredProviders);
+		const { modules, boundProviders } = exportedModules(exported);
+		const providers = [...modules.flatMap(declaredProviders), ...boundProviders];
 
 		// Compiling instantiates every singleton provider (each class constructor and `useFactory` runs) and the module
 		// classes themselves, whose collaborators are recording stand-ins.

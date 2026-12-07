@@ -1,13 +1,13 @@
-import type {
-	ConcurrencyDecision,
-	ConcurrencyLease,
-	ConcurrencyRequest,
-	RateLimitDecision,
-	RateLimiter,
-	RateLimitRequest,
-	RateLimitSubject,
-} from "../../src/platform/application/ports/rate-limiter.port";
-import { MemoryRateLimiter } from "../../src/platform/infrastructure/rate-limiting/memory-rate-limiter";
+import {
+	type ConcurrencyDecision,
+	type ConcurrencyLease,
+	type ConcurrencyRequest,
+	type RateLimitDecision,
+	type RateLimiter,
+	type RateLimitRequest,
+	type RateLimitSubject,
+	MemoryRateLimiter,
+} from "@kit/rate-limit";
 
 /** One decision the limiter made: what was asked and what it answered. */
 export interface RecordedDecision {

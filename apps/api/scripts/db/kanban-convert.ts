@@ -17,7 +17,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import type { KanbanItemType } from "@workspace/shared";
 import { z } from "zod";
 
-import { ACTOR_SETTING } from "../../prisma/security/row-audit";
+import { ACTOR_SETTING } from "@kit/rls";
 import { getApiConfig } from "../../src/config/api-config";
 import { KANBAN_CONVERSION_OPERATION } from "../../src/contexts/kanban/infrastructure/kanban-conversion.operation";
 import { KANBAN_BOARD_LOCK_KEY } from "../../src/contexts/kanban/infrastructure/persistence/prisma-kanban-board.repository";

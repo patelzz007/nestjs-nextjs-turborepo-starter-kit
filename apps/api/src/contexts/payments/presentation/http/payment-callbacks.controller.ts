@@ -5,8 +5,7 @@
 // (ADR 081): an unsigned or forged callback answers 401 and changes nothing; every request is logged in the
 // received-webhook log. A verified one answers 200 even for a payment the platform doesn't know, so the
 // gateway stops retrying it (the service logs it); a redelivery answers 200 without being applied again.
-import { HttpCode, HttpStatus, Inject, Post, Req } from "@nestjs/common";
-import type { RawBodyRequest } from "@nestjs/common";
+import { HttpCode, HttpStatus, Inject, Post, Req, type RawBodyRequest } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { PaymentCallbackResponseSchema, type PaymentCallbackResponse, type PaymentProviderName } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
@@ -18,8 +17,8 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
-import { inboundWebhookRequest } from "../../../webhooks/inbound/public-api";
+import { ZodResponse } from "@kit/http";
+import { inboundWebhookRequest } from "@kit/signature";
 import { PAYMENT_CALLBACK_OPERATION, PAYMENT_CALLBACK_RECEPTION } from "../../application/payments.tokens";
 import type { PaymentCallbackReception } from "../../application/services/payment-callback-reception";
 
@@ -52,6 +51,18 @@ export class PaymentCallbacksController {
 	@ZodResponse(PaymentCallbackResponseSchema, { description: "Received" })
 	public chip(@Req() request: RawBodyRequest<FastifyRequest>, @CurrentActor({ allowAnonymous: true }) actor: ActorContext): Promise<PaymentCallbackResponse> {
 		return this.receive("CHIP", request, actor);
+	}
+
+	@Public()
+	@PublicOperation(PAYMENT_CALLBACK_OPERATION)
+	@SkipMutationIntent()
+	@RateLimit(RATE_LIMIT_POLICY.webhook)
+	@Post("hitpay")
+	@HttpCode(HttpStatus.OK)
+	@ApiOperation({ summary: "HitPay's payment request webhook (JSON, Hitpay-Signature verified with the webhook endpoint's salt; registered in HitPay's dashboard)" })
+	@ZodResponse(PaymentCallbackResponseSchema, { description: "Received" })
+	public hitpay(@Req() request: RawBodyRequest<FastifyRequest>, @CurrentActor({ allowAnonymous: true }) actor: ActorContext): Promise<PaymentCallbackResponse> {
+		return this.receive("HITPAY", request, actor);
 	}
 
 	@Public()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SystemCommandAuditEntrySchema } from "../../../application/ports/command-audit.port";
+import { SystemCommandAuditEntrySchema } from "@kit/core";
 import { systemCommandAuditEntry } from "../../audit/system-command-audit";
 import {
 	formatTransactionLogEntry,

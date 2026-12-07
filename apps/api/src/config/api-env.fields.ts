@@ -143,7 +143,7 @@ export type SessionLocationProvider = z.output<typeof SessionLocationProviderSch
 
 const JWT_EXPIRY_PATTERN = /^[1-9]\d*[smhd]?$/;
 
-/** Token lifetime understood by `platform/infrastructure/utils/expiry.ts`: `<n>` minutes or `<n>s|m|h|d`. */
+/** Token lifetime understood by `expiryToMilliseconds` of `@kit/auth-session`: `<n>` minutes or `<n>s|m|h|d`. */
 export function jwtExpiryEnvSchema(defaultValue: string): z.ZodType<string, string | undefined> {
 	return z.string().trim().regex(JWT_EXPIRY_PATTERN, 'must be a positive duration such as "15m", "12h" or "7d"').default(defaultValue);
 }
@@ -175,6 +175,28 @@ export const AndroidCertFingerprintsEnvSchema = commaSeparatedEnvSchema(
 
 /** `WEBAUTHN_APPLE_APP_IDS`: comma-separated `TEAMID.bundle.id` of each iOS app allowed to use this site's passkeys. */
 export const AppleAppIdsEnvSchema = commaSeparatedEnvSchema(z.string().regex(/^[A-Z0-9]{10}\.[A-Za-z0-9.-]+$/, "must be TEAMID.bundle.id such as ABCDE12345.com.example.app"));
+
+// ── Social sign-in (@kit/social-sign-in) ─────────────────────────────────────
+
+/** A URL scheme as RFC 3986 allows it: a lower-case letter, then letters, digits, `+`, `-` or `.`. */
+const URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*$/;
+
+/**
+ * `SOCIAL_SIGN_IN_MOBILE_SCHEMES`: the app schemes a phone sign-in may be sent back to (the build's `MOBILE_SCHEME`,
+ * and `exp` for Expo Go in development). Never `http`/`https`: a phone return URL must open the app.
+ */
+export const SocialMobileReturnSchemesEnvSchema = commaSeparatedEnvSchema(
+	z
+		.string()
+		.regex(URL_SCHEME_PATTERN, "must be a URL scheme such as starter")
+		.refine((scheme: string): boolean => scheme !== "http" && scheme !== "https", "must be an app scheme, not http or https"),
+);
+
+/** Sign in with Apple's `.p8` key as PKCS#8 PEM; `\n` written in a one-line `.env` value becomes a line break. */
+export const ApplePrivateKeyEnvSchema = z
+	.string()
+	.transform((value: string): string => value.replaceAll(String.raw`\n`, "\n").trim())
+	.pipe(z.string().startsWith("-----BEGIN PRIVATE KEY-----", "must be the .p8 key's PEM (-----BEGIN PRIVATE KEY----- …)"));
 
 /** `CORS_ORIGINS`: comma-separated absolute http(s) origins (at least one). */
 export const CorsOriginsEnvSchema = commaSeparatedEnvSchema(HttpUrlEnvSchema);

@@ -12,8 +12,7 @@ import {
 } from "@workspace/shared";
 
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaComparableFilter, toPrismaNullableComparableFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+import { buildListOrder, type ListOrder, type SortColumns, fieldWhere, toPrismaComparableFilter, toPrismaNullableComparableFilter } from "@kit/database";
 
 // List query → Prisma: explicit field → column mappings (see docs/technical/api/list-queries.md). The
 // tenant and the store grant are authorization scopes resolved by the handler, never raw input.

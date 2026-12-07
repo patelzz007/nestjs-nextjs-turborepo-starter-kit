@@ -19,8 +19,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodFileResponse, ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodFileResponse, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { REWARDS_ADMIN_REVIEW_OPERATION } from "../../application/ports/rewards.tokens";
 import { ApproveRewardCommand } from "../../application/commands/approve-reward/approve-reward.command";
 import { RejectRewardCommand } from "../../application/commands/reject-reward/reject-reward.command";

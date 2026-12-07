@@ -1,6 +1,6 @@
 import type { FileCategory, FileVariantKind } from "@workspace/shared";
 
-import { sanitizeFileName } from "./sanitize-file-name.util";
+import { sanitizeFileName } from "@kit/storage";
 
 /** Remove a trailing file extension so MIME-derived extensions are not duplicated. */
 export function stripFileExtension(fileName: string): string {

@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import { SignupReferralSucceeded } from "../../domain/events/referral.events";
 import type { RewardReferralRepository, SignupReferralSuccessRepository } from "../../domain/repositories/referral.repositories";
 import type { ReferralBonusStockPort, ReferralCreditPort } from "../ports/referral-credit.port";

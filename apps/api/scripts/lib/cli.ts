@@ -3,7 +3,7 @@
 
 import { CaughtValueSchema } from "@workspace/shared";
 
-import { readCaughtErrorMessage } from "../../src/platform/infrastructure/utils/caught-error";
+import { readCaughtErrorMessage } from "@kit/core";
 
 export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;

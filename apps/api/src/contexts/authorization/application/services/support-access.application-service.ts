@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { PaginatedServiceResult, SupportAccessGrantDetail, SupportAccessGrantListQuery } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { SUPPORT_ACCESS_READ } from "../ports/authorization.tokens";
 import type { SupportAccessReadPort } from "../ports/support-access-read.port";
 import { requireUserActor } from "./rbac-actor";

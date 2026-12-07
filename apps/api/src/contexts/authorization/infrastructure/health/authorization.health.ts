@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import type { ModuleHealthIndicator, ModuleHealthReport } from "../../../../platform/presentation/http/health/health.service";
+import type { ModuleHealthIndicator, ModuleHealthReport } from "@kit/health";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { SYSTEM_ROLE_CATALOG } from "../reference-data/system-role-catalog";

@@ -2,8 +2,7 @@
 // IN ITS OWN TRANSACTION, so the outbox row and the change it describes commit together. Payloads carry ids and
 // business facts only: never a customer's name, email or phone number (the catalog's rule).
 
-import type { InTransactionEventHandler } from "../../../../../../platform/application/events/in-transaction-event-handler";
-import type { DomainEvent } from "../../../../../../platform/domain/domain-event";
+import type { InTransactionEventHandler, DomainEvent } from "@kit/core";
 import { ClaimExpired, ClaimRedeemed, RewardClaimed } from "../../../../../claims/public-api";
 import { PaymentStatusChanged, type SettledPaymentStatus } from "../../../../../payments/public-api";
 import { SaleCheckedOut } from "../../../../../pos/public-api";

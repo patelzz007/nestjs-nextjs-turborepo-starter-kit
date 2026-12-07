@@ -31,11 +31,11 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import { AuthorizationError, DependencyUnavailableError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { type Clock, AuthorizationError, DependencyUnavailableError, NotFoundError, ValidationError } from "@kit/core";
+import { DEFAULT_QUIET_END_MINUTE, DEFAULT_QUIET_START_MINUTE, PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { DEFAULT_NOTIFICATION_TIME_ZONE } from "../../domain/catalog/notification-catalog";
-import { mandatoryChannels, PLATFORM_PREFERENCE_KEY, resolveChannelEnabled } from "../../domain/policies/notification-rules";
+import { NOTIFICATION_CHANNEL_PREFERENCES } from "../../domain/policies/notification-rules";
 import type { NotificationsScope } from "../notifications-scope";
 import type { PushSender } from "../ports/channel-senders.port";
 import type { InAppSignalPort } from "../ports/in-app-signal.port";
@@ -48,8 +48,6 @@ export const NOTIFICATIONS_UNSUBSCRIBE_OPERATION = "notifications.unsubscribe";
 
 /** SMS is not offered for these categories (ADR 070 matrix). */
 const SMS_OFFERED: readonly NotificationCategory[] = ["SECURITY", "ACCOUNT", "TRANSACTIONAL"];
-const DEFAULT_QUIET_START_MINUTE = 1_320;
-const DEFAULT_QUIET_END_MINUTE = 420;
 
 /** The verified unsubscribe link (signature checked by the infrastructure). */
 export type UnsubscribeTarget =
@@ -155,7 +153,7 @@ export class NotificationAccountService {
 			};
 			const marketingConsent = consents.get(tenantId ?? PLATFORM_PREFERENCE_KEY) ?? false;
 			const cell = (category: NotificationCategory, channel: NotificationChannel): NotificationPreferenceCell => {
-				const locked = mandatoryChannels(category).includes(channel);
+				const locked = NOTIFICATION_CHANNEL_PREFERENCES.isLocked(category, channel);
 				const offered = channel !== "SMS" || SMS_OFFERED.includes(category);
 				const reachable = channel === "SMS" ? phoneVerified : channel === "PUSH" ? hasDevice : true;
 				const needsConsent = category === "MARKETING" && !marketingConsent;
@@ -170,7 +168,13 @@ export class NotificationAccountService {
 									? "phone-unverified"
 									: "no-push-device"
 								: null;
-				return { channel, enabled: offered && resolveChannelEnabled(stored, tenantId, category, channel), locked, available: offered && reachable, reason };
+				return {
+					channel,
+					enabled: offered && NOTIFICATION_CHANNEL_PREFERENCES.isEnabled(stored, tenantId, category, channel),
+					locked,
+					available: offered && reachable,
+					reason,
+				};
 			};
 			const links = await store.tenantLinks(user.userId);
 			return {
@@ -195,7 +199,7 @@ export class NotificationAccountService {
 
 	public async updatePreferences(actor: ActorContext, input: UpdateNotificationPreferencesInput): Promise<NotificationPreferencesResponse> {
 		const user = requireOwnSession(actor);
-		const changes = input.changes.filter((change) => !mandatoryChannels(change.category).includes(change.channel));
+		const changes = input.changes.filter((change) => !NOTIFICATION_CHANNEL_PREFERENCES.isLocked(change.category, change.channel));
 		if (changes.length !== input.changes.length) {
 			throw new ValidationError({
 				message: "Security notices are always sent in-app and by email, and operations alerts in-app and to your phone; those channels cannot be turned off",
@@ -359,7 +363,7 @@ export class NotificationAccountService {
 					},
 					now,
 				);
-			} else if (!mandatoryChannels(target.category).includes("EMAIL")) {
+			} else if (!NOTIFICATION_CHANNEL_PREFERENCES.isLocked(target.category, "EMAIL")) {
 				await scope.accountStore.savePreferences(
 					target.userId,
 					target.tenantId ?? PLATFORM_PREFERENCE_KEY,

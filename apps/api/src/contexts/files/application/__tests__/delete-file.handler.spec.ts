@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { StoredFileObject } from "../../domain/aggregates/stored-file.aggregate";
 import { FileInUseAsBroadcastImageError, FileInUseAsRewardImageError, KybEvidenceRetainedError } from "../../domain/errors/files.errors";
 import { FileDeleted } from "../../domain/events/file-deleted.event";

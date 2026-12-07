@@ -1,4 +1,5 @@
 import { APP_VERSION_HEADER, CLIENT_TYPE_HEADER, DEVICE_MODEL_HEADER, DEVICE_NAME_HEADER } from "@workspace/shared";
+import * as Linking from "expo-linking";
 import { fireEvent, screen, waitFor } from "expo-router/testing-library";
 
 import { fail, ok, stubApi } from "../../../../test/api-stub";
@@ -6,10 +7,25 @@ import { createTestRuntime, markerScreen, type RenderedApp, renderInApp } from "
 import { mobileLoginJson, userJson } from "../../../../test/fixtures";
 import { FULL_ACCESS_TOKEN, REFRESH_TOKEN } from "../../../../test/jwt";
 import { memorySecureStore } from "../../../../test/secure-store-memory";
+import { MAGIC_LINK_COPY } from "../../../contexts/identity/auth/use-magic-link-sign-in";
 import { UNEXPECTED_SIGN_IN_MESSAGE } from "../../../contexts/identity/auth/use-sign-in-step";
 import type { SignedOutReason } from "../../../features/session/state";
 import SignInScreen from "../../../app/auth/(forms)/sign-in";
 import * as fakePasskey from "../../../../test/react-native-passkey-fake";
+import { pendingSocialBindings, SOCIAL_SIGN_IN_COPY } from "../../../contexts/identity/auth/use-social-sign-in";
+
+// The app's link scheme comes from app.config.ts, which Jest does not load (links are built on a fixed one), and the
+// browser is not Jest's to open; expo-linking parses links against a dev server Jest has not got, so links read as URLs.
+jest.mock("expo-linking", () => ({
+	...jest.requireActual<object>("expo-linking"),
+	createURL: (path: string): string => `starter://${path}`,
+	openURL: jest.fn((): Promise<true> => Promise.resolve(true)),
+	parse: jest.fn((url: string): { readonly queryParams: Readonly<Record<string, string>> } => ({ queryParams: Object.fromEntries(new URL(url).searchParams) })),
+}));
+
+beforeEach((): void => {
+	jest.mocked(Linking.openURL).mockClear();
+});
 
 const SCREENS = {
 	"auth/sign-in": SignInScreen,
@@ -17,6 +33,7 @@ const SCREENS = {
 	"auth/verify-device": markerScreen("verify-device screen"),
 	"auth/forgot-password": markerScreen("forgot-password screen"),
 	"auth/sign-up": markerScreen("sign-up screen"),
+	"auth/email-link": markerScreen("email-link screen"),
 };
 
 interface SignInView {
@@ -45,7 +62,8 @@ describe("Sign in screen", () => {
 
 		expect(await screen.findByText("Invalid email address")).toBeOnTheScreen();
 		expect(screen.getByText("Password is required")).toBeOnTheScreen();
-		expect(api.calls).toHaveLength(0);
+		// Only the offered social providers are read on open; nothing is sent.
+		expect(api.calls.filter((call): boolean => call.method !== "GET")).toHaveLength(0);
 	});
 
 	it("stores nothing and says sign-in could not be completed when the access token names no session scope", async () => {
@@ -89,6 +107,15 @@ describe("Sign in screen", () => {
 		expect(await screen.findByText("two-factor screen")).toBeOnTheScreen();
 		// `passkey=0`: this account has no passkey to finish with (ADR 080).
 		expect(app.pathnameWithParams()).toBe("/auth/two-factor?tempToken=challenge-1&passkey=0");
+	});
+
+	it("opens the email-code sign-in", async () => {
+		const { app } = await renderSignIn();
+
+		await fireEvent.press(screen.getByRole("button", { name: MAGIC_LINK_COPY.openFromSignIn }));
+
+		expect(await screen.findByText("email-link screen")).toBeOnTheScreen();
+		expect(app.pathname()).toBe("/auth/email-link");
 	});
 
 	it("opens the new-device verification step", async () => {
@@ -255,5 +282,47 @@ describe("Sign in with a passkey (ADR 080)", () => {
 
 		expect(await screen.findByText("The passkey prompt was closed before it finished. Try again when you're ready.")).toBeOnTheScreen();
 		expect(api.callsTo("POST /auth/login/passkey")).toHaveLength(0);
+	});
+});
+
+describe("Sign in with a provider account (@kit/social-sign-in)", () => {
+	const STATE = "cd".repeat(32);
+	const BINDING = "ab".repeat(32);
+	const AUTHORIZATION_URL = `https://idp.test/authorize?client_id=app&state=${STATE}`;
+
+	it("offers no provider when the deployment configured none", async () => {
+		stubApi({ "GET /auth/social/providers": ok({ providers: [] }) });
+		await renderSignIn();
+
+		expect(screen.queryByText(SOCIAL_SIGN_IN_COPY.continueWith("GOOGLE"))).toBeNull();
+	});
+
+	it("starts with the chosen provider, keeps the binding for the return, and opens the provider in the browser", async () => {
+		const api = stubApi({
+			"GET /auth/social/providers": ok({ providers: ["GOOGLE", "GITHUB"] }),
+			"POST /auth/social/start": ok({ authorizationUrl: AUTHORIZATION_URL, binding: BINDING }),
+		});
+		await renderSignIn();
+
+		await fireEvent.press(await screen.findByRole("button", { name: SOCIAL_SIGN_IN_COPY.continueWith("GITHUB") }));
+
+		await waitFor(() => {
+			expect(jest.mocked(Linking.openURL)).toHaveBeenCalledWith(AUTHORIZATION_URL);
+		});
+		expect(api.callsTo("POST /auth/social/start").at(0)?.body).toBe(JSON.stringify({ provider: "GITHUB", returnUrl: "starter://auth/social/callback" }));
+		expect(pendingSocialBindings.take(STATE)).toBe(BINDING);
+	});
+
+	it("shows a refused start", async () => {
+		stubApi({
+			"GET /auth/social/providers": ok({ providers: ["GOOGLE"] }),
+			"POST /auth/social/start": fail(400, "BAD_REQUEST", "This app's return address is not allowed"),
+		});
+		await renderSignIn();
+
+		await fireEvent.press(await screen.findByRole("button", { name: SOCIAL_SIGN_IN_COPY.continueWith("GOOGLE") }));
+
+		expect(await screen.findByRole("alert")).toBeOnTheScreen();
+		expect(jest.mocked(Linking.openURL)).not.toHaveBeenCalled();
 	});
 });

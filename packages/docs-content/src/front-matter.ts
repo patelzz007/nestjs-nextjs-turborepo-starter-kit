@@ -29,11 +29,24 @@ export interface GeneratedPageFacts {
 
 type FrontMatterValue = string | number | readonly string[] | SyncedFrom;
 
+/**
+ * `fields` without the empty (null) ones, so the front matter lists only what the writer set.
+ *
+ * **Design:** pure helper (SRP).
+ */
 function present(fields: Readonly<Record<string, FrontMatterValue | null>>): Readonly<Record<string, FrontMatterValue>> {
 	return Object.fromEntries(Object.entries(fields).flatMap(([key, value]): [string, FrontMatterValue][] => (value === null ? [] : [[key, value]])));
 }
 
-/** A complete generated Markdown file. The header comment names where to edit it, and is what a reader of the raw file sees first. */
+/**
+ * A complete generated Markdown file: front matter (blog and docs pages carry different fields), a header comment
+ * naming where to edit it, then the body. The same inputs always give the same bytes.
+ *
+ * **How to use:** `generatedFile(meta, { source: "notion", coverImage, defaultAuthor: "Team" }, markdown)`.
+ * **Where to use:** the sync engine, when it writes a page.
+ * **Design:** pure function (deterministic: nothing reads the clock), so a re-sync of an unchanged document is a
+ * no-op diff.
+ */
 export function generatedFile(meta: SourceDocumentMeta, facts: GeneratedPageFacts, body: string): string {
 	const source: SyncedFrom = { kind: facts.source, id: meta.sourceId, url: meta.sourceUrl };
 	const author = meta.author ?? facts.defaultAuthor;

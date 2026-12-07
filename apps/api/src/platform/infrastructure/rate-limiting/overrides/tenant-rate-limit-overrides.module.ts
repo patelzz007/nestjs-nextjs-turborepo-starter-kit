@@ -1,8 +1,8 @@
 import { Global, Module } from "@nestjs/common";
 
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
-import { CLOCK, type Clock } from "../../../application/clock.port";
-import { APP_CACHE, type AppCache } from "../../../application/ports/app-cache.port";
+import { CLOCK, type Clock } from "@kit/core";
+import { APP_CACHE, type AppCache } from "@kit/cache";
 import { TENANT_RATE_LIMIT_OVERRIDES, type TenantRateLimitOverridesPort } from "../../../application/ports/tenant-rate-limit-overrides.port";
 import { CachedTenantRateLimitOverrides } from "./cached-tenant-rate-limit-overrides";
 import { PrismaTenantRateLimitOverrides } from "./prisma-tenant-rate-limit-overrides";

@@ -7,7 +7,8 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { envelopeFixture, sessionPermissionsFixture, userFixture } from "../../../../testing/auth-fixtures";
-import { SessionRefreshUnavailableError, type RefreshResult } from "../../../api/api-request";
+import type { RefreshResult } from "@kit/api-client";
+import { SessionRefreshUnavailableError } from "../../../api/api-request";
 import { apiRouter } from "../../../api/endpoints";
 import { isRestrictedAuthUser } from "../../../contexts/identity/session/session";
 import {

@@ -1,7 +1,7 @@
 // ============================================
 // scripts/db.ts — the database tooling, one command each (run through the `db:*` package scripts)
 // ============================================
-//   schema [--check]                    pnpm db:schema — write (or verify) the base model's managed blocks
+//   schema [--check]                    pnpm db:schema — write (or verify) package fragments and the base model's managed blocks
 //   generate-security                   pnpm db:generate-security — write prisma/rls/*.sql from prisma/security
 //   check-security                      pnpm db:check-security — fail when the committed prisma/rls/*.sql is stale
 //   apply-security                      pnpm db:apply-security — apply the committed security SQL, capture + audit triggers
@@ -21,28 +21,29 @@ import { fileURLToPath } from "node:url";
 import type { Prisma as PrismaNamespace } from "@prisma/client";
 import { Pool } from "pg";
 
-import { applyBaseModel } from "../prisma/engine/schema-engine";
-import { buildRlsApplyPlan, stripSqlComments } from "../prisma/security/apply-plan";
-import { applyRowLevelSecurity, getDatabaseUrl, policyDropsAllowed, readDatabaseToolEnv, runSqlScripts, type SqlScript } from "../prisma/security/apply";
-import { renderSecurityFiles, type GeneratedFile } from "../prisma/security/generator";
+import { applyBaseModel, applyFragments } from "../prisma/engine/schema-engine";
 import {
+	buildRlsApplyPlan,
 	collectRlsEnabledTableNames,
-	computeRlsManifestDrift,
-	listAllManifestTables,
+	findStaleGeneratedFiles,
+	findUnknownWithheldPrivilegeTables,
 	parsePrismaSchemaModels,
-	type RlsManifestDriftReport,
-} from "../prisma/security/manifest-index";
-import { findStaleGeneratedFiles } from "../prisma/security/generated-files";
+	policyDropsAllowed,
+	schemaSecurityTables,
+	stripSqlComments,
+	type GeneratedFile,
+	type SqlScript,
+	type WithheldPrivilege,
+} from "@kit/rls";
+
+import { applyRowLevelSecurity, getDatabaseUrl, readDatabaseToolEnv, RLS_APPLY_LAYOUT, runSqlScripts } from "../prisma/security/apply";
+import { renderSecurityArtifacts } from "../prisma/security/generator";
+import { computeRlsManifestDrift, listAllManifestTables, type RlsManifestDriftReport } from "../prisma/security/manifest-index";
 import { explainTable } from "../prisma/security/explain";
 import { TABLE_POLICIES, type PolicyDeclaration } from "../prisma/security/table-policies";
-import {
-	APP_RUNTIME_WITHHELD_PRIVILEGES,
-	findHandWrittenAppRuntimeRevokes,
-	findUnknownWithheldPrivilegeTables,
-	listWithheldPrivileges,
-	type WithheldPrivilege,
-} from "../prisma/security/withheld-privileges";
-import { SEED_COVERAGE_EXEMPTIONS } from "../prisma/seed/coverage-exemptions";
+import { APP_RUNTIME_WITHHELD_PRIVILEGES, findHandWrittenAppRuntimeRevokes, listWithheldPrivileges } from "../prisma/security/withheld-privileges";
+import { SEED_COVERAGE_EXEMPTIONS, SOFT_DELETE_COLUMNS } from "../prisma/seed/coverage-exemptions";
+import { SEED_MINIMUM_ROWS } from "../prisma/seed/volume";
 import { BackupLoginEnvSchema, backupLoginSql } from "./lib/backup-login";
 import { EXIT_FAILED, EXIT_OK, PROCESS_OUTPUT, runCli, type CliCommand } from "./lib/cli";
 import {
@@ -61,8 +62,8 @@ import {
 	SeedCoverageAuditor,
 	type SeedCoverageReport,
 	type SeedCoverageSchema,
-} from "./lib/seed-coverage";
-import { BEGIN_READ_ONLY_AUDIT_SQL, parseSeedCoverageConnection, PgSeedCoverageCatalog } from "./lib/seed-coverage-catalog";
+} from "@kit/seed-coverage";
+import { BEGIN_READ_ONLY_AUDIT_SQL, parseSeedCoverageConnection, PgSeedCoverageCatalog } from "@kit/seed-coverage/pg";
 import {
 	diffSnapshots,
 	formatDifferences,
@@ -110,14 +111,20 @@ function formattedSchema(schema: string): string {
 	}
 }
 
+/** A public package's model fragment (packages plan R4): the file its `./prisma` export names, resolved from the API. */
+function readPackageFragment(packageName: string): string {
+	return readFileSync(createRequire(join(apiDir, "package.json")).resolve(`${packageName}/prisma`), "utf8");
+}
+
 /**
- * Writes the base model's fields into every `/// @extends BaseModel` model of prisma/schema.prisma (the
- * managed blocks; prisma/engine/schema-engine.ts) and formats the file. `--check` only verifies the file
- * is already that way. The db:* scripts run it before Prisma, so a new model needs only its own fields.
+ * Merges each `// @fragment <package>` region from the package's model fragment, then writes the base model's
+ * fields into every `/// @extends BaseModel` model of prisma/schema.prisma (the managed blocks;
+ * prisma/engine/schema-engine.ts) and formats the file. `--check` only verifies the file is already that way. The
+ * db:* scripts run it before Prisma, so a new model needs only its own fields.
  */
 function schema(args: readonly string[]): number {
 	const current = readFileSync(schemaFile, "utf8");
-	const applied = formattedSchema(applyBaseModel(current));
+	const applied = formattedSchema(applyBaseModel(applyFragments(current, readPackageFragment)));
 	if (applied === current) {
 		out("prisma/schema.prisma: every model carries the current base model.");
 		return EXIT_OK;
@@ -183,7 +190,7 @@ function hasManifestIssues(report: RlsManifestDriftReport): boolean {
 /** Fails when the Prisma models, the RLS manifest (prisma/security/manifest-index.ts) and the RLS SQL disagree. */
 function checkRlsManifest(): number {
 	// Fails fast on apply-order / helper-dependency drift before the table scan.
-	const applyPlan = buildRlsApplyPlan(apiDir);
+	const applyPlan = buildRlsApplyPlan(apiDir, RLS_APPLY_LAYOUT);
 	const rlsSql = readRlsSqlBundle();
 	const prismaModels = parsePrismaSchemaModels(readFileSync(schemaFile, "utf8"));
 	const manifestTables = listAllManifestTables();
@@ -232,8 +239,7 @@ function checkRlsManifest(): number {
  */
 async function renderCurrentSecurityFiles(): Promise<GeneratedFile[]> {
 	const { SYSTEM_OPERATIONS } = await import("../src/prisma/system-operation.registry");
-	const knownTables = new Set(parsePrismaSchemaModels(readFileSync(schemaFile, "utf8")).map((model) => model.tableName));
-	return renderSecurityFiles({ operations: SYSTEM_OPERATIONS, knownTables });
+	return renderSecurityArtifacts({ operations: SYSTEM_OPERATIONS, ...schemaSecurityTables(readFileSync(schemaFile, "utf8")) });
 }
 
 /** The committed text of a generated file, or undefined when it does not exist yet. */
@@ -301,6 +307,10 @@ function checkDrift(): number {
 
 // ── check-seed-coverage ───────────────────────────────────────────────────
 
+/** Where this API keeps what the generic report names (the checker is `@kit/seed-coverage`). */
+const SEED_COVERAGE_FIX_HINT =
+	"Extend prisma/seed (docs/technical/database.md → Seed coverage); exemptions: prisma/seed/coverage-exemptions.ts; minimum rows: prisma/seed/volume.ts (SEED_MINIMUM_ROWS).";
+
 async function auditSeedCoverage(databaseUrl: string, schemaTables: SeedCoverageSchema): Promise<SeedCoverageReport> {
 	const connection = parseSeedCoverageConnection(databaseUrl);
 	const pool = new Pool({ connectionString: connection.connectionString, max: 1 });
@@ -310,7 +320,13 @@ async function auditSeedCoverage(databaseUrl: string, schemaTables: SeedCoverage
 			for (const statement of BEGIN_READ_ONLY_AUDIT_SQL) {
 				await client.query(statement);
 			}
-			return await new SeedCoverageAuditor(new PgSeedCoverageCatalog(client, connection.schemaName), schemaTables, SEED_COVERAGE_EXEMPTIONS).audit();
+			return await new SeedCoverageAuditor({
+				catalog: new PgSeedCoverageCatalog(client, connection.schemaName),
+				schema: schemaTables,
+				exemptions: SEED_COVERAGE_EXEMPTIONS,
+				minimumRows: SEED_MINIMUM_ROWS,
+				softDeleteColumns: SOFT_DELETE_COLUMNS,
+			}).audit();
 		} finally {
 			await client.query("ROLLBACK");
 			client.release();
@@ -321,8 +337,9 @@ async function auditSeedCoverage(databaseUrl: string, schemaTables: SeedCoverage
 }
 
 /**
- * Run right after `pnpm db:seed`: fails when a table has no rows, or a nullable column is NULL in every
- * row, unless prisma/seed/coverage-exemptions.ts lists it with a reason. Reads with DATABASE_URL inside a
+ * Run right after `pnpm db:seed`: fails when a table has no rows, a nullable column is NULL in every
+ * row, or an enum value appears in no row of its column, unless prisma/seed/coverage-exemptions.ts lists
+ * it with a reason; and when a table holds fewer rows than SEED_MINIMUM_ROWS (P-07). Reads with DATABASE_URL inside a
  * READ ONLY transaction with `row_security = off`, so it never writes and never sees an RLS-filtered view.
  */
 async function checkSeedCoverage(): Promise<number> {
@@ -336,6 +353,7 @@ async function checkSeedCoverage(): Promise<number> {
 		return EXIT_OK;
 	}
 	err(text);
+	err(SEED_COVERAGE_FIX_HINT);
 	return EXIT_FAILED;
 }
 
@@ -504,7 +522,7 @@ const DB_COMMANDS: ReadonlyMap<string, CliCommand> = new Map<string, CliCommand>
 	["security-explain", { summary: "Who may read and write a table, in plain words, from the security declarations (<Table>)", run: securityExplain }],
 	["check-rls-manifest", { summary: "Fail when the Prisma models, the RLS manifest and the RLS SQL disagree", run: checkRlsManifest }],
 	["check-drift", { summary: "Fail when prisma/migrations does not reproduce prisma/schema.prisma", run: checkDrift }],
-	["check-seed-coverage", { summary: "Fail when a table or nullable column of the seeded database is empty", run: checkSeedCoverage }],
+	["check-seed-coverage", { summary: "Fail when a table, nullable column or enum value of the seeded database is empty, or a volume table is short", run: checkSeedCoverage }],
 	["provision-backup-login", { summary: "Create or update the backup's own login (BACKUP_DATABASE_URL) in the app_backup group", run: provisionBackupLogin }],
 	["security-snapshot", { summary: "What a fresh database enforces, as JSON (--out <file> [--compare <file>] [--upgrade-from <ref>])", run: securitySnapshot }],
 ]);

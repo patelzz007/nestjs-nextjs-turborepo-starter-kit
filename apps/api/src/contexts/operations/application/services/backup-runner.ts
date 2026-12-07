@@ -8,7 +8,7 @@
 import { caughtValueError, caughtValueMessage, CaughtValueSchema, epochMs, type EpochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { expiredBackupIds, isScheduledBackupDue } from "../../domain/policies/backup-schedule.policy";
 import type { OperationsScope } from "../operations-scope";

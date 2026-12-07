@@ -21,11 +21,22 @@ export interface SearchPageProps {
 	readonly onQueryChange: (query: string) => void;
 }
 
+/**
+ * Keeps the search form from reloading the page (the search runs as you type).
+ *
+ * **Design:** module-level handler (stable identity).
+ */
 function keepOnPage(event: SubmitEvent<HTMLFormElement>): void {
 	event.preventDefault();
 }
 
-/** `/search?q=…`: every match, linkable. The box is debounced (Pacer) before the URL changes. */
+/**
+ * `/search?q=…`: every match, linkable. The box is debounced (Pacer) before the URL changes.
+ *
+ * **How to use:** `<SearchPage query={search.q} onQueryChange={setQ} />`.
+ * **Where to use:** the `/search` route.
+ * **Design:** controlled by the URL (shareable searches).
+ */
 export function SearchPage({ query, onQueryChange }: SearchPageProps): ReactElement {
 	const [text, setText] = useState(query);
 	const onChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => {

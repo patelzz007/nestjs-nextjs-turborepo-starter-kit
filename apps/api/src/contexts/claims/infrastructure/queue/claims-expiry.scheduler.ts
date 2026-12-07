@@ -3,8 +3,7 @@ import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { QUEUE_NAMES, RewardsMaintenanceJobSchema } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
 
 const MS_PER_MINUTE = 60_000;
 /** Overdue claims are expired every 10 minutes (a claim is valid for days). */

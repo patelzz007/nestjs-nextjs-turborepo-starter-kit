@@ -112,6 +112,10 @@ export interface AuthRouteTable {
 	readonly forgotPassword: AppPath;
 	/** Token link from the password-reset email (`?token=`). */
 	readonly resetPassword: AppPath;
+	/** Token link from the magic-link email (`?token=`). */
+	readonly magicLink: AppPath;
+	/** Where a social sign-in provider sends the person back (`?state=&code=`). */
+	readonly socialCallback: AppPath;
 }
 
 /** Top-level (non-tenant) routes. */
@@ -141,6 +145,8 @@ export const ROUTES: AppRouteTable = {
 		verifyEmail: toAppPath(APP_LINKS.auth.verifyEmail),
 		forgotPassword: toAppPath(APP_LINKS.auth.forgotPassword),
 		resetPassword: toAppPath(APP_LINKS.auth.resetPassword),
+		magicLink: toAppPath(APP_LINKS.auth.magicLink),
+		socialCallback: toAppPath(APP_LINKS.auth.socialCallback),
 	},
 };
 
@@ -232,6 +238,8 @@ export const APP_STATIC_ROUTES: readonly AppPath[] = [
 	ROUTES.auth.verifyEmail,
 	ROUTES.auth.forgotPassword,
 	ROUTES.auth.resetPassword,
+	ROUTES.auth.magicLink,
+	ROUTES.auth.socialCallback,
 ];
 
 /** Segment-aware prefix test, shared by every app (`isPathWithin(pathname, prefix)`). */

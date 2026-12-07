@@ -10,8 +10,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
 import { GetUser } from "../../../../platform/presentation/http/security/decorators/get-user.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { SetOwnLanguageCommand } from "../../application/commands/set-own-language/set-own-language.command";
 import { UpdateOwnProfileCommand } from "../../application/commands/update-own-profile/update-own-profile.command";
 import { AccountApplicationService } from "../../application/services/account.application-service";

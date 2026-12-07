@@ -1,7 +1,4 @@
-import type { OxlintConfig } from "oxlint";
+import type { OxlintConfig } from "@kit/config/oxlint/compose";
 
-import type { NamingConventionOption } from "./types.js";
-
-export declare const NESTJS_NAMING_CONVENTION: NamingConventionOption[];
-/** The NestJS backend config: base, the NestJS rules and the API architecture boundaries. */
+/** The NestJS backend config: the kit's NestJS preset plus the API architecture boundaries. */
 export declare const nestjsConfig: OxlintConfig;

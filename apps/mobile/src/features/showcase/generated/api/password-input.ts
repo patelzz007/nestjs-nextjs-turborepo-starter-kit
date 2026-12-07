@@ -76,7 +76,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "InputVariant",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "",
 				required: false,
 			},
@@ -111,7 +111,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "multiline",
 				type: "boolean",
-				defaultValue: null,
+				defaultValue: "false",
 				description: "Several lines (prefer `Textarea`).",
 				required: false,
 			},

@@ -26,8 +26,8 @@ export default defineConfig({
 				"proxy.ts",
 			],
 			exclude: ["**/__tests__/**", "**/*.d.ts"],
-			// Measured 2026-11-23 with every source file counted: 97.9 lines / 98.0 statements / 97.1 functions / 95.3 branches.
-			thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
+			// 2026-12-06 (plan C-01), every source file counted: 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Declares the React act environment so `act()` runs silently (React 19

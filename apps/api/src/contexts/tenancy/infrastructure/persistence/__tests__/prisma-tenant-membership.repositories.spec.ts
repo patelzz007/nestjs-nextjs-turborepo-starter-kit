@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { LoadTestUserConfinedError } from "../../../../../platform/domain/errors/load-test-user-confined.error";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { Membership } from "../../../domain/aggregates/membership.aggregate";
 import { Tenant } from "../../../domain/aggregates/tenant.aggregate";
 import { AlreadyMemberError, TenantNotProvisioningError, TenantSlugTakenError } from "../../../domain/errors/tenants.errors";

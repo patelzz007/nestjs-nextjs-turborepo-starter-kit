@@ -1,13 +1,21 @@
 import { BadRequestException, HttpStatus, Post, Req, UnauthorizedException, UseInterceptors } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
-import type { AccessTokenPayload, ImpersonateServiceResponse, RefreshTokenPayload, StopImpersonationServiceResponse } from "@workspace/shared";
-import { AccessTokenPayloadSchema, ImpersonateResponseSchema, StopImpersonationResponseSchema, UuidParamSchema } from "@workspace/shared";
+import {
+	type AccessTokenPayload,
+	type ImpersonateServiceResponse,
+	type RefreshTokenPayload,
+	type StopImpersonationServiceResponse,
+	AccessTokenPayloadSchema,
+	ImpersonateResponseSchema,
+	StopImpersonationResponseSchema,
+	UuidParamSchema,
+} from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodParam, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { EmailVerified } from "../../../../platform/presentation/http/security/decorators/email-verified.decorator";
 import { GetUser } from "../../../../platform/presentation/http/security/decorators/get-user.decorator";
@@ -18,8 +26,6 @@ import { RequiresFullSession } from "../../../../platform/presentation/http/secu
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodParam } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { readPresentedRefreshToken } from "../../../../platform/presentation/http/security/guards/refresh-token.guard";
 import { clientInfoOf } from "../../../../platform/presentation/http/security/request-client-info";
 import { StartImpersonationCommand } from "../../application/commands/start-impersonation/start-impersonation.command";

@@ -29,7 +29,13 @@ export interface RunningAgent {
 	stop(): void;
 }
 
-/** Sends a report with `fetch` and reads the API's JSON answer. */
+/**
+ * Sends a report with `fetch` and reads the API's JSON answer (validated as JSON, not trusted).
+ *
+ * **How to use:** `fetchTransport(fetch)`.
+ * **Where to use:** `main.ts`, as the agent's `ReportTransport`; tests pass a fake `fetch`.
+ * **Design:** Adapter — `fetch` behind the `ReportTransport` port (DIP).
+ */
 export function fetchTransport(fetchImpl: typeof fetch): ReportTransport {
 	return async (url, init): Promise<{ readonly status: number; json(): Promise<JsonValue> }> => {
 		const response = await fetchImpl(url, init);
@@ -47,7 +53,14 @@ export const CONSOLE_LOG: AgentLog = {
 	},
 };
 
-/** Starts reporting: one tick now, then one each time the agent's delay has passed, until `stop`. */
+/**
+ * Starts reporting: one tick now, then one each time the agent's delay has passed, until `stop` (or the process's
+ * stop signal). `stop` is idempotent and cancels the scheduled tick.
+ *
+ * **How to use:** `const running = runAgent(deps); await running.started;` … `running.stop()`.
+ * **Where to use:** `main.ts`; tests pass a fake machine, transport, clock and scheduler.
+ * **Design:** SRP — scheduling only (the agent does the work); DIP — every effect (timer, signal, log) is injected.
+ */
 export function runAgent(deps: AgentRunDependencies): RunningAgent {
 	const agent = new ServerAgent({ machine: deps.machine, send: deps.send, apiUrl: deps.env.apiUrl, token: deps.env.token, log: deps.log, now: deps.now });
 	let cancel: (() => void) | null = null;

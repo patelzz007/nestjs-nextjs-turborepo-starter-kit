@@ -1,6 +1,5 @@
 import { FileVerdictReached } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import type { TenantsScope } from "../../tenants-scope";
 
 /**

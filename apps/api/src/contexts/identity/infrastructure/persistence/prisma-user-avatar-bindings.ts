@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
+import type { ScopeFactory } from "@kit/core";
 import type { UserAvatarBindings, UserAvatarFileScope } from "../../application/ports/user-avatar-bindings.port";
 import { newRowId } from "@workspace/shared";
 

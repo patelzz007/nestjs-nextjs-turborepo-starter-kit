@@ -20,8 +20,7 @@ import {
 } from "@workspace/shared";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
-import { ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodParams, ZodQuery, ZodResponse } from "@kit/http";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { GithubContributionsApplicationService } from "../../application/services/github-contributions.application-service";
 

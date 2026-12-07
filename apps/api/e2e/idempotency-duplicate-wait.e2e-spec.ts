@@ -7,15 +7,17 @@ import { z } from "zod";
 import { getApiConfig } from "../src/config/api-config";
 import { TypedConfigService } from "../src/config/typed-config.service";
 import { RequestContextService } from "../src/platform/infrastructure/context/request-context";
-import { IdempotencyLedgerService, type IdempotencyBeginResult, type IdempotencyHeldLease } from "../src/platform/infrastructure/idempotency/idempotency-ledger.service";
 import {
-	IdempotencyRecordRepository,
+	IdempotencyRequestInProgressError,
+	type IdempotencyBeginResult,
+	type IdempotencyHeldLease,
 	type IdempotencyRecordKey,
 	type IdempotencyRecordSnapshot,
-} from "../src/platform/infrastructure/idempotency/idempotency-record.repository";
+} from "@kit/idempotency";
+import { IdempotencyLedgerService } from "../src/platform/infrastructure/idempotency/idempotency-ledger.service";
+import { IdempotencyRecordRepository } from "../src/platform/infrastructure/idempotency/idempotency-record.repository";
 import { IDEMPOTENCY_DUPLICATE_WAIT_MS, IDEMPOTENCY_LOCK_APPLICATION_NAME } from "../src/platform/infrastructure/idempotency/idempotency.constants";
-import { IdempotencyRequestInProgressError } from "../src/platform/infrastructure/idempotency/idempotency.errors";
-import { idempotencyLockPool, PostgresIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
+import { idempotencyLockPool, PooledIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
 
@@ -55,7 +57,7 @@ class CountingRecords extends IdempotencyRecordRepository {
 describe("Idempotent duplicate: wait on the key lock, then replay (e2e)", () => {
 	const scope = `duplicate-wait-e2e:${randomUUID()}`;
 	let prisma: PrismaService;
-	let locks: PostgresIdempotencyKeyLocks;
+	let locks: PooledIdempotencyKeyLocks;
 	let records: CountingRecords;
 	let ledger: IdempotencyLedgerService;
 	let verifier: Pool;
@@ -83,7 +85,7 @@ describe("Idempotent duplicate: wait on the key lock, then replay (e2e)", () => 
 		prisma = new PrismaService(config);
 		prisma.onModuleInit();
 		await prisma.ensureConnected();
-		locks = new PostgresIdempotencyKeyLocks(idempotencyLockPool(config));
+		locks = new PooledIdempotencyKeyLocks(idempotencyLockPool(config));
 		records = new CountingRecords(new TenantTransactionService(prisma, new RequestContextService()));
 		ledger = new IdempotencyLedgerService(records, locks);
 		verifier = new Pool({ connectionString: DATABASE_URL });

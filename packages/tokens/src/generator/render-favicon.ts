@@ -67,7 +67,13 @@ export interface FaviconTileSpec extends TileSpec {
 	readonly tileColor: string;
 }
 
-/** The favicon tile in the mark's 24-unit box, from the mobile tile's proportions and the variant's colours. */
+/**
+ * The favicon tile in the mark's 24-unit box, from the mobile tile's proportions and the variant's colours.
+ *
+ * **How to use:** `faviconTile(TOKENS, DEFAULT_FAVICON_VARIANT)`.
+ * **Where to use:** the SVG, ICO and Apple touch icon renderers below; tests.
+ * **Design:** one tile spec shared by every favicon format (DRY), so they never drift apart.
+ */
 export function faviconTile(source: TokenSource, variant: FaviconVariant): FaviconTileSpec {
 	const lookups = createColorLookups(source, COLOR_THEME);
 	const markScale = MOBILE_MARK_SIZE / MOBILE_TILE_SIZE;
@@ -81,10 +87,22 @@ export function faviconTile(source: TokenSource, variant: FaviconVariant): Favic
 	};
 }
 
+/**
+ * One facet as an SVG `<path>` line.
+ *
+ * **Design:** pure formatter (SRP).
+ */
 function facetElement(facet: BrandMarkFacet, color: string): string {
 	return `    <path d="${facet.path}" fill="${color}" fill-opacity="${formatNumber(facet.opacity)}"/>`;
 }
 
+/**
+ * The SVG favicon of `variant`: the rounded tile, then the mark's facets.
+ *
+ * **How to use:** `renderFaviconSvg(source, variant)` → the file's text.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** pure renderer; same geometry as the raster icons ({@link faviconTile}).
+ */
 export function renderFaviconSvg(source: TokenSource, variant: FaviconVariant): string {
 	const tile = faviconTile(source, variant);
 	const size = formatNumber(tile.size);
@@ -101,6 +119,11 @@ export function renderFaviconSvg(source: TokenSource, variant: FaviconVariant): 
 	].join("\n");
 }
 
+/**
+ * The brand tile as a `pixels`-square PNG.
+ *
+ * **Design:** rasterize + encode in one helper (DRY across the ICO sizes and the touch icon).
+ */
 function renderTilePng(spec: TileSpec, pixels: number): Uint8Array {
 	return encodePng(pixels, pixels, rasterizeTile(spec, BRAND_MARK_FACETS, pixels));
 }
@@ -108,11 +131,25 @@ function renderTilePng(spec: TileSpec, pixels: number): Uint8Array {
 /** No corner radius: the platform masks the icon itself. */
 const SQUARE_CORNERS = 0;
 
+/**
+ * The `.ico` favicon of `variant`, one PNG per size browsers ask for.
+ *
+ * **How to use:** `renderFaviconIco(source, variant)` → the file's bytes.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** pure renderer over {@link faviconTile} and `encodeIco`.
+ */
 export function renderFaviconIco(source: TokenSource, variant: FaviconVariant): Uint8Array {
 	const tile = faviconTile(source, variant);
 	return encodeIco(ICO_SIZES.map((size: number) => ({ size, png: renderTilePng(tile, size) })));
 }
 
+/**
+ * The Apple touch icon of `variant`: square corners (iOS rounds them itself).
+ *
+ * **How to use:** `renderAppleTouchIcon(source, variant)` → the PNG's bytes.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** the favicon tile with one override (radius 0), not a second geometry.
+ */
 export function renderAppleTouchIcon(source: TokenSource, variant: FaviconVariant): Uint8Array {
 	return renderTilePng({ ...faviconTile(source, variant), radius: SQUARE_CORNERS }, APPLE_TOUCH_ICON_SIZE);
 }

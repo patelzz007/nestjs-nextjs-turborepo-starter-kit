@@ -13,7 +13,13 @@ export interface PostListProps {
 	readonly posts: readonly PostSummary[];
 }
 
-/** The blog index: every post in `blog/meta.json` order, with its category, date and reading time. */
+/**
+ * The blog index: every post in `blog/meta.json` order, with its category, date and reading time.
+ *
+ * **How to use:** `<PostList posts={loaderData} />`.
+ * **Where to use:** the `/blog` route.
+ * **Design:** presentational; order decided by `orderPosts`.
+ */
 export function PostList({ posts }: PostListProps): ReactElement {
 	return (
 		<main id="main-content" className="mx-auto max-w-10xl px-4 pt-10 pb-20 md:px-6">

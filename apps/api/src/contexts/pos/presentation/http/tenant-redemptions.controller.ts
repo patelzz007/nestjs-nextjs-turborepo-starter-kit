@@ -17,8 +17,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { GetMerchantActor } from "../../../../platform/presentation/http/security/decorators/get-merchant-actor.decorator";
 import { SkipAuthThrottle } from "../../../../platform/presentation/http/security/decorators/skip-auth-throttle.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
-import { ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodParams, ZodPaginatedResponse } from "@kit/http";
 import { ListTenantRedemptionsQuery } from "../../application/queries/list-tenant-redemptions/list-tenant-redemptions.query";
 
 /**

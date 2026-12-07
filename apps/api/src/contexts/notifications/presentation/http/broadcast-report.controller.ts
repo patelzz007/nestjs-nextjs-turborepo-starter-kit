@@ -11,8 +11,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodResponse } from "@kit/http";
 import { BROADCAST_SERVICE } from "../../application/ports/notifications.tokens";
 import type { BroadcastService } from "../../application/services/broadcast-service";
 

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../../e2e/support/recording-prisma";
 import type { ActorContext } from "../../../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { PrismaReadExecutor } from "../../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import type { NotificationsTransactionalPorts } from "../../../../../notifications/public-api";
 import { PrismaWebhookDeliveryRepository, PrismaWebhookEndpointRepository, PrismaWebhookEventStore, webhookEndpointOf } from "../prisma-webhooks.repositories";

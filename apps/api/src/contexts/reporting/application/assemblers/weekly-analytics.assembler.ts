@@ -14,7 +14,7 @@ import type {
 import { DEFAULT_SALE_CURRENCY, EpochMsSchema, IanaTimeZoneSchema, RewardClaimStatusSchema } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import {
 	averageBillMinor,
 	buildAnalyticsMetric,

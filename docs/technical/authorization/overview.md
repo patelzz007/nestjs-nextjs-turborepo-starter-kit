@@ -123,7 +123,7 @@ Never do these:
 | Privilege escalation | `src/contexts/authorization/domain/policies/rbac-escalation.policy.ts` | Stops admins granting what they do not hold or editing themselves |
 | File authorization | `src/contexts/files/domain/policies/file-upload.policy.ts`, `src/contexts/tenancy/application/services/tenant-file-access.rule.ts` | Per-category rules for every `/files` operation (upload, complete, read, download, delete) |
 | Merchant capability gate | `src/contexts/tenancy/infrastructure/adapters/tenant-reward-auth.service.ts` (`requireCapabilityForSlug` → `requireMembershipCapability`) | Every `merchant:*` check — the capability's `noun.verb` permission, decided by `AccessControlService` (role, live grant), audited with the path that allowed it |
-| RLS context | `src/prisma/rls-context.ts`, `src/prisma/rls-pool.ts`, `src/platform/presentation/http/interceptors/rls.interceptor.ts` | Tells Postgres who is asking |
+| RLS context | `src/prisma/rls-context.ts` (binds `@kit/database`'s `defineRlsContext` to the registry), `RlsPool` in `packages/database/src/rls/rls-pool.ts`, `src/platform/presentation/http/interceptors/rls.interceptor.ts` | Tells Postgres who is asking |
 
 ### Shared vocabulary (`packages/shared`)
 

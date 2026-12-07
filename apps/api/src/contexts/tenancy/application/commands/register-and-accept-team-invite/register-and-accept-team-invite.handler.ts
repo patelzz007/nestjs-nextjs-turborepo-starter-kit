@@ -1,8 +1,7 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { CLOCK, type Clock, NotFoundError } from "@kit/core";
 import { ACCOUNT_PROVISIONING, type AccountProvisioningPort } from "../../../../../platform/application/ports/account-provisioning.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { REGISTRATION_SIGN_IN, type RegistrationSignInPort } from "../../../../identity/public-api";

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { TestingModuleBuilder } from "@nestjs/testing";
@@ -109,11 +110,11 @@ describe("GitHub live updates (e2e, real Postgres + LISTEN/NOTIFY)", () => {
 			builder.overrideProvider(GITHUB_FETCH).useValue(FAKE_GITHUB).overrideProvider(TypedConfigService).useValue(config),
 		);
 		pool = new Pool({ connectionString: DATABASE_URL });
-		const result = await pool.query<{ id: string }>('SELECT id FROM public."User" WHERE email = $1', ["admin@example.com"]);
+		const result = await pool.query<{ id: string }>('SELECT id FROM public."User" WHERE email = $1', [PLATFORM_ACCOUNTS.admin.email]);
 		adminId = z.string().parse(result.rows.at(0)?.id);
 		linksBefore = await snapshotGithubAccountLinks(pool, [adminId]);
-		await markSeedUserEmailVerified(pool, "admin@example.com");
-		admin = await login(app, "admin@example.com", "Admin@123");
+		await markSeedUserEmailVerified(pool, PLATFORM_ACCOUNTS.admin.email);
+		admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password);
 		const linked = await app.inject({
 			method: "PUT",
 			url: `${API_VERSION_PREFIX}/github/account`,

@@ -20,14 +20,12 @@ import {
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodBody, ZodListQuery, ZodParam, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParam, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { SupportAccessApplicationService } from "../../application/services/support-access.application-service";
 import { ApproveSupportAccessCommand } from "../../application/commands/approve-support-access/approve-support-access.command";
 import { RequestSupportAccessCommand } from "../../application/commands/request-support-access/request-support-access.command";

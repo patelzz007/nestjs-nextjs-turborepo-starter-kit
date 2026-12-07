@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
 import { CanonicalEmailSchema } from "../../../schemas/api/email-address";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 import { strongPassword } from "../../identity/schemas/password";
 import { ImageSourceSchema } from "../../files/schemas/storage";
 import { IanaTimeZoneSchema } from "../../reporting/schemas/analytics-time-zone";

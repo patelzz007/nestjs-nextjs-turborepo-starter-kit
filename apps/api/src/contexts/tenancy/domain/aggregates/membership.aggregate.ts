@@ -1,6 +1,6 @@
 import { MembershipRoleSchema, MembershipStatusSchema, type EpochMs, type MembershipRole, type MembershipStatus } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { MemberCoversAllStoresError, MemberLastStoreError, TenantOwnerCannotLeaveError, OwnerProtectedError } from "../errors/tenants.errors";
 import { MembershipChanged, type TenantsDomainEvent } from "../events/tenants.events";
 import { LocationScope, type LocationScopeRow } from "../value-objects/location-scope.value-object";

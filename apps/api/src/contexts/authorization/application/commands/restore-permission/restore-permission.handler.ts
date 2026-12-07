@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { AdminPermissionResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { PermissionAggregate, PermissionState } from "../../../domain/aggregates/permission.aggregate";
 import { DeletedPermissionNotFoundError } from "../../../domain/errors/authorization.errors";
 import type { AuthorizationScope } from "../../authorization-scope";

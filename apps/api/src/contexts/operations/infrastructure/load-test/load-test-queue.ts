@@ -17,7 +17,7 @@ import type { JobProgress, Queue } from "bullmq";
 import type { LoadTestPasswordPort, LoadTestQueuePort } from "../../application/ports/load-test.ports";
 import { LOAD_TEST_RECORDER } from "../../application/ports/operations.tokens";
 import type { LoadTestRecorder } from "../../application/services/load-test-recorder";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /** The job name on the `operations.load-test` queue. */
 export const LOAD_TEST_JOB_NAME = "run-load-test";

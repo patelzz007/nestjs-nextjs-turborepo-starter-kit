@@ -1,6 +1,6 @@
 import { LOCATION_LIFECYCLE, LocationStatusSchema, type EpochMs, type LocationEvent, type LocationStatus, type PilotCity } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { LocationStatusConflictError, PrimaryLocationCloseRefusedError } from "../errors/tenants.errors";
 import { LocationStatusChanged, type TenantsDomainEvent } from "../events/tenants.events";
 import { assertCanRequestLocation } from "../policies/location-request-quota.policy";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MissingTenantContextError } from "../missing-tenant-context.error";
+import { MissingTenantContextError } from "@kit/database";
 import {
 	anonymousRlsContext,
 	apiKeyRlsContext,

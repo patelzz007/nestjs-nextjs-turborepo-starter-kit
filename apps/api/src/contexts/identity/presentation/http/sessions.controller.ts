@@ -1,20 +1,18 @@
 import { Get, HttpStatus, Post, Req, UnauthorizedException, UseGuards, UseInterceptors } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
-import type {
-	AccessTokenPayload,
-	LogoutAllResponse,
-	LogoutResponse,
-	RefreshResponse,
-	RefreshResponseMessage,
-	RefreshTokenInput,
-	RefreshTokenPayload,
-	PaginatedServiceResult,
-	RevokeSessionResponse,
-	Session,
-	SessionListQuery,
-} from "@workspace/shared";
 import {
+	type AccessTokenPayload,
+	type LogoutAllResponse,
+	type LogoutResponse,
+	type RefreshResponse,
+	type RefreshResponseMessage,
+	type RefreshTokenInput,
+	type RefreshTokenPayload,
+	type PaginatedServiceResult,
+	type RevokeSessionResponse,
+	type Session,
+	type SessionListQuery,
 	apiContract,
 	LogoutAllResponseSchema,
 	LogoutResponseSchema,
@@ -28,7 +26,7 @@ import type { FastifyRequest } from "fastify";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodBody, ZodListQuery, ZodParam, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
@@ -43,8 +41,6 @@ import {
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { readSessionDeviceContext } from "../../../../platform/presentation/http/security/session-device-context";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParam } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 import { LogOutAllDevicesCommand } from "../../application/commands/log-out-all-devices/log-out-all-devices.command";
 import { LogOutDeviceCommand } from "../../application/commands/log-out-device/log-out-device.command";
 import { RefreshSessionCommand } from "../../application/commands/refresh-session/refresh-session.command";

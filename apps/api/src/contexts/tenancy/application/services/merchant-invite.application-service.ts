@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { AdminMerchantInviteAvailability, AdminMerchantInvitePreviewQuery, EmailPreview } from "@workspace/shared";
 
-import { TENANT_PROVISIONING_GATE, type TenantProvisioningGate } from "../../../../platform/application/tenancy/tenant-provisioning.port";
+import type { TenantProvisioningGate } from "@kit/tenancy";
+import { TENANT_PROVISIONING_GATE } from "../../../../platform/application/tenancy/tenant-provisioning.port";
 import type { MerchantInviteEmailPreviewPort } from "../ports/tenant-emails.port";
 import { TENANT_EMAILS } from "../ports/tenants.tokens";
 

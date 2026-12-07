@@ -4,12 +4,10 @@ import { describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import type { BoundInTransactionHandler } from "../../../../platform/application/events/in-transaction-event-handler";
+import { type BoundInTransactionHandler, TransactionalEventCollector } from "@kit/core";
 import type { IntegrationEventMapper } from "../../../../platform/application/events/integration-event-mapper";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
 import { ACCOUNT_ERASE_OPERATION } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
-import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
-import type { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
+import type { MaintenanceSchedulerQueue, MaintenanceSchedulerRegistry } from "@kit/jobs";
 import type { ConsumerClaimant } from "../../../identity/public-api";
 import type { NotificationsTransactionalPorts } from "../../../notifications/public-api";
 import type { ClaimCodesPort } from "../../application/ports/claim-codes.port";

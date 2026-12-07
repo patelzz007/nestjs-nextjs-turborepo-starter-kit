@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { unzipSync } from "fflate";
@@ -38,8 +39,8 @@ describe("Admin reward image download (e2e)", () => {
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
-		consumer = await login(app, "user@example.com", "User@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
+		consumer = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 	});
 
 	afterAll(async () => {

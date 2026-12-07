@@ -52,7 +52,7 @@ Untrusted wire ──► .parse() / .safeParse() once ──► typed value ─�
 
 ## Shared guards (when you are *not* on a wire boundary)
 
-Sometimes TypeScript already gives you a **union** (`string | string[]` select value, `bigint | number` column, JSON node, React ref) and you only need to pick a branch — not re-validate data from the network. Use the **zod-backed guards** in `@workspace/shared` (`packages/shared/src/lib/runtime-narrowing.ts`). Each one is a hoisted zod schema's `safeParse`, and narrows to the matching members of *your* union (`Extract<T, string>`), so no type is lost or invented:
+Sometimes TypeScript already gives you a **union** (`string | string[]` select value, `bigint | number` column, JSON node, React ref) and you only need to pick a branch — not re-validate data from the network. Use the **zod-backed guards** in `@kit/core/contracts`, re-exported by `@workspace/shared` (`packages/core/src/contracts/runtime-narrowing.ts`). Each one is a hoisted zod schema's `safeParse`, and narrows to the matching members of *your* union (`Extract<T, string>`), so no type is lost or invented:
 
 | Guard | Narrows to | Use when |
 |--------|-----------|----------|
@@ -77,7 +77,7 @@ When the value is a real *shape* (an object with fields), do not chain guards �
 
 ## Forbidden everywhere (lint, every TypeScript file)
 
-Enforced by `workspace/restricted-syntax` (`packages/oxlint-config/restricted-syntax-rules.js`, wired in `packages/oxlint-config/base.js`). There is **no** exemption — schema files, tests and environment probes included:
+Enforced by `workspace/restricted-syntax` (`packages/config/oxlint/restricted-syntax-rules.js`, wired in `packages/config/oxlint/base.js`). There is **no** exemption — schema files, tests and environment probes included:
 
 | Pattern | Why | Do instead |
 |---------|-----|------------|
@@ -146,7 +146,7 @@ if (isStringPrimitive(node)) return [node];
 
 ## Lint & rollout
 
-- Config: `packages/oxlint-config/restricted-syntax-rules.js` → `restrictedSyntaxRules` in `packages/oxlint-config/base.js`. Selector tests: `packages/oxlint-config/__tests__/configs.test.js`.
+- Config: `packages/config/oxlint/restricted-syntax-rules.js` → `restrictedSyntaxRules` in `packages/config/oxlint/base.js`. Selector tests: `packages/config/__tests__/configs.test.js`.
 - If lint points at your file: parse at the boundary with a zod schema, or use a shared guard for a union you already hold.
 
 ## Related docs

@@ -1,17 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { jsonAnswer, scriptedHttpClient, type ScriptedAnswer } from "@kit/effect/testing";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
+import { EMAIL_LOG_ID_TAG } from "../../../../domain/value-objects/email-log-id-tag.value-object";
 import { EmailTransportError, type OutboundEmail } from "../email-transport";
-import { EMAIL_LOG_ID_TAG, ResendEmailTransport } from "../resend-email.transport";
-
-const mocks = vi.hoisted(() => ({ resendSend: vi.fn() }));
-
-vi.mock("resend", () => ({
-	Resend: class {
-		public readonly emails = { send: mocks.resendSend };
-	},
-}));
+import { ResendEmailTransport } from "../resend-email.transport";
 
 const RESEND_ID = "re_1";
+const SETTINGS = { apiKey: "re_test_only", timeoutMs: 5_000 };
 
 const EMAIL: OutboundEmail = {
 	emailLogId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
@@ -28,88 +24,102 @@ const EMAIL: OutboundEmail = {
 	attachments: [],
 };
 
-function failure(name: string): { data: null; error: { name: string; message: string; statusCode: number } } {
-	return { data: null, error: { name, message: `Resend said ${name}`, statusCode: 400 } };
+/** A transport answering from a script; `requests` records what it sent. */
+function scripted(answers: readonly ScriptedAnswer[]): { readonly transport: ResendEmailTransport; readonly sentBody: () => z.output<ReturnType<typeof z.json>> } {
+	const script = scriptedHttpClient(answers);
+	const transport = new ResendEmailTransport(SETTINGS, script.layer);
+	return {
+		transport,
+		sentBody: (): z.output<ReturnType<typeof z.json>> => {
+			const [sent] = script.requests;
+			return z.json().parse(JSON.parse(sent?.body ?? "null"));
+		},
+	};
 }
 
+/** Resend's refusal body for an error name. */
+const refusal = (name: string, status: number): ScriptedAnswer => jsonAnswer({ statusCode: status, message: `Resend said ${name}`, name }, status);
+
 describe("ResendEmailTransport", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		mocks.resendSend.mockResolvedValue({ data: { id: RESEND_ID }, error: null });
-	});
-
 	it("sends with the email log id as tag AND idempotency key, and returns the Resend id twice", async () => {
-		await expect(new ResendEmailTransport("re_test_only").deliver(EMAIL)).resolves.toEqual({ providerMessageId: RESEND_ID, resendId: RESEND_ID });
+		const script = scriptedHttpClient([jsonAnswer({ id: RESEND_ID })]);
+		const transport = new ResendEmailTransport(SETTINGS, script.layer);
 
-		expect(mocks.resendSend).toHaveBeenCalledWith(
-			{ from: EMAIL.from, to: EMAIL.to, subject: EMAIL.subject, html: EMAIL.html, text: EMAIL.text, tags: [{ name: EMAIL_LOG_ID_TAG, value: EMAIL.emailLogId }] },
-			{ idempotencyKey: `email-log/${EMAIL.emailLogId}` },
-		);
+		await expect(transport.deliver(EMAIL)).resolves.toStrictEqual({ providerMessageId: RESEND_ID, resendId: RESEND_ID });
+
+		const [sent] = script.requests;
+		expect({ method: sent?.method, url: sent?.url, key: sent?.headers["idempotency-key"], auth: sent?.headers.authorization }).toStrictEqual({
+			method: "POST",
+			url: "https://api.resend.com/emails",
+			key: `email-log/${EMAIL.emailLogId}`,
+			auth: "Bearer re_test_only",
+		});
+		expect(z.json().parse(JSON.parse(sent?.body ?? "null"))).toStrictEqual({
+			from: EMAIL.from,
+			to: EMAIL.to,
+			subject: EMAIL.subject,
+			html: EMAIL.html,
+			text: EMAIL.text,
+			tags: [{ name: EMAIL_LOG_ID_TAG, value: EMAIL.emailLogId }],
+		});
+		await transport.onModuleDestroy();
 	});
 
-	it("sends each file inside the message", async () => {
-		await new ResendEmailTransport("re_test_only").deliver({
+	it("sends files, extra headers, cc, bcc and reply-to when the email has them", async () => {
+		const { transport, sentBody } = scripted([jsonAnswer({ id: RESEND_ID })]);
+
+		await transport.deliver({
 			...EMAIL,
+			cc: ["cc@example.com"],
+			bcc: ["bcc@example.com"],
+			replyTo: "support@example.com",
+			headers: { "List-Unsubscribe": "<https://example.com/u>" },
 			attachments: [{ filename: "statement.pdf", contentType: "application/pdf", contentBase64: "JVBERg==" }],
 		});
 
-		expect(mocks.resendSend).toHaveBeenCalledWith(
-			expect.objectContaining({ attachments: [{ filename: "statement.pdf", contentType: "application/pdf", content: "JVBERg==" }] }),
-			expect.anything(),
-		);
+		expect(sentBody()).toMatchObject({
+			cc: ["cc@example.com"],
+			bcc: ["bcc@example.com"],
+			reply_to: "support@example.com",
+			headers: { "List-Unsubscribe": "<https://example.com/u>" },
+			attachments: [{ filename: "statement.pdf", content_type: "application/pdf", content: "JVBERg==" }],
+		});
 	});
 
-	it("passes extra headers when the email has them", async () => {
-		await new ResendEmailTransport("re_test_only").deliver({ ...EMAIL, headers: { "List-Unsubscribe": "<https://example.com/u>" } });
+	it("rejects without an API key, before any network call, and has nothing to release", async () => {
+		const transport = new ResendEmailTransport({ apiKey: null, timeoutMs: 5_000 });
 
-		expect(mocks.resendSend).toHaveBeenCalledWith(expect.objectContaining({ headers: { "List-Unsubscribe": "<https://example.com/u>" } }), expect.anything());
-	});
-
-	it("passes cc, bcc and reply-to only when present", async () => {
-		await new ResendEmailTransport("re_test_only").deliver({ ...EMAIL, cc: ["cc@example.com"], bcc: ["bcc@example.com"], replyTo: "support@example.com" });
-
-		expect(mocks.resendSend).toHaveBeenCalledWith(
-			expect.objectContaining({ cc: ["cc@example.com"], bcc: ["bcc@example.com"], replyTo: "support@example.com" }),
-			expect.anything(),
-		);
-	});
-
-	it("rejects without an API key, before any network call", async () => {
-		await expect(new ResendEmailTransport(null).deliver(EMAIL)).rejects.toMatchObject({ kind: "rejected" });
-		expect(mocks.resendSend).not.toHaveBeenCalled();
+		await expect(transport.deliver(EMAIL)).rejects.toMatchObject({ kind: "rejected" });
+		await expect(transport.onModuleDestroy()).resolves.toBeUndefined();
 	});
 
 	it.each([
-		["validation_error", "rejected"],
-		["invalid_api_key", "rejected"],
-		["daily_quota_exceeded", "rejected"],
-		["rate_limit_exceeded", "rate-limited"],
-		["internal_server_error", "transient"],
-		["concurrent_idempotent_requests", "transient"],
-	])("maps the Resend error code %s to a %s failure", async (code: string, kind: string) => {
-		mocks.resendSend.mockResolvedValue(failure(code));
+		["validation_error", 422, "rejected"],
+		["invalid_api_key", 403, "rejected"],
+		["daily_quota_exceeded", 403, "rejected"],
+		["concurrent_idempotent_requests", 409, "transient"],
+	])("maps the Resend error %s (HTTP %i) to a %s failure, keeping Resend's message", async (name: string, status: number, kind: string) => {
+		const { transport } = scripted([refusal(name, status)]);
 
-		await expect(new ResendEmailTransport("re_test_only").deliver(EMAIL)).rejects.toMatchObject({ kind, message: `Resend said ${code}` });
+		await expect(transport.deliver(EMAIL)).rejects.toMatchObject({ kind, message: `Resend refused the email: Resend said ${name}` });
 	});
 
-	it("treats a thrown network failure as transient", async () => {
-		mocks.resendSend.mockRejectedValue(new Error("socket hang up"));
+	it("treats a rate limit as rate-limited, and a 5xx or a lost connection as transient, without retrying inside the call", async () => {
+		const limited = scripted([jsonAnswer({ name: "rate_limit_exceeded" }, 429)]);
+		await expect(limited.transport.deliver(EMAIL)).rejects.toMatchObject({ kind: "rate-limited" });
 
-		const delivery = new ResendEmailTransport("re_test_only").deliver(EMAIL);
+		const broken = scripted([jsonAnswer({ name: "internal_server_error" }, 500)]);
+		await expect(broken.transport.deliver(EMAIL)).rejects.toMatchObject({ kind: "transient" });
 
+		const unreachable = scripted([{ kind: "transport-failure", description: "socket hang up" }]);
+		const delivery = unreachable.transport.deliver(EMAIL);
 		await expect(delivery).rejects.toBeInstanceOf(EmailTransportError);
-		await expect(delivery).rejects.toMatchObject({ kind: "transient", message: "socket hang up" });
-	});
-
-	it("keeps the code of a non-Error rejection", async () => {
-		mocks.resendSend.mockRejectedValue({ code: "invalid_api_key", message: "API key is invalid" });
-
-		await expect(new ResendEmailTransport("re_test_only").deliver(EMAIL)).rejects.toMatchObject({ kind: "rejected", message: "API key is invalid" });
+		await expect(delivery).rejects.toMatchObject({ kind: "transient", message: "Resend call failed (VendorTransportError)" });
 	});
 
 	it("treats a reply without an id as transient", async () => {
-		mocks.resendSend.mockResolvedValue({ data: null, error: null });
+		const { transport } = scripted([jsonAnswer({ object: "email" })]);
 
-		await expect(new ResendEmailTransport("re_test_only").deliver(EMAIL)).rejects.toMatchObject({ kind: "transient", message: "Resend returned no email id" });
+		await expect(transport.deliver(EMAIL)).rejects.toMatchObject({ kind: "transient", message: "Resend call failed (VendorResponseInvalidError)" });
 	});
 });

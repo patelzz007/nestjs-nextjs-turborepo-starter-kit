@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { RewardReferral } from "../../domain/aggregates/reward-referral.aggregate";
 import type { RewardReferralRepository } from "../../domain/repositories/referral.repositories";
 

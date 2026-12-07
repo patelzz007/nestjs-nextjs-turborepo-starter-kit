@@ -13,12 +13,18 @@ Next.js server and in React Native, so it uses nothing but `fetch`, `URL`, `Form
 
 | Import | Contents | May depend on |
 | --- | --- | --- |
-| `@workspace/api-client` | `createApiClientContext`, `apiRouter` + `defineQuery` / `defineMutation`, `createCaller`, `fetchQuery` / `fetchMutation`, `fetchBodyTokenLifecycleMutation` (mobile sign out / sign out everywhere), `createPosCaller` / `posRouter` (a POS till's calls, authorized by its terminal API key — never a session), `ApiError` / `UpgradeRequiredError` / `ApiResponseContractError`, the refresh cooldown and the transport types | `@workspace/shared`, `zod` |
+| `@workspace/api-client` | `createApiClientContext`, `apiRouter` (built from the contract by `routerFromContract`) + `defineQuery` / `defineMutation`, `createCaller`, `fetchQuery` / `fetchMutation`, `fetchBodyTokenLifecycleMutation` (mobile sign out / sign out everywhere), `createPosCaller` / `posRouter` (a POS till's calls, authorized by its terminal API key — never a session), `ApiError` / `UpgradeRequiredError`, `TokenProvider` (the kit's port bound to `BodyTokenPair`) and the transport types | `@kit/api-client`, `@workspace/shared`, `zod` |
 | `@workspace/api-client/react` | `buildClientRouter`, `createQueryProcedure`, `createMutationProcedure`, `createProcedureForDef` — TanStack Query hooks over the router | the core, `react`, `@tanstack/react-query` (optional peers) |
 | `@workspace/api-client/testing` | fetch stubs (`jsonResponse`, `headersOf`, `firstFetchCall`, …) and `MemoryTokenProvider` — **test suites only** | the core, `vitest` types |
 
 Runtimes: browser ✅, Next.js server ✅, React Native ✅, Node backends ❌ (lint forbids
 `apps/api` and the workers from importing it; share contracts through `@workspace/shared`).
+
+The product-free engine is [`@kit/api-client`](../api-client-kit/README.md) (plan 5.1): the refresh
+cooldown and single flight (`createRefreshCooldown`, `createSingleFlightRefresh`, `RefreshResult`), the
+transient-failure breaker, the generic token store port and response contract parsing
+(`parseResponseText`, `ApiResponseContractError`). This package builds on it and does **not**
+re-export it — import those from `@kit/api-client` directly.
 
 ## Structure
 
@@ -27,18 +33,20 @@ src/
   index.ts                 core entry
   config.ts                injected config: zod schema, createApiClientContext, InvalidApiClientConfigError
   transport.ts             cookie / token request transports; the token session end
-  token-provider.ts        TokenProvider (where the token transport keeps its tokens)
+  token-provider.ts        TokenProvider = the kit's port bound to BodyTokenPair
   request.ts               procedure callers, fetch + validation, the 401 pipeline (withSessionRefresh)
-  refresh.ts               transient-failure cooldown, single flight, body-token refresh
-  router.ts                apiRouter, defineQuery / defineMutation, query keys, resolveRequest, router walker
+  refresh.ts               the body-token refresh request (the cooldown and single flight are the kit's)
+  router.ts                apiRouter = routerFromContract(apiContract, overrides): the cache scopes and the
+                           few routes no app calls; re-exports the three files below (plan F-01)
+  router-model.ts          QueryDef / MutationDef, defineQuery / defineMutation, the router walker
+  router-from-contract.ts  routerFromContract, omitFromRouter, pathKeyOf, assertRouterFromContract
+  router-request.ts        resolveRequest: the one input → URL (+ body) serializer
   pos.ts                   posRouter + createPosCaller: pair, validate and checkout with X-API-Key / X-Terminal-Id
   errors.ts                ApiError, UpgradeRequiredError (426), SessionRefreshUnavailableError, readErrorPayload
   http.ts                  URL and header building (X-Client-Type, X-App-Version, Authorization — the
                            client type, app version and header names are the shared ones)
-  response-contract.ts     the one place a response body is validated (ADR 022)
   body-token-contract.ts   the stored token pair + refresh envelope, derived from the shared API contract
                            (RefreshTokenBodySchema / RefreshMobileResponseSchema / BodyTokenFieldsSchema)
-  transient-failure-breaker.ts  the cooldown model shared with the web route proxy
   react/                   "./react" entry
   testing/                 "./testing" entry
 ```

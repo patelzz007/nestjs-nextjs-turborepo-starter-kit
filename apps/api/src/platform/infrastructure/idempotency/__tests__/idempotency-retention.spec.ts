@@ -3,7 +3,7 @@ import { QUEUE_JOB_OPTIONS } from "@workspace/shared";
 import { SchedulerRegistry } from "@nestjs/schedule";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { firstLoggedFailure } from "../../../../../e2e/support/logged-failure";
-import { MaintenanceSchedulerRegistry } from "../../jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry } from "@kit/jobs";
 import { fakeMaintenanceQueue, type FakeMaintenanceQueue } from "../../jobs/__tests__/fake-maintenance-queue";
 
 import { PrismaService } from "../../../../prisma/prisma.service";
@@ -162,7 +162,7 @@ describe("IdempotencyRetentionScheduler", () => {
 		upsert: FakeMaintenanceQueue["upsertJobScheduler"];
 	} {
 		const queue = fakeMaintenanceQueue();
-		const registry = new MaintenanceSchedulerRegistry();
+		const registry = new MaintenanceSchedulerRegistry(QUEUE_JOB_OPTIONS.maintenance);
 		const config = createTestTypedConfig(redisUrl === undefined ? {} : { REDIS_URL: redisUrl });
 		return { scheduler: new IdempotencyRetentionScheduler(config, queue, registry), registry, upsert: queue.upsertJobScheduler };
 	}

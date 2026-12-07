@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { epochMs, newRowId, UuidParamSchema, type PilotCity } from "@workspace/shared";
 
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { Tenant } from "../../domain/aggregates/tenant.aggregate";
 import { TenantNotProvisioningError, TenantSlugTakenError } from "../../domain/errors/tenants.errors";
 import type { TenantRepository } from "../../domain/repositories/tenant.repository";

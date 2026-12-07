@@ -119,14 +119,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: '"default" | null',
-				defaultValue: '"outline"',
+				defaultValue: null,
 				description: "The field's look; one shared treatment for every text-like input.",
 				required: false,
 			},
 			{
 				name: "size",
 				type: '"default" | "lg" | "sm" | null',
-				defaultValue: '"xs"',
+				defaultValue: null,
 				description: "The field's height and text size: `sm`, `default` or `lg`.",
 				required: false,
 			},

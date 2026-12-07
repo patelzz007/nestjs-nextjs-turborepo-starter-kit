@@ -1,7 +1,11 @@
 import type { EpochMs, RedemptionInvalidReason } from "@workspace/shared";
 
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 import { DomainErrorCodeSchema } from "../../../../platform/domain/errors/error-codes";
+
+// Design (plan item A-10): fixed-message errors are one line, `class X extends domainError(code, message) {}`
+// (Factory Method; the literal code type is kept). Errors that carry values stay hand-written.
 
 /** Every code the pos domain throws; codes and messages clients already saw are kept byte for byte. */
 export const PosDomainErrorCodeSchema = DomainErrorCodeSchema.extract([
@@ -28,21 +32,10 @@ export const PosDomainErrorCodeSchema = DomainErrorCodeSchema.extract([
 export type PosDomainErrorCode = (typeof PosDomainErrorCodeSchema)["options"][number];
 
 /** An unknown code, and another merchant's code, are answered alike (no cross-merchant oracle). */
-export class RedemptionCodeNotFoundError extends DomainError {
-	public readonly code = "REDEMPTION_TOKEN_INVALID";
+export class RedemptionCodeNotFoundError extends domainError("REDEMPTION_TOKEN_INVALID", "This code is not valid for this merchant") {}
 
-	public constructor() {
-		super("This code is not valid for this merchant");
-	}
-}
-
-export class RedemptionInputRequiredError extends DomainError {
-	public readonly code = "REDEMPTION_INPUT_REQUIRED";
-
-	public constructor() {
-		super("At least one reward code is required");
-	}
-}
+/** A checkout that presented no reward code. */
+export class RedemptionInputRequiredError extends domainError("REDEMPTION_INPUT_REQUIRED", "At least one reward code is required") {}
 
 /**
  * A presented claim cannot be redeemed here and now. The application layer answers it with the
@@ -60,6 +53,7 @@ export class RedemptionRefusedError extends DomainError {
 	}
 }
 
+/** The same claim presented twice on one bill. */
 export class DuplicateRewardCodeError extends DomainError {
 	public readonly code = "DUPLICATE_REWARD_CODE";
 
@@ -68,14 +62,10 @@ export class DuplicateRewardCodeError extends DomainError {
 	}
 }
 
-export class MultipleCustomersError extends DomainError {
-	public readonly code = "MULTIPLE_CUSTOMERS";
+/** Claims of two different customers on one bill. */
+export class MultipleCustomersError extends domainError("MULTIPLE_CUSTOMERS", "All rewards on one bill must belong to the same customer") {}
 
-	public constructor() {
-		super("All rewards on one bill must belong to the same customer");
-	}
-}
-
+/** The bill is below a presented reward's minimum spend. */
 export class MinSpendNotMetError extends DomainError {
 	public readonly code = "MIN_SPEND_NOT_MET";
 
@@ -116,84 +106,34 @@ export class SaleIdempotencyKeyTakenError extends Error {
 }
 
 /** Another store's till (for a store-limited member), another tenant's, and a missing one are answered alike. */
-export class TerminalNotFoundError extends DomainError {
-	public readonly code = "TERMINAL_NOT_FOUND";
-
-	public constructor() {
-		super("Terminal not found");
-	}
-}
+export class TerminalNotFoundError extends domainError("TERMINAL_NOT_FOUND", "Terminal not found") {}
 
 /** Another live till of this tenant already uses the terminal id (the database decides, race-free). */
-export class TerminalIdTakenError extends DomainError {
-	public readonly code = "TERMINAL_ID_TAKEN";
-
-	public constructor() {
-		super("Another terminal already uses this terminal id");
-	}
-}
+export class TerminalIdTakenError extends domainError("TERMINAL_ID_TAKEN", "Another terminal already uses this terminal id") {}
 
 /** No free generated terminal id was found within the bounded attempts. */
-export class TerminalIdUnavailableError extends DomainError {
-	public readonly code = "TERMINAL_ID_UNAVAILABLE";
-
-	public constructor() {
-		super("Could not allocate a terminal id, please retry");
-	}
-}
+export class TerminalIdUnavailableError extends domainError("TERMINAL_ID_UNAVAILABLE", "Could not allocate a terminal id, please retry") {}
 
 /** The till's store is closed (or being closed): a till is never registered at a store that no longer trades. */
-export class TerminalStoreNotActiveError extends DomainError {
-	public readonly code = "TERMINAL_STORE_NOT_ACTIVE";
-
-	public constructor() {
-		super("This store is closed; register the terminal at an open store");
-	}
-}
+export class TerminalStoreNotActiveError extends domainError("TERMINAL_STORE_NOT_ACTIVE", "This store is closed; register the terminal at an open store") {}
 
 /** Unknown, expired and already-used pairing codes all look the same to the till (no oracle for which codes exist). */
-export class PairingCodeInvalidError extends DomainError {
-	public readonly code = "PAIRING_CODE_INVALID";
-
-	public constructor() {
-		super("This pairing code is invalid or has expired");
-	}
-}
+export class PairingCodeInvalidError extends domainError("PAIRING_CODE_INVALID", "This pairing code is invalid or has expired") {}
 
 /** Another store's key, a tenant-wide key for a store-limited member, and a missing one are answered alike. */
-export class ApiKeyNotFoundError extends DomainError {
-	public readonly code = "API_KEY_NOT_FOUND";
-
-	public constructor() {
-		super("API key not found");
-	}
-}
+export class ApiKeyNotFoundError extends domainError("API_KEY_NOT_FOUND", "API key not found") {}
 
 /** Only a member with access to every store may mint a key that works at every store. */
-export class ApiKeyLocationRequiredError extends DomainError {
-	public readonly code = "API_KEY_LOCATION_REQUIRED";
+export class ApiKeyLocationRequiredError extends domainError(
+	"API_KEY_LOCATION_REQUIRED",
+	"Choose one of your stores — only members with access to every store can create a tenant-wide key",
+) {}
 
-	public constructor() {
-		super("Choose one of your stores — only members with access to every store can create a tenant-wide key");
-	}
-}
-
-export class MerchantProfileNotFoundError extends DomainError {
-	public readonly code = "MERCHANT_PROFILE_NOT_FOUND";
-
-	public constructor() {
-		super("Merchant profile not found");
-	}
-}
+/** The merchant's profile row is missing. */
+export class MerchantProfileNotFoundError extends domainError("MERCHANT_PROFILE_NOT_FOUND", "Merchant profile not found") {}
 
 /** A suspended / deactivated merchant may pair no till and use no key: one 403 for every path. */
-export class TenantNotActiveError extends DomainError {
-	public readonly code = "TENANT_NOT_ACTIVE";
-
-	public constructor() {
-		super("This merchant is not active");
-	}
-}
+export class TenantNotActiveError extends domainError("TENANT_NOT_ACTIVE", "This merchant is not active") {}
 
 /** Redeeming at this store's tills is switched off (the `till-redemption` store flag, enhancement 5.11). */
 export class TillRedemptionDisabledError extends DomainError {

@@ -16,8 +16,7 @@ import type { MerchantActor } from "../../../../platform/presentation/http/secur
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { GetMerchantActor } from "../../../../platform/presentation/http/security/decorators/get-merchant-actor.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
-import { ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodParams, ZodPaginatedResponse } from "@kit/http";
 import { NOTIFICATION_ADMIN } from "../../application/ports/notifications.tokens";
 import type { NotificationAdminService } from "../../application/services/notification-admin.service";
 

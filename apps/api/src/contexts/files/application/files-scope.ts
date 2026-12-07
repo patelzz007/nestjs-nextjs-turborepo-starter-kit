@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { StoredFileRepository } from "../domain/repositories/stored-file.repository";
 import type { FileReferenceChecks } from "./ports/file-reference.port";
 

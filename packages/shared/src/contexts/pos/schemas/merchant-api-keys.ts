@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, LIST_MAX_LIMIT, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, LIST_MAX_LIMIT, listFilter } from "@kit/core/contracts";
 import { LocationFilterSchema } from "../../tenancy/schemas/location-filter";
 
 // ── Merchant API keys (till / integration credentials, `TenantApiKey`) ──

@@ -3,7 +3,7 @@ import { epochMs, getPermissionDefinitions } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { IdentitySessionsPort } from "../../../../../platform/application/ports/identity-sessions.port";
 import { LoadTestUserConfinedError } from "../../../../../platform/domain/errors/load-test-user-confined.error";
 import { RequestContextService } from "../../../../../platform/infrastructure/context/request-context";

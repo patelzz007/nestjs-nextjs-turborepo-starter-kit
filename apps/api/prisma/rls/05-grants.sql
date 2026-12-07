@@ -9,6 +9,7 @@ REVOKE ALL ON FUNCTION public.app_purge_audit_batch(text, bigint, integer, boole
 REVOKE ALL ON FUNCTION public.app_mask_erased_person(text, text) FROM PUBLIC;
 
 -- ── app_runtime ─────────────────────────────────────────────────────────────
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_runtime;
 GRANT USAGE ON SCHEMA public TO app_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime;

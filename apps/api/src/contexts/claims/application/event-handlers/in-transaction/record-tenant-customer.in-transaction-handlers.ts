@@ -1,5 +1,4 @@
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
+import type { InTransactionEventHandler, DomainEvent } from "@kit/core";
 import { ClaimRedeemed, RewardClaimed } from "../../../domain/events/claim.events";
 import type { ClaimsScope } from "../../claims-scope";
 

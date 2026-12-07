@@ -30,15 +30,29 @@ export interface TreePlacement {
 	readonly issues: readonly DocsSyncIssue[];
 }
 
+/**
+ * A page-level issue about the folder tree.
+ *
+ * **Design:** a small factory, so every tree issue has the same shape.
+ */
 function treeIssue(reason: string, fix: string): DocsSyncIssue {
 	return { blockId: null, blockType: null, reason, fix };
 }
 
+/**
+ * A row's title in quotes, or "Untitled".
+ *
+ * **Design:** pure helper for messages.
+ */
 function named(row: TreeRow): string {
 	return `"${row.title.length === 0 ? "Untitled" : row.title}"`;
 }
 
-/** The problem with one row's own Slug and Parent, before looking any further up. */
+/**
+ * The problem with one row's own Slug and Parent, before looking any further up.
+ *
+ * **Design:** pure; one check per rule, worded for the page or its folder.
+ */
 function ownProblem(row: TreeRow, isStart: boolean): DocsSyncIssue | null {
 	const who = isStart ? "This page's" : `The folder ${named(row)}'s`;
 	if (row.ownSlug === null) {
@@ -57,7 +71,13 @@ function ownProblem(row: TreeRow, isStart: boolean): DocsSyncIssue | null {
 	return null;
 }
 
-/** Where a page sits: its full slug from the folders above it, or why it has none. */
+/**
+ * Where a page sits: its full slug from the folders above it, or why it has none (a missing folder, a loop, too deep).
+ *
+ * **How to use:** `placementOf(row, rowsById)`.
+ * **Where to use:** `placedDocs`; tests.
+ * **Design:** pure, depth-capped walk up the tree with cycle detection.
+ */
 export function placementOf(page: TreeRow, rows: ReadonlyMap<string, TreeRow>): TreePlacement {
 	const segments: string[] = [];
 	const visited = new Set<string>();

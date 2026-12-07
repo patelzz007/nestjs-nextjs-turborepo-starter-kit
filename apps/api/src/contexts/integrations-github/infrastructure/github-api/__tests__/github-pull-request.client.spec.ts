@@ -14,7 +14,7 @@ import {
 } from "../../../application/errors/github.errors";
 import { GithubHttpTransport, type GithubCredential, type GithubFetch } from "../github-http.transport";
 import { GITHUB_TOKEN_EXPIRATION_HEADER, GithubPullRequestClient, parseTokenExpiration } from "../github-pull-request.client";
-import { GITHUB_PULL_REQUEST_SEARCH_QUERY } from "../github-pull-requests.queries";
+import { GITHUB_PULL_REQUEST_SEARCH_QUERY } from "../github-pull-request.queries";
 import { detailWire, HEAD_SHA, mergeStateWire, PULL_REQUEST, summaryWire } from "./github-pull-request-wire.builders";
 
 const LINKED: GithubCredential = { source: "linked", token: "github_pat_linked" };

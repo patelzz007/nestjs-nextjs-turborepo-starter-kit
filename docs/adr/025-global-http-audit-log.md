@@ -108,11 +108,11 @@ still recorded. A handler that releases data in bulk (an export, the audit viewe
 the interceptor does not add the full response as a second one.
 - **Device, network and location (added 2026-10-06), no third-party code.**
 
-  - Device: the User-Agent is parsed by `common/http/user-agent.ts` (an ordered rule set: browsers,\
+  - Device: the User-Agent is parsed by `@kit/http/request-info`'s `parseUserAgent` (an ordered rule set: browsers,\
   the Expo apps' CFNetwork / okhttp, HTTP tools and SDKs, crawlers) into browser + version,\
   OS + version, device type (`DESKTOP`/`MOBILE`/`TABLET`/`BOT`/`UNKNOWN`) and model. It\
   describes what the client *claimed*; the raw User-Agent is stored next to it.
-  - Network: `common/http/ip-classification.ts` classifies the address against the IANA\
+  - Network: `@kit/http/request-info`'s `classifyIpAddress` classifies the address against the IANA\
   special-purpose ranges with Node's `net.BlockList` → IP version and `ip_scope` (`PUBLIC`,\
   `PRIVATE`, `LOOPBACK`, `LINK_LOCAL`, `SHARED` (carrier NAT), `DOCUMENTATION`, `MULTICAST`,\
   `RESERVED`).
@@ -162,7 +162,7 @@ path ([ADR 064](064-plain-text-transaction-log.md)). The table stays the record 
 ## References
 
 - `apps/api/src/common/audit/` — entry builder, repository, trail service, interceptor
-- `apps/api/src/common/http/` — `user-agent.ts`, `ip-classification.ts`, `edge-location.ts`, `probe-routes.ts`
+- `packages/http/src/request-info/` (`@kit/http/request-info`) — `user-agent.ts`, `ip-classification.ts`, `edge-location.ts`; the API keeps `platform/infrastructure/http/probe-routes.ts`
 - `apps/api/src/modules/audit-logs/` — the read side (viewer API); `packages/shared/src/schemas/domain/platform/http-audit-log.ts` — its contract
 - `apps/admin/app/(panel)/audit-logs/` — the admin viewer
 - `apps/api/src/common/errors/global-exception.filter.ts`

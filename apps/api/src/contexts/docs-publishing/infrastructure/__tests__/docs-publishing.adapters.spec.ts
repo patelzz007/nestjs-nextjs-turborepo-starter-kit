@@ -7,7 +7,7 @@ import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
-import { RedisNamespace } from "../../../../platform/infrastructure/redis/redis-namespace";
+import { RedisNamespace } from "@kit/core";
 import { createDocsSyncDispatcher, createWebhookHandshakeStore } from "../docs-publishing.providers";
 import { DocsSyncDispatchError, GithubWorkflowDispatcher } from "../github-workflow.dispatcher";
 import { buildDocsSyncRunListWhere, PrismaDocsSyncRunRepository, toDocsSyncRunDetail, toDocsSyncRunSummary } from "../prisma-docs-sync-run.repository";

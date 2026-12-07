@@ -11,18 +11,20 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { PrismaBaseRepository } from "../../../../platform/infrastructure/persistence/prisma-base.repository";
-import { type RepositoryDb } from "../../../../platform/infrastructure/persistence/types";
-import { defineKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
+import { PrismaBaseRepository, type RepositoryDb } from "../../../../platform/infrastructure/persistence/prisma-repository";
 import {
+	defineKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type ListOrder,
+	type SortColumns,
 	fieldWhere,
 	toPrismaComparableFilter,
 	toPrismaEqualityFilter,
 	toPrismaNullableBooleanFilter,
 	toPrismaNullableComparableFilter,
 	toPrismaNullableStringFilter,
-} from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
+} from "@kit/database";
 type ProductRow = Prisma.ProductGetPayload<Prisma.ProductDefaultArgs>;
 
 function toDomain(row: ProductRow): ProductEntity {

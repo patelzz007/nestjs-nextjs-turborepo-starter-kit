@@ -16,7 +16,7 @@
 
 import type { ZodType } from "zod";
 
-import { createApiPaginatedEnvelopeSchema, createApiSuccessEnvelopeSchema, type Envelope } from "../schemas/api/api-response";
+import { createApiPaginatedEnvelopeSchema, createApiSuccessEnvelopeSchema, type Envelope } from "@kit/core/contracts";
 import type { DataValue } from "../schemas/api/common";
 
 /** Which success envelope an endpoint answers with. */

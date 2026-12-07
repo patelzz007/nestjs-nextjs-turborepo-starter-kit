@@ -13,11 +13,11 @@ import { API_VERSIONS, ApiErrorCodes, apiDocsPath, type ApiVersion } from "@work
 
 import { readBearerToken } from "./security/guards/auth.guard";
 import type { AccessTokenStatePort, AccessTokenVerifierPort } from "../../application/ports/access-token.port";
-import { correlationIdFor } from "../../infrastructure/context/correlation-id";
-import { AuthenticationError, AuthorizationError, type AppError } from "../../application/errors/app-error";
+import { correlationIdFor } from "@kit/core/node";
+import { AuthenticationError, AuthorizationError, type AppError } from "@kit/core";
 import { GlobalExceptionFilter } from "./errors/global-exception.filter";
 import { mapException } from "../../infrastructure/errors/exception-mapper";
-import { decodedRequestPath, routeTemplateOf, type RoutedRequest } from "./routed-path";
+import { decodedRequestPath, routeTemplateOf, type RoutedRequest } from "@kit/http";
 
 /** The admin panel's session cookie (the docs' audience is platform operators). */
 const ADMIN_ACCESS_TOKEN_COOKIE = "adminAccessToken";

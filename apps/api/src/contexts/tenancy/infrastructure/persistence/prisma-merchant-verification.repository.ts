@@ -1,4 +1,4 @@
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { MerchantVerification } from "../../domain/aggregates/merchant-verification.aggregate";
 import type { MerchantVerificationRepository } from "../../domain/repositories/merchant-verification.repository";
 import type { TenantsDb } from "./tenant-db";

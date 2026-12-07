@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { DDD_CONTEXTS, apiArchitectureBoundaryConfigs } from "../import-boundaries.js";
-import { isolatedConfig, ruleMessagesFor } from "../testing.js";
+import { isolatedConfig, ruleMessagesFor } from "@kit/config/oxlint/testing";
 
 const API_CONTEXTS_DIRECTORY = fileURLToPath(new URL("../../../apps/api/src/contexts/", import.meta.url));
 

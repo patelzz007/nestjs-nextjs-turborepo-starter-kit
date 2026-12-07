@@ -143,7 +143,7 @@ It refreshes itself every 15 seconds.
 | --- | --- |
 | Limiter, scripts, penalties, exemptions | `apps/api/src/platform/infrastructure/rate-limiting/` |
 | Policies and guards | `apps/api/src/platform/presentation/http/security/throttling/` |
-| Cache module | `apps/api/src/platform/infrastructure/cache/` (`tiered-app-cache.ts`, `cache-keys.ts`, `cache-cipher.ts`, `cache-invalidation-bus.ts`) |
+| Cache module | `packages/cache/` (`@kit/cache`: `tiered-app-cache.ts`, `cache-keys.ts`, `cache-cipher.ts`, `redis/cache-invalidation-bus.ts`); the API's wiring is `apps/api/src/platform/infrastructure/cache/app-cache.module.ts` |
 | Shared contracts | `packages/shared/src/contexts/operations/schemas/traffic-and-cache.ts` |
 | Admin screens | `apps/admin` — `/operations/rate-limits`, `/operations/cache` |
 | Settings | [API environment](../configuration/api.md) (`RATE_LIMIT_*`, `THROTTLE_*`, `CACHE_*`) |

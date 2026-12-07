@@ -2,10 +2,9 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { EpochMs, LoginRestrictedEnrollmentResponse, LoginServiceResponse, LoginTwoFactorPendingResponse, LoginVerificationPendingResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { USER_GRANTS_READ, type UserGrantsReadPort } from "../../../../../platform/application/ports/authorization.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
-import { TwoFactorLoginChallenge } from "../../../domain/aggregates/two-factor-login-challenge.aggregate";
 import type { PasswordSignInDecision, UserAccount } from "../../../domain/aggregates/user-account.aggregate";
 import { InvalidCredentialsError } from "../../../domain/errors/identity.errors";
 import { EmailAddress } from "../../../domain/value-objects/email-address.value-object";
@@ -13,21 +12,17 @@ import type { FailedSignInOutcome } from "../../../domain/value-objects/lockout-
 import type { IdentityScope } from "../../identity-scope";
 import type { AuthFlowSubjectPort } from "../../ports/auth-flow.port";
 import type { CredentialCryptoPort } from "../../ports/credential-crypto.port";
-import type { IdGeneratorPort } from "../../ports/id-generator.port";
-import type { IdentityTokensPort } from "../../ports/identity-tokens.port";
 import {
 	AUTH_FLOW_SUBJECT,
 	CREDENTIAL_CRYPTO,
-	ID_GENERATOR,
-	IDENTITY_TOKENS,
 	IDENTITY_UNIT_OF_WORK,
 	ACCOUNT_LOOKUP_OPERATION,
-	LOGIN_CHALLENGE_OPERATION,
 	LOGIN_FAILURE_OPERATION,
 	LOGIN_LOCKOUT_RESET_OPERATION,
 } from "../../ports/identity.tokens";
 import { assertAdminPanelSignIn } from "../../services/admin-panel-sign-in";
 import { LoginVerificationGate } from "../../services/login-verification.gate";
+import { SecondFactorChallenge } from "../../services/second-factor-challenge";
 import { LogInCommand } from "./log-in.command";
 
 /** Hashed for every login so an unknown email costs the same time as a wrong password (no account enumeration by timing). */
@@ -40,12 +35,11 @@ export class LogInHandler implements ICommandHandler<LogInCommand, LoginResult> 
 	public constructor(
 		@Inject(IDENTITY_UNIT_OF_WORK) private readonly uow: UnitOfWork<IdentityScope>,
 		@Inject(CREDENTIAL_CRYPTO) private readonly crypto: CredentialCryptoPort,
-		@Inject(IDENTITY_TOKENS) private readonly tokens: IdentityTokensPort,
 		@Inject(USER_GRANTS_READ) private readonly grants: UserGrantsReadPort,
-		@Inject(ID_GENERATOR) private readonly ids: IdGeneratorPort,
 		@Inject(AUTH_FLOW_SUBJECT) private readonly flowSubject: AuthFlowSubjectPort,
 		@Inject(CLOCK) private readonly clock: Clock,
 		private readonly verification: LoginVerificationGate,
+		private readonly secondFactor: SecondFactorChallenge,
 	) {}
 
 	public async execute(command: LogInCommand): Promise<LoginResult> {
@@ -88,32 +82,7 @@ export class LogInHandler implements ICommandHandler<LogInCommand, LoginResult> 
 			});
 		}
 
-		const challenge: TwoFactorLoginChallenge = TwoFactorLoginChallenge.open(
-			{
-				id: this.ids.next(),
-				userId: account.id,
-				purpose: "LOGIN",
-				clientType: input.clientType ?? null,
-				deviceInfo: input.device.userAgent,
-				ipAddress: input.device.ipAddress,
-			},
-			now,
-		);
-		// The second step may use a passkey instead of a code when the account has one (ADR 080).
-		const passkeyCount: number = await this.uow.runSystemOperation(LOGIN_CHALLENGE_OPERATION, actor, async (scope: IdentityScope): Promise<number> => {
-			await scope.challenges.add(challenge);
-			return scope.passkeys.countLive(account.id);
-		});
-		const state = challenge.snapshot;
-		const tempToken: string = await this.tokens.signChallengeRef({
-			sub: state.userId,
-			challengeId: state.id,
-			purpose: state.purpose,
-			clientType: state.clientType,
-			deviceInfo: state.deviceInfo,
-			ipAddress: state.ipAddress,
-		});
-		return { requiresTwoFactor: true, tempToken, message: "Two-factor authentication required", passkeyAvailable: passkeyCount > 0 };
+		return this.secondFactor.open(actor, account, { clientType: input.clientType ?? null, device: input.device, firstFactor: "PASSWORD" }, now);
 	}
 
 	/** D19: one atomic statement counts the failure and takes the lock; the attempt that locked it sends the notice. */

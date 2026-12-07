@@ -16,7 +16,7 @@ function AutomationIllustration(): React.JSX.Element | null {
 		<Svg accessibilityElementsHidden importantForAccessibility="no-hide-descendants" width="200" height="120" viewBox="0 0 200 120" fill="none">
 			<Path d="M30 60 L68 60" stroke={colors.mutedForeground} strokeOpacity={0.3} strokeWidth="2" strokeLinecap="round" />
 			<Polygon points="66,56 74,60 66,64" fill={colors.mutedForeground} fillOpacity={0.3} />
-			<Rect x="76" y="42" width="56" height="36" rx="18" fill={colors.primary} fillOpacity={0.05} stroke={colors.primary} strokeOpacity={0.6} strokeWidth="2" />
+			<Rect transform="translate(76 42)" width="56" height="36" rx="18" fill={colors.primary} fillOpacity={0.05} stroke={colors.primary} strokeOpacity={0.6} strokeWidth="2" />
 			<Circle cx="94" cy="60" r="12" fill={colors.primary} fillOpacity={0.4} />
 			<Circle cx="94" cy="60" r="6" fill={colors.primary} />
 			<Path d="M134 60 Q150 60 158 48" stroke={colors.mutedForeground} strokeOpacity={0.3} strokeWidth="2" fill="none" strokeLinecap="round" />

@@ -131,13 +131,6 @@ export const WebhookEventDraftSchema = z.discriminatedUnion("type", [
 ]);
 export type WebhookEventDraft = z.output<typeof WebhookEventDraftSchema>;
 
-// ── Signature headers (documented for receivers) ─────────────────────────────
+// ── Signature headers (documented for receivers; `@kit/webhook`'s) ─────────────
 
-/** `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` (a second `v1=` during a secret rotation's grace). */
-export const WEBHOOK_SIGNATURE_HEADER = "Webhook-Signature";
-/** The delivery id: the same on every retry of one delivery, so a receiver can drop a repeat. */
-export const WEBHOOK_ID_HEADER = "Webhook-Id";
-/** The signing time in unix seconds (the same value as the signature's `t=`). */
-export const WEBHOOK_TIMESTAMP_HEADER = "Webhook-Timestamp";
-/** How far a receiver should accept a signature's time from its own clock (the recommendation in ADR 082). */
-export const WEBHOOK_SIGNATURE_TOLERANCE_SECONDS = 300;
+export { WEBHOOK_ID_HEADER, WEBHOOK_SIGNATURE_HEADER, WEBHOOK_SIGNATURE_TOLERANCE_SECONDS, WEBHOOK_TIMESTAMP_HEADER } from "@kit/webhook/contracts";

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Pool } from "pg";
@@ -119,9 +120,9 @@ describe("Analytics dashboards (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		await markSeedUserEmailVerified(pool, "bob.smith@example.com");
-		const [aliceRow] = (await pool.query<{ id: string }>('SELECT id FROM public."User" WHERE email = $1', ["alice.johnson@example.com"])).rows;
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.bob.email);
+		const [aliceRow] = (await pool.query<{ id: string }>('SELECT id FROM public."User" WHERE email = $1', [DEMO_CUSTOMERS.alice.email])).rows;
 		for (const bill of FIXTURE_BILLS) {
 			const saleId = randomUUID();
 			saleIds.push(saleId);
@@ -163,8 +164,8 @@ describe("Analytics dashboards (e2e)", () => {
 				[referralId, aliceRow?.id, rewardRow?.id, `e2e-${referralId.slice(0, 32)}`, referral.status, referral.creditedAt, referral.createdAt],
 			);
 		}
-		owner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
-		cashier = await login(app, "jonker.cashier@melaka-rewards.demo", "JonkerCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.mlkCashier.email, MERCHANT_ACCOUNTS.mlkCashier.password, "merchant");
 		// A Cashier reads analytics only through a grant (ADR 067, edge cases 4–5): the owner gives this
 		// store-limited cashier `analytics.read`, so what follows is the store scoping of analytics itself.
 		analyticsGrantId = await grantTenantPermission(app, owner, {
@@ -172,8 +173,8 @@ describe("Analytics dashboards (e2e)", () => {
 			membershipId: TENANT_SEED_IDS.mlkCashierMembership,
 			permission: { action: "READ", resource: "ANALYTICS" },
 		});
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {
@@ -351,7 +352,7 @@ describe("Analytics dashboards (e2e)", () => {
 		});
 
 		it("never counts another customer's claims or referrals", async () => {
-			const bob = await login(app, "bob.smith@example.com", "Bob@123");
+			const bob = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 			const dashboard = parseSuccessEnvelope(
 				await webGet(bob, `/claims/analytics/dashboard?from=${String(Date.UTC(2020, 2, 1))}&to=${String(Date.UTC(2020, 2, 4))}`),
 				CustomerAnalyticsDashboardSchema,

@@ -1,8 +1,6 @@
-import { sql } from "../sql";
+import { sql, permitted, bothWays, systemBypass, type PolicyClauses } from "@kit/rls";
 import type { TableOfSpecificRule, TableSpecificRule } from "../table-policies";
 import type { TableName } from "../table-types";
-import { permitted } from "./permission-check";
-import { bothWays, systemBypass, type PolicyClauses } from "./policy-clauses";
 
 /**
  * Conditions only one table needs. Each belongs to its table (the generator refuses it anywhere else), and

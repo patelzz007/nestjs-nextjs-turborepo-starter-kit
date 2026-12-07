@@ -2,7 +2,7 @@ import { DAY_MS, epochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { captureFastifyRequest } from "../../../../../e2e/support/fastify-request";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { ExportPlatformReportHandler } from "../queries/export-platform-report/export-platform-report.handler";
 import { ExportPlatformReportQuery } from "../queries/export-platform-report/export-platform-report.query";
 import { anonymousActor, apiKeyActor, userActor } from "./fakes/analytics-actors";

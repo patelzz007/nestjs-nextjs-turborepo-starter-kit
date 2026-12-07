@@ -344,14 +344,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "InputVariant",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "The input's look (the kit's `Input` variants), passed through to the control.",
 				required: false,
 			},
 			{
 				name: "size",
 				type: "InputSize",
-				defaultValue: null,
+				defaultValue: '"md"',
 				description: "",
 				required: false,
 			},

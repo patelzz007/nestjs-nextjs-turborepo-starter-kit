@@ -1,9 +1,9 @@
+import type { RefreshResult } from "@kit/api-client";
 import { DataValueSchema, singleResponse, type DataValue } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { ApiError, isNotFoundError, readErrorPayload } from "../errors";
-import type { RefreshResult } from "../refresh";
 import { createApiRequestContext, fetchQuery } from "../request";
 import { defineQuery } from "../router";
 import { jsonResponse, type FetchImpl } from "../testing";

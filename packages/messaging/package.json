@@ -1,17 +1,22 @@
 {
-	"name": "@workspace/messaging",
-	"version": "0.0.1",
+	"name": "@kit/messaging",
+	"version": "0.0.0",
+	"description": "Redis, BullMQ, Kafka and RabbitMQ wiring for Node and NestJS: connection supervision, health, Kafka client configuration, security and topic provisioning, and an outbox message envelope. No domain logic.",
 	"type": "module",
 	"private": true,
+	"license": "MIT",
 	"scripts": {
 		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
-		"dev": "node ../tooling/src/watch-runner/cli.ts \"tsrs -p tsconfig.build.json --watch --preserveWatchOutput\" \"tsc-alias -p tsconfig.build.json --resolve-full-paths --watch\"",
 		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
 		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
 		"typecheck": "tsrs --noEmit",
-		"test": "vitest run --coverage",
-		"clean": "rm -rf dist"
+		"test": "vitest run --coverage"
 	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"exports": {
@@ -31,14 +36,6 @@
 			"types": "./dist/nest/index.d.ts",
 			"default": "./dist/nest/index.js"
 		},
-		"./inbox": {
-			"development": {
-				"types": "./src/inbox/index.ts",
-				"default": "./src/inbox/index.ts"
-			},
-			"types": "./dist/inbox/index.d.ts",
-			"default": "./dist/inbox/index.js"
-		},
 		"./kafka": {
 			"development": {
 				"types": "./src/kafka/index.ts",
@@ -49,26 +46,41 @@
 		}
 	},
 	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@platformatic/kafka": "2.20.0",
+		"bullmq": "^6.7.10",
+		"ioredis": "^6.1.1"
+	},
+	"peerDependencies": {
 		"@nestjs/bullmq": "^12.0.2",
 		"@nestjs/common": "^12.6.3",
 		"@nestjs/core": "^12.6.3",
-		"@platformatic/kafka": "2.20.0",
-		"@workspace/shared": "workspace:*",
-		"bullmq": "^6.7.10",
-		"ioredis": "^6.1.0",
-		"pg": "^8.23.1",
-		"zod": "4.6.7"
+		"zod": "^4.6.7"
+	},
+	"peerDependenciesMeta": {
+		"@nestjs/bullmq": {
+			"optional": true
+		},
+		"@nestjs/common": {
+			"optional": true
+		},
+		"@nestjs/core": {
+			"optional": true
+		}
 	},
 	"devDependencies": {
-		"@types/pg": "8.23.1",
-		"@workspace/oxlint-config": "workspace:*",
-		"@workspace/typescript-config": "workspace:*",
+		"@kit/config": "workspace:*",
+		"@nestjs/bullmq": "^12.0.2",
+		"@nestjs/common": "^12.6.3",
+		"@nestjs/core": "^12.6.3",
+		"@types/node": "^26.6.11",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"tsc-alias": "^1.9.12",
-		"tsrs": "7.1.0-beta.tsrs7",
+		"tsrs": "7.1.0-beta.tsrs8",
 		"typescript": "7.0.2",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
 	}
 }

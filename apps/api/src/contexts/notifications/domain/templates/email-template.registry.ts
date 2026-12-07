@@ -6,6 +6,7 @@ import {
 	EmailPreviewSchema,
 	EmailTemplateMetaSchema,
 	LoginVerificationEmailPropsSchema,
+	MagicLinkEmailPropsSchema,
 	MerchantInviteEmailPropsSchema,
 	PasswordChangedEmailPropsSchema,
 	PasswordResetEmailPropsSchema,
@@ -32,6 +33,7 @@ import { AccountLockedEmailTemplate } from "./account-locked-email.template";
 import { AdminAlertEmailTemplate } from "./admin-alert-email.template";
 import { ApiKeyCreatedEmailTemplate } from "./api-key-created-email.template";
 import { LoginVerificationEmailTemplate } from "./login-verification-email.template";
+import { MagicLinkEmailTemplate } from "./magic-link-email.template";
 import { MerchantInviteEmailTemplate } from "./merchant-invite-email.template";
 import { TeamMemberInviteEmailTemplate } from "./team-member-invite-email.template";
 import { PasswordChangedEmailTemplate } from "./password-changed-email.template";
@@ -123,6 +125,13 @@ export const EMAIL_TEMPLATE_REGISTRY: Readonly<Record<EmailTemplateKey, EmailTem
 		"Sent when a user requests a password reset.",
 		PasswordResetEmailTemplate,
 		PasswordResetEmailPropsSchema,
+	),
+	"magic-link": registerTemplate(
+		"magic-link",
+		"Magic Link Sign-in",
+		"Sent when a user asks to sign in without a password: a single-use link and a code for another device.",
+		MagicLinkEmailTemplate,
+		MagicLinkEmailPropsSchema,
 	),
 	"password-changed": registerTemplate(
 		"password-changed",

@@ -1,11 +1,19 @@
 import type { PermissionAuditLog, Prisma } from "@prisma/client";
 import { auditLogListQuery, type AuditLogListSortField, type AuditLogQueryInput } from "@workspace/shared";
 
-import { fetchListPage } from "../../../../platform/infrastructure/persistence/list-page";
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaComparableFilter, toPrismaEqualityFilter, toPrismaStringFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
-import type { RepositoryListResult } from "../../../../platform/infrastructure/persistence/types";
+import {
+	fetchListPage,
+	timestampIdKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type ListOrder,
+	type SortColumns,
+	fieldWhere,
+	toPrismaComparableFilter,
+	toPrismaEqualityFilter,
+	toPrismaStringFilter,
+	type RepositoryListResult,
+} from "@kit/database";
 
 // ── List query → Prisma (explicit field → column mapping; see docs/technical/api/list-queries.md) ──
 

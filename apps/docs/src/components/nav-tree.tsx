@@ -18,6 +18,10 @@ export interface NavTreeProps {
  * The current guide is a solid pill; hover is a soft wash, so the two never look alike. Long titles wrap
  * rather than being cut off, so every guide's full name is readable in the narrow sidebar. Every page
  * carries the tree, so its styles live in one class (`.docs-nav-link`, src/styles/app.css), not on each link.
+ *
+ * **How to use:** `<NavTree sections={sidebar} activeId={guideId} onNavigate={closeDrawer} />`.
+ * **Where to use:** the article layout's sidebar and the phone drawer.
+ * **Design:** controlled (the active id comes from the caller); selected ≠ hover by design.
  */
 export function NavTree({ sections, activeId, onNavigate }: NavTreeProps): ReactElement {
 	return (

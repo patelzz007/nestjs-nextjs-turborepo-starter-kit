@@ -84,3 +84,21 @@ The owner chose the first gateways: **Billplz** and **CHIP** (Malaysia).
 **Idempotency.** `POST` is `@Idempotent({ required: true })`, the platform's rule (8–128 characters; a concurrent duplicate waits for the first and replays it), and the key is also stored on the payment (unique per tenant) as the final guard. Retrying with the same key and the same request returns the same payment. The same key with a different request is refused (409 `IDEMPOTENCY_KEY_REUSED`). The checkout is opened at the gateway *outside* the database transaction; if the gateway refuses, the payment is closed as CANCELLED, so no half-made payment stays open.
 
 **Safety rules.** A payer is only ever sent back to one of the platform's own apps (`returnUrl` origin checked). A callback whose amount differs from the payment is recorded as IGNORED and never marks it paid. A verified callback for an unknown payment is acknowledged (200) so the gateway stops retrying, and logged.
+
+## Amendment (2026-12-03): the adapters move to `@kit/payment-gateway`, and HitPay is the third gateway
+
+The owner's rule (packages plan §4b, ADR 099): the payments **base** stays in the app (the `PaymentIntent` aggregate,
+its tables, routes, inbox, refund policy, reconciliation and every page), and everything specific to one gateway is in
+the public, framework-free package `@kit/payment-gateway`.
+
+| Piece | Where now |
+| --- | --- |
+| Port | `PaymentGatewayPort` in `@kit/payment-gateway`, split by capability since 2026-12-04 (`CheckoutPort`, `PaymentStatusPort`, `RefundPort`, `PaymentCallbackPort`), with its own status, currency and gateway-name schemas (`./contracts`). Each adapter also exposes `verifyCallback` and `callbackEnvelope` (the delivery id, from signed fields) |
+| Adapters | One kit per gateway since 2026-12-04 (task 8-5), each in Effect with a Promise façade and the provider's full API: `@kit/billplz`, `@kit/chip` (Collect and Send), `@kit/hitpay`. The fake and the shared adapter contract (`verifyGatewayContract`) are in `@kit/payment-gateway/testing` |
+| App wiring | `ConfiguredPaymentProviders` builds the configured adapters from plain settings, and `DomainErrorPaymentGateway` turns the package's `PaymentGatewayError` into the platform's `PaymentProviderError` (400). `paymentStatusOf` maps the package's statuses with one exhaustive switch, and `payment-callback-profiles.ts` turns each adapter's envelope into the inbound receiver's profile (ADR 081). |
+| HitPay | `HITPAY_API_KEY`, `HITPAY_SALT`, `HITPAY_SANDBOX` (all-or-none; sandbox refused on deployed production). `POST /payments/callbacks/hitpay`. Refundable through the API. Enum value `HITPAY` in `PaymentProvider` and `ReceivedWebhookProvider` (migration `20261203120000_hitpay_provider`). |
+
+**HitPay callbacks are registered in its dashboard**, not sent per payment: Developers → Webhook Endpoints →
+`https://<api>/api/v1/payments/callbacks/hitpay`, events `payment_request.completed` and `payment_request.failed`.
+`HITPAY_SALT` is **that endpoint's** salt, not the API key's salt on the Developers page. HitPay accepts only public
+HTTPS URLs, so local testing needs a tunnel. Setup: [the HitPay runbook](../technical/operations/hitpay-setup.md).

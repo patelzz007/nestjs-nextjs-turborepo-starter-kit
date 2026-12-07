@@ -21,6 +21,7 @@
 		"test": "turbo run test --concurrency=1",
 		"test:e2e": "pnpm --filter @workspace/api test:e2e && pnpm --filter @workspace/analytics-consumer test:e2e",
 		"ci:local": "node packages/tooling/src/ci-local/cli.ts",
+		"changeset": "changeset",
 		"scaffold:context": "node packages/tooling/src/starter/scaffold-context/cli.ts",
 		"certify:check": "node packages/tooling/src/starter/certification-check/cli.ts",
 		"tools": "node packages/tooling/src/tools/cli.ts",
@@ -48,19 +49,20 @@
 		"mail:latest": "pnpm --silent --filter @workspace/api mail:latest"
 	},
 	"devDependencies": {
-		"@next/bundle-analyzer": "^16.4.6",
-		"@playwright/test": "1.65.1",
+		"@changesets/cli": "^3.1.0",
+		"@kit/config": "workspace:*",
+		"@next/bundle-analyzer": "^16.5.0",
+		"@playwright/test": "1.65.2",
 		"@types/node": "^26.6.11",
 		"@vitest/coverage-v8": "^5.1.2",
-		"@workspace/typescript-config": "workspace:*",
-		"concurrently": "^10.0.7",
+		"concurrently": "^10.1.0",
 		"husky": "^9.1.7",
 		"lint-staged": "^17.6.3",
 		"syncpack": "^15.3.5",
 		"turbo": "^2.11.13",
 		"typescript": "7.0.2"
 	},
-	"packageManager": "pnpm@12.25.1",
+	"packageManager": "pnpm@12.26.0",
 	"engines": {
 		"node": ">=26.13.1"
 	},

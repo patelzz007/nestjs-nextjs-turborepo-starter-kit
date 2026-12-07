@@ -5,7 +5,7 @@
 	"type": "module",
 	"description": "The server agent (ADR 068): reports one machine's health to the operations console every 10 seconds.",
 	"scripts": {
-		"dev": "cross-env OPS_AGENT_DEV=true tsx watch src/main.ts",
+		"dev": "cross-env OPS_AGENT_DEV=true tsx watch --conditions=development src/main.ts",
 		"start": "tsx src/main.ts",
 		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
 		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
@@ -18,14 +18,14 @@
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
+		"@kit/config": "workspace:*",
 		"@types/node": "^26.6.11",
 		"@workspace/oxlint-config": "workspace:^",
-		"@workspace/typescript-config": "workspace:*",
 		"cross-env": "^10.1.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
-		"tsrs": "7.1.0-beta.tsrs7",
+		"tsrs": "7.1.0-beta.tsrs8",
 		"tsx": "^4.23.15",
 		"typescript": "7.0.2",
 		"vitest": "^5.1.2"

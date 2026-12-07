@@ -3,7 +3,7 @@ import { epochMs } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { DeviceSession } from "../../../domain/aggregates/device-session.aggregate";
 import { TwoFactorEnrollment, type TwoFactorEnrollmentState } from "../../../domain/aggregates/two-factor-enrollment.aggregate";
 import { TwoFactorLoginChallenge } from "../../../domain/aggregates/two-factor-login-challenge.aggregate";

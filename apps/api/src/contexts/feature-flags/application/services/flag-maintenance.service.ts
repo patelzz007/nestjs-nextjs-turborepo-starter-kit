@@ -1,4 +1,4 @@
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { FlagCatalogSource } from "../ports/flag-catalog.port";
 import type { FlagMaintenanceStore } from "../ports/flag-maintenance.store";
 

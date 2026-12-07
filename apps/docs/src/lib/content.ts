@@ -89,7 +89,13 @@ export interface PostPage extends ArticleFields {
 export type GuideMeta = Omit<GuidePage, "html">;
 export type PostMeta = Omit<PostPage, "html">;
 
-/** Splits a rendered page into its body and the rest. */
+/**
+ * Splits a rendered page into its body and the rest.
+ *
+ * **How to use:** `const { html, meta } = splitBody(page)`.
+ * **Where to use:** server functions, before returning loader data.
+ * **Design:** generic over the page kind (keeps the caller's type); see `article-body.ts`.
+ */
 export function splitBody<TPage extends GuidePage | PostPage>(page: TPage): { readonly html: string; readonly meta: Omit<TPage, "html"> } {
 	const { html, ...meta } = page;
 	return { html, meta };
@@ -136,13 +142,23 @@ export interface ContentStore {
  * text before the first section heading belongs to no section. Returns `null` when the body's headings do
  * not line up with the rendered ones (for example a heading written as HTML), so no section shows a wrong
  * figure.
+ *
+ * **How to use:** `sectionWords(markdownBody, renderedSectionCount)`.
+ * **Where to use:** {@link buildTimeline}; tests.
+ * **Design:** pure; refuses to guess when the counts disagree.
  */
 export function sectionWords(body: string, sectionCount: number): readonly number[] | null {
 	const [, ...sections] = body.replace(FENCE_PATTERN, " ").split(SECTION_HEADING_PATTERN);
 	return sections.length === sectionCount ? sections.map(countWords) : null;
 }
 
-/** The "On this page" timeline: h2/h3 entries with the words in each section (0 when they cannot be counted). */
+/**
+ * The "On this page" timeline: h2/h3 entries with the words in each section (0 when they cannot be counted).
+ *
+ * **How to use:** `buildTimeline(rendered.headings, entry.body)`.
+ * **Where to use:** guide and post pages.
+ * **Design:** pure.
+ */
 export function buildTimeline(headings: readonly RenderedHeading[], body: string): readonly TimelineItem[] {
 	const toc = buildToc(headings);
 	const sectionHeadings = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
@@ -153,6 +169,11 @@ export function buildTimeline(headings: readonly RenderedHeading[], body: string
 	});
 }
 
+/**
+ * Every file of a folder parsed (front matter + body) with its id, sorted by id.
+ *
+ * **Design:** generic over the front matter type; the parser is injected (one function for guides and posts).
+ */
 function parseFiles<TData>(
 	folder: string,
 	files: ContentFiles,
@@ -163,11 +184,20 @@ function parseFiles<TData>(
 		.sort((left, right) => left.id.localeCompare(right.id));
 }
 
-/** The category and three dates every page carries in its front matter. */
+/**
+ * The category and three dates every page carries in its front matter.
+ *
+ * **Design:** shared by guides and posts (DRY).
+ */
 function datedFields(data: GuideFrontmatter | PostFrontmatter): Pick<ArticleFields, "category" | "date" | "lastUpdated" | "editedAt"> {
 	return { category: data.category, date: data.date, lastUpdated: data.lastUpdated, editedAt: data.editedAt };
 }
 
+/**
+ * A sidebar item as a pager link, or `null`.
+ *
+ * **Design:** pure mapping.
+ */
 function navLink(item: NavItem | null): PageLink | null {
 	return item === null ? null : { title: item.title, href: item.href };
 }
@@ -176,6 +206,10 @@ function navLink(item: NavItem | null): PageLink | null {
  * Resolves after the event loop has had a turn (timers, I/O, new connections). Rendering markdown only ever
  * waits on microtasks, which never let the loop move on, so without this a batch of renders holds the
  * server until the last one finishes.
+ *
+ * **How to use:** `await yieldToEventLoop()` between long synchronous steps.
+ * **Where to use:** the render queue in {@link createContentStore}.
+ * **Design:** a macrotask boundary (`setTimeout`), not a microtask.
  */
 export function yieldToEventLoop(): Promise<void> {
 	return new Promise((resolve) => {
@@ -183,6 +217,15 @@ export function yieldToEventLoop(): Promise<void> {
 	});
 }
 
+/**
+ * The site's content: guides and posts parsed once, each rendered at most once (one at a time), and every view the
+ * routes need — sidebar, pages, learning center, search entries and page paths — built from them.
+ *
+ * **How to use:** `const store = createContentStore({ docs, blog, docsMeta, blogMeta, render, repoRoot })`.
+ * **Where to use:** the server content module, once per process.
+ * **Design:** Factory returning a small interface (ISP); the files and the renderer are injected (DIP), so it is tested
+ * with in-memory content.
+ */
 export function createContentStore(sources: ContentSources): ContentStore {
 	const guides = parseFiles<GuideFrontmatter>("docs", sources.docs, (file, source) => parseMarkdownFile(file, source, GuideFrontmatterSchema));
 	const posts = orderPosts(

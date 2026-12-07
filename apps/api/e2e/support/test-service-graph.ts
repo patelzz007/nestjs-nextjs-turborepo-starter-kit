@@ -12,7 +12,7 @@
 import type { Prisma } from "@prisma/client";
 
 import type { TypedConfigService } from "../../src/config/typed-config.service";
-import type { Clock } from "../../src/platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { FixedClock } from "../../src/contexts/authorization/application/__tests__/fakes/authorization.fakes";
 import { AccessControlService } from "../../src/contexts/authorization/application/services/access-control.service";
 import { PrismaAccessFactsReader } from "../../src/contexts/authorization/infrastructure/access/prisma-access-facts.reader";

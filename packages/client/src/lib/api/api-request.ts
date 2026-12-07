@@ -5,7 +5,9 @@
 // validation, the error envelope mapping, the 401 pipeline) lives in
 // `@workspace/api-client`, shared with the mobile app. This module is the
 // stable `@workspace/client/lib/api/api-request` entry the web apps already
-// import; it adds nothing of its own.
+// import; it adds nothing of its own. The product-free engine (refresh
+// cooldown, `RefreshResult`, the breaker, contract parsing) is NOT here:
+// import it from `@kit/api-client` (plan 5.1).
 
 export {
 	ApiError,
@@ -15,7 +17,6 @@ export {
 	createCaller,
 	createMutationCaller,
 	createQueryCaller,
-	createRefreshCooldown,
 	createUncheckedApiRequestContext,
 	fetchMutation,
 	fetchMutationOrThrow,
@@ -29,8 +30,6 @@ export {
 	mutationIntentHeaders,
 	NO_HTTP_RESPONSE_STATUS,
 	readErrorPayload,
-	REFRESH_TRANSIENT_COOLDOWN_MS,
-	RefreshResultSchema,
 	REQUEST_ABORTED_ERROR,
 	SessionRefreshUnavailableError,
 	UpgradeRequiredError,
@@ -51,7 +50,5 @@ export {
 	type OnUnauthorized,
 	type ProcedureCallOptions,
 	type QueryCaller,
-	type RefreshCall,
-	type RefreshResult,
 	type UncheckedApiRequestContext,
 } from "@workspace/api-client";

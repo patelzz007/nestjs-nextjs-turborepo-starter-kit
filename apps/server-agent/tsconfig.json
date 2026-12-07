@@ -1,5 +1,5 @@
 {
-	"extends": "@workspace/typescript-config/nestjs.json",
+	"extends": "@kit/config/tsconfig/nestjs.json",
 	"compilerOptions": {
 		"outDir": "./dist",
 		// The package root, not src/: the lint canary (src/__tests__) imports oxlint.config.ts.

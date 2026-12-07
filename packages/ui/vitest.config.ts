@@ -12,7 +12,8 @@ export default defineConfig({
 			// Every source file counts, loaded by a test or not; test support (testing/) is not source.
 			include: ["src/**/*.{ts,tsx}"],
 			exclude: ["**/__tests__/**", "src/testing/**", "**/*.d.ts"],
-			thresholds: { lines: 85, statements: 85, functions: 85, branches: 74 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "jsdom",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

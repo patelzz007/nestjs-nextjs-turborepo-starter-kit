@@ -1,4 +1,5 @@
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import fastifyCookie from "@fastify/cookie";
 import { Test } from "@nestjs/testing";
 import { API_VERSION_PREFIX, LoginVerificationPendingResponseSchema } from "@workspace/shared";
@@ -8,7 +9,7 @@ import { z } from "zod";
 import { AppModule } from "../src/app.module";
 import { getApiConfig } from "../src/config/api-config";
 import { TypedConfigService } from "../src/config/typed-config.service";
-import { HealthService } from "../src/platform/presentation/http/health/health.service";
+import { HealthService } from "@kit/health";
 import { enableApiVersioning } from "../src/platform/presentation/http/versioning/enable-api-versioning";
 import { CryptoService } from "../src/contexts/identity/infrastructure/security/crypto.service";
 import { extractCookie, mutationHeaders, parseSuccessEnvelope, uniqueClientIp } from "./e2e-helpers";
@@ -20,8 +21,8 @@ import { extractCookie, mutationHeaders, parseSuccessEnvelope, uniqueClientIp } 
  * required, and a wrong code is rejected.
  */
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const SUPER_ADMIN_PASSWORD = "SuperAdmin@123";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const SUPER_ADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 
 describe("Login verification ON (e2e)", () => {
 	let app: NestFastifyApplication;

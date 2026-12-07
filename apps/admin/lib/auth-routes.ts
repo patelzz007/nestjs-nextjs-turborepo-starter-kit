@@ -1,92 +1,62 @@
-/** Route helpers shared by `proxy.ts`, the login page, and the client auth wrapper. */
+/**
+ * Route helpers shared by `proxy.ts`, the login page, and the client auth wrapper.
+ *
+ * The rules live once in `@workspace/client/lib/navigation/auth-routes` (plan item F-03); this file only supplies the
+ * admin panel's route TABLE (data) and names the admin functions, so call sites read `isAdminAuthPath(…)`.
+ * Design: OCP — a new auth page is a new table entry; DIP — the app depends on the shared rule, not a copy of it.
+ */
 
-import { AUTH_SECTION_PREFIX, isPathWithin, ROUTES } from "@/lib/routes";
+import { AuthRouteClassifier, resolveSafeRedirect } from "@workspace/client/lib/navigation/auth-routes";
+
+import { AUTH_SECTION_PREFIX, ROUTES } from "@/lib/routes";
 
 /** The admin auth pages — open to unauthenticated visitors. Every entry has a page under `app/auth`. */
-export const ADMIN_AUTH_ROUTE_PREFIXES: readonly string[] = [ROUTES.auth.login, ROUTES.auth.forgotPassword, ROUTES.auth.resetPassword, ROUTES.auth.verifyEmail];
+export const ADMIN_AUTH_ROUTE_PREFIXES: readonly string[] = [
+	ROUTES.auth.login,
+	ROUTES.auth.forgotPassword,
+	ROUTES.auth.resetPassword,
+	ROUTES.auth.verifyEmail,
+	ROUTES.auth.magicLink,
+	ROUTES.auth.socialCallback,
+];
 
-/** Token links (emailed by the API) must run even when an admin session cookie is already set. */
-export const ADMIN_TOKEN_AUTH_ROUTE_PREFIXES: readonly string[] = [ROUTES.auth.verifyEmail, ROUTES.auth.resetPassword];
+/**
+ * Token links (emailed by the API, or a provider's return) must run even when an admin session cookie is already set —
+ * a provider linked from the security settings comes back to the social callback.
+ */
+export const ADMIN_TOKEN_AUTH_ROUTE_PREFIXES: readonly string[] = [ROUTES.auth.verifyEmail, ROUTES.auth.resetPassword, ROUTES.auth.magicLink, ROUTES.auth.socialCallback];
+
+/** The admin panel's classifier: every page outside the auth section needs a session. */
+const ADMIN_ROUTES = new AuthRouteClassifier({
+	authPrefixes: ADMIN_AUTH_ROUTE_PREFIXES,
+	tokenAuthPrefixes: ADMIN_TOKEN_AUTH_ROUTE_PREFIXES,
+	protectedPrefixes: [],
+});
 
 /** True for an admin auth page (segment-aware: `/auth/login` matches, `/auth/loginx` does not). */
 export function isAdminAuthPath(pathname: string): boolean {
-	return ADMIN_AUTH_ROUTE_PREFIXES.some((route) => isPathWithin(pathname, route));
+	return ADMIN_ROUTES.isAuthPath(pathname);
 }
 
-/** True for an emailed token link (verify email, reset password). */
+/** True for an emailed token link (verify email, reset password, magic link) or a provider's return. */
 export function isAdminTokenAuthPath(pathname: string): boolean {
-	return ADMIN_TOKEN_AUTH_ROUTE_PREFIXES.some((route) => isPathWithin(pathname, route));
+	return ADMIN_ROUTES.isTokenAuthPath(pathname);
 }
 
 /**
- * Characters that must never appear in a redirect target, raw or
- * percent-decoded: a backslash (browsers treat `\` as `/`, so `/\evil.com`
- * is protocol-relative) and every C0 control character plus DEL (the URL
- * parser strips tab/CR/LF, so `/\t/evil.com` becomes `//evil.com`).
+ * The post-login target for a `?redirect=` value, or `null` when it is not a safe in-app path: any panel page
+ * outside the auth section, checked by the shared strict rule (`resolveSafeRedirect`) and returned normalized.
+ *
+ * **Where to use:** the login page and `proxy.ts`, through {@link resolveAdminRedirectTarget}.
  */
-const BACKSLASH = "\\";
-/** Highest C0 control code point (U+001F). */
-const LAST_C0_CONTROL_CODE_POINT = 0x1f;
-/** DEL (U+007F). */
-const DELETE_CODE_POINT = 0x7f;
-
-function containsUnsafeCharacter(value: string): boolean {
-	for (const character of value) {
-		const codePoint: number | undefined = character.codePointAt(0);
-		if (character === BACKSLASH || codePoint === undefined || codePoint <= LAST_C0_CONTROL_CODE_POINT || codePoint === DELETE_CODE_POINT) {
-			return true;
-		}
-	}
-	return false;
-}
-
-/** A pathname that starts with two slashes is protocol-relative (`//evil.com`). */
-const PROTOCOL_RELATIVE_PREFIX = "//";
-
-/** Percent-decodes `value`, or `null` when it is not valid percent-encoding. */
-function decodeOrNull(value: string): string | null {
-	try {
-		return decodeURIComponent(value);
-	} catch {
-		return null;
-	}
-}
-
-function hasUnsafeCharacters(value: string): boolean {
-	const decoded: string | null = decodeOrNull(value);
-	return decoded === null || containsUnsafeCharacter(value) || containsUnsafeCharacter(decoded);
-}
-
-/**
- * The post-login target for a `?redirect=` value, or `null` when it is not a
- * safe in-app path. Safe means: a path (starts with exactly one `/`) with no
- * backslash or control character (raw or percent-decoded) that, resolved
- * against the admin origin, stays on that origin and lies outside the auth
- * pages (case-insensitively, so `/AUTH/login` cannot bounce back into the
- * login flow). The result is the normalized `pathname + search + hash` of the
- * parsed URL — never the raw input — so what the browser follows is exactly
- * what was checked.
- */
-export function resolveSafeAdminRedirect(raw: string, origin: string): string | null {
-	if (!raw.startsWith("/") || raw.startsWith(PROTOCOL_RELATIVE_PREFIX) || hasUnsafeCharacters(raw)) {
-		return null;
-	}
-	const base = new URL(origin);
-	const target = new URL(raw, base);
-	if (target.origin !== base.origin || target.pathname.startsWith(PROTOCOL_RELATIVE_PREFIX)) {
-		return null;
-	}
-	const decodedPathname: string | null = decodeOrNull(target.pathname);
-	if (decodedPathname === null || decodedPathname.startsWith(PROTOCOL_RELATIVE_PREFIX) || isPathWithin(decodedPathname.toLowerCase(), AUTH_SECTION_PREFIX)) {
-		return null;
-	}
-	return `${target.pathname}${target.search}${target.hash}`;
+export function resolveSafeAdminRedirect(raw: string): string | null {
+	return resolveSafeRedirect(raw, { authSectionPrefix: AUTH_SECTION_PREFIX });
 }
 
 /** {@link resolveSafeAdminRedirect}, falling back to the panel home for a missing or unsafe value. */
-export function resolveAdminRedirectTarget(raw: string | null | undefined, origin: string): string {
+export function resolveAdminRedirectTarget(raw: string | null | undefined): string {
 	if (raw === null || raw === undefined) {
 		return ROUTES.home;
 	}
-	return resolveSafeAdminRedirect(raw, origin) ?? ROUTES.home;
+	return resolveSafeAdminRedirect(raw) ?? ROUTES.home;
 }

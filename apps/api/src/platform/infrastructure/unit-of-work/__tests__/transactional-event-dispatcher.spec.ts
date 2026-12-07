@@ -3,12 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { systemActor } from "../../../application/actor-context";
 import { FixedClock } from "../../../application/__tests__/fixed-clock";
-import { bindInTransactionHandler, type InTransactionEventHandler } from "../../../application/events/in-transaction-event-handler";
-import { InTransactionEventRegistry } from "../../../application/events/in-transaction-event-registry";
+import { bindInTransactionHandler, type InTransactionEventHandler, InTransactionEventRegistry, TransactionalEventCollector, AggregateRoot, DomainEvent } from "@kit/core";
 import { IntegrationEventMapperRegistry, type IntegrationEventMapper } from "../../../application/events/integration-event-mapper";
-import { TransactionalEventCollector } from "../../../application/events/transactional-event-collector";
-import { AggregateRoot } from "../../../domain/aggregate-root";
-import { DomainEvent } from "../../../domain/domain-event";
 import type { OutboxTransaction } from "../../outbox/platform-outbox.service";
 import { InTransactionEventLoopError, MAX_IN_TRANSACTION_EVENT_ROUNDS, TransactionalEventDispatcher, type TransactionalOutboxWriter } from "../transactional-event-dispatcher";
 

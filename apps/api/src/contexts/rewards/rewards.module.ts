@@ -5,8 +5,7 @@ import type { Prisma } from "@prisma/client";
 
 import { getApiConfig } from "../../config/api-config";
 import { PublicUrlResolver } from "../../config/public-url.resolver";
-import { bindInTransactionHandler } from "../../platform/application/events/in-transaction-event-handler";
-import { InTransactionEventRegistry } from "../../platform/application/events/in-transaction-event-registry";
+import { bindInTransactionHandler, InTransactionEventRegistry } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../platform/application/events/integration-event-mapper";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";

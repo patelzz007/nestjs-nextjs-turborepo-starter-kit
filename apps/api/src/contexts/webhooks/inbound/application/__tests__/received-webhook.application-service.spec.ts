@@ -9,7 +9,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { ReceivedWebhookReadPort } from "../ports/received-webhook-read.port";
 import { ReceivedWebhookApplicationService } from "../services/received-webhook.application-service";
 

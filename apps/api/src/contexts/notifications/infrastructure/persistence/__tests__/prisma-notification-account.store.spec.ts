@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { ADMIN_PANEL_ROLE_NAMES } from "../../../../authorization/public-api";
 import type { ConsentRecord, NewPushDevice, PushDeviceTouch } from "../../../application/ports/notification-account-store.port";
-import { PLATFORM_PREFERENCE_KEY } from "../../../domain/policies/notification-rules";
+import { PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
 import { buildInAppNotificationListWhere, PrismaNotificationAccountStore } from "../prisma-notification-account.store";
 
 const NOW = 1_800_000_000_000;

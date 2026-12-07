@@ -1,11 +1,12 @@
 // The audit-retention seed (ADR 078): legal holds and the retention run log, so the operations console and
 // the retention job have real rows to show, and every column holds a value (seed coverage).
 import type { RetentionRunOutcome, RetentionTarget } from "@prisma/client";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { DAY_MS } from "@workspace/shared";
 
 import { RECORD_RETENTION_MS } from "../../src/platform/domain/record-retention";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 
 const NAMESPACE = "audit-retention";
@@ -34,12 +35,12 @@ export interface AuditRetentionSeedResult {
  * retention runs (last week's dry run, the real run after it, and a failed run), for both audit tables.
  */
 export async function seedAuditRetention(now: number): Promise<AuditRetentionSeedResult> {
-	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: "superadmin@example.com", isDeleted: false }, select: { id: true } });
-	const customer = await prisma.user.findFirstOrThrow({ where: { email: "alice.johnson@example.com", isDeleted: false }, select: { id: true } });
+	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: PLATFORM_ACCOUNTS.superAdmin.email, isDeleted: false }, select: { id: true } });
+	const customer = await prisma.user.findFirstOrThrow({ where: { email: DEMO_CUSTOMERS.alice.email, isDeleted: false }, select: { id: true } });
 
 	const holds = [
 		{
-			id: deterministicUuid(NAMESPACE, "hold:kl-dispute"),
+			id: uuid.uuidFor(NAMESPACE, "hold:kl-dispute"),
 			tenantId: TENANT_SEED_IDS.klTenant,
 			userId: null,
 			reason: "Chargeback dispute with the card scheme: keep Brew & Bean KL's records until it is closed.",
@@ -49,7 +50,7 @@ export async function seedAuditRetention(now: number): Promise<AuditRetentionSee
 			liftedByUserId: null,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "hold:alice-request"),
+			id: uuid.uuidFor(NAMESPACE, "hold:alice-request"),
 			tenantId: TENANT_SEED_IDS.klTenant,
 			userId: customer.id,
 			reason: "Records requested by the customer's lawyer; released once the copy was sent.",
@@ -94,7 +95,7 @@ export async function seedAuditRetention(now: number): Promise<AuditRetentionSee
 	await prisma.retentionRun.createMany({
 		skipDuplicates: true,
 		data: runs.map((run) => ({
-			id: deterministicUuid(NAMESPACE, `run:${run.key}`),
+			id: uuid.uuidFor(NAMESPACE, `run:${run.key}`),
 			target: run.target,
 			cutoff: BigInt(cutoffOf(run.startedAt)),
 			dryRun: run.dryRun,

@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The signed-in referrer behind a referrals query (a referrer only ever sees their own referrals). */
 export function actingUserId(actor: ActorContext): string {

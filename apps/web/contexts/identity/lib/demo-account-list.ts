@@ -10,11 +10,19 @@
 import "server-only";
 
 import type { DemoAccount } from "@workspace/client/lib/contexts/identity/forms/login-form";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
-/** The seeded logins offered on the the consumer web app login page. */
+/**
+ * The seeded logins offered on the consumer web app login page; credentials come from `@workspace/demo-accounts`
+ * (one source for the seed, the tests and every app).
+ *
+ * **How to use:** only `demo-accounts.ts` imports it, behind the development-only policy.
+ * **Where to use:** the web login page's quick-login buttons in development; never in production code.
+ * **Design:** DIP — depends on the shared seed module instead of repeating its values; SRP — only adds labels.
+ */
 export const WEB_DEMO_ACCOUNTS: readonly DemoAccount[] = [
-	{ label: "Super Admin", email: "superadmin@example.com", password: "SuperAdmin@123" },
-	{ label: "Admin", email: "admin@example.com", password: "Admin@123" },
-	{ label: "Manager", email: "manager@example.com", password: "Manager@123" },
-	{ label: "User", email: "user@example.com", password: "User@123" },
+	{ label: "Super Admin", email: PLATFORM_ACCOUNTS.superAdmin.email, password: PLATFORM_ACCOUNTS.superAdmin.password },
+	{ label: "Admin", email: PLATFORM_ACCOUNTS.admin.email, password: PLATFORM_ACCOUNTS.admin.password },
+	{ label: "Manager", email: PLATFORM_ACCOUNTS.manager.email, password: PLATFORM_ACCOUNTS.manager.password },
+	{ label: "User", email: PLATFORM_ACCOUNTS.customer.email, password: PLATFORM_ACCOUNTS.customer.password },
 ];

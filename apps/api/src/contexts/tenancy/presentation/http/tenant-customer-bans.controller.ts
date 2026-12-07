@@ -20,8 +20,7 @@ import { ApiController } from "../../../../platform/presentation/http/versioning
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { BanCustomerCommand } from "../../application/commands/ban-customer/ban-customer.command";
 import { LiftCustomerBanCommand } from "../../application/commands/lift-customer-ban/lift-customer-ban.command";
 import { ListCustomerBansQuery } from "../../application/queries/list-customer-bans/list-customer-bans.query";

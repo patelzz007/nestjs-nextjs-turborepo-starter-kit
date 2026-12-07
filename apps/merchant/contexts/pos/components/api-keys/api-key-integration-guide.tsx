@@ -2,6 +2,7 @@
 
 import { CodeBlock, CodeBlockCopyButton, CodeBlockHeader, CodeBlockLanguage, CodeBlockTitle } from "@workspace/ui/components/code-block";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@workspace/ui/components/tabs";
+import { IntegrationGuide, type IntegrationGuideStep, type IntegrationGuideTip } from "@/contexts/pos/components/integration-guide";
 import { posEndpointUrl } from "@/contexts/pos/lib/pos/pos-endpoint-url";
 import { apiRoutes, DEFAULT_SALE_CURRENCY, MAX_CHECKOUT_REWARDS } from "@workspace/shared";
 import { Link2, Lock, QrCode, ReceiptText, RefreshCcw, ScanLine } from "lucide-react";
@@ -46,12 +47,7 @@ export function buildCheckoutSnippet(apiBaseUrl: string): string {
 	return curl(posEndpointUrl(apiBaseUrl, apiRoutes.integration.checkoutRedemption), body);
 }
 
-interface Step {
-	readonly id: string;
-	readonly icon: React.ReactNode;
-	readonly title: string;
-	readonly body: React.ReactNode;
-}
+type Step = IntegrationGuideStep;
 
 /** Steps 2 and 3 — the same for every tenant. */
 const REQUEST_STEPS: readonly Step[] = [
@@ -92,7 +88,7 @@ function buildSteps(terminalsHref: string): readonly Step[] {
 	];
 }
 
-const TIPS: readonly { readonly icon: React.ReactNode; readonly text: string }[] = [
+const TIPS: readonly IntegrationGuideTip[] = [
 	{ icon: <ScanLine className="size-4" aria-hidden="true" />, text: "One key per terminal — revoke a single device without touching the others." },
 	{ icon: <RefreshCcw className="size-4" aria-hidden="true" />, text: "Network hiccup? Retry with the same idempotency key — the bill is never deducted twice." },
 	{ icon: <Lock className="size-4" aria-hidden="true" />, text: "Keep keys on the till or your server — never in a website or app the public can open." },
@@ -114,36 +110,13 @@ export function ApiKeyIntegrationGuide({ apiBaseUrl, terminalsHref }: ApiKeyInte
 	const steps = React.useMemo((): readonly Step[] => buildSteps(terminalsHref), [terminalsHref]);
 
 	return (
-		<section aria-labelledby="api-key-guide-heading" className="rounded-xl border border-border bg-card shadow-xs">
-			<div className="border-b border-border px-5 py-4 sm:px-6">
-				<h2 id="api-key-guide-heading" className="text-base font-semibold text-foreground">
-					Connect a terminal
-				</h2>
-				<p className="mt-1 text-sm text-muted-foreground">
-					Three steps from your point-of-sale: pair the till, check the customer&apos;s code, then check out once they&apos;ve paid.
-				</p>
-			</div>
-
-			<div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-8">
-				<ol className="space-y-5">
-					{steps.map((step, index): React.JSX.Element => (
-						<li key={step.id} className="flex gap-4">
-							<span
-								aria-hidden="true"
-								className="flex size-8 shrink-0 items-center justify-center rounded-full border border-primary/30 bg-primary/10 text-sm font-semibold text-primary tabular-nums">
-								{index + 1}
-							</span>
-							<div className="min-w-0 space-y-1 pt-1">
-								<p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-									<span className="text-primary">{step.icon}</span>
-									{step.title}
-								</p>
-								<p className="text-sm text-muted-foreground">{step.body}</p>
-							</div>
-						</li>
-					))}
-				</ol>
-
+		<IntegrationGuide
+			headingId="api-key-guide-heading"
+			title="Connect a terminal"
+			description="Three steps from your point-of-sale: pair the till, check the customer's code, then check out once they've paid."
+			steps={steps}
+			tips={TIPS}
+			aside={
 				<Tabs defaultValue="validate" className="min-w-0">
 					<TabsList aria-label="Example requests">
 						<TabsTrigger value="validate">2 · Check a code</TabsTrigger>
@@ -156,17 +129,8 @@ export function ApiKeyIntegrationGuide({ apiBaseUrl, terminalsHref }: ApiKeyInte
 						<GuideSnippet code={snippets.checkout} title="POST /integration/redemptions/checkout" />
 					</TabsContent>
 				</Tabs>
-			</div>
-
-			<ul className="grid gap-3 border-t border-border bg-muted/30 px-5 py-4 sm:grid-cols-3 sm:px-6">
-				{TIPS.map((tip): React.JSX.Element => (
-					<li key={tip.text} className="flex gap-2.5 text-xs text-muted-foreground">
-						<span className="mt-0.5 text-primary">{tip.icon}</span>
-						{tip.text}
-					</li>
-				))}
-			</ul>
-		</section>
+			}
+		/>
 	);
 }
 

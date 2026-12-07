@@ -156,7 +156,12 @@ describe("UI kit forwardRef contract (rule 20)", () => {
 		"components/slider.tsx",
 		"components/switch.tsx",
 		"components/textarea.tsx",
-		"components/time-picker.tsx",
+		// The time picker's parts live in internal/time-picker/ (plan F-09); components/time-picker.tsx re-exports them.
+		"internal/time-picker/time-picker-root.tsx",
+		"internal/time-picker/time-picker-triggers.tsx",
+		"internal/time-picker/time-picker-surfaces.tsx",
+		"internal/time-picker/time-picker-column.tsx",
+		"internal/time-picker/time-picker-footer.tsx",
 		"components/toggle.tsx",
 		"components/toggle-group.tsx",
 		"components/gantt/gantt.tsx",
@@ -191,7 +196,8 @@ describe("UI kit forwardRef contract (rule 20)", () => {
 		"components/filters/filters-advanced.tsx",
 		"components/filters/filters-builder.tsx",
 		"components/filters/filters-editors.tsx",
-		"components/event-calendar/event-calendar.tsx",
+		// The root moved out of event-calendar.tsx, now a re-exporting façade (plan F-09).
+		"components/event-calendar/event-calendar-root.tsx",
 		"components/event-calendar/event-calendar-content.tsx",
 		"components/event-calendar/event-calendar-event.tsx",
 		"components/event-calendar/event-calendar-month-view.tsx",
@@ -234,7 +240,8 @@ describe("UI kit CVA state contract (rule 23)", () => {
 		"components/cascader/cascader.tsx",
 		"components/cascader/cascader-item.tsx",
 		"components/cascader/cascader-nav.tsx",
-		"components/event-calendar/event-calendar.tsx",
+		// `eventCalendarVariants` moved to the contract module (plan F-09).
+		"components/event-calendar/event-calendar-contract.ts",
 		"components/event-calendar/event-calendar-event.tsx",
 		"components/event-calendar/event-calendar-content.tsx",
 		"components/event-calendar/event-calendar-month-view.tsx",
@@ -380,6 +387,11 @@ describe("UI kit table engine contract (rules 1–3, 9–11, 20)", () => {
 		"internal/table-engine/table-engine-pagination.tsx",
 		"internal/table-engine/table-engine-scroll-area.tsx",
 		"internal/spreadsheet/cell-selection.tsx",
+		// The cell selection's input paths (plan F-09: split from cell-selection.tsx).
+		"internal/spreadsheet/cell-selection-surface.ts",
+		"internal/spreadsheet/cell-selection-keyboard.ts",
+		"internal/spreadsheet/cell-selection-clipboard-events.ts",
+		"internal/spreadsheet/cell-selection-pointer.ts",
 	];
 	const engineDomRoots: readonly string[] = [
 		"internal/table-engine/table-engine.tsx",

@@ -1,5 +1,10 @@
 import { Fragment, type ReactNode } from "react";
 
+/**
+ * A string matched literally inside a `RegExp`.
+ *
+ * **Design:** pure; a search term can never inject pattern syntax.
+ */
 function escapeRegExp(value: string): string {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -7,6 +12,10 @@ function escapeRegExp(value: string): string {
 /**
  * `text` with every query term wrapped in `<mark>` (case-insensitive), as React nodes. React escapes the
  * text, so neither the indexed text nor a term typed into the search box can ever inject markup.
+ *
+ * **How to use:** `<p>{highlightTerms(entry.title, terms)}</p>`.
+ * **Where to use:** search results.
+ * **Design:** security — React nodes, never HTML strings; stable keys from positions.
  */
 export function highlightTerms(text: string, terms: readonly string[]): readonly ReactNode[] {
 	if (terms.length === 0) {

@@ -1,4 +1,4 @@
-import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
+import { CaughtValueSchema, caughtValueMessage } from "@kit/core/contracts";
 
 /** The slice of an ioredis client the supervisor needs (an ioredis `Redis` satisfies it). */
 export interface SupervisedRedisClient {
@@ -30,45 +30,76 @@ const ENDED_STATUS = "end";
  * - {@link close} is idempotent: concurrent and repeated calls share one
  *   QUIT, so a second closer can never race the first into a
  *   "Connection is closed" rejection.
+ *
+ * **How to use:** `const supervisor = new RedisClientSupervisor(client, "publisher", logger); await supervisor.close()`.
+ * **Where to use:** whoever owns a shared client's shutdown (`RedisConnectionLifecycleService`).
+ * **Design:** Single Responsibility (one client's lifecycle); memoised close (idempotent); Interface Segregation
+ * (`SupervisedRedisClient`).
  */
 export class RedisClientSupervisor {
-	private closing: Promise<void> | null = null;
+	private _closing: Promise<void> | null = null;
+	private readonly _client: SupervisedRedisClient;
+	private readonly _label: string;
+	private readonly _logger: RedisSupervisorLog;
 
-	public constructor(
-		private readonly client: SupervisedRedisClient,
-		private readonly label: string,
-		private readonly logger: RedisSupervisorLog,
-	) {
+	/**
+	 * Attaches the one `error` listener.
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** once per shared client.
+	 * **Design:** constructor injection.
+	 */
+	public constructor(client: SupervisedRedisClient, label: string, logger: RedisSupervisorLog) {
+		this._client = client;
+		this._label = label;
+		this._logger = logger;
 		client.on("error", (error: Error): void => {
-			if (this.closing !== null) {
-				this.logger.debug(`Redis ${label}: ${error.message} (expected during shutdown)`);
+			if (this._closing !== null) {
+				this._logger.debug(`Redis ${label}: ${error.message} (expected during shutdown)`);
 				return;
 			}
-			this.logger.error(`Redis ${label} error: ${error.message}`);
+			this._logger.error(`Redis ${label} error: ${error.message}`);
 		});
 	}
 
-	/** Whether {@link close} has been called. */
+	/**
+	 * Whether {@link close} has been called.
+	 *
+	 * **How to use:** `if (supervisor.isClosing) skip()`.
+	 * **Where to use:** callers that must not issue commands during shutdown.
+	 * **Design:** read-only property.
+	 */
 	public get isClosing(): boolean {
-		return this.closing !== null;
+		return this._closing !== null;
 	}
 
-	/** QUIT the client once (pending replies are flushed first); later calls await the same close. */
+	/**
+	 * QUIT the client once (pending replies are flushed first); later calls await the same close.
+	 *
+	 * **How to use:** `await supervisor.close()`.
+	 * **Where to use:** application shutdown.
+	 * **Design:** memoised command (idempotent).
+	 */
 	public close(): Promise<void> {
-		this.closing ??= this.quit();
-		return this.closing;
+		this._closing ??= this.quit();
+		return this._closing;
 	}
 
+	/**
+	 * The one QUIT (skipped when the client already ended; a failure means it was already gone).
+	 *
+	 * **Design:** helper behind {@link close}.
+	 */
 	private async quit(): Promise<void> {
-		if (this.client.status === ENDED_STATUS) {
+		if (this._client.status === ENDED_STATUS) {
 			return;
 		}
 		try {
-			await this.client.quit();
-			this.logger.log(`Redis ${this.label} disconnected`);
+			await this._client.quit();
+			this._logger.log(`Redis ${this._label} disconnected`);
 		} catch (error) {
 			// QUIT on a connection that is already gone: nothing left to close.
-			this.logger.debug(`Redis ${this.label} was already closed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
+			this._logger.debug(`Redis ${this._label} was already closed: ${caughtValueMessage(CaughtValueSchema.safeParse(error).data)}`);
 		}
 	}
 }

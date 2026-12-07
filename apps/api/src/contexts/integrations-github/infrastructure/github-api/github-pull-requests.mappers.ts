@@ -5,6 +5,33 @@
 // decided here: names, the order of things, what is cut to the contract's
 // limits, and how GitHub's enums read in ours.
 
+import type {
+	GithubActorWire,
+	GithubCheckRollupWire,
+	GithubCheckRunStateWire,
+	GithubCommentWire,
+	GithubContentEditsWire,
+	GithubMergeableWire,
+	GithubMergeMethodWire,
+	GithubMergeStateStatusWire,
+	GithubMergeStateWire,
+	GithubPostedCommentWire,
+	GithubPullRequestCommitsWire,
+	GithubPullRequestDetailWire,
+	GithubPullRequestSearchWire,
+	GithubPullRequestSummaryWire,
+	GithubReactionContentWire,
+	GithubReactionGroupsWire,
+	GithubReviewCommentWire,
+	GithubReviewNodeWire,
+	GithubReviewRequestedEventWire,
+	GithubReviewThreadsWire,
+	GithubReviewThreadWire,
+	GithubStatusStateWire,
+	GithubSubmittedReviewWire,
+	GithubTimelineConnectionWire,
+	GithubTimelineNodeWire,
+} from "@kit/github";
 import {
 	epochMs,
 	GITHUB_REACTION_CONTENTS,
@@ -48,33 +75,6 @@ import {
 import { toChangedFiles, toCommit, UNKNOWN_COMMIT_AUTHOR } from "./github.mappers";
 import { toBodyImages, type BodyImageLink } from "./github-body-images";
 import type { GithubPullRequestFilesResult } from "./github-pull-request.client";
-import type {
-	GithubActorWire,
-	GithubCommentWire,
-	GithubContentEditsWire,
-	GithubPullRequestCommitsWire,
-	GithubPullRequestDetailWire,
-	GithubPullRequestSearchWire,
-	GithubPullRequestSummaryWire,
-	GithubReviewCommentWire,
-	GithubCheckRollupWire,
-	GithubCheckRunStateWire,
-	GithubMergeableWire,
-	GithubMergeMethodWire,
-	GithubMergeStateStatusWire,
-	GithubMergeStateWire,
-	GithubPostedCommentWire,
-	GithubStatusStateWire,
-	GithubReviewNodeWire,
-	GithubSubmittedReviewWire,
-	GithubReviewRequestedEventWire,
-	GithubReviewThreadsWire,
-	GithubReactionContentWire,
-	GithubReactionGroupsWire,
-	GithubReviewThreadWire,
-	GithubTimelineConnectionWire,
-	GithubTimelineNodeWire,
-} from "./github-pull-requests.wire-schemas";
 
 function toEpochMs(isoDateTime: string): EpochMs {
 	return epochMs(Date.parse(isoDateTime));

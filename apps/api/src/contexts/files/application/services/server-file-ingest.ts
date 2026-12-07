@@ -20,7 +20,7 @@ import type { FileUploadRequest } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { ConflictError } from "../../../../platform/application/errors/app-error";
+import { ConflictError } from "@kit/core";
 import type { VerifiedUpload } from "../../domain/aggregates/stored-file.aggregate";
 import { FileUploadAlreadyCompletedError } from "../../domain/errors/files.errors";
 import type { StoredFileSaveOutcome } from "../../domain/repositories/stored-file.repository";

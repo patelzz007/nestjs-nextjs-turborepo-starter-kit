@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 
-import type { CommandAuditPort, SystemCommandAuditEntry } from "../../application/ports/command-audit.port";
+import type { CommandAuditPort, SystemCommandAuditEntry } from "@kit/core";
 import { AuditTrailService } from "./audit-trail.service";
 
 @Injectable()

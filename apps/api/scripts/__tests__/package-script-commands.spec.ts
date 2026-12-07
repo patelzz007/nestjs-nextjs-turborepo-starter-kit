@@ -8,7 +8,8 @@ import { z } from "zod";
 /** Every package script that runs `scripts/db.ts` or `scripts/dev.ts` names a command the CLI defines. */
 const apiDir: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PackageScriptsSchema = z.object({ scripts: z.record(z.string(), z.string()) });
-const CLI_CALL = /tsx scripts\/(?<cli>db|dev)\.ts (?<command>[a-z-]+)/u;
+/** `tsx [--flag=value …] scripts/<cli>.ts <command>` — flags such as `--conditions=development` may precede the script. */
+const CLI_CALL = /tsx(?: --[a-z-]+=\S+)* scripts\/(?<cli>db|dev)\.ts (?<command>[a-z-]+)/u;
 
 /** The `(cli, command)` pair each package script runs, if it runs one. */
 function cliCalls(): readonly { readonly script: string; readonly cli: string; readonly command: string }[] {

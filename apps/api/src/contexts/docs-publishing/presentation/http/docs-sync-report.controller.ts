@@ -8,8 +8,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { RecordDocsSyncRunCommand } from "../../application/commands/record-docs-sync-run/record-docs-sync-run.command";
 import { DOCS_PUBLISHING_RECORD_OPERATION } from "../../application/ports/docs-publishing.ports";
 

@@ -3,7 +3,7 @@ import type { EpochMs } from "@workspace/shared";
 import { Membership } from "../domain/aggregates/membership.aggregate";
 import type { Invitation } from "../domain/aggregates/invitation.aggregate";
 import { AlreadyMemberError } from "../domain/errors/tenants.errors";
-import { NotFoundError } from "../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { notFound } from "./tenant-actor";
 import type { TenantsScope } from "./tenants-scope";
 

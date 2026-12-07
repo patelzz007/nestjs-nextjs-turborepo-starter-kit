@@ -1,6 +1,6 @@
 import { type EpochMs, epochMs, type MfaRecoveryRecordStatusSchema } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import {
 	MfaRecoveryAlreadyOpenError,
 	MfaRecoveryNotPendingError,

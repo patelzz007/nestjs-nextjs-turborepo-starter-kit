@@ -2,8 +2,8 @@ import pg from "pg";
 
 import { parseConsumerLogin, provisionConsumerLogin } from "../infrastructure/db-login";
 import { DEFAULT_DB_CONNECTION_TIMEOUT_MS, DEFAULT_DB_IDLE_TIMEOUT_MS, DEFAULT_DB_STATEMENT_TIMEOUT_MS, loadDbLoginProvisioningEnv } from "../infrastructure/env";
-import type { ConsumerLogger } from "@workspace/messaging/inbox";
-import { createConsumerPool } from "@workspace/messaging/inbox";
+import type { ConsumerLogger } from "@workspace/analytics-inbox";
+import { createConsumerPool } from "@workspace/analytics-inbox";
 
 /** Small pool — the suites run one file at a time. */
 const E2E_POOL_MAX = 3;
@@ -19,6 +19,14 @@ export interface E2eDatabase {
 	readonly consumer: pg.Pool;
 }
 
+/**
+ * Opens both pools, (re)provisioning the consumer login first, so a fresh database works out of the box.
+ *
+ * **How to use:** `const database = await openE2eDatabase();` in `beforeAll`, `closeE2eDatabase(database)` in
+ * `afterAll`.
+ * **Where to use:** the analytics consumer's e2e suites only.
+ * **Design:** a test fixture factory — the suites use exactly the worker's least-privilege login, not a superuser.
+ */
 export async function openE2eDatabase(): Promise<E2eDatabase> {
 	const env = loadDbLoginProvisioningEnv();
 	const admin = new pg.Pool({ connectionString: env.adminUrl, max: E2E_POOL_MAX });
@@ -37,6 +45,13 @@ export async function openE2eDatabase(): Promise<E2eDatabase> {
 	return { admin, consumer };
 }
 
+/**
+ * Closes both pools.
+ *
+ * **How to use:** `await closeE2eDatabase(database)` in `afterAll`.
+ * **Where to use:** the e2e suites that opened it.
+ * **Design:** the fixture's teardown, paired with {@link openE2eDatabase}.
+ */
 export async function closeE2eDatabase(database: E2eDatabase): Promise<void> {
 	await database.consumer.end();
 	await database.admin.end();

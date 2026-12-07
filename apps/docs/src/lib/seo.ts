@@ -41,12 +41,24 @@ export interface PageHead {
 	readonly scripts: HeadScript[];
 }
 
-/** "Title · Monorepo Docs", or the site name alone for the home page. */
+/**
+ * "Title · Monorepo Docs", or the site name alone for the home page.
+ *
+ * **How to use:** `pageTitle(page.title)`.
+ * **Where to use:** {@link pageHead}.
+ * **Design:** pure.
+ */
 export function pageTitle(title: string): string {
 	return title === SITE_NAME ? title : `${title} · ${SITE_NAME}`;
 }
 
-/** `<script type="application/ld+json">` text; `<` is escaped so the JSON can never close the script. */
+/**
+ * `<script type="application/ld+json">` text; `<` is escaped so the JSON can never close the script.
+ *
+ * **How to use:** `breadcrumbJsonLd([{ name: "Docs", path: "/docs" }, …])`.
+ * **Where to use:** {@link pageHead}.
+ * **Design:** security — no `</script>` break-out (XSS).
+ */
 export function breadcrumbJsonLd(breadcrumbs: readonly { readonly name: string; readonly path: string }[], siteUrl?: string): string {
 	return JSON.stringify({
 		"@context": "https://schema.org",
@@ -55,6 +67,13 @@ export function breadcrumbJsonLd(breadcrumbs: readonly { readonly name: string; 
 	}).replace(/</g, "\\u003c");
 }
 
+/**
+ * A page's `<head>`: title, description, Open Graph and Twitter tags, canonical link and breadcrumb JSON-LD.
+ *
+ * **How to use:** `head: () => pageHead({ title, description, path, image, breadcrumbs })` in a route.
+ * **Where to use:** every route's `head`.
+ * **Design:** one builder for every page (DRY); URLs made absolute.
+ */
 export function pageHead(seo: PageSeo, siteUrl?: string): PageHead {
 	const title = pageTitle(seo.title);
 	const canonical = absoluteUrl(seo.path, siteUrl);

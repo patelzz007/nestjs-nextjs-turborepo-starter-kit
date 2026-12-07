@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import { NoCdnCacheInvalidator } from "../../adapters/cdn/no-cdn-cache-invalidator";
-import { CloudFrontCacheInvalidator } from "../../adapters/s3/cloudfront-cache-invalidator";
+import { NoCdnCacheInvalidator } from "@kit/storage";
+import { CloudFrontCacheInvalidator } from "@kit/storage/s3";
 import { cloudFrontDistributionId, createCdnCacheInvalidator } from "../cdn-cache-invalidator.factory";
 
 const S3_ENV = {

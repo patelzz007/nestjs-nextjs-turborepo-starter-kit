@@ -15,7 +15,13 @@ export const RedirectsSchema = z.array(RedirectSchema);
 
 const JSON_INDENT = "\t";
 
-/** Every redirect the manifest implies, sorted by old address. */
+/**
+ * Every redirect the manifest implies (each previous slug → the page's current address), sorted by old address.
+ *
+ * **How to use:** `const redirects = buildRedirects(manifest); redirectProblems(redirects, manifest)`.
+ * **Where to use:** the sync engine, before it writes `docs/sync/redirects.json`.
+ * **Design:** pure derivation from the manifest (single source of truth: the slug history).
+ */
 export function buildRedirects(manifest: Manifest): readonly Redirect[] {
 	return manifest.entries
 		.flatMap((entry) => {
@@ -25,7 +31,14 @@ export function buildRedirects(manifest: Manifest): readonly Redirect[] {
 		.sort((left, right) => (left.from < right.from ? -1 : Number(left.from > right.from)));
 }
 
-/** What is wrong with a redirect list, in words; empty when it is safe to publish. */
+/**
+ * What is wrong with a redirect list, in words; empty when it is safe to publish. Catches an old address claimed
+ * twice, a loop to itself, a redirect away from a live page, and a redirect to a page that does not exist.
+ *
+ * **How to use:** `if (redirectProblems(redirects, manifest).length > 0) stopTheBatch()`.
+ * **Where to use:** the sync engine's workspace-level checks.
+ * **Design:** pure validation that returns reasons rather than throwing, so every problem is reported at once.
+ */
 export function redirectProblems(redirects: readonly Redirect[], manifest: Manifest): readonly string[] {
 	const live = new Set(manifest.entries.map((entry) => siteUrlFor(entry.slug, entry.collection)));
 	const seen = new Set<string>();
@@ -47,6 +60,13 @@ export function redirectProblems(redirects: readonly Redirect[], manifest: Manif
 	});
 }
 
+/**
+ * The redirect list as stored: tab-indented and newline-terminated.
+ *
+ * **How to use:** `await writeFile(REDIRECTS_PATH, serialiseRedirects(redirects))`.
+ * **Where to use:** the sync engine.
+ * **Design:** deterministic serialisation (stable diffs).
+ */
 export function serialiseRedirects(redirects: readonly Redirect[]): string {
 	return `${JSON.stringify(redirects, null, JSON_INDENT)}\n`;
 }

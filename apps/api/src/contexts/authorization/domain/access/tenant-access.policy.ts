@@ -8,19 +8,14 @@
 import { isTenantPermission, type MembershipRole, type PermissionPair } from "@workspace/shared";
 
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 import type { DomainErrorCode } from "../../../../platform/domain/errors/error-codes";
 import type { StoreScope } from "./store-scope";
 
 const OWNER: MembershipRole = "OWNER";
 
-/** The tenant's Owner role can never be edited or deleted: it always holds every tenant permission. */
-export class OwnerRoleProtectedError extends DomainError {
-	public readonly code: DomainErrorCode = "TENANT_OWNER_PROTECTED";
-
-	public constructor() {
-		super("The Owner role cannot be edited or deleted");
-	}
-}
+/** The tenant's Owner role can never be edited or deleted: it always holds every tenant permission (one line over the A-10 factory). */
+export class OwnerRoleProtectedError extends domainError("TENANT_OWNER_PROTECTED", "The Owner role cannot be edited or deleted") {}
 
 /** A change would leave the tenant without an Owner, or a non-Owner tried to make someone an Owner. */
 export class OwnerRequiredError extends DomainError {
@@ -50,13 +45,7 @@ export class RoleInUseError extends DomainError {
 }
 
 /** The holder list changed between reading it and reassigning (someone joined or left the role). */
-export class StaleHoldersError extends DomainError {
-	public readonly code: DomainErrorCode = "CONFLICT";
-
-	public constructor() {
-		super("The members holding this role changed — reload them and try again");
-	}
-}
+export class StaleHoldersError extends domainError("CONFLICT", "The members holding this role changed — reload them and try again") {}
 
 /** A role's template, as far as the guardrails care. */
 export interface RoleTemplateView {

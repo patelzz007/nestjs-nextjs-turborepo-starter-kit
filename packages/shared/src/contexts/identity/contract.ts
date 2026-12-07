@@ -30,6 +30,17 @@ import {
 import { ChangePasswordResponseSchema, ChangePasswordSchema } from "./schemas/change-password";
 import { RevokeSessionInputSchema, RevokeSessionResponseSchema, SessionListQuerySchema, SessionSchema } from "./schemas/device-session";
 import { ValidateResetTokenResponseSchema, ValidateResetTokenSchema, VerifyLoginSchema } from "./schemas/login-verification";
+import { MagicLinkCodeRedeemSchema, MagicLinkRedeemSchema, MagicLinkRequestResponseSchema, MagicLinkRequestSchema } from "./schemas/magic-link";
+import {
+	LinkedSocialIdentityListSchema,
+	LinkedSocialIdentitySchema,
+	SocialCompleteSchema,
+	SocialIdentityMessageResponseSchema,
+	SocialIdentityPathSchema,
+	SocialProvidersResponseSchema,
+	SocialStartResponseSchema,
+	SocialStartSchema,
+} from "./schemas/social-sign-in";
 import {
 	AdminMfaRecoveryListQuerySchema,
 	AdminMfaRecoveryRequestSchema,
@@ -292,6 +303,77 @@ export const authContract = {
 		path: authRoutes.loginPasskey,
 		input: LoginPasswordlessPasskeySchema,
 		response: singleResponse(LoginClientResponseSchema),
+	}),
+	/** Email a single-use sign-in link (and its code) to an account; the same answer whether or not it exists. */
+	magicLink: defineContract({
+		access: "public",
+		method: "POST",
+		path: authRoutes.magicLink,
+		input: MagicLinkRequestSchema,
+		response: singleResponse(MagicLinkRequestResponseSchema),
+	}),
+	/** Sign in with the link's token; a second factor and login verification follow as after a password. */
+	magicLinkRedeem: defineContract({
+		access: "public",
+		method: "POST",
+		path: authRoutes.magicLinkRedeem,
+		input: MagicLinkRedeemSchema,
+		response: singleResponse(LoginClientResponseSchema),
+	}),
+	/** Sign in with the emailed code on another device; five wrong codes spend the link. */
+	magicLinkRedeemCode: defineContract({
+		access: "public",
+		method: "POST",
+		path: authRoutes.magicLinkRedeemCode,
+		input: MagicLinkCodeRedeemSchema,
+		response: singleResponse(LoginClientResponseSchema),
+	}),
+	/** The providers this deployment signs in with (Google, Apple, Microsoft, GitHub, Facebook), in button order. */
+	socialProviders: defineContract({
+		access: "public",
+		method: "GET",
+		path: authRoutes.socialProviders,
+		input: z.undefined(),
+		response: singleResponse(SocialProvidersResponseSchema),
+	}),
+	/** Start a social sign-in: answers the provider's URL and the secret the page keeps until it comes back. */
+	socialStart: defineContract({
+		access: "public",
+		method: "POST",
+		path: authRoutes.socialStart,
+		input: SocialStartSchema,
+		response: singleResponse(SocialStartResponseSchema),
+	}),
+	/** Complete a social sign-in; a second factor and login verification follow as after a password. */
+	socialComplete: defineContract({
+		access: "public",
+		method: "POST",
+		path: authRoutes.socialComplete,
+		input: SocialCompleteSchema,
+		response: singleResponse(LoginClientResponseSchema),
+	}),
+	/** Start linking a provider to the signed-in account. */
+	socialLinkStart: defineContract({
+		method: "POST",
+		path: authRoutes.socialLinkStart,
+		input: SocialStartSchema,
+		response: singleResponse(SocialStartResponseSchema),
+	}),
+	/** Complete the link; the provider account must not be linked to an account already. */
+	socialLinkComplete: defineContract({
+		method: "POST",
+		path: authRoutes.socialLinkComplete,
+		input: SocialCompleteSchema,
+		response: singleResponse(LinkedSocialIdentitySchema),
+	}),
+	/** The signed-in account's linked provider accounts, oldest first. */
+	socialIdentities: defineContract({ method: "GET", path: authRoutes.socialIdentities, input: z.undefined(), response: singleResponse(LinkedSocialIdentityListSchema) }),
+	/** Unlink a provider account (soft delete); it can no longer sign in. */
+	unlinkSocialIdentity: defineContract({
+		method: "DELETE",
+		path: authRoutes.socialIdentity,
+		input: SocialIdentityPathSchema,
+		response: singleResponse(SocialIdentityMessageResponseSchema),
 	}),
 	mfaRecoveryInitiate: defineContract({
 		method: "POST",

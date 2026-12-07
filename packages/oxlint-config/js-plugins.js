@@ -1,25 +1,18 @@
 import { fileURLToPath } from "node:url";
 
 /**
- * The JS plugins the shared configs load, as absolute paths.
+ * The React, Next.js and React Native JS plugins this repository's frontend configs load, as absolute paths.
+ * The plugins every config loads (`workspace`, `turbo`, `nestjs`) come from `@kit/config/oxlint/js-plugins`.
  *
- * Oxlint resolves a `jsPlugins` specifier from the directory of the config it
- * is running (the workspace's `oxlint.config.ts`), so a package name would only
- * load in workspaces that happen to depend on it. Resolving here, from this
- * package (which declares every plugin as a dependency), keeps ownership in one
- * place: a workspace depends on `@workspace/oxlint-config` and nothing else.
+ * Oxlint resolves a `jsPlugins` specifier from the directory of the config it is running (the workspace's
+ * `oxlint.config.ts`), so a package name would only load in workspaces that happen to depend on it. Resolving
+ * here, from this package (which declares every plugin as a dependency), keeps ownership in one place.
  */
 
 /** @param {string} specifier */
 function resolvePlugin(specifier) {
 	return fileURLToPath(import.meta.resolve(specifier));
 }
-
-/** The repository's own rules (`workspace/*`). */
-export const WORKSPACE_PLUGIN = { name: "workspace", specifier: fileURLToPath(new URL("./plugin/index.js", import.meta.url)) };
-
-/** `turbo/no-undeclared-env-vars`. */
-export const TURBO_PLUGIN = { name: "turbo", specifier: resolvePlugin("eslint-plugin-turbo") };
 
 /** eslint-plugin-react rules oxlint has no native version of (`react-js/*`). */
 export const REACT_PLUGIN = { name: "react-js", specifier: resolvePlugin("eslint-plugin-react") };
@@ -35,6 +28,3 @@ export const NEXT_PLUGIN = { name: "next-js", specifier: resolvePlugin("@next/es
 
 /** eslint-plugin-react-native (`react-native/*`). */
 export const REACT_NATIVE_PLUGIN = { name: "react-native", specifier: resolvePlugin("eslint-plugin-react-native") };
-
-/** @darraghor/eslint-plugin-nestjs-typed (`nestjs/*`). */
-export const NESTJS_PLUGIN = { name: "nestjs", specifier: resolvePlugin("@darraghor/eslint-plugin-nestjs-typed") };

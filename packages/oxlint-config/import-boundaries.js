@@ -19,7 +19,59 @@ import { builtinModules } from "node:module";
 const APP_WORKSPACES = ["admin", "analytics-consumer", "api", "aws-infrastructure", "docs", "merchant", "mobile", "web"];
 
 /** Server/Node-only workspaces a browser bundle must never pull in. */
-const SERVER_ONLY_WORKSPACES = ["messaging"];
+const SERVER_ONLY_WORKSPACES = ["analytics-inbox"];
+
+/**
+ * Public kit packages that run on Node only (`node:crypto`, NestJS, the database). A browser-safe entry point of
+ * one (`/contracts`, `/ability`: zod schemas and the CASL projection) is allowed; everything else is not.
+ */
+export const SERVER_ONLY_KIT_PACKAGES = [
+	"notifications",
+	"github",
+	"reports",
+	"cache",
+	"outbox",
+	"seed-coverage",
+	"health",
+	"jobs",
+	"logging",
+	"outbound-guard",
+	"pg-backup",
+	"transaction-log",
+	"signature",
+	"payment-gateway",
+	"rate-limit",
+	"encryption",
+	"database",
+	"rls",
+	"tenancy",
+	"messaging",
+	"http",
+	"personal-data",
+	"idempotency",
+	"api-key",
+	"audit",
+	"storage",
+	"privacy",
+	"webhook",
+	"feature-flag",
+	"effect",
+	"identity",
+	"billplz",
+	"chip",
+	"hitpay",
+	"resend",
+	"twilio",
+	"fcm",
+	"apns",
+	"password",
+	"mfa",
+	"passkeys",
+	"auth-session",
+	"magic-link",
+	"social-sign-in",
+	"push",
+];
 
 /** Server/Node-only npm packages (database, queues, NestJS, native crypto). */
 const SERVER_ONLY_PACKAGE_PATTERN = "^(@prisma/|prisma$|\\.prisma/|@nestjs/|bullmq$|ioredis$|@platformatic/kafka$|amqplib$|amqp-connection-manager$|bcrypt$|pg$)";
@@ -58,12 +110,21 @@ export const FRONTEND_RESTRICTED_IMPORT_PATTERNS = [
 		message: "This workspace is Node/server-only (Kafka, BullMQ, Redis). Frontend code must not import it — call the API instead.",
 	},
 	{
+		regex: `^@kit/(${SERVER_ONLY_KIT_PACKAGES.join("|")})(?!/(contracts|ability)$)(/|$)`,
+		message:
+			"This kit package runs on Node only (node:crypto, NestJS or the database). Frontend code must not import it: call the API, or import the package's browser-safe `/contracts` entry.",
+	},
+	{
 		regex: SERVER_ONLY_PACKAGE_PATTERN,
 		message: "Server-only dependency (database, queue, NestJS or native module). It must never be imported by frontend code — go through the API.",
 	},
 	{
 		regex: "^@workspace/api(/|$)",
 		message: "The Nest API package is server-only. Frontend and mobile code call it through @workspace/api-client.",
+	},
+	{
+		regex: "^@kit/core/node$",
+		message: "`@kit/core/node` is Node-only (process signals, AsyncLocalStorage). Browser code imports `@kit/core` or `@kit/core/contracts`.",
 	},
 ];
 

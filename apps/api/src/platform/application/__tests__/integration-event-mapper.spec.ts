@@ -2,7 +2,7 @@ import { epochMs, type PlatformEventInput } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { AmbiguousIntegrationEventMappingError, IntegrationEventMapperRegistry } from "../events/integration-event-mapper";
-import { DomainEvent } from "../../domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 class ProbeHappened extends DomainEvent {
 	public readonly eventName = "platform.ProbeHappened";

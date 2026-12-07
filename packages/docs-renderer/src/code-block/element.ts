@@ -30,6 +30,10 @@ export const CODE_BLOCK_TYPE_CLASS = "[--code-block-font-size:var(--type-code-bl
  * mount the kit's label provider: every island carries one, with the English
  * pack the docs are written in. The provider renders no DOM, so the
  * server-rendered and hydrated trees still match.
+ *
+ * **How to use:** `renderToString(docsCodeBlockElement(props))` at build time; `hydrateRoot(root, docsCodeBlockElement(props))` in the browser.
+ * **Where to use:** `renderCodeBlockIsland` and the docs app's hydration script.
+ * **Design:** one element factory for both sides (DRY), so hydration can never mismatch.
  */
 export function docsCodeBlockElement(props: DocsCodeBlockProps): ReactElement {
 	const header = createElement(

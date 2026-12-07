@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common";
 import { type EmailSendResult, type LoginRestrictedEnrollmentResponse, type LoginServiceResponse, type LoginVerificationPendingResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import type { UserAccount } from "../../domain/aggregates/user-account.aggregate";
 import { LoginVerificationSessionInvalidError } from "../../domain/errors/identity.errors";

@@ -1,7 +1,6 @@
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import { NoCdnCacheInvalidator } from "../adapters/cdn/no-cdn-cache-invalidator";
-import { CloudFrontCacheInvalidator, createCloudFrontClient } from "../adapters/s3/cloudfront-cache-invalidator";
-import type { CdnCacheInvalidator } from "../domain/cdn-cache.port";
+import { NoCdnCacheInvalidator, type CdnCacheInvalidator } from "@kit/storage";
+import { CloudFrontCacheInvalidator, createCloudFrontClient } from "@kit/storage/s3";
 
 /** The CloudFront distribution `checkStorageRules` guarantees whenever STORAGE_PROVIDER=s3. */
 export function cloudFrontDistributionId(config: TypedConfigService): string {

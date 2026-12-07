@@ -90,7 +90,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "placeholder",
 				type: "string",
-				defaultValue: "false",
+				defaultValue: null,
 				description: "Shown, muted, while nothing is chosen.",
 				required: false,
 			},
@@ -261,7 +261,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "placeholder",
 				type: "string",
-				defaultValue: "false",
+				defaultValue: null,
 				description: "Shown, muted, while nothing is chosen.",
 				required: false,
 			},
@@ -617,7 +617,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "placeholder",
 				type: "string",
-				defaultValue: "false",
+				defaultValue: null,
 				description: "Shown, muted, while nothing is chosen.",
 				required: false,
 			},

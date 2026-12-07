@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
+import type { ScopeFactory } from "@kit/core";
 import type { BroadcastImageUses, BroadcastImageUseScope } from "../../application/ports/broadcast-image-uses.port";
 
 const CountRowSchema = z.object({ uses: z.number().int() });

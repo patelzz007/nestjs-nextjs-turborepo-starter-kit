@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 
 import { CommandBus } from "@nestjs/cqrs";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -38,10 +39,10 @@ describe("signup referrals (e2e)", () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
 		// Seed users may be unverified (verify-email demo, or a reused database); this suite needs full sessions.
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		await markSeedUserEmailVerified(pool, "bob.smith@example.com");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
-		bob = await login(app, "bob.smith@example.com", "Bob@123");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.bob.email);
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
+		bob = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 	});
 
 	afterAll(async () => {

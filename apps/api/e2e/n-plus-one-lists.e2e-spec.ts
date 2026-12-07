@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -18,9 +19,9 @@ import { expectNoNPlusOne } from "./support/sql-statement-counter";
  */
 const DATABASE_URL: string = getApiConfig().database.url;
 const HTTP_OK = 200;
-const SUPER_ADMIN = { email: "superadmin@example.com", password: "SuperAdmin@123" };
-const CONSUMER = { email: "user@example.com", password: "User@123" };
-const MERCHANT_OWNER = { email: "brew.owner@kl-rewards.demo", password: "BrewOwner@123" };
+const SUPER_ADMIN = { email: PLATFORM_ACCOUNTS.superAdmin.email, password: PLATFORM_ACCOUNTS.superAdmin.password };
+const CONSUMER = { email: PLATFORM_ACCOUNTS.customer.email, password: PLATFORM_ACCOUNTS.customer.password };
+const MERCHANT_OWNER = { email: MERCHANT_ACCOUNTS.klOwner.email, password: MERCHANT_ACCOUNTS.klOwner.password };
 const MERCHANT_SLUG = "brew-bean-kl";
 
 const PageSchema = z.object({ data: z.array(z.object({}).loose()) });

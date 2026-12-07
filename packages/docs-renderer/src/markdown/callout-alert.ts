@@ -36,6 +36,11 @@ const TITLE_CLASS = "callout-title";
 /** Stands in for the callout's content while the Alert renders (private-use characters, which React never escapes); never reaches a page. */
 const CONTENT_PLACEHOLDER = "\uE000callout-content\uE000";
 
+/**
+ * Whether a hast element carries `className`.
+ *
+ * **Design:** a Zod-checked read of hast's loosely typed `className`.
+ */
 function hasClass(node: Element, className: string): boolean {
 	const classes = CLASS_LIST_SCHEMA.safeParse(node.properties.className);
 	return classes.success && classes.data.some((name) => String(name) === className);
@@ -44,18 +49,31 @@ function hasClass(node: Element, className: string): boolean {
 /**
  * The callout kind on `data-kind`; `info` when absent. `remarkCallouts` sets it through `hProperties`, which
  * remark → hast copies verbatim (`"data-kind"`); HTML parsed into hast spells it `dataKind`. Both are read.
+ *
+ * **How to use:** `CALLOUT_VARIANTS[calloutKind(node)]`.
+ * **Where to use:** {@link calloutToAlert}; tests.
+ * **Design:** a Zod-validated read with a safe default (unknown kinds render as info).
  */
 export function calloutKind(node: Element): QuoteKind {
 	const kind = QuoteKindSchema.safeParse(node.properties["data-kind"] ?? node.properties.dataKind);
 	return kind.success ? kind.data : "info";
 }
 
-/** The callout's title paragraph (`p.callout-title`): its first element child, past the newlines between blocks. */
+/**
+ * The callout's title paragraph (`p.callout-title`): its first element child, past the newlines between blocks.
+ *
+ * **Design:** pure tree query.
+ */
 function titleParagraph(node: Element): Element | null {
 	const first = node.children.find((child): child is Element => child.type === "element");
 	return first?.tagName === "p" && hasClass(first, TITLE_CLASS) ? first : null;
 }
 
+/**
+ * The shared Alert with a placeholder for the callout's content (`role="note"`: part of the reading text).
+ *
+ * **Design:** reuses the apps' Alert component (one look for app notices and doc callouts).
+ */
 function calloutElement(variant: AlertVariant, title: string | null): ReactElement {
 	return createElement(
 		Alert,
@@ -65,7 +83,13 @@ function calloutElement(variant: AlertVariant, title: string | null): ReactEleme
 	);
 }
 
-/** The callout as the Alert: its opening markup, the callout's content, then its closing markup. */
+/**
+ * The callout as the Alert: its opening markup, the callout's content, then its closing markup.
+ *
+ * **How to use:** `parent.children.splice(index, 1, ...calloutToAlert(node))`.
+ * **Where to use:** {@link rehypeCalloutAlert}; tests.
+ * **Design:** renders the Alert once and splits it at the placeholder, so rich content stays real hast.
+ */
 export function calloutToAlert(node: Element): readonly ElementContent[] {
 	const titleNode = titleParagraph(node);
 	const title = titleNode === null ? null : toString(titleNode);
@@ -78,7 +102,13 @@ export function calloutToAlert(node: Element): readonly ElementContent[] {
 	return [{ type: "raw", value: opening }, ...content, { type: "raw", value: closing }];
 }
 
-/** Rehype plugin: every `<aside class="callout">` from `remarkCallouts` becomes the shared Alert. */
+/**
+ * Rehype plugin: every `<aside class="callout">` from `remarkCallouts` becomes the shared Alert.
+ *
+ * **How to use:** `.use(rehypeCalloutAlert)` before `rehype-raw`.
+ * **Where to use:** the docs markdown pipeline (`createMarkdownRenderer`).
+ * **Design:** a unified plugin (Visitor over the tree); one concern per plugin (SRP).
+ */
 export function rehypeCalloutAlert(): (tree: Root) => void {
 	return (tree: Root): void => {
 		visit(tree, "element", (node: Element, index, parent) => {

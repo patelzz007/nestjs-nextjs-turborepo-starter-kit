@@ -5,8 +5,8 @@ import * as React from "react";
 
 import { PUSH_TRANSITION } from "../../../lib/screen-transitions";
 
-/** `freezeOnBlur`: a screen out of sight does not re-render until it is shown again (the Settings stack's options). */
-const SCREEN_OPTIONS = { headerShown: false, animation: PUSH_TRANSITION, freezeOnBlur: true } satisfies React.ComponentProps<typeof Stack>["screenOptions"];
+/** The Settings stack's options (no `freezeOnBlur`: Expo Router ignores it; the tab freezes as a whole, 6.7). */
+const SCREEN_OPTIONS = { headerShown: false, animation: PUSH_TRANSITION } satisfies React.ComponentProps<typeof Stack>["screenOptions"];
 
 /** The index is always the stack's first screen, even when a component is opened directly (a link): going back lands on it. */
 const SHOWCASE_STACK_SETTINGS = { anchor: "index" };

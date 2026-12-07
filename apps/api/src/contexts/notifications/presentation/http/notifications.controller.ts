@@ -31,9 +31,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { self } from "../../../../platform/presentation/http/security/decorators/permission-target";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ApiEventStreamResponse } from "../../../../platform/presentation/http/validation/decorators/api-event-stream.decorator";
-import { ZodBody, ZodListQuery, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ApiEventStreamResponse, ZodBody, ZodListQuery, ZodParams, ZodQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { IN_APP_SIGNAL, type InAppSignalPort } from "../../application/ports/in-app-signal.port";
 import { NOTIFICATION_ACCOUNT } from "../../application/ports/notifications.tokens";
 import type { NotificationAccountService } from "../../application/services/notification-account.service";

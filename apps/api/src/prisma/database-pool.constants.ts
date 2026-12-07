@@ -1,9 +1,4 @@
-/**
- * How long a pool checkout may wait for a new Postgres connection before it
- * fails — a dead or unreachable database surfaces as an error within this
- * bound instead of hanging requests until Fastify's own timeouts.
- */
-export const DATABASE_CONNECT_TIMEOUT_MS = 5_000;
+// How long a checkout may wait for a connection is the kit's `DATABASE_CONNECT_TIMEOUT_MS` (`@kit/database`).
 
 /**
  * The `application_name` each API pool connects with. PostgreSQL reports it on

@@ -1,0 +1,72 @@
+// ── Social sign-in (@kit/social-sign-in) ─────────────────────────────────────────────────────────
+// Requires the product's `model User` with the back-relations
+// `socialIdentities SocialIdentity[]` and `socialSignInAttempts SocialSignInAttempt[]`.
+
+enum SocialProvider {
+  GOOGLE
+  APPLE
+  MICROSOFT
+  GITHUB
+  FACEBOOK
+}
+
+enum SocialSignInPurpose {
+  SIGN_IN
+  LINK
+}
+
+/// A provider account (Google, Apple, Microsoft, GitHub, Facebook) linked to an account. Found by
+/// `(provider, subject)` on every sign-in; the email and name are only what the provider last said.
+/// Linked from the account page, or automatically when both sides verified the same email (A2).
+/// Unlinking soft-deletes the row, which frees `(provider, subject)` for a new link.
+/// RLS: own row — `app_owns(userId)`.
+/// @extends BaseModel
+model SocialIdentity {
+  userId        String
+  provider      SocialProvider
+  /// The provider's stable id for the person (never the email).
+  subject       String         @db.VarChar(255)
+  /// The email the provider last reported.
+  email         String?        @db.VarChar(320)
+  /// Whether the provider asserted that email was verified.
+  emailVerified Boolean        @default(false)
+  displayName   String?        @db.VarChar(255)
+  /// Epoch ms of the last sign-in through this identity; null when only linked.
+  lastSignInAt  BigInt?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject], where: { isDeleted: false })
+  @@index([userId])
+}
+
+/// One started social sign-in: the `state` and browser binding (stored as SHA-256 digests), the PKCE
+/// verifier and nonce, and where to send the person back to. Single use (compare-and-set on
+/// `usedAt IS NULL`), ten minutes. A `LINK` attempt names the account it links to.
+/// Retired (soft-deleted) a day after use or expiry.
+/// RLS: system operations only (no session exists while signing in).
+/// @extends BaseModel
+model SocialSignInAttempt {
+  provider      SocialProvider
+  purpose       SocialSignInPurpose
+  /// The account a LINK attempt links to; null for SIGN_IN.
+  userId        String?
+  /// SHA-256 (hex) of the `state` the provider echoes back.
+  stateDigest   String              @unique @db.VarChar(64)
+  /// SHA-256 (hex) of the secret the starting page keeps.
+  bindingDigest String              @db.VarChar(64)
+  /// The PKCE verifier sent with the code exchange.
+  codeVerifier  String              @db.VarChar(128)
+  /// The nonce the ID token must carry.
+  nonce         String              @db.VarChar(64)
+  /// The app page or deep link the person is sent back to.
+  returnUrl     String              @db.VarChar(2048)
+  /// Epoch ms; the attempt works up to and including this instant.
+  expiresAt     BigInt
+  /// Epoch ms the attempt was completed; null while open.
+  usedAt        BigInt?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}

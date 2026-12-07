@@ -1,0 +1,100 @@
+{
+	"name": "@kit/reports",
+	"version": "0.0.0",
+	"description": "One report model rendered as CSV, XLSX or PDF, streamed: typed cells, locale-injected formatting, formula-injection-safe CSV, typed XLSX sheets, and PDFs with vector charts and mixed-script text.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./xlsx": {
+			"development": {
+				"types": "./src/xlsx/index.ts",
+				"default": "./src/xlsx/index.ts"
+			},
+			"types": "./dist/xlsx/index.d.ts",
+			"default": "./dist/xlsx/index.js"
+		},
+		"./pdf": {
+			"development": {
+				"types": "./src/pdf/index.ts",
+				"default": "./src/pdf/index.ts"
+			},
+			"types": "./dist/pdf/index.d.ts",
+			"default": "./dist/pdf/index.js"
+		},
+		"./testing": {
+			"development": {
+				"types": "./src/testing/index.ts",
+				"default": "./src/testing/index.ts"
+			},
+			"types": "./dist/testing/index.d.ts",
+			"default": "./dist/testing/index.js"
+		}
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*"
+	},
+	"peerDependencies": {
+		"fflate": "^0.8.3",
+		"fontkit": "3.0.0",
+		"pdfkit": "^0.21.0",
+		"write-excel-file": "^4.1.1",
+		"zod": "^4.6.7"
+	},
+	"peerDependenciesMeta": {
+		"fflate": {
+			"optional": true
+		},
+		"fontkit": {
+			"optional": true
+		},
+		"pdfkit": {
+			"optional": true
+		},
+		"write-excel-file": {
+			"optional": true
+		}
+	},
+	"devDependencies": {
+		"@expo-google-fonts/geist": "0.4.2",
+		"@kit/config": "workspace:*",
+		"@types/fontkit": "^2.0.9",
+		"@types/node": "^26.6.11",
+		"@types/pdfkit": "^0.17.7",
+		"fflate": "^0.8.3",
+		"fontkit": "3.0.0",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"pdfkit": "^0.21.0",
+		"read-excel-file": "^9.3.20",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"write-excel-file": "^4.1.1",
+		"zod": "4.6.7"
+	}
+}

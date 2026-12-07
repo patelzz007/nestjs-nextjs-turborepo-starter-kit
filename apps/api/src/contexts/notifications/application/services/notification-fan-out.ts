@@ -9,7 +9,6 @@
 // and handed to their queues after commit.
 
 import {
-	DAY_MS,
 	newRowId,
 	RichTextDocumentResponseSchema,
 	type NotificationCategory,
@@ -23,13 +22,12 @@ import {
 	type NotificationEmailProps,
 } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
-import type { RateLimiter } from "../../../../platform/application/ports/rate-limiter.port";
+import type { Clock } from "@kit/core";
+import { DEFAULT_QUIET_END_MINUTE, DEFAULT_QUIET_START_MINUTE, destinationHash, isAllowedSmsCountry, nextDigestAt, quietHoursRelease, SmsDailyCaps } from "@kit/notifications";
+import type { RateLimiter } from "@kit/rate-limit";
 import { DEFAULT_NOTIFICATION_TIME_ZONE } from "../../domain/catalog/notification-catalog";
 import type { InAppRendering, NotificationRenderContext, NotificationType } from "../../domain/catalog/notification-type";
-import { isInterruptive, resolveChannelEnabled } from "../../domain/policies/notification-rules";
-import { destinationHash } from "../../domain/policies/mask-destination";
-import { nextDigestAt, quietHoursRelease } from "../../domain/policies/quiet-hours";
+import { NOTIFICATION_CHANNEL_PREFERENCES } from "../../domain/policies/notification-rules";
 import { renderRichTextHtml, renderRichTextPlain } from "../../domain/rich-text/render-rich-text";
 import type { BaseEmailProps, BaseEmailTemplate, EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
 import { BroadcastEmailTemplate } from "../../domain/templates/broadcast-email.template";
@@ -47,8 +45,6 @@ import type {
 
 /** Tenants in these states are still served; anything else silences its non-security notifications. */
 const SERVED_TENANT_STATES: readonly string[] = ["ACTIVE", "RESTRICTED"];
-const DEFAULT_QUIET_START_MINUTE = 1_320;
-const DEFAULT_QUIET_END_MINUTE = 420;
 
 export interface FanOutSettings {
 	readonly pushEnabled: boolean;
@@ -58,10 +54,9 @@ export interface FanOutSettings {
 	readonly smsDailyLimitPerTenant: number;
 }
 
-/** SMS a destination may receive per day, and a tenant may send per day (ADR 070 caps, ADR 071 policies). */
-/** One day: the SMS caps are daily. */
-export const SMS_CAP_WINDOW_MS = DAY_MS;
+/** Limiter policy name of the SMS a destination may receive per day (ADR 070 caps, ADR 071 policies; `@kit/notifications`'s `SmsDailyCaps`). */
 export const SMS_RECIPIENT_DAILY_POLICY = "SMS_RECIPIENT_DAILY";
+/** Limiter policy name of the SMS a tenant may send per day. */
 export const SMS_TENANT_DAILY_POLICY = "SMS_TENANT_DAILY";
 
 /** Builds the unsubscribe links of one email (none for mandatory email): the web page and the RFC 8058 endpoint. */
@@ -124,8 +119,17 @@ export class NotificationFanOut {
 	private readonly pendingGroupUpdates: { readonly id: string; readonly groupCount: number; readonly rendering: InAppRendering; readonly now: number }[] = [];
 	/** The broadcast being delivered, loaded once (rich body for the inbox, sender identity). */
 	private pendingBroadcast: BroadcastContent | null = null;
+	/** SMS pumping defence (ADR 070): a daily cap per number and per tenant, on the shared limiter. */
+	private readonly smsCaps: SmsDailyCaps;
 
-	public constructor(private readonly deps: FanOutDependencies) {}
+	public constructor(private readonly deps: FanOutDependencies) {
+		this.smsCaps = new SmsDailyCaps(deps.limiter, {
+			perRecipientDailyLimit: deps.settings.smsDailyLimitPerRecipient,
+			perTenantDailyLimit: deps.settings.smsDailyLimitPerTenant,
+			recipientPolicyName: SMS_RECIPIENT_DAILY_POLICY,
+			tenantPolicyName: SMS_TENANT_DAILY_POLICY,
+		});
+	}
 
 	public async fanOut(notificationId: string): Promise<FanOutResult> {
 		const now = this.deps.clock.now();
@@ -216,7 +220,7 @@ export class NotificationFanOut {
 		const planned = new Set<NotificationChannel>();
 		const plan = async (channel: NotificationChannel, isFallback: boolean): Promise<void> => {
 			planned.add(channel);
-			if (!isFallback && !resolveChannelEnabled(preferences, notification.tenantId, notification.category, channel)) {
+			if (!isFallback && !NOTIFICATION_CHANNEL_PREFERENCES.isEnabled(preferences, notification.tenantId, notification.category, channel)) {
 				this.record(notification, channel, "SUPPRESSED", "preference", {});
 				return;
 			}
@@ -258,7 +262,7 @@ export class NotificationFanOut {
 	): Promise<ChannelPlan> {
 		const { notification, type, profile, schedule, context, now } = input;
 		const quietRelease =
-			type.urgency === "normal" && isInterruptive(channel)
+			type.urgency === "normal" && NOTIFICATION_CHANNEL_PREFERENCES.isInterruptive(channel)
 				? quietHoursRelease(now, {
 						enabled: schedule.quietHoursEnabled,
 						startMinute: schedule.quietStartMinute,
@@ -375,14 +379,14 @@ export class NotificationFanOut {
 		if (!this.deps.settings.smsEnabled) {
 			return suppressed("provider-disabled", false, masked);
 		}
-		if (!this.deps.settings.smsAllowedCountries.some((code: string): boolean => phone.startsWith(`+${code}`))) {
+		if (!isAllowedSmsCountry(phone, this.deps.settings.smsAllowedCountries)) {
 			return suppressed("country-not-allowed", true, masked);
 		}
 		const hash = destinationHash(phone);
 		if (await this.deps.store.isSuppressed("SMS", hash)) {
 			return suppressed("suppressed-destination", true, masked);
 		}
-		if (!(await this.withinSmsCaps(hash, notification.tenantId))) {
+		if (!(await this.smsCaps.allow(hash, notification.tenantId))) {
 			this.record(notification, "SMS", "SUPPRESSED", "cap", { maskedDestination: masked });
 			return NO_PLAN;
 		}
@@ -391,31 +395,6 @@ export class NotificationFanOut {
 			maskedDestination: masked,
 		});
 		return NO_PLAN;
-	}
-
-	/** SMS pumping defence (ADR 070): a daily cap per number and per tenant, on the shared limiter. */
-	private async withinSmsCaps(destination: string, tenantId: string | null): Promise<boolean> {
-		const perRecipient = await this.deps.limiter.consume({
-			policyName: SMS_RECIPIENT_DAILY_POLICY,
-			rule: { algorithm: "sliding-window", limit: this.deps.settings.smsDailyLimitPerRecipient, windowMs: SMS_CAP_WINDOW_MS, penalty: null },
-			subject: { kind: "destination", id: destination },
-			cost: 1,
-			failMode: "closed",
-		});
-		if (!perRecipient.allowed) {
-			return false;
-		}
-		if (tenantId === null) {
-			return true;
-		}
-		const perTenant = await this.deps.limiter.consume({
-			policyName: SMS_TENANT_DAILY_POLICY,
-			rule: { algorithm: "sliding-window", limit: this.deps.settings.smsDailyLimitPerTenant, windowMs: SMS_CAP_WINDOW_MS, penalty: null },
-			subject: { kind: "tenant", id: tenantId },
-			cost: 1,
-			failMode: "closed",
-		});
-		return perTenant.allowed;
 	}
 
 	private async requestEmail(

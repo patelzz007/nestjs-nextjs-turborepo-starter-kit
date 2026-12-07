@@ -3,6 +3,7 @@ import {
 	CUSTOMER_TIER_LABELS,
 	MERCHANT_BUSINESS_CATEGORY_LABELS,
 	PILOT_CITY_LABELS,
+	SALE_CURRENCY_MINOR_UNIT_EXPONENTS,
 	UNCATEGORISED_MERCHANT_CATEGORY_LABEL,
 	type AdminAnalyticsDashboard,
 	type CustomerTier,
@@ -10,10 +11,11 @@ import {
 	type MerchantBusinessCategory,
 	type PilotCity,
 	type RewardRedemptionMethod,
+	type SaleCurrency,
 } from "@workspace/shared";
+import type { Report, ReportCell, ReportColumn, ReportCurrency, ReportTable } from "@kit/reports";
 
 import type { MerchantDashboardSubject } from "../ports/analytics-tenant-read.port";
-import type { AnalyticsReport, AnalyticsReportCell, AnalyticsReportColumn, AnalyticsReportTable } from "./analytics-report";
 
 /** Shown for a store breakdown row of bills paid without a known store. */
 export const UNKNOWN_STORE_LABEL = "No store recorded";
@@ -33,20 +35,29 @@ export const REDEMPTION_METHOD_LABELS: Readonly<Record<RewardRedemptionMethod, s
 /** How each customer tier reads in a report (ADR 085). */
 export const CUSTOMER_TIER_REPORT_LABELS: Readonly<Record<CustomerTier, string>> = CUSTOMER_TIER_LABELS;
 
+/**
+ * A sale currency as the report engine reads it: its ISO code and its minor-unit exponent (MYR → 2 decimals).
+ *
+ * **Design:** a tiny Adapter from the shared money vocabulary to `@kit/reports`'s.
+ */
+export function reportCurrencyOf(currency: SaleCurrency): ReportCurrency {
+	return { code: currency, minorUnitExponent: SALE_CURRENCY_MINOR_UNIT_EXPONENTS[currency] };
+}
+
 /** Where the report comes from: the product name and when it was generated. */
 export interface ReportProvenance {
 	readonly brand: string;
 	readonly generatedAt: number;
 }
 
-const text = (value: string): AnalyticsReportCell => ({ kind: "text", value });
-const count = (value: number): AnalyticsReportCell => ({ kind: "count", value });
-const money = (minor: number): AnalyticsReportCell => ({ kind: "money", minor });
-const percent = (value: number): AnalyticsReportCell => ({ kind: "percent", value });
-const date = (epochMs: number): AnalyticsReportCell => ({ kind: "date", epochMs });
-const flag = (value: boolean): AnalyticsReportCell => ({ kind: "boolean", value });
+const text = (value: string): ReportCell => ({ kind: "text", value });
+const count = (value: number): ReportCell => ({ kind: "count", value });
+const money = (minor: number): ReportCell => ({ kind: "money", minor });
+const percent = (value: number): ReportCell => ({ kind: "percent", value });
+const date = (epochMs: number): ReportCell => ({ kind: "date", epochMs });
+const flag = (value: boolean): ReportCell => ({ kind: "boolean", value });
 
-function column(header: string, kind: AnalyticsReportColumn["kind"]): AnalyticsReportColumn {
+function column(header: string, kind: ReportColumn["kind"]): ReportColumn {
 	return { header, kind };
 }
 
@@ -59,9 +70,9 @@ function cityLabel(city: PilotCity | null): string {
 }
 
 /** The merchant's report: KPIs, the sales and claims charts, the series and every breakdown of the dashboard. */
-export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subject: MerchantDashboardSubject, provenance: ReportProvenance): AnalyticsReport {
+export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subject: MerchantDashboardSubject, provenance: ReportProvenance): Report {
 	const { totals } = dashboard;
-	const series: AnalyticsReportTable = {
+	const series: ReportTable = {
 		key: "series",
 		title: "Activity over time",
 		columns: [
@@ -83,7 +94,7 @@ export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subje
 			count(point.redemptions),
 		]),
 	};
-	const stores: AnalyticsReportTable = {
+	const stores: ReportTable = {
 		key: "stores",
 		title: "Sales by store",
 		columns: [
@@ -103,19 +114,19 @@ export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subje
 			count(store.redemptions),
 		]),
 	};
-	const rewards: AnalyticsReportTable = {
+	const rewards: ReportTable = {
 		key: "rewards",
 		title: "Rewards",
 		columns: [column("Reward", "text"), column("Claims", "count"), column("Redemptions", "count"), column("Conversion", "percent")],
 		rows: dashboard.byReward.map((reward) => [text(reward.title), count(reward.claims), count(reward.redemptions), percent(reward.conversionRate)]),
 	};
-	const methods: AnalyticsReportTable = {
+	const methods: ReportTable = {
 		key: "redemptionMethods",
 		title: "Redemptions by method",
 		columns: [column("Method", "text"), column("Redemptions", "count")],
 		rows: dashboard.byRedemptionMethod.map((row) => [text(REDEMPTION_METHOD_LABELS[row.method]), count(row.redemptions)]),
 	};
-	const tiers: AnalyticsReportTable = {
+	const tiers: ReportTable = {
 		key: "customerTiers",
 		title: "Redemptions by customer tier",
 		columns: [column("Tier", "text"), column("Redemptions", "count")],
@@ -129,7 +140,7 @@ export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subje
 		subjectKey: subject.slug,
 		generatedAt: provenance.generatedAt,
 		range: dashboard.range,
-		currency: dashboard.currency,
+		currency: reportCurrencyOf(dashboard.currency),
 		kpis: [
 			{ label: "Sales", unit: "money", comparison: totals.salesMinor },
 			{ label: "Bills", unit: "count", comparison: totals.bills },
@@ -156,9 +167,9 @@ export function buildMerchantReport(dashboard: MerchantAnalyticsDashboard, subje
 }
 
 /** The admin's platform report: KPIs incl. new vs returning customers, charts, the series and every breakdown. */
-export function buildPlatformReport(dashboard: AdminAnalyticsDashboard, provenance: ReportProvenance): AnalyticsReport {
+export function buildPlatformReport(dashboard: AdminAnalyticsDashboard, provenance: ReportProvenance): Report {
 	const { totals } = dashboard;
-	const series: AnalyticsReportTable = {
+	const series: ReportTable = {
 		key: "series",
 		title: "Activity over time",
 		columns: [
@@ -184,7 +195,7 @@ export function buildPlatformReport(dashboard: AdminAnalyticsDashboard, provenan
 			count(point.returningCustomers),
 		]),
 	};
-	const merchants: AnalyticsReportTable = {
+	const merchants: ReportTable = {
 		key: "topMerchants",
 		title: "Top merchants",
 		columns: [column("Merchant", "text"), column("Category", "text"), column("Sales", "money"), column("Bills", "count"), column("Average bill", "money")],
@@ -196,13 +207,13 @@ export function buildPlatformReport(dashboard: AdminAnalyticsDashboard, provenan
 			money(merchant.averageBillMinor),
 		]),
 	};
-	const categories: AnalyticsReportTable = {
+	const categories: ReportTable = {
 		key: "categories",
 		title: "Sales by business category",
 		columns: [column("Category", "text"), column("Sales", "money"), column("Bills", "count"), column("Merchants", "count")],
 		rows: dashboard.byCategory.map((row) => [text(categoryLabel(row.category)), money(row.salesMinor), count(row.bills), count(row.merchants)]),
 	};
-	const cities: AnalyticsReportTable = {
+	const cities: ReportTable = {
 		key: "cities",
 		title: "Sales by city",
 		columns: [column("City", "text"), column("Sales", "money"), column("Bills", "count"), column("Merchants", "count")],
@@ -216,7 +227,7 @@ export function buildPlatformReport(dashboard: AdminAnalyticsDashboard, provenan
 		subjectKey: ADMIN_ANALYTICS_EXPORT_SUBJECT,
 		generatedAt: provenance.generatedAt,
 		range: dashboard.range,
-		currency: dashboard.currency,
+		currency: reportCurrencyOf(dashboard.currency),
 		kpis: [
 			{ label: "Sales", unit: "money", comparison: totals.salesMinor },
 			{ label: "Bills", unit: "count", comparison: totals.bills },

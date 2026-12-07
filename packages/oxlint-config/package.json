@@ -32,30 +32,16 @@
 		"./react-native": {
 			"types": "./react-native.d.ts",
 			"default": "./react-native.js"
-		},
-		"./plugin": {
-			"types": "./plugin/index.d.ts",
-			"default": "./plugin/index.js"
-		},
-		"./compose": {
-			"types": "./compose.d.ts",
-			"default": "./compose.js"
-		},
-		"./testing": {
-			"types": "./testing.d.ts",
-			"default": "./testing.js"
 		}
 	},
 	"dependencies": {
-		"@darraghor/eslint-plugin-nestjs-typed": "^7.5.10",
-		"@next/eslint-plugin-next": "^16.4.6",
+		"@kit/config": "workspace:*",
+		"@next/eslint-plugin-next": "^16.5.0",
 		"eslint-plugin-jsx-a11y": "^6.10.2",
 		"eslint-plugin-react": "^7.37.5",
 		"eslint-plugin-react-hooks": "^7.1.1",
 		"eslint-plugin-react-native": "^5.0.0",
-		"eslint-plugin-turbo": "^2.11.13",
 		"oxlint": "1.96.0",
-		"typescript": "6.0.3",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {

@@ -77,8 +77,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { AddKanbanCommentCommand } from "../../application/commands/add-kanban-comment/add-kanban-comment.command";
 import { AddKanbanLinkCommand } from "../../application/commands/add-kanban-link/add-kanban-link.command";
 import { AttachKanbanFileCommand } from "../../application/commands/attach-kanban-file/attach-kanban-file.command";

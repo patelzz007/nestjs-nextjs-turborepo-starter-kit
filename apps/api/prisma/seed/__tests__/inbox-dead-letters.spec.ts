@@ -21,10 +21,13 @@ describe("buildDeadLetterSeedRows", () => {
 		}
 	});
 
-	it("covers an undecodable record and one parked after the retry budget", () => {
+	it("covers every park reason: undecodable, empty, off-schema, permanently failing, and parked after the retry budget", () => {
 		expect(buildDeadLetterSeedRows(NOW_MS).map((row) => [row.reason, row.attempts])).toEqual([
 			["MALFORMED_JSON", 1],
 			["RETRIES_EXHAUSTED", 5],
+			["EMPTY_MESSAGE", 1],
+			["SCHEMA_VIOLATION", 1],
+			["PERMANENT_PROCESSING_ERROR", 1],
 		]);
 	});
 });

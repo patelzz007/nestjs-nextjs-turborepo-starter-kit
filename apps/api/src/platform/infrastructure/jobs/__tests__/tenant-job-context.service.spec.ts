@@ -4,14 +4,19 @@ import { describe, expect, it } from "vitest";
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { TenantEnumeratorService } from "../tenant-enumerator.service";
-import { TenantJobContextService, TenantJobSigningNotConfiguredError } from "../tenant-job-context.service";
+import { RequestContextService } from "../../context/request-context";
+import { TenantJobSigningNotConfiguredError, UnverifiedTenantJobError } from "@kit/jobs";
+
+import { TenantJobContextService } from "../tenant-job-context.service";
 
 /** TEST-ONLY job signing secret (≥ 32 characters, never a real value). */
 const TEST_JOB_SECRET = "test-only-tenant-job-hmac-secret-not-for-real-0005";
 const ONE_MINUTE_MS = 60_000;
 
+const requestContext = new RequestContextService();
+
 function serviceWithSecret(secret: string = TEST_JOB_SECRET): TenantJobContextService {
-	return new TenantJobContextService(createTestTypedConfig({ TENANT_JOB_HMAC_SECRET: secret }));
+	return new TenantJobContextService(createTestTypedConfig({ TENANT_JOB_HMAC_SECRET: secret }), requestContext);
 }
 
 function unsignedContext(expiresAt: number): Omit<TenantJobContext, "signature"> {
@@ -76,10 +81,37 @@ describe("TenantJobContextService", () => {
 	});
 
 	it("fails closed without TENANT_JOB_HMAC_SECRET: no default secret, signing throws, verification rejects", () => {
-		const unconfigured = new TenantJobContextService(createTestTypedConfig());
+		const unconfigured = new TenantJobContextService(createTestTypedConfig(), requestContext);
 		const signedElsewhere = serviceWithSecret().sign(unsignedContext(Date.now() + ONE_MINUTE_MS));
 
 		expect(() => unconfigured.sign(unsignedContext(Date.now() + ONE_MINUTE_MS))).toThrow(TenantJobSigningNotConfiguredError);
 		expect(unconfigured.verify(signedElsewhere)).toBe(false);
+	});
+});
+
+describe("TenantJobContextService.runVerified (tenant isolation plan D.1)", () => {
+	it("runs the work with the verified tenant and the job's correlation id on every log line", async () => {
+		const service = serviceWithSecret();
+		const signed = service.sign(unsignedContext(Date.now() + ONE_MINUTE_MS));
+
+		const fields = await service.runVerified(signed, () => Promise.resolve(requestContext.logFields()));
+
+		expect(fields).toStrictEqual({ correlationId: signed.correlationId, tenantId: signed.tenantId });
+		expect(requestContext.logFields()).toBeUndefined();
+	});
+
+	it("never runs the work for a context that does not verify: tampered, expired or unsigned", async () => {
+		const service = serviceWithSecret();
+		const signed = service.sign(unsignedContext(Date.now() + ONE_MINUTE_MS));
+		const expired = service.sign(unsignedContext(Date.now() - ONE_MINUTE_MS));
+		let ran = false;
+		const work = (): Promise<void> => {
+			ran = true;
+			return Promise.resolve();
+		};
+
+		await expect(service.runVerified({ ...signed, tenantId: "00000000-0000-4000-8000-000000000002" }, work)).rejects.toThrow(UnverifiedTenantJobError);
+		await expect(service.runVerified(expired, work)).rejects.toThrow(`The tenant job context for "${signed.purpose}" does not verify`);
+		expect(ran).toBe(false);
 	});
 });

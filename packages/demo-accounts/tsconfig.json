@@ -1,0 +1,14 @@
+{
+	"extends": "@kit/config/tsconfig/base.json",
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["es2022"],
+		"stripInternal": true,
+		"noEmit": true,
+		"types": ["node"],
+		"customConditions": ["development"]
+	},
+	"include": ["src"],
+	"exclude": ["node_modules", "dist"]
+}

@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { GeographyRepository } from "../domain/repositories/geography.repository";
 import type { RequestAuditPort } from "./ports/request-audit.port";
 

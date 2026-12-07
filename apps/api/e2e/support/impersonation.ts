@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
+import { JwtCodec } from "@kit/auth-session";
 import { CommandBus } from "@nestjs/cqrs";
-import { JwtService } from "@nestjs/jwt";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { RefreshTokenPayloadSchema } from "@workspace/shared";
 import type { ImpersonateServiceResponse } from "@workspace/shared";
 import type { Pool } from "pg";
 
@@ -54,11 +56,9 @@ export async function openAdminDeviceSession(app: NestFastifyApplication, pool: 
 		userId,
 		expiresAt,
 	]);
-	const refreshToken: string = await app
-		.get(JwtService)
-		.signAsync(
-			{ sub: userId, email: "superadmin@example.com", jti: sessionId, tokenType: "refresh", nonce: randomUUID() },
-			{ secret: app.get(TypedConfigService).auth.jwtRefreshSecret, expiresIn: ADMIN_DEVICE_SESSION_TTL_MS / MS_PER_SECOND },
-		);
+	const refreshToken: string = await new JwtCodec(RefreshTokenPayloadSchema, app.get(TypedConfigService).auth.jwtRefreshSecret).sign(
+		{ sub: userId, email: PLATFORM_ACCOUNTS.superAdmin.email, jti: sessionId, tokenType: "refresh", nonce: randomUUID() },
+		ADMIN_DEVICE_SESSION_TTL_MS / MS_PER_SECOND,
+	);
 	return { sessionId, refreshToken };
 }

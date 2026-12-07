@@ -13,6 +13,10 @@ export const DOCS_CAROUSEL_SIZES = "(min-width: 768px) 720px, 100vw";
 /**
  * The docs' carousel: the `@workspace/ui` `ImageCarousel` (Embla — swipe, arrows, dots, a
  * counter, arrow keys). Each slide is keyed by its position: the same image may appear twice.
+ *
+ * **How to use:** `docsCarouselElement(payload.props)`.
+ * **Where to use:** {@link docsMediaIslandElement}; tests.
+ * **Design:** an adapter from the docs payload to the shared kit component (reuse, no docs-only carousel).
  */
 export function docsCarouselElement(props: DocsCarouselProps): ReactElement {
 	return createElement(ImageCarousel, {
@@ -28,6 +32,8 @@ export function docsCarouselElement(props: DocsCarouselProps): ReactElement {
  * within the column — the `ImageResizer` itself is controlled. The column's width is measured once
  * the page runs (the build has no layout), so the server render and the first hydrated render
  * agree, and a narrow screen then shrinks the image to fit.
+ *
+ * **Design:** smart/dumb split — this container owns state; the kit's `ImageResizer` stays controlled.
  */
 function DocsImageResizer({ image, width, height, aspectRatio }: DocsImageResizerProps): ReactElement {
 	const frameRef = useRef<HTMLDivElement>(null);
@@ -74,6 +80,10 @@ function DocsImageResizer({ image, width, height, aspectRatio }: DocsImageResize
  * One media island's tree — used for BOTH the build-time render and the browser hydration, so
  * the two are identical by construction. Every island is its own React root, so each carries the
  * kit's label provider with the English pack the docs are written in (it renders no DOM).
+ *
+ * **How to use:** `renderToString(docsMediaIslandElement(payload))` or `hydrateRoot(node, docsMediaIslandElement(payload))`.
+ * **Where to use:** `renderMediaIsland` and the docs site's hydration script.
+ * **Design:** one factory for both sides (DRY), dispatching on the payload's discriminant.
  */
 export function docsMediaIslandElement(payload: MediaIslandPayload): ReactElement {
 	const island = payload.kind === "carousel" ? docsCarouselElement(payload.props) : createElement(DocsImageResizer, payload.props);

@@ -4,6 +4,28 @@ This project leans toward composition, interfaces, and small explicit functions/
 
 Aggregates protect invariants and emit domain events. Ports (`EmailRequestPort`, repository interfaces) are what application code depends on. The only base classes are `PrismaBaseRepository` and an aggregate root. Do not introduce a new `BaseService`. See ADR 058 and ADR 059.
 
+## Every declaration says which principle it follows (decision E7, 2026-12-04)
+
+Every class, method, constructor, accessor, function and module-level function value carries a documentation block that names the OOP pillar or SOLID principle it relies on and how. Exported declarations (and the public members of exported classes) also say how and where to use them. Private helpers carry the block too; only callbacks, object-literal methods and functions nested inside another function are documented by their enclosing declaration.
+
+```ts
+/**
+ * <One sentence: what it does.>
+ *
+ * <What it guarantees, what it refuses, how it fails.>
+ *
+ * **How to use:** <the call, its inputs and its result>.        ← exported declarations
+ * **Where to use:** <which layer calls it, and where not to>.    ← exported declarations
+ * **Design:** <principle(s) and how>, e.g. "SRP: only maps statuses; DIP: depends on the port, not a provider;
+ * OCP: a new status is a new table row". Classes also name the OOP pillar they rely on.
+ *
+ * @example
+ * const session = await hitpay.createCheckout(request);
+ */
+```
+
+Each block stands alone: write the lines out, never "as `OtherThing`". The `workspace/require-design-doc` lint rule enforces the markers (`requireDesignDocConfig` from `@kit/config/oxlint/package`). Every public package preset (`publicPackageConfig`, `publicNestjsPackageConfig`, `publicEffectPackageConfig`) composes it, so every `@kit/*` package — and every new one `pnpm tools scaffold-package` writes — is held to it from its first file (D-01, 2026-12-06); a private workspace opts in by composing the override itself (`@workspace/demo-accounts` does). Tests are exempt, their `describe`/`it` names document them.
+
 ## Encapsulation — always
 
 Every class hides its implementation details behind a deliberate public API (`00-non-negotiables.md`'s explicit access modifiers rule is encapsulation enforced at the language level).

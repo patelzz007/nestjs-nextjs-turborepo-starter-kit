@@ -96,7 +96,8 @@ The wire message now requires `eventId`, and both sides use strict schemas. Depl
 
 ## References
 
-- `apps/api/src/infrastructure/outbox/` (`platform-outbox.service.ts`, `outbox-dispatcher.ts`, `outbox-dispatch.repository.ts`)
+- `packages/outbox/` (`@kit/outbox`: the relays, their shared retry / dead-letter policy and the retention run)
+- `apps/api/src/platform/infrastructure/outbox/` (`platform-outbox.service.ts`, the bindings `outbox-dispatcher.ts` and `outbox-email-relay.ts`, `outbox-dispatch.repository.ts`)
 - `apps/analytics-consumer/src/` (`message-handler.ts`, `pg-inbox-store.ts`, `inbox-retention.ts`)
 - `packages/shared/src/schemas/infrastructure/kafka.ts` (`PlatformEventMessageSchema`, `PLATFORM_EVENT_TOPICS`)
 - `apps/api/prisma/rls/10-policies.sql` (`outbox_events_append`, inbox policies)

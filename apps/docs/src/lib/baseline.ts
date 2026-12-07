@@ -71,6 +71,10 @@ const OWN_COVER_PATTERN = /^https?:\/\/[^/]+\/images\/covers\/[\w/-]+\.webp$/u;
 /**
  * Whether a page's sharing image changed only because its stock cover was replaced: 2026-11-13, every guide's
  * Unsplash cover became one of the docs' own. Any other change to a sharing image is still a regression.
+ *
+ * **How to use:** `isReplacedCover(before.ogImage, after.ogImage)`.
+ * **Where to use:** {@link compareWithBaseline}.
+ * **Design:** a narrow, named exception instead of loosening the whole check.
  */
 export function isReplacedCover(before: string | null, after: string | null): boolean {
 	return before !== null && after !== null && before.startsWith(REPLACED_COVER_PREFIX) && OWN_COVER_PATTERN.test(after);
@@ -79,22 +83,46 @@ export function isReplacedCover(before: string | null, after: string | null): bo
 /** In decoding order: `&amp;` last, so `&amp;lt;` decodes to the text `&lt;`, not to `<`. */
 const ENTITIES: Readonly<Record<string, string>> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&#x27;": "'", "&nbsp;": " ", "&amp;": "&" };
 
+/**
+ * The HTML entities a rendered page uses, decoded (`&amp;` last).
+ *
+ * **How to use:** `decodeEntities("a &amp; b")` → `"a & b"`.
+ * **Where to use:** reading text out of built pages; tests.
+ * **Design:** pure; ordered so nothing is decoded twice.
+ */
 export function decodeEntities(text: string): string {
 	return Object.entries(ENTITIES).reduce((decoded, [entity, character]) => decoded.replaceAll(entity, character), text);
 }
 
+/**
+ * An element's text: tags dropped, entities decoded, whitespace collapsed.
+ *
+ * **Design:** pure helper.
+ */
 function textOf(html: string): string {
 	return decodeEntities(html.replace(/<[^>]*>/g, ""))
 		.replace(/\s+/g, " ")
 		.trim();
 }
 
+/**
+ * One attribute's decoded value from a tag, or `null`.
+ *
+ * **Design:** pure helper (named regex group).
+ */
 function attribute(tag: string, name: string): string | null {
 	const match = new RegExp(`\\s${name}="(?<value>[^"]*)"`).exec(tag);
 	return match?.groups?.value === undefined ? null : decodeEntities(match.groups.value);
 }
 
-/** The facts the baseline records, read from one rendered page. */
+/**
+ * The facts the baseline records, read from one rendered page: title, h1, heading ids, canonical URL and sharing
+ * image.
+ *
+ * **How to use:** `snapshotOf(html)`.
+ * **Where to use:** the build's baseline check.
+ * **Design:** pure; only what readers and search engines rely on.
+ */
 export function snapshotOf(html: string): PageSnapshot {
 	const title = /<title>(?<text>[\s\S]*?)<\/title>/.exec(html)?.groups?.text ?? "";
 	const h1 = /<h1\b[^>]*>(?<text>[\s\S]*?)<\/h1>/.exec(html)?.groups?.text ?? "";
@@ -104,16 +132,33 @@ export function snapshotOf(html: string): PageSnapshot {
 	return { title: textOf(title), h1: textOf(h1), headingIds, canonical: attribute(canonicalTag, "href"), ogImage: attribute(ogImageTag, "content") };
 }
 
-/** A canonical URL's path without the `.html` the Astro build appended (`/docs/x.html` → `/docs/x`). */
+/**
+ * A canonical URL's path without the `.html` the Astro build appended (`/docs/x.html` → `/docs/x`).
+ *
+ * **How to use:** `canonicalPath(snapshot.canonical)`.
+ * **Where to use:** {@link compareWithBaseline}.
+ * **Design:** pure normalisation, so old and new builds compare equal.
+ */
 export function canonicalPath(url: string | null): string | null {
 	return url === null ? null : new URL(url).pathname.replace(/\.html$/, "").replace(/\/index$/, "/");
 }
 
+/**
+ * Whether a route is a guide or a post (whose heading anchors must survive).
+ *
+ * **Design:** pure predicate.
+ */
 function isArticle(route: string): boolean {
 	return route.startsWith("/docs/") || route.startsWith("/blog/");
 }
 
-/** Every difference between the baseline and the new build; empty when nothing regressed. */
+/**
+ * Every difference between the baseline and the new build; empty when nothing regressed.
+ *
+ * **How to use:** `const problems = compareWithBaseline(baseline, snapshots, files)`.
+ * **Where to use:** the build's baseline check (fails the build when non-empty).
+ * **Design:** pure; expected changes and renamed anchors are explicit data.
+ */
 export function compareWithBaseline(baseline: Baseline, pages: ReadonlyMap<string, PageSnapshot>, files: ReadonlySet<string>): readonly string[] {
 	const problems: string[] = [];
 	for (const [route, before] of Object.entries(baseline.pages)) {

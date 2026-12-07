@@ -1,0 +1,26 @@
+// ── Magic links (@kit/magic-link) ────────────────────────────────────────────────────────────────
+// Requires the product's `model User` with the back-relation `magicLinkTokens MagicLinkToken[]`.
+
+/// A single-use sign-in link emailed to an account, with a six-digit code for signing in on another
+/// device. Neither secret is stored: the link's token as its SHA-256 digest (the lookup key), the code
+/// as a password hash. Consumed by compare-and-set on `usedAt IS NULL`; five wrong codes spend it.
+/// Retired (soft-deleted) a week after use or an hour after expiry.
+/// RLS: own row — `app_owns(userId)`.
+/// @extends BaseModel
+model MagicLinkToken {
+  userId             String
+  /// SHA-256 (hex) of the link's token.
+  tokenDigest        String  @unique @db.VarChar(64)
+  /// Password hash of the typed code.
+  codeHash           String  @db.VarChar(255)
+  /// Epoch ms; the link works up to and including this instant.
+  expiresAt          BigInt
+  /// Epoch ms the link (or its code) signed in; null while open.
+  usedAt             BigInt?
+  /// Wrong codes counted against this link (five spend it).
+  failedCodeAttempts Int     @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}

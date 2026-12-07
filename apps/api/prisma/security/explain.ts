@@ -1,9 +1,10 @@
+import type { WithheldPrivilege } from "@kit/rls";
+
 import { clausesOf } from "./generator";
 import { TABLE_SPECIFIC_RULES } from "./generator/table-specific-rules";
 import { DATABASE_ROLES, type DatabaseRoleName } from "./roles";
 import { RULE_DESCRIPTIONS } from "./rule-catalogue";
 import type { PolicyDeclaration, PolicyRule, TableSpecificRule } from "./table-policies";
-import type { WithheldPrivilege } from "./withheld-privileges";
 
 /**
  * `pnpm db:security-explain <Table>`: who may read and write a table, in plain words, straight from the

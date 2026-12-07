@@ -29,8 +29,7 @@ import {
 	SubregionSchema,
 } from "@workspace/shared";
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
-import { ZodBody, ZodListQuery, ZodQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";

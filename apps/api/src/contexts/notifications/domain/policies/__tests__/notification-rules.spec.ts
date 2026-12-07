@@ -1,7 +1,8 @@
+import { PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
 import { NotificationChannelSchema, type NotificationCategory } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { defaultChannelEnabled, isInterruptive, mandatoryChannels, PLATFORM_PREFERENCE_KEY, resolveChannelEnabled, type StoredPreference } from "../notification-rules";
+import { defaultChannelEnabled, mandatoryChannels, NOTIFICATION_CHANNEL_PREFERENCES, type StoredPreference } from "../notification-rules";
 
 const TENANT = "0193f2c4-0000-7000-8000-0000000000c1";
 
@@ -33,7 +34,7 @@ describe("defaultChannelEnabled", () => {
 	});
 });
 
-describe("resolveChannelEnabled", () => {
+describe("NOTIFICATION_CHANNEL_PREFERENCES (this product's rules in the kit's resolution order)", () => {
 	const off = (category: StoredPreference["category"], channel: StoredPreference["channel"], tenantKey = PLATFORM_PREFERENCE_KEY): StoredPreference => ({
 		tenantKey,
 		category,
@@ -42,26 +43,24 @@ describe("resolveChannelEnabled", () => {
 	});
 
 	it("keeps an always-on channel on, whatever was stored", () => {
-		expect(resolveChannelEnabled([off("OPERATIONS", "PUSH")], null, "OPERATIONS", "PUSH")).toBe(true);
-		expect(resolveChannelEnabled([off("OPERATIONS", "IN_APP")], null, "OPERATIONS", "IN_APP")).toBe(true);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isEnabled([off("OPERATIONS", "PUSH")], null, "OPERATIONS", "PUSH")).toBe(true);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isEnabled([off("OPERATIONS", "IN_APP")], null, "OPERATIONS", "IN_APP")).toBe(true);
 	});
 
 	it("lets the person turn an operations alert's email off", () => {
-		expect(resolveChannelEnabled([off("OPERATIONS", "EMAIL")], null, "OPERATIONS", "EMAIL")).toBe(false);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isEnabled([off("OPERATIONS", "EMAIL")], null, "OPERATIONS", "EMAIL")).toBe(false);
 	});
 
 	it("prefers a tenant's own choice to the platform's", () => {
 		const preferences: readonly StoredPreference[] = [off("ACCOUNT", "EMAIL"), { tenantKey: TENANT, category: "ACCOUNT", channel: "EMAIL", enabled: true }];
-		expect(resolveChannelEnabled(preferences, TENANT, "ACCOUNT", "EMAIL")).toBe(true);
-		expect(resolveChannelEnabled(preferences, null, "ACCOUNT", "EMAIL")).toBe(false);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isEnabled(preferences, TENANT, "ACCOUNT", "EMAIL")).toBe(true);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isEnabled(preferences, null, "ACCOUNT", "EMAIL")).toBe(false);
 	});
-});
 
-describe("isInterruptive", () => {
 	it("holds back only what buzzes", () => {
-		expect(isInterruptive("PUSH")).toBe(true);
-		expect(isInterruptive("SMS")).toBe(true);
-		expect(isInterruptive("EMAIL")).toBe(false);
-		expect(isInterruptive("IN_APP")).toBe(false);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isInterruptive("PUSH")).toBe(true);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isInterruptive("SMS")).toBe(true);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isInterruptive("EMAIL")).toBe(false);
+		expect(NOTIFICATION_CHANNEL_PREFERENCES.isInterruptive("IN_APP")).toBe(false);
 	});
 });

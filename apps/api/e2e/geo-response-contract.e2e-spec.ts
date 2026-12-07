@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { Prisma, type City as CityRow, type Country as CountryRow, type Region as RegionRow, type State as StateRow } from "@prisma/client";
 import {
 	API_VERSION_PREFIX,
@@ -216,7 +217,7 @@ describe("geo endpoints answer with their response contracts (e2e, real Postgres
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		session = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		session = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 	});
 
 	afterAll(async () => {

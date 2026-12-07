@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { systemActor, type ActorContext } from "../../../../../platform/application/actor-context";
-import { CursorPaginationUnsupportedError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { CursorPaginationUnsupportedError } from "@kit/database";
 import { PrismaReadExecutor } from "../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import { KANBAN_READ_OPERATION } from "../../../application/ports/kanban.tokens";
 import { DOING_ID, NOW, OTHER_STAFF_ID, PLAN_ID, STAFF_ID, TODO_ID } from "../../../application/__tests__/fakes/kanban-scope.fakes";

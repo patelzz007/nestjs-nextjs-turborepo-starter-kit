@@ -6,6 +6,7 @@ import { RequestContextService } from "../../src/platform/infrastructure/context
 import type { PrismaService } from "../../src/prisma/prisma.service";
 import { TenantTransactionService } from "../../src/prisma/tenant-transaction.service";
 import { SEED_TEST_FIXTURE_OPERATION } from "../../src/prisma/seed-test-fixture.operation";
+import { type FixtureTenantSide, seedTenantTableRows } from "./two-tenant-fixture-tables";
 
 /** Fixed clock for every fixture timestamp so a second seed writes the same columns. */
 const FIXTURE_EPOCH_MS = 1_700_000_000_000;
@@ -257,6 +258,37 @@ export async function seedTwoTenantFixture(prisma: PrismaService): Promise<void>
 			await tx.rewardRedemption.upsert({ where: { id: row.id }, create: row, update: row });
 		}
 	});
+
+	// Every other tenant table, for both tenants: the isolation sweep must compare real rows everywhere (part E.2).
+	const sides: readonly FixtureTenantSide[] = [
+		{
+			idCode: "0a",
+			label: "a",
+			tenantId: ids.tenantA,
+			locationId: ids.locationAKl,
+			ownerUserId: ids.userAOwner,
+			ownerMembershipId: ids.membershipAOwner,
+			draftRewardId: ids.rewardADraft,
+			redemptionId: ids.redemptionA,
+			customerUserId: ids.userCustomerC,
+			platformUserId: ids.userPlatformP,
+		},
+		{
+			idCode: "0b",
+			label: "b",
+			tenantId: ids.tenantB,
+			locationId: ids.locationBJb,
+			ownerUserId: ids.userBOwner,
+			ownerMembershipId: ids.membershipBOwner,
+			draftRewardId: ids.rewardBDraft,
+			redemptionId: ids.redemptionB,
+			customerUserId: ids.userCustomerC,
+			platformUserId: ids.userPlatformP,
+		},
+	];
+	for (const side of sides) {
+		await write(`tenant ${side.label} tables`, (tx) => seedTenantTableRows(tx, side));
+	}
 }
 
 function tenant(id: string, slug: string, displayName: string, lifecycleState: "ACTIVE" | "SUSPENDED"): Prisma.TenantUncheckedCreateInput & { readonly id: string } {

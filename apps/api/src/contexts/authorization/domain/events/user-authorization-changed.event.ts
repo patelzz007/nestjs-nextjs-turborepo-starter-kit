@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /**
  * The effective authorization of `userIds` changed (roles, direct grants, a role's permissions, an

@@ -7,8 +7,7 @@ import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 import { z } from "zod";
 
 import type { RestoreDrillChecks, RestoreDrillPort } from "../../application/ports/restore-drill.port";
-import { pgConnection, type PgConnect } from "./pg-connection";
-import { pgEnvironment } from "./pg-dump.adapter";
+import { pgConnection, pgEnvironment, type PgConnect } from "@kit/pg-backup";
 
 const RESTORE_ARGS: readonly string[] = ["--no-owner", "--no-privileges", "--exit-on-error"];
 const CountSchema = z.object({ count: z.string() });

@@ -12,6 +12,11 @@ export const Route = createFileRoute("/blog/")({
 	component: BlogPage,
 });
 
+/**
+ * The blog index.
+ *
+ * **Design:** a thin route view over loader data.
+ */
 function BlogPage(): ReactElement {
 	return <PostList posts={Route.useLoaderData()} />;
 }

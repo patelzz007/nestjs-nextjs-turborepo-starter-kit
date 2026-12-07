@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { KanbanComment } from "@workspace/shared";
 
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { KanbanTaskNotFoundError } from "../../../domain/errors/kanban.errors";
 import { actingStaffUserId } from "../../acting-user";

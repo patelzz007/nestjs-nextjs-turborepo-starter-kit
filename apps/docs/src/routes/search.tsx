@@ -14,6 +14,11 @@ export const Route = createFileRoute("/search")({
 	component: SearchRoute,
 });
 
+/**
+ * `/search?q=`: the search page, with the query kept in the URL.
+ *
+ * **Design:** URL state (`q`) is the single source of truth.
+ */
 function SearchRoute(): ReactElement {
 	const { q } = Route.useSearch();
 	const navigate = useNavigate({ from: "/search" });

@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import type { UnsubscribeTarget, UnsubscribeVerifier } from "../../application/services/notification-account.service";
 import type { UnsubscribeLinkFactory } from "../../application/services/notification-fan-out";
-import { destinationHash } from "../../domain/policies/mask-destination";
+import { destinationHash } from "@kit/notifications";
 import type { EmailUnsubscribeLinks } from "../../domain/templates/base/base-email-template";
 
 const PURPOSE = "notifications.unsubscribe.v1";

@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { epochMs, type OpsAlert } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -18,8 +19,14 @@ import { createE2eApp } from "./e2e-helpers";
  * their notifications, against the real schema and its row-level security.
  */
 
-const STAFF = ["superadmin@example.com", "admin@example.com", "manager@example.com", "developer@example.com", "david.lee@example.com"];
-const NOT_STAFF = ["user@example.com", "alice.johnson@example.com"];
+const STAFF = [
+	PLATFORM_ACCOUNTS.superAdmin.email,
+	PLATFORM_ACCOUNTS.admin.email,
+	PLATFORM_ACCOUNTS.manager.email,
+	PLATFORM_ACCOUNTS.developer.email,
+	DEMO_CUSTOMERS.david.email,
+];
+const NOT_STAFF = [PLATFORM_ACCOUNTS.customer.email, DEMO_CUSTOMERS.alice.email];
 
 /** The fan-out runs after commit, on the queue: it is waited for, so nothing is left running when the app closes. */
 const FAN_OUT_TIMEOUT_MS = 15_000;

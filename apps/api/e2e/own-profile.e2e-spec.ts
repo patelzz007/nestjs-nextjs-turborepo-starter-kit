@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, OWN_PROFILE_ERROR_CODES, OwnProfileSchema, UserResponseSchema, type OwnProfile } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,10 +20,10 @@ import { createE2eApp, login, markSeedUserEmailVerified, mutationHeaders, parseS
 const PROFILE_URL = `${API_VERSION_PREFIX}/auth/profile`;
 const LANGUAGE_URL = `${API_VERSION_PREFIX}/auth/profile/language`;
 const ME_URL = `${API_VERSION_PREFIX}/auth/me`;
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
 /** A seed customer no other e2e suite signs in as (its name is restored after the suite). */
-const TARGET_EMAIL = "jack.anderson@example.com";
-const TARGET_PASSWORD = "Jack@123";
+const TARGET_EMAIL = DEMO_CUSTOMERS.jack.email;
+const TARGET_PASSWORD = DEMO_CUSTOMERS.jack.password;
 const USER_AGENT = "own-profile-e2e/1.0";
 
 const HTTP_OK = 200;

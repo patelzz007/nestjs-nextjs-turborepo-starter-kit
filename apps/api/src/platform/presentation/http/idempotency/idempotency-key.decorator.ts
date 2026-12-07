@@ -1,9 +1,7 @@
+import { IdempotencyKeyRequiredError, parseIdempotencyKeyHeader, type IdempotencyKey } from "@kit/idempotency";
 import { createParamDecorator, type ExecutionContext } from "@nestjs/common";
 import { IDEMPOTENCY_KEY_HEADER } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
-
-import { parseIdempotencyKeyHeader, type IdempotencyKey } from "../../../infrastructure/idempotency/idempotency-request";
-import { IdempotencyKeyRequiredError } from "../../../infrastructure/idempotency/idempotency.errors";
 
 /**
  * The request's `Idempotency-Key`, validated by the same rule as `@Idempotent()` (8–128 characters of

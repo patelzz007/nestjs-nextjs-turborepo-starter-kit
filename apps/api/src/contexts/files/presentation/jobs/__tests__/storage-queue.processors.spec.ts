@@ -2,7 +2,7 @@ import type { Command } from "@nestjs/cqrs";
 import { QUEUE_NAMES } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import type { SystemCommandOrigin } from "../../../../../platform/application/ports/command-audit.port";
+import type { SystemCommandOrigin } from "@kit/core";
 import type { SystemCommandDispatcher } from "../../../../../platform/application/system-command-dispatcher";
 import { CleanUpStaleUploadsCommand } from "../../../application/commands/clean-up-stale-uploads/clean-up-stale-uploads.command";
 import { InvalidateFileCdnCommand } from "../../../application/commands/invalidate-file-cdn/invalidate-file-cdn.command";

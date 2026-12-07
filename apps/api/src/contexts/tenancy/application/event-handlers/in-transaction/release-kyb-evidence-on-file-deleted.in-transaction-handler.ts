@@ -1,6 +1,5 @@
 import { FileDeleted } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import type { TenantFileScope } from "../../ports/tenant-file-bindings.port";
 
 /** An unsubmitted KYB upload's links (if any) are retired with it, in the deletion transaction. */

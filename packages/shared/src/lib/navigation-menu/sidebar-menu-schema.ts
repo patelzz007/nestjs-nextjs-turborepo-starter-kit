@@ -15,7 +15,7 @@ export type SidebarPermissionMode = z.output<typeof SidebarPermissionModeSchema>
  * the item forever.
  */
 export const SidebarPermissionSlugSchema = CapabilitySlugSchema.refine(isKnownPermissionSlug, {
-	message: "Unknown permission slug — use a PERMISSION.<RESOURCE>.<ACTION> value",
+	error: "Unknown permission slug — use a PERMISSION.<RESOURCE>.<ACTION> value",
 });
 
 /**

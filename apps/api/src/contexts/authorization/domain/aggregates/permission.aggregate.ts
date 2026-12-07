@@ -1,144 +1,55 @@
-import { PermissionActionSchema, PermissionResourceSchema, PermissionScopeSchema, type EpochMs } from "@workspace/shared";
-import { z } from "zod";
+import {
+	PermissionActionSchema,
+	PermissionResourceSchema,
+	PermissionScopeSchema,
+	type EpochMs,
+	type PermissionAction,
+	type PermissionResource,
+	type PermissionScope,
+} from "@workspace/shared";
+
+import {
+	PermissionAggregate as KitPermissionAggregate,
+	type NewPermission as KitNewPermission,
+	type PermissionModel,
+	type PermissionState as KitPermissionState,
+} from "@kit/authorization";
 
 import { DeletedPermissionNotFoundError, SystemPermissionImmutableError } from "../errors/authorization.errors";
-import { permissionKeyOf } from "../rbac-catalog";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 
-/** `Permission.group` column width. */
-export const PERMISSION_GROUP_MAX_LENGTH = 100;
+export { PERMISSION_GROUP_MAX_LENGTH, type PermissionChange, type PermissionRevision } from "@kit/authorization";
 
-const PermissionStateSchema = z.object({
-	id: z.string().min(1),
-	action: PermissionActionSchema,
-	resource: PermissionResourceSchema,
-	scope: PermissionScopeSchema,
-	description: z.string().nullable(),
-	group: z.string().max(PERMISSION_GROUP_MAX_LENGTH).nullable(),
-	isSystem: z.boolean(),
-	isDeleted: z.boolean(),
-	deletedAt: z.number().int().nonnegative().nullable(),
-	createdAt: z.number().int().nonnegative(),
-	updatedAt: z.number().int().nonnegative(),
-});
-
-export type PermissionState = z.output<typeof PermissionStateSchema>;
-
-/** Metadata an API caller may change on a non-system permission. `undefined` leaves a field as it is. */
-export interface PermissionRevision {
-	readonly description?: string | undefined;
-	readonly group?: string | undefined;
-}
+export type PermissionState = KitPermissionState<PermissionAction, PermissionResource, PermissionScope>;
 
 /** What a new catalog permission is created with. It is never a system permission and is always GLOBAL. */
-export interface NewPermission {
-	readonly id: string;
-	readonly action: z.output<typeof PermissionActionSchema>;
-	readonly resource: z.output<typeof PermissionResourceSchema>;
-	readonly description: string | null;
-	readonly group: string | null;
-}
+export type NewPermission = KitNewPermission<PermissionAction, PermissionResource>;
 
-export type PermissionChange =
-	| { readonly kind: "created" }
-	| { readonly kind: "revised"; readonly revision: PermissionRevision }
-	| { readonly kind: "removed" }
-	| { readonly kind: "restored" };
+/** This product's permission vocabulary and refusals; API-created permissions are GLOBAL. */
+const PERMISSION_MODEL: PermissionModel<PermissionAction, PermissionResource, PermissionScope> = {
+	actionSchema: PermissionActionSchema,
+	resourceSchema: PermissionResourceSchema,
+	scopeSchema: PermissionScopeSchema,
+	createdScope: "GLOBAL",
+	systemPermissionImmutable: (permissionKey: string): Error => new SystemPermissionImmutableError(permissionKey),
+	deletedPermissionNotFound: (permissionId: string): Error => new DeletedPermissionNotFoundError(permissionId),
+	corruptState: (permissionId: string): Error => new CorruptAggregateStateError("Permission", permissionId),
+};
 
 /**
- * One catalog permission. System permissions (`isSystem`) are synced from the code registry
- * (`SyncPermissionRegistry`): they cannot be edited or deleted through the API, and no caller creates one.
+ * One catalog permission — `@kit/authorization`'s aggregate with this product's vocabulary and errors. System
+ * permissions are synced from the code registry (`SyncPermissionRegistry`): never edited, deleted or created via the API.
  */
-export class PermissionAggregate {
-	private readonly changes: PermissionChange[] = [];
-
-	private constructor(private state: PermissionState) {}
+export class PermissionAggregate extends KitPermissionAggregate<PermissionAction, PermissionResource, PermissionScope> {
+	private constructor(state: PermissionState, created: boolean) {
+		super(state, PERMISSION_MODEL, created);
+	}
 
 	public static create(permission: NewPermission, now: EpochMs): PermissionAggregate {
-		const aggregate = new PermissionAggregate(
-			PermissionStateSchema.parse({
-				id: permission.id,
-				action: permission.action,
-				resource: permission.resource,
-				scope: "GLOBAL",
-				description: permission.description,
-				group: permission.group,
-				isSystem: false,
-				isDeleted: false,
-				deletedAt: null,
-				createdAt: now,
-				updatedAt: now,
-			}),
-		);
-		aggregate.changes.push({ kind: "created" });
-		return aggregate;
+		return new PermissionAggregate(KitPermissionAggregate.initialState(permission, PERMISSION_MODEL, now), true);
 	}
 
 	public static rehydrate(state: PermissionState): PermissionAggregate {
-		const parsed = PermissionStateSchema.safeParse(state);
-		if (!parsed.success) {
-			throw new CorruptAggregateStateError("Permission", state.id);
-		}
-		return new PermissionAggregate(parsed.data);
-	}
-
-	public get id(): string {
-		return this.state.id;
-	}
-
-	public get isDeleted(): boolean {
-		return this.state.isDeleted;
-	}
-
-	/** `ACTION:RESOURCE` of this permission. */
-	public get key(): string {
-		return permissionKeyOf(this.state);
-	}
-
-	/** The pair the escalation subset rule compares. */
-	public get pair(): { readonly action: string; readonly resource: string } {
-		return { action: this.state.action, resource: this.state.resource };
-	}
-
-	public snapshot(): PermissionState {
-		return { ...this.state };
-	}
-
-	/** @throws SystemPermissionImmutableError for a registry-synced permission. */
-	public assertMutable(): void {
-		if (this.state.isSystem) {
-			throw new SystemPermissionImmutableError(this.key);
-		}
-	}
-
-	/** Metadata only: it never changes anyone's access. */
-	public revise(revision: PermissionRevision, now: EpochMs): void {
-		this.assertMutable();
-		this.state = PermissionStateSchema.parse({
-			...this.state,
-			...(revision.description === undefined ? {} : { description: revision.description }),
-			...(revision.group === undefined ? {} : { group: revision.group }),
-			updatedAt: now,
-		});
-		this.changes.push({ kind: "revised", revision });
-	}
-
-	public remove(now: EpochMs): void {
-		this.assertMutable();
-		this.state = { ...this.state, isDeleted: true, deletedAt: now, updatedAt: now };
-		this.changes.push({ kind: "removed" });
-	}
-
-	/** @throws DeletedPermissionNotFoundError when the permission is not deleted. */
-	public restore(now: EpochMs): void {
-		if (!this.state.isDeleted) {
-			throw new DeletedPermissionNotFoundError(this.state.id);
-		}
-		this.state = { ...this.state, isDeleted: false, deletedAt: null, updatedAt: now };
-		this.changes.push({ kind: "restored" });
-	}
-
-	public pullChanges(): readonly PermissionChange[] {
-		return this.changes.splice(0, this.changes.length);
+		return new PermissionAggregate(KitPermissionAggregate.validState(state, PERMISSION_MODEL), false);
 	}
 }

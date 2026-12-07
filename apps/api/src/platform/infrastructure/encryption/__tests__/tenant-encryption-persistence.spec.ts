@@ -7,9 +7,16 @@ import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
 import { createTenantAuditPort } from "../../../../contexts/tenancy/public-api";
 import { RequestContextService } from "../../context/request-context";
 import { LIVE_ROW_FIELDS } from "../../persistence/__tests__/base-row-fields";
-import { formatGcmEnvelope, gcmEncrypt, GcmEnvelopeError } from "../aes-256-gcm";
-import { LEGACY_PILOT_KEK_ID, LocalDevelopmentKeyManagementService } from "../kms/local-development-key-management.service";
-import { TenantKekUnavailableError, type TenantKeyManagementPort, type WrappedDataKey } from "../kms/tenant-key-management.port";
+import {
+	formatGcmEnvelope,
+	gcmEncrypt,
+	GcmEnvelopeError,
+	LEGACY_PILOT_KEK_ID,
+	LocalDevelopmentKeyManagementService,
+	TenantKekUnavailableError,
+	type TenantKeyManagementPort,
+	type WrappedDataKey,
+} from "@kit/encryption";
 import { TenantEncryptionKeyRepository } from "../tenant-encryption-key.repository";
 import { REWRAP_PAGE_SIZE, TenantEncryptionService, TenantKeyMaintenanceActorError, TenantKeyNotFoundError } from "../tenant-encryption.service";
 import {

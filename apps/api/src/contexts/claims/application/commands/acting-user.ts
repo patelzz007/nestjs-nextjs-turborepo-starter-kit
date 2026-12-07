@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The signed-in customer behind a claims command or query (claims are personal). */
 export function actingUserId(actor: ActorContext): string {

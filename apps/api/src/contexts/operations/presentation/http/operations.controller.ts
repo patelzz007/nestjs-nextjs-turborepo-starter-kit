@@ -57,8 +57,7 @@ import { PlatformOperation } from "../../../../platform/presentation/http/securi
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodParams, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodParams, ZodQuery, ZodResponse } from "@kit/http";
 import { RegisterOpsServerCommand } from "../../application/commands/register-ops-server/register-ops-server.command";
 import { RevokeOpsServerCommand } from "../../application/commands/revoke-ops-server/revoke-ops-server.command";
 import { RotateOpsServerTokenCommand } from "../../application/commands/rotate-ops-server-token/rotate-ops-server-token.command";

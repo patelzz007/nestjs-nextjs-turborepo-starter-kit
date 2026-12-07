@@ -1,4 +1,6 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
+import type { MagicLinkRepository } from "@kit/magic-link";
+import type { SocialIdentityRepository, SocialSignInAttemptRepository } from "@kit/social-sign-in";
 import type { DefaultRoleAssignmentPort } from "../../authorization/public-api";
 import type { TransactionalSignupReferralPort } from "../../referrals/public-api";
 import type { DeviceSessionRepository } from "../domain/repositories/device-session.repository";
@@ -17,6 +19,9 @@ import type { RequestAuditPort } from "./ports/request-audit.port";
 export interface IdentityScope {
 	readonly accounts: UserAccountRepository;
 	readonly resetTokens: PasswordResetTokenRepository;
+	readonly magicLinks: MagicLinkRepository;
+	readonly socialAttempts: SocialSignInAttemptRepository;
+	readonly socialIdentities: SocialIdentityRepository;
 	readonly twoFactor: TwoFactorEnrollmentRepository;
 	readonly challenges: TwoFactorLoginChallengeRepository;
 	readonly passkeys: PasskeyRepository;

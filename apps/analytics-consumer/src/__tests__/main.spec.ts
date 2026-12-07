@@ -1,6 +1,6 @@
 // main.ts's wiring: it validates the environment first, builds the real clients from it and hands them to the
 // worker (whose lifecycle is worker.spec.ts's). The clients are captured here, never connected.
-import { ANALYTICS_CONSUMER_ID, FLAG_ANALYTICS_RETENTION_DAYS, FlagAnalyticsScheduler, type MessageHandlerDeps, RetentionScheduler } from "@workspace/messaging/inbox";
+import { ANALYTICS_CONSUMER_ID, FLAG_ANALYTICS_RETENTION_DAYS, FlagAnalyticsScheduler, type MessageHandlerDeps, RetentionScheduler } from "@workspace/analytics-inbox";
 import { KAFKA_TOPICS } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,8 +33,8 @@ vi.mock("../worker", async (importOriginal) => ({
 	},
 }));
 
-vi.mock("@workspace/messaging/inbox", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@workspace/messaging/inbox")>()),
+vi.mock("@workspace/analytics-inbox", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@workspace/analytics-inbox")>()),
 	createConsumerPool: (url: string): { on: (event: string, handler: (error: Error) => void) => void; end: () => Promise<void> } => {
 		state.poolUrls.push(url);
 		return {

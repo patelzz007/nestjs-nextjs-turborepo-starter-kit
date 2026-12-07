@@ -7,12 +7,7 @@ import { describe, expect, it } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { FakeImageProcessor, FILE_ID, InMemoryObjectStorage, ORG_ID, PDF_BYTES, imageRenditionsFor, storedFile } from "../../../../../../e2e/support/file-lifecycle-fakes";
-import type { ImageDimensions } from "../../../../../platform/infrastructure/storage/domain/image-processor.port";
-import type {
-	StorageBrowserUploadTicketInput,
-	StorageBrowserUploadTicketResult,
-	StorageHeadObjectResult,
-} from "../../../../../platform/infrastructure/storage/domain/object-storage.port";
+import type { ImageDimensions, StorageBrowserUploadTicketInput, StorageBrowserUploadTicketResult, StorageHeadObjectResult } from "@kit/storage";
 import type { UploadTicketRequest } from "../../../application/ports/file-object-storage.port";
 import { toStoredFileView } from "../../persistence/stored-file.mapper";
 import { InactiveStorageProviderError, StorageFileObjectAdapter } from "../storage-file-object.adapter";

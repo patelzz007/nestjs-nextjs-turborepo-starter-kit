@@ -2,7 +2,7 @@ import { epochMs, type RedemptionCheckoutInput } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
-import { AppError, ConflictError } from "../../../../platform/application/errors/app-error";
+import { AppError, ConflictError } from "@kit/core";
 import type { CheckoutPoint } from "../../domain/aggregates/reward-sale.aggregate";
 import { MinSpendNotMetError, PosCodeLockedError, RedemptionCodeNotFoundError, TillRedemptionDisabledError } from "../../domain/errors/pos.errors";
 import { POS_CODE_LOCKOUT_MS, POS_CODE_MAX_FAILURES } from "../../domain/policies/code-lockout.policy";

@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { LIST_SLOT_INDEX, KAFKA_TOPICS } from "@workspace/shared";
-import { KAFKA_BROKER_FAILED_EVENT, KAFKA_PLAINTEXT_SECURITY } from "@workspace/messaging/kafka";
+import { KAFKA_BROKER_FAILED_EVENT, KAFKA_PLAINTEXT_SECURITY } from "@kit/messaging/kafka";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,7 +19,7 @@ import {
 	type KafkaConsumedRecord,
 	type PlatformEventRecord,
 } from "../kafka";
-import type { ConsumerLogEntry, ConsumerLogger, HandleOutcome } from "@workspace/messaging/inbox";
+import type { ConsumerLogEntry, ConsumerLogger, HandleOutcome } from "@workspace/analytics-inbox";
 
 const MS_PER_DAY = 86_400_000;
 const ADMIN_TIMEOUT_MS = 2_000;

@@ -1,6 +1,6 @@
 import type { AuditOutcome, JsonValue } from "@workspace/shared";
 
-import type { SystemCommandAuditEntry } from "../../application/ports/command-audit.port";
+import type { SystemCommandAuditEntry } from "@kit/core";
 import { auditErrorDetail } from "./audit-error-detail";
 import { toAuditPayload, type HttpAuditEntry } from "./http-audit-entry";
 

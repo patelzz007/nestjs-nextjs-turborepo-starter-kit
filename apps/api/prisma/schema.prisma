@@ -103,6 +103,38 @@ enum SessionSignInMethod {
   PASSKEY
   /// A passwordless passkey sign-in, then the emailed new-device code.
   PASSKEY_NEW_DEVICE_CODE
+  /// An emailed magic link (or its code) only (@kit/magic-link).
+  MAGIC_LINK
+  /// A magic link, then the emailed new-device code.
+  MAGIC_LINK_NEW_DEVICE_CODE
+  /// A magic link and an authenticator (TOTP) code.
+  MAGIC_LINK_TOTP
+  /// A magic link, TOTP, then the emailed new-device code.
+  MAGIC_LINK_TOTP_NEW_DEVICE_CODE
+  /// A magic link and a single-use backup code.
+  MAGIC_LINK_BACKUP_CODE
+  /// A magic link, a backup code, then the emailed new-device code.
+  MAGIC_LINK_BACKUP_CODE_NEW_DEVICE_CODE
+  /// A magic link and a passkey as the second factor.
+  MAGIC_LINK_PASSKEY
+  /// A magic link, a passkey, then the emailed new-device code.
+  MAGIC_LINK_PASSKEY_NEW_DEVICE_CODE
+  /// A linked social identity (Google, Apple, Microsoft, GitHub, Facebook) only (@kit/social-sign-in).
+  SOCIAL
+  /// A social sign-in, then the emailed new-device code.
+  SOCIAL_NEW_DEVICE_CODE
+  /// A social sign-in and an authenticator (TOTP) code.
+  SOCIAL_TOTP
+  /// A social sign-in, TOTP, then the emailed new-device code.
+  SOCIAL_TOTP_NEW_DEVICE_CODE
+  /// A social sign-in and a single-use backup code.
+  SOCIAL_BACKUP_CODE
+  /// A social sign-in, a backup code, then the emailed new-device code.
+  SOCIAL_BACKUP_CODE_NEW_DEVICE_CODE
+  /// A social sign-in and a passkey as the second factor.
+  SOCIAL_PASSKEY
+  /// A social sign-in, a passkey, then the emailed new-device code.
+  SOCIAL_PASSKEY_NEW_DEVICE_CODE
 }
 
 enum TwoFactorLoginChallengePurpose {
@@ -213,6 +245,9 @@ model User {
   pendingAttributionToken     String?                   @db.VarChar(64)
   pendingAttributionExpiresAt BigInt?
   passwordResetTokens         PasswordResetToken[]
+  magicLinkTokens             MagicLinkToken[]
+  socialIdentities            SocialIdentity[]
+  socialSignInAttempts        SocialSignInAttempt[]
   passwordHistory             PasswordHistory[]
   backupCodes                 BackupCode[]
   twoFactorPendingSetup       TwoFactorPendingSetup?
@@ -312,6 +347,147 @@ model PasswordResetToken {
   @@index([token])
   @@index([tokenDigest])
 }
+
+// @fragment @kit/magic-link
+// ── fragment @kit/magic-link: managed by `pnpm db:schema` from the package's prisma/ file, do not edit ──
+// ── Magic links (@kit/magic-link) ────────────────────────────────────────────────────────────────
+// Requires the product's `model User` with the back-relation `magicLinkTokens MagicLinkToken[]`.
+
+/// A single-use sign-in link emailed to an account, with a six-digit code for signing in on another
+/// device. Neither secret is stored: the link's token as its SHA-256 digest (the lookup key), the code
+/// as a password hash. Consumed by compare-and-set on `usedAt IS NULL`; five wrong codes spend it.
+/// Retired (soft-deleted) a week after use or an hour after expiry.
+/// RLS: own row — `app_owns(userId)`.
+/// @extends BaseModel
+model MagicLinkToken {
+  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
+  id        String  @id @default(uuid(7))
+  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  createdBy String? @db.VarChar(128)
+  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  updatedBy String? @db.VarChar(128)
+  isDeleted Boolean @default(false)
+  deletedAt BigInt?
+  deletedBy String? @db.VarChar(128)
+  // ── end BaseModel ──
+
+  userId             String
+  /// SHA-256 (hex) of the link's token.
+  tokenDigest        String  @unique @db.VarChar(64)
+  /// Password hash of the typed code.
+  codeHash           String  @db.VarChar(255)
+  /// Epoch ms; the link works up to and including this instant.
+  expiresAt          BigInt
+  /// Epoch ms the link (or its code) signed in; null while open.
+  usedAt             BigInt?
+  /// Wrong codes counted against this link (five spend it).
+  failedCodeAttempts Int     @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+// ── end fragment @kit/magic-link ──
+
+// @fragment @kit/social-sign-in
+// ── fragment @kit/social-sign-in: managed by `pnpm db:schema` from the package's prisma/ file, do not edit ──
+// ── Social sign-in (@kit/social-sign-in) ─────────────────────────────────────────────────────────
+// Requires the product's `model User` with the back-relations
+// `socialIdentities SocialIdentity[]` and `socialSignInAttempts SocialSignInAttempt[]`.
+
+enum SocialProvider {
+  GOOGLE
+  APPLE
+  MICROSOFT
+  GITHUB
+  FACEBOOK
+}
+
+enum SocialSignInPurpose {
+  SIGN_IN
+  LINK
+}
+
+/// A provider account (Google, Apple, Microsoft, GitHub, Facebook) linked to an account. Found by
+/// `(provider, subject)` on every sign-in; the email and name are only what the provider last said.
+/// Linked from the account page, or automatically when both sides verified the same email (A2).
+/// Unlinking soft-deletes the row, which frees `(provider, subject)` for a new link.
+/// RLS: own row — `app_owns(userId)`.
+/// @extends BaseModel
+model SocialIdentity {
+  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
+  id        String  @id @default(uuid(7))
+  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  createdBy String? @db.VarChar(128)
+  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  updatedBy String? @db.VarChar(128)
+  isDeleted Boolean @default(false)
+  deletedAt BigInt?
+  deletedBy String? @db.VarChar(128)
+  // ── end BaseModel ──
+
+  userId        String
+  provider      SocialProvider
+  /// The provider's stable id for the person (never the email).
+  subject       String         @db.VarChar(255)
+  /// The email the provider last reported.
+  email         String?        @db.VarChar(320)
+  /// Whether the provider asserted that email was verified.
+  emailVerified Boolean        @default(false)
+  displayName   String?        @db.VarChar(255)
+  /// Epoch ms of the last sign-in through this identity; null when only linked.
+  lastSignInAt  BigInt?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject], where: { isDeleted: false })
+  @@index([userId])
+}
+
+/// One started social sign-in: the `state` and browser binding (stored as SHA-256 digests), the PKCE
+/// verifier and nonce, and where to send the person back to. Single use (compare-and-set on
+/// `usedAt IS NULL`), ten minutes. A `LINK` attempt names the account it links to.
+/// Retired (soft-deleted) a day after use or expiry.
+/// RLS: system operations only (no session exists while signing in).
+/// @extends BaseModel
+model SocialSignInAttempt {
+  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
+  id        String  @id @default(uuid(7))
+  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  createdBy String? @db.VarChar(128)
+  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  updatedBy String? @db.VarChar(128)
+  isDeleted Boolean @default(false)
+  deletedAt BigInt?
+  deletedBy String? @db.VarChar(128)
+  // ── end BaseModel ──
+
+  provider      SocialProvider
+  purpose       SocialSignInPurpose
+  /// The account a LINK attempt links to; null for SIGN_IN.
+  userId        String?
+  /// SHA-256 (hex) of the `state` the provider echoes back.
+  stateDigest   String              @unique @db.VarChar(64)
+  /// SHA-256 (hex) of the secret the starting page keeps.
+  bindingDigest String              @db.VarChar(64)
+  /// The PKCE verifier sent with the code exchange.
+  codeVerifier  String              @db.VarChar(128)
+  /// The nonce the ID token must carry.
+  nonce         String              @db.VarChar(64)
+  /// The app page or deep link the person is sent back to.
+  returnUrl     String              @db.VarChar(2048)
+  /// Epoch ms; the attempt works up to and including this instant.
+  expiresAt     BigInt
+  /// Epoch ms the attempt was completed; null while open.
+  usedAt        BigInt?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+// ── end fragment @kit/social-sign-in ──
 
 /// RLS: own row — `app_owns(userId)`.
 /// @extends BaseModel
@@ -3932,6 +4108,7 @@ enum ReceivedWebhookProvider {
   RESEND
   BILLPLZ
   CHIP
+  HITPAY
   /// The fake payment gateway (development and tests only, ADR 020).
   FAKE_PAYMENTS
   TWILIO
@@ -4003,94 +4180,6 @@ model DocsSyncRun {
 
   @@index([startedAt(sort: Desc), id(sort: Desc)])
   @@index([status, startedAt(sort: Desc)])
-}
-
-/// What the signature check said. Mirrors `ReceivedWebhookVerificationSchema` in @workspace/shared.
-enum ReceivedWebhookVerification {
-  VALID
-  /// Signed, but not by the provider's key, over other bytes, or outside the provider's timestamp tolerance.
-  INVALID
-  /// No signature at all.
-  MISSING
-  /// This server has no key for the provider, so nothing could be checked (answered 503 so it retries).
-  NOT_CONFIGURED
-}
-
-/// What a received webhook came to. Mirrors `ReceivedWebhookOutcomeSchema` in @workspace/shared.
-enum ReceivedWebhookOutcome {
-  /// Claimed and handed to its owning context, which has not answered yet.
-  PROCESSING
-  /// The owning context applied or stored it.
-  RECORDED
-  /// The owning context already had it (a delivery recorded before this log, or under another id).
-  DUPLICATE
-  /// Verified, but nothing this server acts on (a GitHub ping, a tracking event, an unknown payment).
-  IGNORED
-  /// Refused: a bad or missing signature, an unconfigured provider, or a signed body the owner cannot read.
-  REJECTED
-  /// The owning context failed; the provider retries and the next delivery is processed again.
-  FAILED
-}
-
-/// Every webhook a provider sent this server (ADR 081), verified or not: the one log of inbound
-/// deliveries, and the idempotency guard — a delivery is claimed once by (provider, providerDeliveryId),
-/// so a redelivery answers the provider's 2xx without being processed again. Only a verified delivery
-/// carries an id (an unsigned request can never claim, and so never block, a real one). No payload is
-/// kept: its SHA-256 and size only, and an allowlist of non-secret headers (ADR 081 §Storage).
-/// Infrastructure log, not a business entity: never soft-deleted; rows past the retention are pruned.
-/// RLS: bypass-only (`app_rls_bypass_on('ReceivedWebhook')`, operations `webhooks.inbound.record` / `.read`).
-/// @extends BaseModel
-model ReceivedWebhook {
-  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
-  id        String  @id @default(uuid(7))
-  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
-  createdBy String? @db.VarChar(128)
-  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
-  updatedBy String? @db.VarChar(128)
-  isDeleted Boolean @default(false)
-  deletedAt BigInt?
-  deletedBy String? @db.VarChar(128)
-  // ── end BaseModel ──
-
-  provider           ReceivedWebhookProvider
-  /// The delivery's identity: the provider's own id (GitHub, Resend) or one derived from signed fields
-  /// (Billplz, CHIP, the fake gateway, Twilio — ADR 081 §Delivery ids). Null when the signature did not verify.
-  providerDeliveryId String?                     @db.VarChar(255)
-  /// The provider's name for what happened (`pull_request`, `email.delivered`, `paid`, `status.delivered`); null when unknown.
-  eventType          String?                     @db.VarChar(100)
-  verification       ReceivedWebhookVerification
-  outcome            ReceivedWebhookOutcome
-  /// The HTTP status this server answered with; null while PROCESSING.
-  httpStatus         Int?
-  /// Hex SHA-256 of the raw body, to tell two deliveries' bodies apart without keeping either.
-  payloadSha256      String                      @db.VarChar(64)
-  payloadBytes       Int
-  /// The allowlisted request headers (event and delivery headers, content type, user agent) — never a
-  /// signature, an authorization header or a cookie.
-  headers            Json
-  /// The request's correlation id: its row in the HTTP audit trail (ADR 025).
-  correlationId      String?                     @db.VarChar(128)
-  /// Why it was refused or failed, one line, no payload content.
-  errorSummary       String?                     @db.VarChar(500)
-  /// When it first arrived (epoch ms).
-  receivedAt         BigInt
-  /// When it last arrived — a redelivery moves it.
-  lastReceivedAt     BigInt
-  /// When processing was last claimed; a PROCESSING claim older than the lease is taken over by a redelivery.
-  claimedAt          BigInt?
-  /// When the owning context answered.
-  completedAt        BigInt?
-  /// How many times it was handed to its owning context (a FAILED or REJECTED delivery is handed over again).
-  attempts           Int                         @default(1)
-  /// Redeliveries answered without processing.
-  duplicateCount     Int                         @default(0)
-
-  @@unique([provider, providerDeliveryId])
-  @@index([receivedAt(sort: Desc), id])
-  @@index([provider, receivedAt(sort: Desc)])
-  @@index([outcome, receivedAt(sort: Desc)])
-  /// The retention prune (`lastReceivedAt < cutoff`): a row is kept while its delivery is still being redelivered.
-  @@index([lastReceivedAt])
 }
 
 // ============================================================================
@@ -5288,6 +5377,8 @@ model InAppNotification {
   @@index([userId, surface, readAt])
   @@index([userId, groupKey])
   @@index([createdAt])
+  /// Every RLS check filters by tenant first (tenant isolation plan B.5).
+  @@index([tenantId])
 }
 
 /// RLS: app_owns(userId).
@@ -5596,6 +5687,7 @@ model TenantRateLimitOverride {
 enum PaymentProvider {
   BILLPLZ
   CHIP
+  HITPAY
   FAKE
 }
 
@@ -5738,6 +5830,8 @@ model AuditLegalHold {
   liftedByUserId String? @db.VarChar(64)
 
   @@index([liftedAt])
+  /// Every RLS check filters by tenant first (tenant isolation plan B.5).
+  @@index([tenantId])
 }
 
 /// RLS: platform-only; written by the retention job, read by the operations console.
@@ -5774,6 +5868,8 @@ model RetentionRun {
 
 // ── Account erasure (ADR 077) ────────────────────────────────────────────────────────────────────
 
+// @fragment @kit/privacy
+// ── fragment @kit/privacy: managed by `pnpm db:schema` from the package's prisma/ file, do not edit ──
 /// Where an erasure request stands.
 enum AccountErasureStatus {
   /// Waiting out the 30-day grace period; the person (or support) can still cancel.
@@ -5817,6 +5913,8 @@ model AccountErasure {
   @@index([status, scheduledFor])
 }
 
+// ── end fragment @kit/privacy ──
+
 // ── Backup restore drills (enhancement 2.6) ──────────────────────────────────────────────────────
 
 /// How a restore drill ended.
@@ -5828,28 +5926,6 @@ enum OpsRestoreDrillOutcome {
 // ── Feature flags v2 (GLOSSARY "Feature flags"; ADR 086, ADR 087) ─────────────────────────────────
 // Platform data: bypass-only RLS, read and written under the `feature_flags.*` system operations; every
 // change is change-captured. Exposures and experiment results are written by the analytics consumer.
-
-/// Whether a revision holds a feature flag's rules or a dynamic config's values and rules.
-enum FlagEntryKind {
-  FLAG
-  CONFIG
-}
-
-/// Where a flag revision stands (`RevisionStatusSchema` in @workspace/shared).
-enum FlagRevisionStatus {
-  LIVE
-  PENDING
-  SUPERSEDED
-  REJECTED
-  EXPIRED
-}
-
-/// Where a flag revision came from: this console, another environment (rule promotion) or the seed.
-enum FlagRevisionSource {
-  CONSOLE
-  PROMOTION
-  SEED
-}
 
 /// Who a flag override forces a flag for.
 enum FlagOverrideUnit {
@@ -5866,12 +5942,6 @@ enum FlagRolloutUnit {
   DEVICE
 }
 
-/// A flag group is either a set of conditions or a list of subjects.
-enum FlagGroupKind {
-  CONDITIONS
-  LIST
-}
-
 /// What decided an exposure's value (`DecisionSourceSchema` in @workspace/shared).
 enum FlagDecisionSource {
   KILL_SWITCH
@@ -5881,6 +5951,41 @@ enum FlagDecisionSource {
   RULE
   EXPERIMENT
   DEFAULT
+}
+
+// @fragment @kit/feature-flag
+// ── fragment @kit/feature-flag: managed by `pnpm db:schema` from the package's prisma/ file, do not edit ──
+// Platform data: bypass-only RLS, read and written under the product's feature-flag system operations; every
+// change is change-captured. Exposures and experiment results are written by an analytics consumer.
+// Requires the product's `enum FlagRolloutUnit` (the kinds of subject a flag is decided per) and
+// `enum FlagDecisionSource` (KILL_SWITCH, one OVERRIDE_<unit> per override unit, RULE, EXPERIMENT, DEFAULT).
+
+/// Whether a revision holds a feature flag's rules or a dynamic config's values and rules.
+enum FlagEntryKind {
+  FLAG
+  CONFIG
+}
+
+/// Where a flag revision stands (`RevisionStatusSchema` in @kit/feature-flag/contracts).
+enum FlagRevisionStatus {
+  LIVE
+  PENDING
+  SUPERSEDED
+  REJECTED
+  EXPIRED
+}
+
+/// Where a flag revision came from: this console, another environment (rule promotion) or the seed.
+enum FlagRevisionSource {
+  CONSOLE
+  PROMOTION
+  SEED
+}
+
+/// A flag group is either a set of conditions or a list of subjects.
+enum FlagGroupKind {
+  CONDITIONS
+  LIST
 }
 
 /// Where an experiment stands.
@@ -5974,42 +6079,6 @@ model FlagRevision {
   @@unique([kind, key], map: "FlagRevision_kind_key_live_key", where: { status: "LIVE" })
   @@unique([kind, key], map: "FlagRevision_kind_key_pending_key", where: { status: "PENDING" })
   @@index([status, expiresAt])
-}
-
-/// A flag override (GLOSSARY): one user, location or tenant forced on or off, ahead of every rule. Exactly one of
-/// `userId` / `locationId` / `tenantId` is set, matching `unit`. A change replaces the live one (soft-deleted).
-/// @extends BaseModel
-model FeatureFlagOverride {
-  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
-  id        String  @id @default(uuid(7))
-  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
-  createdBy String? @db.VarChar(128)
-  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
-  updatedBy String? @db.VarChar(128)
-  isDeleted Boolean @default(false)
-  deletedAt BigInt?
-  deletedBy String? @db.VarChar(128)
-  // ── end BaseModel ──
-
-  /// `FeatureFlagKeySchema` in @workspace/shared.
-  key        String           @db.VarChar(64)
-  unit       FlagOverrideUnit
-  userId     String?
-  user       User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
-  locationId String?
-  location   Location?        @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  tenantId   String?
-  tenant     Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  isOn       Boolean
-  /// Why it was set.
-  reason     String           @db.VarChar(500)
-
-  @@unique([key, userId], where: { isDeleted: false })
-  @@unique([key, locationId], where: { isDeleted: false })
-  @@unique([key, tenantId], where: { isDeleted: false })
-  @@index([userId, isDeleted])
-  @@index([locationId, isDeleted])
-  @@index([tenantId, isDeleted])
 }
 
 /// A flag group (GLOSSARY): a named, reusable set of conditions (`conditions`) or of listed subjects of one
@@ -6235,6 +6304,44 @@ model ExperimentResult {
   @@unique([experimentId, metric, valueName])
 }
 
+// ── end fragment @kit/feature-flag ──
+
+/// A flag override (GLOSSARY): one user, location or tenant forced on or off, ahead of every rule. Exactly one of
+/// `userId` / `locationId` / `tenantId` is set, matching `unit`. A change replaces the live one (soft-deleted).
+/// @extends BaseModel
+model FeatureFlagOverride {
+  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
+  id        String  @id @default(uuid(7))
+  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  createdBy String? @db.VarChar(128)
+  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  updatedBy String? @db.VarChar(128)
+  isDeleted Boolean @default(false)
+  deletedAt BigInt?
+  deletedBy String? @db.VarChar(128)
+  // ── end BaseModel ──
+
+  /// `FeatureFlagKeySchema` in @workspace/shared.
+  key        String           @db.VarChar(64)
+  unit       FlagOverrideUnit
+  userId     String?
+  user       User?            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  locationId String?
+  location   Location?        @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  tenantId   String?
+  tenant     Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  isOn       Boolean
+  /// Why it was set.
+  reason     String           @db.VarChar(500)
+
+  @@unique([key, userId], where: { isDeleted: false })
+  @@unique([key, locationId], where: { isDeleted: false })
+  @@unique([key, tenantId], where: { isDeleted: false })
+  @@index([userId, isDeleted])
+  @@index([locationId, isDeleted])
+  @@index([tenantId, isDeleted])
+}
+
 /// A named filter a staff member saved on an admin list (enhancement 5.10), kept as the list's URL query so
 /// opening it is opening that URL. Shared ones are visible to the other platform staff; only the owner
 /// changes or removes one. RLS: the owner's own rows; others' shared rows under `saved_views.shared.read`.
@@ -6372,16 +6479,113 @@ model OpsRestoreDrill {
 }
 
 // ============================================================================
-// Outgoing webhooks for integrators (ADR 082)
+// Webhooks, inbound (ADR 081) and outgoing for integrators (ADR 082)
 // ============================================================================
 
-/// Mirrors `WebhookEndpointStatusSchema` in @workspace/shared.
+// @fragment @kit/webhook
+// ── fragment @kit/webhook: managed by `pnpm db:schema` from the package's prisma/ file, do not edit ──
+// ── Inbound: received webhooks ───────────────────────────────────────────────────────────────────
+// Requires the product's `enum ReceivedWebhookProvider` (who may send this server webhooks).
+
+/// What the signature check said. Mirrors `ReceivedWebhookVerificationSchema` in @kit/webhook/contracts.
+enum ReceivedWebhookVerification {
+  VALID
+  /// Signed, but not by the provider's key, over other bytes, or outside the provider's timestamp tolerance.
+  INVALID
+  /// No signature at all.
+  MISSING
+  /// This server has no key for the provider, so nothing could be checked (answered 503 so it retries).
+  NOT_CONFIGURED
+}
+
+/// What a received webhook came to. Mirrors `ReceivedWebhookOutcomeSchema` in @kit/webhook/contracts.
+enum ReceivedWebhookOutcome {
+  /// Claimed and handed to its owning context, which has not answered yet.
+  PROCESSING
+  /// The owning context applied or stored it.
+  RECORDED
+  /// The owning context already had it (a delivery recorded before this log, or under another id).
+  DUPLICATE
+  /// Verified, but nothing this server acts on (a GitHub ping, a tracking event, an unknown payment).
+  IGNORED
+  /// Refused: a bad or missing signature, an unconfigured provider, or a signed body the owner cannot read.
+  REJECTED
+  /// The owning context failed; the provider retries and the next delivery is processed again.
+  FAILED
+}
+
+/// Every webhook a provider sent this server (ADR 081), verified or not: the one log of inbound
+/// deliveries, and the idempotency guard — a delivery is claimed once by (provider, providerDeliveryId),
+/// so a redelivery answers the provider's 2xx without being processed again. Only a verified delivery
+/// carries an id (an unsigned request can never claim, and so never block, a real one). No payload is
+/// kept: its SHA-256 and size only, and an allowlist of non-secret headers (ADR 081 §Storage).
+/// Infrastructure log, not a business entity: never soft-deleted; rows past the retention are pruned.
+/// RLS: bypass-only (`app_rls_bypass_on('ReceivedWebhook')`, operations `webhooks.inbound.record` / `.read`).
+/// @extends BaseModel
+model ReceivedWebhook {
+  // ── BaseModel: managed by `pnpm db:schema`, do not edit ──
+  id        String  @id @default(uuid(7))
+  createdAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  createdBy String? @db.VarChar(128)
+  updatedAt BigInt  @default(dbgenerated("((EXTRACT(epoch FROM now()) * (1000)::numeric))::bigint"))
+  updatedBy String? @db.VarChar(128)
+  isDeleted Boolean @default(false)
+  deletedAt BigInt?
+  deletedBy String? @db.VarChar(128)
+  // ── end BaseModel ──
+
+  provider           ReceivedWebhookProvider
+  /// The delivery's identity: the provider's own id (GitHub, Resend) or one derived from signed fields
+  /// (Billplz, CHIP, the fake gateway, Twilio — ADR 081 §Delivery ids). Null when the signature did not verify.
+  providerDeliveryId String?                     @db.VarChar(255)
+  /// The provider's name for what happened (`pull_request`, `email.delivered`, `paid`, `status.delivered`); null when unknown.
+  eventType          String?                     @db.VarChar(100)
+  verification       ReceivedWebhookVerification
+  outcome            ReceivedWebhookOutcome
+  /// The HTTP status this server answered with; null while PROCESSING.
+  httpStatus         Int?
+  /// Hex SHA-256 of the raw body, to tell two deliveries' bodies apart without keeping either.
+  payloadSha256      String                      @db.VarChar(64)
+  payloadBytes       Int
+  /// The allowlisted request headers (event and delivery headers, content type, user agent) — never a
+  /// signature, an authorization header or a cookie.
+  headers            Json
+  /// The request's correlation id: its row in the HTTP audit trail (ADR 025).
+  correlationId      String?                     @db.VarChar(128)
+  /// Why it was refused or failed, one line, no payload content.
+  errorSummary       String?                     @db.VarChar(500)
+  /// When it first arrived (epoch ms).
+  receivedAt         BigInt
+  /// When it last arrived — a redelivery moves it.
+  lastReceivedAt     BigInt
+  /// When processing was last claimed; a PROCESSING claim older than the lease is taken over by a redelivery.
+  claimedAt          BigInt?
+  /// When the owning context answered.
+  completedAt        BigInt?
+  /// How many times it was handed to its owning context (a FAILED or REJECTED delivery is handed over again).
+  attempts           Int                         @default(1)
+  /// Redeliveries answered without processing.
+  duplicateCount     Int                         @default(0)
+
+  @@unique([provider, providerDeliveryId])
+  @@index([receivedAt(sort: Desc), id])
+  @@index([provider, receivedAt(sort: Desc)])
+  @@index([outcome, receivedAt(sort: Desc)])
+  /// The retention prune (`lastReceivedAt < cutoff`): a row is kept while its delivery is still being redelivered.
+  @@index([lastReceivedAt])
+}
+
+// ── Outbound: outgoing webhooks for integrators ──────────────────────────────────────────────────
+// Requires the product's `model Tenant` (back-relations `webhookEndpoints`, `webhookEvents`) and `model User`
+// (back-relation `webhookEndpointsCreated`, relation name "WebhookEndpointCreator").
+
+/// Mirrors `WebhookEndpointStatusSchema` in @kit/webhook/contracts.
 enum WebhookEndpointStatus {
   ACTIVE
   DISABLED
 }
 
-/// Why an endpoint is off. Mirrors `WebhookEndpointDisabledReasonSchema` in @workspace/shared.
+/// Why an endpoint is off. Mirrors `WebhookEndpointDisabledReasonSchema` in @kit/webhook/contracts.
 enum WebhookEndpointDisabledReason {
   /// A member turned it off.
   MANUAL
@@ -6389,7 +6593,7 @@ enum WebhookEndpointDisabledReason {
   FAILING
 }
 
-/// Where one delivery is. Mirrors `WebhookDeliveryStatusSchema` in @workspace/shared.
+/// Where one delivery is. Mirrors `WebhookDeliveryStatusSchema` in @kit/webhook/contracts.
 enum WebhookDeliveryStatus {
   /// Waiting for its first attempt, or for a redelivery a member asked for.
   PENDING
@@ -6537,3 +6741,5 @@ model WebhookDelivery {
   @@index([endpointId, createdAt(sort: Desc)])
   @@index([eventId])
 }
+
+// ── end fragment @kit/webhook ──

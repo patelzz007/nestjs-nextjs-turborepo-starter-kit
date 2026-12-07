@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIST_SLOT_INDEX } from "../../../../lib/named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 
 import { AuthorizationCheckResultSchema, AuthorizationCheckSchema, AuthorizationDecisionsResponseSchema } from "../../../../authorization/decisions.schema";
 import { AuthorizationResultSchema } from "../../../../authorization/policy-dsl.schema";

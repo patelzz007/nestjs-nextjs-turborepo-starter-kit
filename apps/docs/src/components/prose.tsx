@@ -36,6 +36,10 @@ const SKELETON_LINES: readonly SkeletonLine[] = [
  * inside it, and are torn down when the article changes. The body is read once per article
  * (src/lib/article-body.ts): from the server's render, from the page on first load, or fetched from the
  * article's own page on client navigation — never from the page data.
+ *
+ * **How to use:** `<Prose sourcePath={page.sourcePath} pagePath={href} />`.
+ * **Where to use:** the article page.
+ * **Design:** security — only build-time renderer output is set as HTML; islands mount and unmount with the body.
  */
 export function Prose({ sourcePath, pagePath }: ProseProps): ReactElement {
 	const ref = useRef<HTMLDivElement>(null);

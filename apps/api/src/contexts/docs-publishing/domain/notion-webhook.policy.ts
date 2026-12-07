@@ -9,7 +9,7 @@
 
 import { z } from "zod";
 
-import { HmacSha256HeaderVerifier, type HmacSha256HeaderScheme, type InboundWebhookRequest, type WebhookSignatureVerifier } from "../../webhooks/inbound/public-api";
+import { HmacSha256HeaderVerifier, type HmacSha256HeaderScheme, type InboundWebhookRequest, type WebhookSignatureVerifier } from "@kit/signature";
 
 const NOTION_SIGNATURE_SCHEME: HmacSha256HeaderScheme = { header: "x-notion-signature", prefix: "sha256=" };
 

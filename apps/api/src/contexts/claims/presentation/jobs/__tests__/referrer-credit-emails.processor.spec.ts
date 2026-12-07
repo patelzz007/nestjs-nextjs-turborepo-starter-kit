@@ -2,7 +2,7 @@ import type { Command } from "@nestjs/cqrs";
 import { QUEUE_NAMES } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import type { SystemCommandOrigin } from "../../../../../platform/application/ports/command-audit.port";
+import type { SystemCommandOrigin } from "@kit/core";
 import type { SystemCommandDispatcher } from "../../../../../platform/application/system-command-dispatcher";
 import { SweepReferrerCreditEmailsCommand } from "../../../application/commands/sweep-referrer-credit-emails/sweep-referrer-credit-emails.command";
 import { ReferrerCreditEmailsProcessor } from "../referrer-credit-emails.processor";

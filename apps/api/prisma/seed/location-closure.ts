@@ -2,7 +2,7 @@ import type { LocationScopeType, LocationStatus, PilotCity, Role } from "@prisma
 import { DAY_MS } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 import { requireRow } from "./require-row";
 
@@ -12,11 +12,11 @@ const CLOSED_LOCATION_CITY: PilotCity = "MELAKA";
 const LOCATION_CLOSED_DAYS_AGO = 45;
 const LOCATION_MEMBER_REMOVED_DAYS_AGO = 12;
 
-const CLOSED_LOCATION_ID = deterministicUuid("store-closure-seed", "mlk-melaka-raya-location");
-const CLOSED_LOCATION_AUDIT_ID = deterministicUuid("store-closure-seed", "mlk-melaka-raya-closed-audit");
-const REMOVED_MEMBER_AUDIT_ID = deterministicUuid("store-closure-seed", "mlk-cashier-removed-from-katil-audit");
-const CLOSED_LOCATION_SCOPE_ID = deterministicUuid("store-closure-seed", "mlk-cashier-melaka-raya-scope");
-const REMOVED_MEMBER_SCOPE_ID = deterministicUuid("store-closure-seed", "mlk-cashier-katil-scope");
+const CLOSED_LOCATION_ID = uuid.uuidFor("store-closure-seed", "mlk-melaka-raya-location");
+const CLOSED_LOCATION_AUDIT_ID = uuid.uuidFor("store-closure-seed", "mlk-melaka-raya-closed-audit");
+const REMOVED_MEMBER_AUDIT_ID = uuid.uuidFor("store-closure-seed", "mlk-cashier-removed-from-katil-audit");
+const CLOSED_LOCATION_SCOPE_ID = uuid.uuidFor("store-closure-seed", "mlk-cashier-melaka-raya-scope");
+const REMOVED_MEMBER_SCOPE_ID = uuid.uuidFor("store-closure-seed", "mlk-cashier-katil-scope");
 const CLOSED_LOCATION_CODE = "melaka-raya-closed";
 const CLOSED_LOCATION_REASON = "Franchise partner went bankrupt; the Taman Melaka Raya outlet was closed permanently.";
 

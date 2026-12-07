@@ -4,7 +4,7 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import type Redis from "ioredis";
 import { z } from "zod";
 
-import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@kit/messaging/nest";
 import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../config/typed-config.service";

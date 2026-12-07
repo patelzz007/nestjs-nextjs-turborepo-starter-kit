@@ -69,7 +69,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "size",
 				type: "SelectSize",
-				defaultValue: null,
+				defaultValue: '"md"',
 				description: "",
 				required: false,
 			},

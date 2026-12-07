@@ -10,12 +10,14 @@ import { createAuditTrailDouble } from "../../../../../../../e2e/support/audit-t
 import { RecordingRateLimiter } from "../../../../../../../e2e/support/recording-rate-limiter";
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
 import { RequestContextService } from "../../../../../infrastructure/context/request-context";
-import { LogService } from "../../../../../infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../infrastructure/logging/logs.module";
 import { RateLimitExemptions } from "../../../../../infrastructure/rate-limiting/rate-limit-exemptions";
 import { RateLimitRefusalLog } from "../../../../../infrastructure/rate-limiting/rate-limit-refusal-log";
-import { SECURITY_STRIKE_THRESHOLD, SECURITY_PENALTY_STEPS_MS } from "../../../../../infrastructure/rate-limiting/security-penalty";
+import { SECURITY_STRIKE_THRESHOLD, SECURITY_PENALTY_STEPS_MS } from "@kit/rate-limit";
 import { LoadTestTrafficKeys } from "../../../../../infrastructure/throttling/load-test-traffic-keys";
-import { RateLimiterThrottlerStorage } from "../../../../../infrastructure/throttling/rate-limiter-throttler.storage";
+import { RateLimiterThrottlerStorage } from "@kit/rate-limit/nest";
+import { API_THROTTLERS } from "../../../../../infrastructure/throttling/api-throttlers";
 import { GlobalExceptionFilter } from "../../../errors/global-exception.filter";
 import { PRE_AUTH_LIMIT_MULTIPLIER, RATE_LIMIT_POLICY, type RateLimitPolicy } from "../rate-limit-policy";
 import { RateLimit } from "../rate-limit.decorator";
@@ -143,7 +145,7 @@ async function buildApp({ webhookLimit, trustedProxies = false, exemptCidrs }: P
 		...(exemptCidrs === undefined ? {} : { RATE_LIMIT_EXEMPT_CIDRS: exemptCidrs }),
 	});
 	const limiter = new RecordingRateLimiter();
-	const storage = new RateLimiterThrottlerStorage(limiter);
+	const storage = new RateLimiterThrottlerStorage(limiter, API_THROTTLERS);
 	const moduleFixture: TestingModule = await Test.createTestingModule({
 		imports: [ThrottlerModule.forRoot(throttlerOptionsFactory(config, storage))],
 		controllers: [ProbeController],
@@ -160,7 +162,9 @@ async function buildApp({ webhookLimit, trustedProxies = false, exemptCidrs }: P
 	}).compile();
 	const app = moduleFixture.createNestApplication<NestFastifyApplication>(new FastifyAdapter({ trustProxy: trustedProxies }));
 	const requestContext = new RequestContextService();
-	app.useGlobalFilters(new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestContext), requestContext, createAuditTrailDouble().auditTrail, config));
+	app.useGlobalFilters(
+		new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestLogFieldsSource(requestContext)), requestContext, createAuditTrailDouble().auditTrail, config),
+	);
 	await app.init();
 	return app;
 }

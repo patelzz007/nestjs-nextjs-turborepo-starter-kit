@@ -10,7 +10,7 @@ import { IdempotencyRetentionProcessor } from "../src/platform/infrastructure/id
 import { IdempotencyRetentionService } from "../src/platform/infrastructure/idempotency/idempotency-retention.service";
 import { IDEMPOTENCY_IN_PROGRESS_LEASE_MS, IDEMPOTENCY_PURGE_GRACE_MS } from "../src/platform/infrastructure/idempotency/idempotency.constants";
 import { IdempotencyLedgerService } from "../src/platform/infrastructure/idempotency/idempotency-ledger.service";
-import { idempotencyLockPool, PostgresIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
+import { idempotencyLockPool, PooledIdempotencyKeyLocks } from "../src/platform/infrastructure/idempotency/postgres-idempotency-key-locks";
 import { PrismaService } from "../src/prisma/prisma.service";
 import { TenantTransactionService } from "../src/prisma/tenant-transaction.service";
 import { RequestContextService } from "../src/platform/infrastructure/context/request-context";
@@ -103,7 +103,7 @@ describe("Idempotency record retention (integration)", () => {
 		await processor.process({ data: {} });
 		expect(await remainingKeys()).not.toContain(key);
 
-		const locks = new PostgresIdempotencyKeyLocks(idempotencyLockPool(new TypedConfigService(getApiConfig())));
+		const locks = new PooledIdempotencyKeyLocks(idempotencyLockPool(new TypedConfigService(getApiConfig())));
 		const idempotency = new IdempotencyLedgerService(new IdempotencyRecordRepository(new TenantTransactionService(prisma, new RequestContextService())), locks);
 		try {
 			const outcome = await idempotency.begin(scope, key, "hash-2");

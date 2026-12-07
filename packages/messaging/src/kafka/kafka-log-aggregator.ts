@@ -32,7 +32,13 @@ interface PendingRepeats {
 	readonly timer: NodeJS.Timeout;
 }
 
-/** Identity of a diagnostic: level + client + client event + message (which names the broker). */
+/**
+ * Identity of a diagnostic: level + client + client event + message (which names the broker).
+ *
+ * **How to use:** `kafkaLogKey("warn", message, context)`.
+ * **Where to use:** grouping repeated diagnostics.
+ * **Design:** pure function.
+ */
 export function kafkaLogKey(level: KafkaLogLevel, message: string, context: KafkaLogContext): string {
 	return JSON.stringify([level, context.namespace, context.clientEvent, message]);
 }
@@ -48,49 +54,107 @@ export function kafkaLogKey(level: KafkaLogLevel, message: string, context: Kafk
  * Nothing is dropped: every suppressed line is accounted for in a count, and
  * {@link dispose} flushes the pending counts (call it when the client shuts
  * down). Timers are unref'd, so aggregation never keeps the process alive.
+ *
+ * **How to use:** `observeKafkaClient(client, new AggregatingKafkaLogSink(sink), "producer")`; `dispose()` on shutdown.
+ * **Where to use:** wrapping any Kafka client's log sink.
+ * **Design:** Decorator over {@link KafkaLogSink} (Liskov: it is a sink); bounded state (`maxTrackedKeys`).
  */
 export class AggregatingKafkaLogSink implements KafkaLogSink {
 	private readonly _windowMs: number;
 	private readonly _maxTrackedKeys: number;
 	private readonly _pending: Map<string, PendingRepeats> = new Map<string, PendingRepeats>();
+	private readonly _inner: KafkaLogSink;
 
+	/**
+	 * Wraps `inner`, validating the window and the key bound.
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** wherever a client's sink is created.
+	 * **Design:** constructor injection of the decorated sink.
+	 */
 	public constructor(
-		private readonly _inner: KafkaLogSink,
+		inner: KafkaLogSink,
 		options: KafkaLogAggregationOptions = { windowMs: DEFAULT_KAFKA_LOG_AGGREGATION_WINDOW_MS, maxTrackedKeys: MAX_AGGREGATED_KAFKA_LOG_KEYS },
 	) {
+		this._inner = inner;
 		const parsed = KafkaLogAggregationOptionsSchema.parse(options);
 		this._windowMs = parsed.windowMs;
 		this._maxTrackedKeys = parsed.maxTrackedKeys;
 	}
 
+	/**
+	 * An error diagnostic (first occurrence forwarded, repeats counted).
+	 *
+	 * **How to use:** called by the client observer.
+	 * **Where to use:** as a {@link KafkaLogSink}.
+	 * **Design:** sink method.
+	 */
 	public error(message: string, context: KafkaLogContext): void {
 		this.record("error", message, context);
 	}
 
+	/**
+	 * A warning diagnostic (first occurrence forwarded, repeats counted).
+	 *
+	 * **How to use:** called by the client observer.
+	 * **Where to use:** as a {@link KafkaLogSink}.
+	 * **Design:** sink method.
+	 */
 	public warn(message: string, context: KafkaLogContext): void {
 		this.record("warn", message, context);
 	}
 
+	/**
+	 * An info diagnostic (first occurrence forwarded, repeats counted).
+	 *
+	 * **How to use:** called by the client observer.
+	 * **Where to use:** as a {@link KafkaLogSink}.
+	 * **Design:** sink method.
+	 */
 	public info(message: string, context: KafkaLogContext): void {
 		this.record("info", message, context);
 	}
 
+	/**
+	 * A debug diagnostic (first occurrence forwarded, repeats counted).
+	 *
+	 * **How to use:** called by the client observer.
+	 * **Where to use:** as a {@link KafkaLogSink}.
+	 * **Design:** sink method.
+	 */
 	public debug(message: string, context: KafkaLogContext): void {
 		this.record("debug", message, context);
 	}
 
-	/** Diagnostics currently inside an open window (for tests and health introspection). */
+	/**
+	 * Diagnostics currently inside an open window (for tests and health introspection).
+	 *
+	 * **How to use:** `sink.trackedKeyCount()`.
+	 * **Where to use:** tests, introspection.
+	 * **Design:** query.
+	 */
 	public trackedKeyCount(): number {
 		return this._pending.size;
 	}
 
-	/** Emits every pending repeat count now and stops all timers. Idempotent. */
+	/**
+	 * Emits every pending repeat count now and stops all timers. Idempotent.
+	 *
+	 * **How to use:** `sink.dispose()` when the client closes.
+	 * **Where to use:** shutdown.
+	 * **Design:** flush (nothing is dropped).
+	 */
 	public dispose(): void {
 		for (const [key, open] of [...this._pending]) {
 			this.closeWindow(key, open);
 		}
 	}
 
+	/**
+	 * Forwards a first occurrence and opens its window, or counts a repeat.
+	 *
+	 * **Design:** the decorator's core step.
+	 */
 	private record(level: KafkaLogLevel, message: string, context: KafkaLogContext): void {
 		const key = kafkaLogKey(level, message, context);
 		const open = this._pending.get(key);
@@ -116,7 +180,12 @@ export class AggregatingKafkaLogSink implements KafkaLogSink {
 		this._pending.set(key, pending);
 	}
 
-	/** Closes `open`, the window filed under `key`: both callers hold it (dispose from the map, the timer from its own record). */
+	/**
+	 * Closes `open`, the window filed under `key`: both callers hold it (dispose from the map, the timer from its own
+	 * record). Emits the summary line when it repeated.
+	 *
+	 * **Design:** window close step.
+	 */
 	private closeWindow(key: string, open: PendingRepeats): void {
 		clearTimeout(open.timer);
 		this._pending.delete(key);

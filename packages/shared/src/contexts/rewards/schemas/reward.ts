@@ -1,10 +1,8 @@
 import { z } from "zod";
 
-import { LIST_SLOT_INDEX } from "../../../lib/named-list-index";
+import { LIST_SLOT_INDEX, defineListQuery, listFilter, ListSearchSchema, JsonObjectSchema } from "@kit/core/contracts";
 import { BaseResponseSchema, type EpochMs, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
 import { BooleanQueryParamSchema } from "../../../schemas/api/query-params";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
 import { CustomerTierSchema, ENTRY_CUSTOMER_TIER, type CustomerTier } from "../../tiers/schemas/customer-tier";
 import { ImageSourceSchema } from "../../files/schemas/storage";
 import { LocationFilterSchema } from "../../tenancy/schemas/location-filter";

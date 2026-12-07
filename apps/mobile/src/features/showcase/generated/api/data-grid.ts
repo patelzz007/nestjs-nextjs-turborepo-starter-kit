@@ -149,7 +149,7 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "border",
 				type: "boolean",
-				defaultValue: null,
+				defaultValue: "true",
 				description: "A rounded border around the grid. Default `true`.",
 				required: false,
 			},
@@ -469,7 +469,8 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 		name: "useDataGrid",
 		kind: "hook",
 		module: "@workspace/ui-native/components/data-grid",
-		description: "The grid a part sits in; a part outside `DataGrid` is a mistake.",
+		description:
+			"The grid a part sits in; a part outside `DataGrid` is a mistake and throws. Use it in every grid part (`DataGridTable`, the pager, the row controls) to reach the table and its copy.",
 		props: [],
 		inherits: [],
 		signature: "() => DataGridContextValue",

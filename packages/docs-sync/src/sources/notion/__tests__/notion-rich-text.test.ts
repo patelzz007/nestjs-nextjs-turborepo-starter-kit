@@ -1,7 +1,7 @@
 import { pageLink } from "@workspace/docs-content/document";
 import { describe, expect, it } from "vitest";
 
-import { inlineMarkdown, normalisePageId, notionPageIdOf, plainText } from "../notion-rich-text.ts";
+import { escapeMarkdownText, inlineMarkdown, linkDestination, normalisePageId, notionPageIdOf, plainText } from "../notion-rich-text.ts";
 import { PAGE_ID, text } from "./notion-fixtures.ts";
 
 const COMPACT_ID = PAGE_ID.replaceAll("-", "");
@@ -59,6 +59,38 @@ describe("inlineMarkdown", () => {
 
 	it("keeps a date or user mention as its text", () => {
 		expect(inlineMarkdown([{ ...text("Ada"), type: "mention", mention: { type: "user" } }]).markdown).toBe("Ada");
+	});
+
+	it("encodes an outside link's address so it cannot end the link and start markup", () => {
+		expect(inlineMarkdown([text("Site", {}, "https://a.example/x)<script>")])).toMatchObject({
+			markdown: "[Site](https://a.example/x%29%3Cscript%3E)",
+			hasUnsafeLink: false,
+		});
+	});
+
+	it.each(["javascript:alert(1)", "data:text/html,hi", "a/relative/path"])("keeps the words but refuses the link %s", (href) => {
+		expect(inlineMarkdown([text("Click", {}, href)])).toMatchObject({ markdown: "Click", links: [], hasUnsafeLink: true });
+	});
+});
+
+describe("linkDestination", () => {
+	it.each([
+		["https://a.example/a b", "https://a.example/a%20b"],
+		["http://a.example/(x)", "http://a.example/%28x%29"],
+		["mailto:team@a.example", "mailto:team@a.example"],
+		["https://a.example/a\\b\t<c>\r\n", "https://a.example/a%5Cb%09%3Cc%3E%0D%0A"],
+	])("keeps %s as %s", (href, expected) => {
+		expect(linkDestination(href)).toBe(expected);
+	});
+
+	it.each(["javascript:alert(1)", "vbscript:x", "file:///etc/passwd", "not a url"])("refuses %s", (href) => {
+		expect(linkDestination(href)).toBeNull();
+	});
+});
+
+describe("escapeMarkdownText", () => {
+	it("escapes every Markdown-special character", () => {
+		expect(escapeMarkdownText("a_b <c> [d]")).toBe("a\\_b \\<c\\> \\[d\\]");
 	});
 });
 

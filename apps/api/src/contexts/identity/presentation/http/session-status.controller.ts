@@ -3,9 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagg
 import { SessionStatusSchema, epochMs, nowEpochMs, type AccessTokenPayload, type EpochMs, type SessionStatus } from "@workspace/shared";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
-import { ApiErrorResponseDto } from "../../../../platform/presentation/http/dto/api-response.dto";
+import { ApiErrorResponseDto, ZodResponse } from "@kit/http";
 import { GetUser } from "../../../../platform/presentation/http/security/decorators/get-user.decorator";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
 
 /**
  * `GET /api/v1/session`: the admin panel polls it on page mount to prove the session is alive and to

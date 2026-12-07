@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import { DataValueSchema } from "../../../schemas/api/common";
-import { JsonValueSchema } from "../../../schemas/runtime/json";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { JsonValueSchema, defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { GEO_LIST_DEFAULT_LIMIT, GeoDateTimeFieldSchema, GeoIdSchema, GeoIncludeSchema } from "./geo-shared";
 
 /**
@@ -43,7 +42,7 @@ export const UpdateSubregionSchema = z
 		flag: z.boolean().optional(),
 	})
 	.strict()
-	.refine((data) => Object.keys(data).length > 0, { message: "At least one field must be provided" });
+	.refine((data) => Object.keys(data).length > 0, { error: "At least one field must be provided" });
 
 export type UpdateSubregionInput = z.output<typeof UpdateSubregionSchema>;
 

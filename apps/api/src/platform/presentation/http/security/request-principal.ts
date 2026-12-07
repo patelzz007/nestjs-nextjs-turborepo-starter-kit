@@ -1,5 +1,15 @@
-import { AccessTokenPayloadSchema, type AccessTokenPayload } from "@workspace/shared";
+import { AccessTokenPayloadSchema, type AccessTokenPayload, type RefreshTokenPayload } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
+
+import {
+	deviceLabel,
+	principalUserId as kitPrincipalUserId,
+	resolveRequestPrincipal as kitResolveRequestPrincipal,
+	scopeTenantId as kitScopeTenantId,
+	type PrincipalModel,
+	type RequestPrincipal as KitRequestPrincipal,
+	type RequestPrincipalDecision as KitRequestPrincipalDecision,
+} from "@kit/identity";
 
 import { ActorContextSchema, RequestMetadataSchema, type ActorContext, type RequestMetadata } from "../../../application/actor-context";
 import { auditDeviceFields, UNMATCHED_ENDPOINT } from "../../../infrastructure/audit/http-audit-entry";
@@ -10,24 +20,17 @@ import { isAuthenticatedUser, type AuthenticatedUser } from "../../../../types/a
 /** How an authenticated user is scoped in Postgres. */
 export type UserAccessScope = "tenant";
 
-/** Who is calling, as the guards verified it. */
-export type RequestPrincipal =
-	| { readonly kind: "api_key"; readonly apiKey: RequestApiKeyPrincipal }
-	| { readonly kind: "user"; readonly user: AuthenticatedUser; readonly accessScope: UserAccessScope }
-	/** A verified refresh token's subject (refresh / logout): no access token, no session, no role. */
-	| { readonly kind: "token_subject"; readonly userId: string }
-	| { readonly kind: "anonymous" };
+/** Who is calling, as the guards verified it (`@kit/identity`'s principal, bound to this product's key and user). */
+export type RequestPrincipal = KitRequestPrincipal<RequestApiKeyPrincipal, AuthenticatedUser, UserAccessScope>;
 
 /**
  * THE per-request access decision. `RlsInterceptor` scopes the database from it
  * ({@link rlsContextForPrincipal}) and `@CurrentActor()` hands handlers the actor
  * built from it ({@link actorForPrincipal}), so the two can never disagree.
+ * Its tenant is the guard-verified `requestTenantId` (bound only after the route's `:tenantSlug` resolved and the
+ * caller's membership or support grant was verified; `null` when none), never a client-supplied id.
  */
-export interface RequestPrincipalDecision {
-	readonly principal: RequestPrincipal;
-	/** The server-verified tenant ({@link boundTenantId}); never a client-supplied id. */
-	readonly tenantId: string | null;
-}
+export type RequestPrincipalDecision = KitRequestPrincipalDecision<RequestApiKeyPrincipal, AuthenticatedUser, UserAccessScope>;
 
 /** The verified facts a decision is made from. */
 export interface RequestPrincipalFacts {
@@ -37,51 +40,46 @@ export interface RequestPrincipalFacts {
 }
 
 /**
- * The guard-verified request tenant, in both modes: `AuthorizationGuard` binds it only after the
- * tenant source resolved the route's `:tenantSlug` (in single mode, only the boot-verified default
- * tenant can be named) and the caller's membership or support grant was verified. With none bound
- * the scope has no tenant (`null`); it never falls back to a default tenant.
+ * How this product tells a full access-token user from a refresh-token subject, and scopes a user: a superadmin is
+ * not a database superuser (platform routes name their own operation), so every user is tenant-scoped.
  */
-export function boundTenantId(requestTenantId: string | undefined): string | null {
-	return requestTenantId ?? null;
-}
+const PRINCIPAL_MODEL: PrincipalModel<AuthenticatedUser, RefreshTokenPayload, UserAccessScope> = {
+	isUser: (payload: AuthenticatedUser | RefreshTokenPayload): payload is AuthenticatedUser => isAuthenticatedUser(payload),
+	accessScopeOf: (): UserAccessScope => "tenant",
+};
 
-/** A verified API key first, then the access token's user, then a refresh-token subject, then nobody. */
+/**
+ * A verified API key first, then the access token's user, then a refresh-token subject, then nobody.
+ *
+ * **How to use:** `resolveRequestPrincipal({ user, apiKey, requestTenantId })`.
+ * **Where to use:** the RLS interceptor, once per request.
+ * **Design:** Adapter over `@kit/identity`'s `resolveRequestPrincipal` with this product's principal model.
+ */
 export function resolveRequestPrincipal(facts: RequestPrincipalFacts): RequestPrincipalDecision {
-	return { principal: principalOf(facts), tenantId: boundTenantId(facts.requestTenantId) };
+	return kitResolveRequestPrincipal({ apiKey: facts.apiKey, user: facts.user, requestTenantId: facts.requestTenantId }, PRINCIPAL_MODEL);
 }
 
-function principalOf(facts: RequestPrincipalFacts): RequestPrincipal {
-	if (facts.apiKey !== undefined) {
-		return { kind: "api_key", apiKey: facts.apiKey };
-	}
-	if (facts.user === undefined) {
-		return { kind: "anonymous" };
-	}
-	if (isAuthenticatedUser(facts.user)) {
-		return { kind: "user", user: facts.user, accessScope: userAccessScope() };
-	}
-	return { kind: "token_subject", userId: facts.user.sub };
-}
-
-/** A superadmin is not a database superuser. Platform routes name their own operation. */
-function userAccessScope(): UserAccessScope {
-	return "tenant";
-}
-
-/** The tenant a scope is bound to: an API key's own; otherwise the verified request tenant. */
-/** The person behind a request, recorded on a route operation's audit line: a user or a refresh-token subject; null for a key or anonymous. */
+/**
+ * The person behind a request, recorded on a route operation's audit line: a user or a refresh-token subject; null
+ * for a key or anonymous.
+ *
+ * **How to use:** `principalUserId(decision)`.
+ * **Where to use:** route operation audit lines.
+ * **Design:** Adapter over the kit's `principalUserId` (a user's id is its `sub`).
+ */
 export function principalUserId(decision: RequestPrincipalDecision): string | null {
-	const { principal } = decision;
-	if (principal.kind === "user") {
-		return principal.user.sub;
-	}
-	return principal.kind === "token_subject" ? principal.userId : null;
+	return kitPrincipalUserId(decision, (user: AuthenticatedUser): string => user.sub);
 }
 
-/** The tenant a request's database scope belongs to: an API key's own tenant, otherwise the verified request tenant. */
+/**
+ * The tenant a request's database scope belongs to: an API key's own tenant, otherwise the verified request tenant.
+ *
+ * **How to use:** `scopeTenantId(decision)`.
+ * **Where to use:** building the RLS scope and the actor.
+ * **Design:** Adapter over the kit's `scopeTenantId`.
+ */
 export function scopeTenantId(decision: RequestPrincipalDecision): string | null {
-	return decision.principal.kind === "api_key" ? decision.principal.apiKey.tenantId : decision.tenantId;
+	return kitScopeTenantId(decision, (apiKey: RequestApiKeyPrincipal): string => apiKey.tenantId);
 }
 
 /** The RLS scope of the request — the same scope `toRlsTransactionScope` derives from {@link actorForPrincipal}'s actor. */
@@ -175,13 +173,5 @@ function deviceLabelFromUserAgent(userAgent: string | undefined): string | null 
 		return null;
 	}
 	const parsed = auditDeviceFields(userAgent);
-	const browser: string | null = parsed.browserName;
-	const os: string | null = parsed.osName;
-	if (browser === null && os === null) {
-		return null;
-	}
-	if (browser !== null && os !== null) {
-		return `${browser} on ${os}`;
-	}
-	return browser ?? os;
+	return deviceLabel(parsed.browserName, parsed.osName);
 }

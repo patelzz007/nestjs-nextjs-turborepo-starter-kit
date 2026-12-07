@@ -7,6 +7,7 @@
 //   - login tokens travel only in httpOnly cookies, never in the JSON body,
 //   - a handler result that violates its contract becomes a generic 500.
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, ProductSchema, type Product } from "@workspace/shared";
@@ -16,8 +17,8 @@ import { z } from "zod";
 import { ProductApplicationService } from "../src/contexts/catalog/application/services/product.application-service";
 import { createE2eApp, extractCookie, login, mutationHeaders, uniqueClientIp, type LoginResult } from "./e2e-helpers";
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const SUPER_ADMIN_PASSWORD = "SuperAdmin@123";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const SUPER_ADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 const FIXTURE_EPOCH = 1_790_812_800_000;
 /** Values that exist on the server side only — none of them may appear in a response body. */
 const INTERNAL_SUPPLIER_SECRET = "supplier-contract-7f3a";

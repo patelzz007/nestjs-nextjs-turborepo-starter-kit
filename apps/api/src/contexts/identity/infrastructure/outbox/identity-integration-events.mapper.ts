@@ -1,6 +1,6 @@
 import { ImpersonationActionEventSchema, SessionActionEventSchema, type PlatformEventInput } from "@workspace/shared";
 
-import type { DomainEvent } from "../../../../platform/domain/domain-event";
+import type { DomainEvent } from "@kit/core";
 import type { IntegrationEventMapper } from "../../../../platform/application/events/integration-event-mapper";
 import {
 	AllDeviceSessionsSignedOut,

@@ -1,0 +1,28 @@
+{
+	"extends": "@kit/config/tsconfig/base.json",
+	"compilerOptions": {
+		"lib": [
+			"es2023"
+		],
+		"types": [
+			"node"
+		],
+		"stripInternal": true,
+		"noEmit": true,
+		"customConditions": [
+			"development"
+		],
+		// The `./nest` interceptor's constructor takes Nest's parameter decorators (as in @kit/messaging and
+		// @kit/rate-limit); the framework-free core has none.
+		"experimentalDecorators": true,
+		"emitDecoratorMetadata": true
+	},
+	"include": [
+		"src",
+		"__tests__"
+	],
+	"exclude": [
+		"node_modules",
+		"dist"
+	]
+}

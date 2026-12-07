@@ -26,16 +26,16 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { BEARER_SECURITY_SCHEME, buildOpenApiDocument, CLIENT_TYPE_SECURITY_SCHEME, collectPublicOperationIds } from "../src/platform/presentation/http/api-docs";
-import { SKIP_ENVELOPE } from "../src/platform/presentation/http/validation/decorators/skip-envelope.decorator";
 import {
+	SKIP_ENVELOPE,
+	zodToOpenApi,
+	ZodValidationPipe,
 	getFileResponseContract,
 	getResponseContract,
 	type FileResponseContract,
 	type ResponseContractTarget,
 	type RouteResponseContract,
-} from "../src/platform/presentation/http/validation/decorators/zod-response.decorators";
-import { zodToOpenApi } from "../src/platform/presentation/http/openapi/zod-openapi-schema";
-import { ZodValidationPipe } from "../src/platform/presentation/http/validation/pipes/zod-validation.pipe";
+} from "@kit/http";
 import { createE2eApp } from "./e2e-helpers";
 
 type HttpMethod = "get" | "put" | "post" | "delete" | "patch";
@@ -423,6 +423,9 @@ describe("OpenAPI document (e2e)", () => {
 				"LocalStorageTransferController.localPublic",
 				"LocalStorageTransferController.localPublicVariant",
 				"NotificationsController.stream",
+				// The social sign-in redirect URI (GET, and Apple's form POST): a 303 to the app, no JSON body.
+				"SocialSignInController.returnByFormPost",
+				"SocialSignInController.returnByQuery",
 			]);
 		});
 

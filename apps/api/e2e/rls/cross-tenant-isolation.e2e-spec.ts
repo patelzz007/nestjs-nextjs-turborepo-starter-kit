@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { Pool, type PoolClient } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
@@ -23,6 +24,67 @@ const DATABASE_URL: string = getApiConfig().database.url;
 
 /** The tables the fixture always gives tenant B rows in: the sweep must have compared these, or it proved nothing. */
 const TABLES_TENANT_B_ALWAYS_HAS: readonly string[] = ["Location", "Membership", "MembershipLocationScope", "Reward", "RewardSale", "RewardRedemption"];
+
+/**
+ * Tenant tables the fixture leaves without a tenant B row, each with the reason. For any other tenant table "no leak"
+ * would be vacuously true (there is nothing of B's to leak), so the sweep refuses to count it as proven.
+ */
+const NO_TENANT_B_ROWS: ReadonlyMap<string, string> = new Map<string, string>([]);
+
+/** Tenant B's row count per tenant table, read as the superuser (no RLS): what the sweep has to compare against. */
+async function tenantBRowCounts(client: PoolClient, tables: readonly string[]): Promise<ReadonlyMap<string, number>> {
+	await arrange(client);
+	const counts = new Map<string, number>();
+	for (const table of tables) {
+		const result = await client.query<{ count: number }>(`SELECT count(*)::int AS count FROM public."${table}" WHERE "tenantId" = $1`, [ids.tenantB]);
+		counts.set(table, result.rows[LIST_SLOT_INDEX.first]?.count ?? 0);
+	}
+	return counts;
+}
+
+/** Tables a person owns rows of through a column other than `userId`: their own rows are theirs to see. */
+const PERSON_COLUMN_OTHER_THAN_USER_ID: ReadonlyMap<string, string> = new Map<string, string>([
+	// The customer who reported a broadcast reads their own report.
+	["BroadcastReport", "reporterUserId"],
+]);
+
+/**
+ * Tables any session may insert into (`anyoneInsert` in table-policies.ts), with why. Bound to tenant B, a copy into B
+ * is inside the boundary and nothing asks for membership, so only the copy made while bound to A must be refused.
+ */
+const OPEN_INSERT_TABLES: ReadonlyMap<string, string> = new Map<string, string>([
+	["Notification", "Any transaction may request a notification: a customer's claim notifies a tenant's staff without being a member"],
+]);
+
+/** No tenant bound (`app_current_tenant_id()` is NULL): what the public sees. */
+const UNBOUND = "";
+
+/** The SQLSTATE PostgreSQL raises when a row-level security policy (or a missing privilege) refuses a statement. */
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/** A database error's SQLSTATE, as `pg` reports it. */
+const SqlStateSchema = z.object({ code: z.string() });
+
+/** The SQLSTATE `statement` fails with, or `null` when it succeeded (the savepoint undoes either way). */
+async function sqlStateOf(client: PoolClient, statement: string, params: readonly string[]): Promise<string | null> {
+	await client.query("SAVEPOINT attempt");
+	try {
+		await client.query(statement, [...params]);
+		return null;
+	} catch (error) {
+		const parsed = SqlStateSchema.safeParse(error);
+		return parsed.success ? parsed.data.code : "no SQLSTATE";
+	} finally {
+		await client.query("ROLLBACK TO SAVEPOINT attempt");
+	}
+}
+
+/** One of tenant A's rows of `table` as JSON (read as the superuser), to copy into tenant B. */
+async function oneTenantARow(client: PoolClient, table: string): Promise<string | null> {
+	await arrange(client);
+	const result = await client.query<{ row: string }>(`SELECT to_jsonb(t)::text AS row FROM public."${table}" t WHERE "tenantId" = $1 LIMIT 1`, [ids.tenantA]);
+	return result.rows[LIST_SLOT_INDEX.first]?.row ?? null;
+}
 
 /** Someone reading the database as the runtime role, acting as `userId` with `tenantContext` as the request's tenant. */
 interface Actor {
@@ -117,7 +179,7 @@ async function rowsBeyondStranger(
 ): Promise<readonly string[]> {
 	const leaks: string[] = [];
 	for (const table of tables) {
-		await actAs(client, stranger, noTenantContext());
+		await actAs(client, stranger, UNBOUND);
 		const publicRows = await visibleRows(client, table, filter, params);
 		await actAs(client, actor.userId, actor.tenantContext);
 		const actorRows = await visibleRows(client, table, filter, params);
@@ -169,6 +231,17 @@ describe("Cross-tenant and cross-user isolation over every table (RLS as app_run
 		});
 	});
 
+	it("has tenant B rows in every tenant table, so no sweep below passes by comparing nothing", async () => {
+		await inRolledBackTransaction(pool, async (client) => {
+			const tenantTables = await tablesWithColumn(client, "tenantId");
+			const counts = await tenantBRowCounts(client, tenantTables);
+			const unproven = tenantTables.filter((table) => (counts.get(table) ?? 0) === 0 && !NO_TENANT_B_ROWS.has(table));
+			expect(unproven, "tenant tables with no tenant B row: seed one in two-tenant-fixture.ts, or list the table in NO_TENANT_B_ROWS with why").toStrictEqual([]);
+			const stale = [...NO_TENANT_B_ROWS.keys()].filter((table) => (counts.get(table) ?? 0) > 0 || !tenantTables.includes(table));
+			expect(stale, "NO_TENANT_B_ROWS names a table that now has tenant B rows or no longer exists").toStrictEqual([]);
+		});
+	});
+
 	it("shows no member any other tenant's row beyond what a stranger sees, in their own context or a forged one", async () => {
 		await inRolledBackTransaction(pool, async (client) => {
 			const tenantTables = await tablesWithColumn(client, "tenantId");
@@ -191,8 +264,11 @@ describe("Cross-tenant and cross-user isolation over every table (RLS as app_run
 				{ label: "A's suspended member", userId: ids.userASuspended, tenantContext: ids.tenantA, homeTenant: null },
 				{ label: "Customer C (in A's context)", userId: ids.userCustomerC, tenantContext: ids.tenantA, homeTenant: null },
 			];
-			// A customer's own rows (their claims, sales and redemptions) are theirs to see: compared without them.
-			const notTheirs = (table: string, userTables: ReadonlySet<string>): string => (userTables.has(table) ? `"userId" IS DISTINCT FROM $1` : `$1::text IS NOT NULL`);
+			// A customer's own rows (their claims, sales, redemptions and reports) are theirs to see: compared without them.
+			const notTheirs = (table: string, userTables: ReadonlySet<string>): string => {
+				const personColumn = PERSON_COLUMN_OTHER_THAN_USER_ID.get(table) ?? (userTables.has(table) ? "userId" : null);
+				return personColumn === null ? `$1::text IS NOT NULL` : `"${personColumn}" IS DISTINCT FROM $1`;
+			};
 			const userTables = new Set(await tablesWithColumn(client, "userId"));
 
 			const leaks: string[] = [];
@@ -321,65 +397,76 @@ describe("Cross-tenant and cross-user isolation over every table (RLS as app_run
 		});
 	});
 
-	it("refuses a member's insert into another tenant, while the same statement into their own tenant succeeds", async () => {
+	it("refuses, with SQLSTATE 42501 exactly, a copy of any of tenant A's rows into tenant B, in either tenant's context", async () => {
+		await inRolledBackTransaction(pool, async (client) => {
+			const tenantTables = await tablesWithColumn(client, "tenantId");
+			const answers: string[] = [];
+			for (const table of tenantTables) {
+				const row = await oneTenantARow(client, table);
+				expect(row, `${table} has a tenant A row to copy (seed one in two-tenant-fixture-tables.ts)`).not.toBeNull();
+				// A foreign-key (23503) or unique (23505) error means RLS never answered: only 42501 proves the refusal.
+				const statement = `INSERT INTO public."${table}" SELECT * FROM jsonb_populate_record(NULL::public."${table}", $1::jsonb || jsonb_build_object('id', $2::text, 'tenantId', $3::text))`;
+				for (const context of [ids.tenantA, ids.tenantB]) {
+					await actAs(client, ids.userAOwner, context);
+					const state = await sqlStateOf(client, statement, [row ?? "{}", randomUUID(), ids.tenantB]);
+					const openWhileBoundToB = context === ids.tenantB && OPEN_INSERT_TABLES.has(table);
+					if (openWhileBoundToB && state === INSUFFICIENT_PRIVILEGE) {
+						answers.push(`${table} is listed in OPEN_INSERT_TABLES but now refuses the insert: remove it from the list`);
+					} else if (!openWhileBoundToB && state !== INSUFFICIENT_PRIVILEGE) {
+						answers.push(`${table} (context ${context}): ${state ?? "inserted"}`);
+					}
+				}
+			}
+			expect(answers).toStrictEqual([]);
+		});
+	});
+
+	it("accepts a member's insert into their own tenant: the control that shows the sweep's refusals are about the tenant", async () => {
 		await inRolledBackTransaction(pool, async (client) => {
 			const inserts: readonly {
 				readonly table: string;
 				readonly statement: string;
 				readonly own: readonly (string | null)[];
-				readonly foreign: readonly (string | null)[];
 			}[] = [
 				{
 					table: "Reward",
 					statement: `INSERT INTO public."Reward" (id, "tenantId", title, description, "rewardType", category, "quantityTotal", "quantityRemaining", "expiryDate")
 						VALUES ($1, $2, 'Isolation test', 'Rolled back', 'DISCOUNT', 'food', 1, 1, 4102444800000)`,
 					own: [randomUUID(), ids.tenantA],
-					foreign: [randomUUID(), ids.tenantB],
 				},
 				{
 					table: "RewardLocationScope",
 					statement: `INSERT INTO public."RewardLocationScope" (id, "tenantId", "rewardId", "locationId") VALUES ($1, $2, $3, $4)`,
 					own: [randomUUID(), ids.tenantA, ids.rewardADraft, ids.locationAMalacca],
-					foreign: [randomUUID(), ids.tenantB, ids.rewardBDraft, ids.locationBJb],
 				},
 				{
 					table: "RewardAudienceMember",
 					statement: `INSERT INTO public."RewardAudienceMember" (id, "tenantId", "rewardId", "userId") VALUES ($1, $2, $3, $4)`,
-					own: [randomUUID(), ids.tenantA, ids.rewardADraft, ids.userCustomerC],
-					foreign: [randomUUID(), ids.tenantB, ids.rewardBDraft, ids.userCustomerC],
+					// Not customer C: the fixture already puts C in this reward's audience.
+					own: [randomUUID(), ids.tenantA, ids.rewardADraft, ids.userBOwner],
 				},
 				{
 					table: "TenantApiKey",
 					statement: `INSERT INTO public."TenantApiKey" (id, "tenantId", "locationId", name, "keyHash", "keyPrefix", scope, "createdByUserId") VALUES ($1, $2, $3, 'K', $4, $5, 'POS', $6)`,
 					own: [randomUUID(), ids.tenantA, ids.locationAKl, randomUUID(), "kp-iso-own", ids.userAOwner],
-					foreign: [randomUUID(), ids.tenantB, ids.locationBJb, randomUUID(), "kp-iso-foreign", ids.userAOwner],
 				},
 				{
 					table: "TenantTerminal",
 					statement: `INSERT INTO public."TenantTerminal" (id, "tenantId", "locationId", "terminalId", label, "createdByUserId") VALUES ($1, $2, $3, $4, 'T', $5)`,
 					own: [randomUUID(), ids.tenantA, ids.locationAKl, "T-ISO-OWN", ids.userAOwner],
-					foreign: [randomUUID(), ids.tenantB, ids.locationBJb, "T-ISO-FOREIGN", ids.userAOwner],
 				},
 				{
 					table: "WebhookEndpoint",
 					statement: `INSERT INTO public."WebhookEndpoint" (id, "tenantId", url, "eventTypes", "secretCiphertext", "secretHint", "createdByUserId")
 						VALUES ($1, $2, 'https://example.com/hook', ARRAY['reward.redeemed']::varchar[], 'ciphertext', 'abcd', $3)`,
 					own: [randomUUID(), ids.tenantA, ids.userAOwner],
-					foreign: [randomUUID(), ids.tenantB, ids.userAOwner],
 				},
 				{
 					table: "TenantAuditLog",
 					statement: `INSERT INTO public."TenantAuditLog" (id, "tenantId", "actorUserId", action, "resourceType", "resourceId") VALUES ($1, $2, $3, 'TEST', 'TEST', 'x')`,
 					own: [randomUUID(), ids.tenantA, ids.userAOwner],
-					foreign: [randomUUID(), ids.tenantB, ids.userAOwner],
 				},
 			];
-			for (const context of [ids.tenantA, ids.tenantB]) {
-				for (const insert of inserts) {
-					await actAs(client, ids.userAOwner, context);
-					expect(await changed(client, insert.statement, [...insert.foreign]), `${insert.table} into tenant B (context ${context})`).toBe(0);
-				}
-			}
 			for (const insert of inserts) {
 				await actAs(client, ids.userAOwner, ids.tenantA);
 				expect(await changed(client, insert.statement, [...insert.own]), `${insert.table} into tenant A (the control)`).toBe(1);

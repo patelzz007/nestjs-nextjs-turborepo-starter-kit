@@ -1,13 +1,10 @@
-import type { Provider } from "@nestjs/common";
-
-import { BullMqHealthIndicator, KafkaHealthIndicator, RabbitMqHealthIndicator } from "@workspace/messaging/nest";
+import type { HealthProbesModuleOptions, ModuleHealthIndicator, RegisteredModuleHealthIndicator } from "@kit/health";
+import { BullMqHealthIndicator, KafkaHealthIndicator, RabbitMqHealthIndicator } from "@kit/messaging/nest";
 
 import { AUTHORIZATION_HEALTH_INDICATOR } from "../../../../contexts/authorization/public-api";
-import { CacheHealthIndicator } from "../../../infrastructure/cache/cache-health.indicator";
+import { CacheHealthIndicator } from "@kit/cache";
 import { RuntimeRoleProof } from "../../../infrastructure/database/runtime-role-proof";
-import { MaintenanceSchedulerRegistry } from "../../../infrastructure/jobs/maintenance-scheduler.registry";
-
-import { MODULE_HEALTH_INDICATORS, type ModuleHealthIndicator, type RegisteredModuleHealthIndicator } from "./health.service";
+import { MaintenanceSchedulerRegistry } from "@kit/jobs";
 
 /**
  * Aggregates optional infrastructure health indicators into one injected array.
@@ -65,9 +62,11 @@ export function registeredModuleHealthIndicators(
 	return indicators;
 }
 
-/** {@link registeredModuleHealthIndicators} over the indicators the app registered (the messaging ones only when wired). */
-export const moduleHealthIndicatorsProvider: Provider = {
-	provide: MODULE_HEALTH_INDICATORS,
+/**
+ * {@link registeredModuleHealthIndicators} over the indicators the app registered (the messaging ones only when wired),
+ * as `@kit/health`'s `indicators` option. Design: Factory provider (DIP — the kit never names the app's indicators).
+ */
+export const moduleHealthIndicatorsFactory: HealthProbesModuleOptions["indicators"] = {
 	useFactory: registeredModuleHealthIndicators,
 	inject: [
 		AUTHORIZATION_HEALTH_INDICATOR,

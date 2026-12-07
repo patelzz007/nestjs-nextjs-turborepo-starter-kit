@@ -1,6 +1,6 @@
 import type { EpochMs, FileCategory, FileVariantKind, StorageObjectLocator } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** One stored copy of a deleted file: the original (`ORIGINAL`) or one rendition. */
 export interface DeletedFileObject {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, RewardResponseSchema } from "@workspace/shared";
@@ -82,8 +83,8 @@ describe("tenancy multi: another tenant's ids over HTTP", () => {
 		await pool.query(`UPDATE public."User" SET "passwordHash" = $1 WHERE id = ANY($2::text[])`, [passwordHash, [ids.userAOwner, ids.userCustomerC]]);
 		fixtureOwnerA = await login(app, "fixture-a-owner@example.com", FIXTURE_PASSWORD);
 		fixtureCustomer = await login(app, "fixture-customer-c@example.com", FIXTURE_PASSWORD);
-		klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		klCashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
+		klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		klCashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
 	});
 
 	afterAll(async () => {

@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { DOCS_PUBLISHING_SETTINGS, DOCS_SYNC_RUN_STORE, type DocsPublishingSettings, type DocsSyncRunStorePort } from "../../ports/docs-publishing.ports";
 import { PruneDocsSyncRunsCommand } from "./prune-docs-sync-runs.command";
 

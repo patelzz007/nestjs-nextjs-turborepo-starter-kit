@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { AuditTrailService } from "../../../../platform/infrastructure/audit/audit-trail.service";
 import type { ReferenceDataScope } from "../../application/reference-data-scope";
 import { AuditTrailRequestAuditAdapter } from "../adapters/audit-trail-request-audit.adapter";

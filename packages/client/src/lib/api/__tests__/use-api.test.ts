@@ -17,7 +17,7 @@ import { ANALYTICS_EXPORT_CONTENT_TYPES, EpochMsSchema, LIST_SLOT_INDEX, DataVal
 import { apiDownloads } from "../download";
 import { apiRouter, defineMutation, defineQuery } from "../endpoints";
 import { firstFetchCall, headersOf, inputUrl, jsonResponse, type FetchImpl } from "@workspace/api-client/testing";
-import { ApiResponseContractError } from "@workspace/api-client";
+import { ApiResponseContractError } from "@kit/api-client";
 
 const BASE_URL = "http://api.test";
 

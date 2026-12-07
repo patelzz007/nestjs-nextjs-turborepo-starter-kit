@@ -1,3 +1,4 @@
+import { ApiResponseContractError } from "@kit/api-client";
 import { paginatedResponse, singleResponse } from "@workspace/shared";
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { z } from "zod";
@@ -7,10 +8,11 @@ import { SessionRefreshUnavailableError } from "../errors";
 import { NO_HTTP_RESPONSE_STATUS, REQUEST_ABORTED_ERROR } from "../http";
 import { createApiRequestContext, fetchMutation, fetchQuery } from "../request";
 import { defineMutation, defineQuery } from "../router";
-import { ApiResponseContractError, MAX_RESPONSE_CONTRACT_ISSUES, parseResponseContract, parseResponseText } from "../response-contract";
+
+// The parser itself (`parseResponseText` / `parseResponseContract`) is `@kit/api-client`'s and tested there; this
+// suite proves the product's fetch layer runs every response through it.
 
 const BASE_URL = "http://api.test";
-const SOURCE = { method: "GET", url: `${BASE_URL}/api/v1/items/1`, status: 200 };
 const META = { correlationId: "corr-7", timestamp: 1_790_812_800_000 };
 
 const ItemSchema = z.object({ id: z.string(), price: z.number() });
@@ -25,58 +27,6 @@ const createDef = defineMutation({ method: "POST", path: "/items", input: z.obje
 
 afterEach(() => {
 	vi.unstubAllGlobals();
-});
-
-describe("parseResponseText", () => {
-	it("reads an empty body as null (a 204, or an endpoint that answers nothing), and refuses a body that is not JSON", () => {
-		expect(parseResponseText(z.null(), "", SOURCE)).toBeNull();
-		expect(() => parseResponseText(z.null(), "<html>", SOURCE)).toThrow(ApiResponseContractError);
-	});
-});
-
-describe("parseResponseContract", () => {
-	it("returns the parsed envelope and strips fields the contract does not declare (additive API fields never break a client)", () => {
-		const parsed = parseResponseContract(itemResponse.envelope, { success: true, data: { id: "a", price: 3, addedLater: "new" }, meta: { ...META, region: "eu" } }, SOURCE);
-
-		expect(parsed).toEqual({ success: true, data: { id: "a", price: 3 }, meta: META });
-	});
-
-	it("throws a typed ApiResponseContractError naming the request and the failing paths — never the body values", () => {
-		const parse = (): void => {
-			parseResponseContract(itemResponse.envelope, { success: true, data: { id: "a", price: "secret-value" }, meta: META }, SOURCE);
-		};
-
-		expect(parse).toThrow(ApiResponseContractError);
-		try {
-			parse();
-		} catch (error) {
-			expect(error).toBeInstanceOf(ApiResponseContractError);
-			if (error instanceof ApiResponseContractError) {
-				expect(error.method).toBe("GET");
-				expect(error.url).toBe(SOURCE.url);
-				expect(error.status).toBe(SOURCE.status);
-				expect(error.issues.map((issue) => issue.path)).toEqual(["data.price"]);
-				expect(error.message).toContain("data.price");
-				expect(error.message).not.toContain("secret-value");
-			}
-		}
-	});
-
-	it("reports a root-level mismatch as `root`", () => {
-		expect(() => parseResponseContract(itemResponse.envelope, "not an envelope", SOURCE)).toThrow(/root:/);
-	});
-
-	it("keeps at most MAX_RESPONSE_CONTRACT_ISSUES issues", () => {
-		const ManySchema = singleResponse(z.array(z.number()));
-		const body = { success: true, data: Array.from({ length: MAX_RESPONSE_CONTRACT_ISSUES * 2 }, (_, index: number): string => `x${String(index)}`), meta: META };
-
-		try {
-			parseResponseContract(ManySchema.envelope, body, SOURCE);
-			expect.unreachable("the body violates the contract");
-		} catch (error) {
-			expect(error instanceof ApiResponseContractError ? error.issues.length : 0).toBe(MAX_RESPONSE_CONTRACT_ISSUES);
-		}
-	});
 });
 
 describe("the fetch layer validates every response with its contract", () => {

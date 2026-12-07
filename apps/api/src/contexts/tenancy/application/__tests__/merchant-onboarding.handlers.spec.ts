@@ -1,7 +1,7 @@
 import { epochMs, type MerchantOnboardingCompleteFieldsInput, type TenantInvitationStatus } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { AccountProvisioningPort, OnboardingAccountPlan } from "../../../../platform/application/ports/account-provisioning.port";
 import { AlreadyMemberError, MerchantInviteExpiredError, MerchantInviteUnavailableError, OnboardingAccountRaceError } from "../../domain/errors/tenants.errors";
 import { CompleteMerchantOnboardingCommand } from "../commands/complete-merchant-onboarding/complete-merchant-onboarding.command";

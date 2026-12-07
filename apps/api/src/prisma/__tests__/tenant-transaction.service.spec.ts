@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingPrisma } from "../../../e2e/support/recording-prisma";
 import { RequestContextService } from "../../platform/infrastructure/context/request-context";
-import { MissingTenantContextError } from "../missing-tenant-context.error";
+import { MissingTenantContextError } from "@kit/database";
 import { rlsStorage, systemRlsContext, userRlsContext } from "../rls-context";
 import { TenantTransactionService } from "../tenant-transaction.service";
 

@@ -26,7 +26,8 @@ export default defineConfig({
 	schema: resolve(import.meta.dirname, "prisma/schema.prisma"),
 	migrations: {
 		path: resolve(import.meta.dirname, "prisma/migrations"),
-		seed: "tsx prisma/seed-bootstrap.ts",
+		// Workspace packages resolve to their source, compiled with the API's flags (scripts/lib/tsx-workspace-source.ts).
+		seed: "tsx --tsconfig=tsconfig.tsx.json --conditions=development prisma/seed-bootstrap.ts",
 	},
 	datasource: {
 		url: databaseUrl,

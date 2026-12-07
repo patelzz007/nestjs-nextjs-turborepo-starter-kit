@@ -3,7 +3,7 @@ import { Module } from "@nestjs/common";
 import { TypedConfigService } from "../../../config/typed-config.service";
 import { TenantAuditModule } from "../../../contexts/tenancy/public-api";
 import { createTenantKeyManagement } from "./kms/tenant-key-management.factory";
-import { TENANT_KEY_MANAGEMENT, type TenantKeyManagementPort } from "./kms/tenant-key-management.port";
+import { TENANT_KEY_MANAGEMENT, type TenantKeyManagementPort } from "@kit/encryption";
 import { TenantEncryptionKeyRepository } from "./tenant-encryption-key.repository";
 import { TenantEncryptionService } from "./tenant-encryption.service";
 

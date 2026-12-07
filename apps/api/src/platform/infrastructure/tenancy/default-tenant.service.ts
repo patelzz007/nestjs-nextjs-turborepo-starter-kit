@@ -1,26 +1,26 @@
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
+import { verifyDefaultTenant } from "@kit/tenancy";
 
 import { TenancyConfigService } from "../../../config/tenancy.config";
 import { decideTenantLifecycle } from "../../../contexts/tenancy/public-api";
-import type { TenantRouteLookup } from "../../application/tenancy/tenant-source.port";
+import type { TenantRouteLookup, TenantRouteRecord } from "../../application/tenancy/tenant-source.port";
 import { PrismaTenantRouteLookup } from "./prisma-tenant-route.lookup";
 
-/** The configured single-tenant tenant does not exist (or was deleted): the API refuses to start. */
-export class DefaultTenantMissingError extends Error {
-	public constructor(tenantId: string) {
-		super(
-			`DEFAULT_TENANT_ID=${tenantId} does not name a live tenant. Single-tenant mode (TENANCY_ENABLED off) needs the id of a real tenant — run \`pnpm db:seed\` or set it to an existing tenant's id.`,
-		);
-		this.name = "DefaultTenantMissingError";
-	}
+/** The refusal an operator reads when `DEFAULT_TENANT_ID` does not name a servable tenant. */
+export function defaultTenantMissingMessage(tenantId: string): string {
+	return `DEFAULT_TENANT_ID=${tenantId} does not name a live tenant. Single-tenant mode (TENANCY_ENABLED off) needs the id of a real tenant — run \`pnpm db:seed\` or set it to an existing tenant's id.`;
+}
+
+/** Whether the lifecycle rule (C1) would serve the tenant at all: a `DELETED` lifecycle would not. */
+function isServable(tenant: TenantRouteRecord): boolean {
+	return decideTenantLifecycle({ lifecycleState: tenant.lifecycleState, isDeleted: false, route: "lifecycle", membershipStatus: "ACTIVE" }).kind !== "not_found";
 }
 
 /**
- * Boot check of a single-tenant deployment: `DEFAULT_TENANT_ID` must name a tenant the lifecycle rule
- * (C1) would serve — a soft-deleted row or a `DELETED` lifecycle refuses to start, rather than boot
- * and answer 404 to every request. A suspended or provisioning tenant boots: its lifecycle routes
- * still serve. Requests never read it: a request's tenant is what `FixedTenantSource` verified for
- * its `:tenantSlug`. In multi-tenant mode it does nothing.
+ * Boot check of a single-tenant deployment (`@kit/tenancy`'s `verifyDefaultTenant`): `DEFAULT_TENANT_ID` must name a
+ * tenant the lifecycle rule would serve — a soft-deleted row or a `DELETED` lifecycle refuses to start (a
+ * `DefaultTenantMissingError`), rather than boot and answer 404 to every request. A suspended or provisioning tenant
+ * boots: its lifecycle routes still serve. In multi-tenant mode it does nothing.
  */
 @Injectable()
 export class DefaultTenantService implements OnModuleInit {
@@ -32,17 +32,9 @@ export class DefaultTenantService implements OnModuleInit {
 	) {}
 
 	public async onModuleInit(): Promise<void> {
-		if (this.tenancy.mode === "multi") {
-			return;
+		const tenantId = await verifyDefaultTenant({ tenancy: this.tenancy, lookup: this.lookup, isServable, missingMessage: defaultTenantMissingMessage });
+		if (tenantId !== null) {
+			this.logger.log(`Single-tenant mode serving tenant ${tenantId}`);
 		}
-		const tenantId: string = this.tenancy.defaultTenantId();
-		const tenant = await this.lookup.findLiveById(tenantId);
-		const servable =
-			tenant !== null &&
-			decideTenantLifecycle({ lifecycleState: tenant.lifecycleState, isDeleted: false, route: "lifecycle", membershipStatus: "ACTIVE" }).kind !== "not_found";
-		if (!servable) {
-			throw new DefaultTenantMissingError(tenantId);
-		}
-		this.logger.log(`Single-tenant mode serving tenant ${tenantId}`);
 	}
 }

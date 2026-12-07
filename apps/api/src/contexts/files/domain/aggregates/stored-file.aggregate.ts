@@ -8,7 +8,7 @@ import {
 	type StoredObjectScanStatus,
 } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { FileChecksumMismatchError, FileStateConflictError, FileUploadAlreadyCompletedError, FileUploadForbiddenError } from "../errors/files.errors";
 import { FileDeleted, type DeletedFileObject } from "../events/file-deleted.event";
 import { FileVerdictReached, type FileVerdictOutcome } from "../events/file-verdict-reached.event";

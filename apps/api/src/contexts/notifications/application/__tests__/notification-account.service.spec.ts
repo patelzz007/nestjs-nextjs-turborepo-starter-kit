@@ -15,7 +15,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import { AuthorizationError, DependencyUnavailableError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError, DependencyUnavailableError, NotFoundError, ValidationError } from "@kit/core";
 import type { ChannelSendResult, PushSender, SilentSyncMessage } from "../ports/channel-senders.port";
 import type { InAppSignalPort } from "../ports/in-app-signal.port";
 import type { PushTokenCipher } from "../ports/push-token-cipher.port";

@@ -11,12 +11,13 @@ import { z } from "zod";
 import { createAuditTrailDouble } from "../../../../../../../e2e/support/audit-trail-double";
 import { handlerOf as methodOf } from "../../../../../../../e2e/support/route-metadata";
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
-import { LogService } from "../../../../../infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../infrastructure/logging/logs.module";
 import { buildOpenApiDocument } from "../../../api-docs";
 import { RequestContextService } from "../../../../../infrastructure/context/request-context";
 import { GlobalExceptionFilter } from "../../../errors/global-exception.filter";
 import { ResponseInterceptor } from "../../../interceptors/response.interceptor";
-import { getResponseContract, ZodFileResponse, ZodPaginatedResponse, ZodRawResponse, ZodResponse } from "../zod-response.decorators";
+import { getResponseContract, ZodFileResponse, ZodPaginatedResponse, ZodRawResponse, ZodResponse } from "@kit/http";
 
 /** The public contract of the probe resource (what a client may see). */
 const AccountSchema = z.object({
@@ -112,7 +113,7 @@ function jsonSchemaOf(response: ResponseObject): SchemaObject {
 describe("Zod response decorators", () => {
 	let app: NestFastifyApplication;
 	let document: OpenAPIObject;
-	const logService = new LogService(new RequestContextService());
+	const logService = new LogService(requestLogFieldsSource(new RequestContextService()));
 	const errorLog = vi.spyOn(logService, "error");
 	vi.spyOn(Logger.prototype, "error").mockImplementation((): void => undefined);
 

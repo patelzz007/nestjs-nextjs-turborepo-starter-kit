@@ -14,11 +14,11 @@
 // Only `no-session` may end a session. An unreachable API never does — the
 // tab keeps what it knew and the facade retries with backoff (policy below).
 
+import { ApiResponseContractError, type ApiResponseContractIssue, type RefreshResult } from "@kit/api-client";
 import { assertNever, type Envelope, type SessionPermissionsResponse, type UserResponse } from "@workspace/shared";
 import { z } from "zod";
 
-import { isDeadSessionError, type ApiFailure, type ApiResponse, type RefreshResult } from "../../../api/api-request";
-import { ApiResponseContractError, type ApiResponseContractIssue } from "@workspace/api-client";
+import { isDeadSessionError, type ApiFailure, type ApiResponse } from "../../../api/api-request";
 
 // ── Policy ──────────────────────────────────────────────────────────────────
 

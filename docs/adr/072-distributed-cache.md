@@ -37,7 +37,7 @@ The API caches four things, each with its own code:
 | Authorization state per user | `authorization/.../authorization-cache.service.ts` | `BoundedTtlCache` per process | Redis pub/sub broadcast |
 | `/me` and session permissions | `identity/.../redis-user-session-cache.service.ts` | Redis or memory (`USER_SESSION_CACHE_BACKEND`) | Key delete |
 | Access-token state | `identity/.../access-token-state.service.ts` | Process memory | Expiry |
-| GitHub responses | `integrations-github/.../github-response.cache.ts` | Process memory, single flight, stale on failure | Per-instance `invalidate()` |
+| GitHub responses | `GithubResponseCache` in `@kit/github` (`packages/github/src/cache/response-cache.ts`), bound by `integrations-github/.../github-response-cache.dependencies.ts` | Process memory, single flight, stale on failure | Per-instance `invalidate()` |
 
 Each re-solves naming, serialization, fallbacks and invalidation; none protects against a stampede\
 across instances; nothing stops a new cache from leaving the tenant out of its key (a cross-tenant\

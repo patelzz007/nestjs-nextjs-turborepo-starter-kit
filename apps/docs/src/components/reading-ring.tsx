@@ -11,7 +11,13 @@ const VIEW_BOX = 44;
 const RADIUS = 18;
 const STROKE = 4;
 
-/** The progress ring: how much of the page the reader has scrolled past. Decorative (the text says it). */
+/**
+ * The progress ring: how much of the page the reader has scrolled past. Decorative (the text says it).
+ *
+ * **How to use:** `<ReadingRing percent={state.percent} size={44} />`.
+ * **Where to use:** the reading rail.
+ * **Design:** presentational SVG; hidden from assistive tech.
+ */
 export function ReadingRing({ percent, size }: ReadingRingProps): ReactElement {
 	return (
 		<svg width={size} height={size} viewBox={`0 0 ${String(VIEW_BOX)} ${String(VIEW_BOX)}`} aria-hidden="true" className="shrink-0 -rotate-90">

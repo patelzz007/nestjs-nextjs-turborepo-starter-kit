@@ -40,14 +40,14 @@ The security generator and apply code live in `prisma/security/` (`apply.ts`, `a
 
 | Package script (in `apps/api`) | Command | What it does |
 | --- | --- | --- |
-| `db:schema` (`--check` to verify) | `schema` | Writes the base model into every `/// @extends BaseModel` model of `prisma/schema.prisma`. |
+| `db:schema` (`--check` to verify) | `schema` | Merges each kit package's model fragment into its `// @fragment <package>` region, then writes the base model into every `/// @extends BaseModel` model of `prisma/schema.prisma`. |
 | `db:apply-security` | `apply-security` | Applies RLS, grants, withheld privileges, data-change capture and the row audit triggers. |
 | `db:check-rls-manifest` | `check-rls-manifest` | Fails when the Prisma models, the RLS manifest and the RLS SQL disagree. |
 | `db:generate-security` | `generate-security` | Writes `prisma/rls/*.sql` from `prisma/security/` (old names `db:generate-rls-policies` and `db:generate-system-operation-scopes` are aliases). |
 | `db:check-security` | `check-security` | Fails when the committed `prisma/rls/*.sql` differs from what `prisma/security/` generates (CI). |
 | `db:security` | `generate-security` + `apply-security` | Generates, then applies: what you run after changing `prisma/security/`. |
 | `db:check-drift` | `check-drift` | Fails when `prisma/migrations` does not reproduce `prisma/schema.prisma` (needs `SHADOW_DATABASE_URL`). |
-| `db:check-seed-coverage` | `check-seed-coverage` | Fails when a table or nullable column of the seeded database is empty. |
+| `db:check-seed-coverage` | `check-seed-coverage` | Fails when a table, nullable column or enum value of the seeded database is empty, or a volume table is short. |
 
 `db:generate` runs `schema` before `prisma generate`, so `scripts/db.ts` loads without a generated\
 Prisma client: only `generate-security`, `check-security` and `check-seed-coverage` import it, inside\

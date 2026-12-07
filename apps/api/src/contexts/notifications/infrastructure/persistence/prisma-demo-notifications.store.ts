@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
-import type { Clock } from "../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import type { NotificationAttachment } from "@workspace/shared";

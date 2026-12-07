@@ -15,20 +15,22 @@ import { DAY_MS, PILOT_CITY_TIME_ZONES, type CustomerTier } from "@workspace/sha
 import type { RewardRedemptionMethod, RewardType } from "@prisma/client";
 
 import { CLAIM_WINDOW_MS, duringOpeningHours, localMidnight } from "./analytics-history";
-import { deterministicUuid } from "./deterministic-uuid";
-import type { SeededRandom } from "./prng";
+import type { Faker } from "@faker-js/faker";
+
+import { uuid } from "./seed-uuid";
+import { SEED_VOLUME } from "./volume";
 import type { RewardImageSetSlug } from "./reward-images";
 
 const NAMESPACE = "merchant-network";
 
-/** Rewards each branch offers. */
-export const REWARDS_PER_LOCATION = 50;
+/** Rewards each branch offers (P-06 volume). */
+export const REWARDS_PER_LOCATION: number = SEED_VOLUME.rewardsPerNetworkLocation;
 /** Merchants the loyal customers return to (the first five of {@link NETWORK_TENANTS}). */
 export const LOYAL_MERCHANT_COUNT = 5;
 /** Counted redemptions a loyal customer makes at each of those merchants in the last year (5 × 11 = 55 ≥ Diamond's 50). */
 export const LOYAL_VISITS_PER_MERCHANT = 11;
-/** Bills an ordinary branch takes from other customers over the year. */
-const GENERAL_VISITS_PER_LOCATION = 18;
+/** Bills an ordinary branch takes from other customers over the year (P-06 volume). */
+const GENERAL_VISITS_PER_LOCATION: number = SEED_VOLUME.generalVisitsPerNetworkLocation;
 /** Share of ordinary claims never redeemed (their window passed). */
 const EXPIRED_CLAIM_SHARE = 0.2;
 /** Share of redemptions entered with the backup code instead of a QR scan. */
@@ -390,13 +392,36 @@ export interface MerchantNetworkPlan {
 }
 
 export interface MerchantNetworkInput {
-	readonly random: SeededRandom;
+	readonly random: Faker;
 	readonly nowMs: number;
 	/** Customers who visit now and then. */
 	readonly customerIds: readonly string[];
 	/** Customers who return to five merchants all year (Diamond). */
 	readonly loyalCustomerIds: readonly string[];
+	/** Two customers whose Diamond year is scripted to lapse (P-07, ADR 085), or null when the scenario has none. */
+	readonly tierCast: NetworkTierCast | null;
 }
+
+/**
+ * The network's scripted Diamond cast: one about to drop to Gold (a pending warning), one already demoted from Diamond.
+ * Like the analytics history's tier cast, their redemptions are scripted to the day so the tiers follow from them.
+ */
+export interface NetworkTierCast {
+	readonly lapsingDiamondUserId: string;
+	readonly lapsedDiamondUserId: string;
+}
+
+/**
+ * One visit a day for {@link NETWORK_TIER_CAST_VISITS} days from `firstDaysAgo`, taking turns between the five loyal
+ * merchants (about ten each: under the 20-per-merchant cap). Diamond needs 50 counted; with 51 the second visit to leave
+ * the 12-month window drops the customer to Gold.
+ *
+ * - lapsing: 356 → 306 days ago; the second visit leaves the window in 10 days, inside the 14-day warning period.
+ * - lapsed: 374 → 324 days ago (the evergreen rewards started 380 days ago, a claim leads its bill by ≤ 5 days); the
+ *   second visit left 8 days ago, so the demotion from Diamond has happened.
+ */
+const NETWORK_TIER_CAST_FIRST_DAYS_AGO: Readonly<Record<keyof NetworkTierCast, number>> = { lapsingDiamondUserId: 356, lapsedDiamondUserId: 374 };
+export const NETWORK_TIER_CAST_VISITS = 51;
 
 /** A list with nothing in it, where one item was needed: a bug in this file. */
 export class EmptyNetworkListError extends Error {
@@ -416,11 +441,11 @@ function cycle<T>(list: readonly T[], index: number, what: string): T {
 }
 
 /** One of the list, from the PRNG. */
-function pickFrom<T>(random: SeededRandom, list: readonly T[], what: string): T {
+function pickFrom<T>(random: Faker, list: readonly T[], what: string): T {
 	if (list.length === 0) {
 		throw new EmptyNetworkListError(what);
 	}
-	return random.pick(list);
+	return random.helpers.arrayElement(list);
 }
 
 function ringgit(minor: number): string {
@@ -430,22 +455,22 @@ function ringgit(minor: number): string {
 /** The merchants, their owners and branches. */
 export function networkTenants(): readonly NetworkTenant[] {
 	return NETWORK_TENANTS.map((tenant): NetworkTenant => {
-		const id = deterministicUuid(NAMESPACE, `tenant:${tenant.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `tenant:${tenant.key}`);
 		return {
 			...tenant,
 			id,
 			ownerEmail: `owner@${tenant.slug}.demo`,
-			ownerMembershipId: deterministicUuid(NAMESPACE, `owner-membership:${tenant.key}`),
+			ownerMembershipId: uuid.uuidFor(NAMESPACE, `owner-membership:${tenant.key}`),
 			locations: tenant.locations.map((location, index): NetworkLocation => ({
 				...location,
 				key: `${tenant.key}:${location.code}`,
-				id: deterministicUuid(NAMESPACE, `location:${tenant.key}:${location.code}`),
+				id: uuid.uuidFor(NAMESPACE, `location:${tenant.key}:${location.code}`),
 				tenantKey: tenant.key,
 				tenantId: id,
 				name: `${tenant.displayName} — ${location.area}`,
 				isPrimary: index === 0,
 				terminalId: `${location.code.toUpperCase()}-TILL-01`,
-				apiKeyId: deterministicUuid(NAMESPACE, `pos-key:${tenant.key}:${location.code}`),
+				apiKeyId: uuid.uuidFor(NAMESPACE, `pos-key:${tenant.key}:${location.code}`),
 			})),
 		};
 	});
@@ -462,18 +487,18 @@ function minimumTierOf(index: number): CustomerTier {
 }
 
 /** One branch's reward `index`: an offer on one of the merchant's goods, for an occasion. */
-function rewardFor(random: SeededRandom, nowMs: number, tenant: NetworkTenant, location: NetworkLocation, index: number): NetworkReward {
+function rewardFor(random: Faker, nowMs: number, tenant: NetworkTenant, location: NetworkLocation, index: number): NetworkReward {
 	const item = cycle(tenant.items, index, "item");
 	const occasion = cycle(OCCASIONS, index + location.code.length, "occasion");
 	const rewardType = cycle(OFFER_TYPES, index, "offer type");
 	const evergreen = index % EVERGREEN_EVERY === 0;
-	const startDaysAgo = evergreen ? EVERGREEN_START_DAYS_AGO : random.int(CAMPAIGN_MIN_START_DAYS_AGO, CAMPAIGN_MAX_START_DAYS_AGO);
+	const startDaysAgo = evergreen ? EVERGREEN_START_DAYS_AGO : random.number.int({ min: CAMPAIGN_MIN_START_DAYS_AGO, max: CAMPAIGN_MAX_START_DAYS_AGO });
 	const ended = !evergreen && index % ENDED_EVERY === ENDED_EVERY - 1;
 	const endDaysAgo = evergreen
 		? -EVERGREEN_END_DAYS_FROM_NOW
 		: ended
-			? Math.max(1, startDaysAgo - random.int(CAMPAIGN_MIN_LENGTH_DAYS, CAMPAIGN_MAX_LENGTH_DAYS))
-			: -random.int(RUNNING_MIN_DAYS_LEFT, RUNNING_MAX_DAYS_LEFT);
+			? Math.max(1, startDaysAgo - random.number.int({ min: CAMPAIGN_MIN_LENGTH_DAYS, max: CAMPAIGN_MAX_LENGTH_DAYS }))
+			: -random.number.int({ min: RUNNING_MIN_DAYS_LEFT, max: RUNNING_MAX_DAYS_LEFT });
 	const offer = ((): Pick<NetworkReward, "title" | "description" | "rewardValue" | "minSpendMinor" | "freeItemName" | "freeItemSku"> => {
 		switch (rewardType) {
 			case "DISCOUNT": {
@@ -533,7 +558,7 @@ function rewardFor(random: SeededRandom, nowMs: number, tenant: NetworkTenant, l
 	return {
 		...offer,
 		key,
-		id: deterministicUuid(NAMESPACE, `reward:${key}`),
+		id: uuid.uuidFor(NAMESPACE, `reward:${key}`),
 		tenantId: tenant.id,
 		locationId: location.id,
 		rewardType,
@@ -547,7 +572,7 @@ function rewardFor(random: SeededRandom, nowMs: number, tenant: NetworkTenant, l
 
 /** A redeemed claim of a BRONZE reward running at `location` on the day `daysAgo` days back (none running: null). */
 function visit(
-	random: SeededRandom,
+	random: Faker,
 	nowMs: number,
 	rewardsAt: readonly NetworkReward[],
 	location: NetworkLocation,
@@ -559,7 +584,7 @@ function visit(
 	const paidAt = duringOpeningHours(random, midnight);
 	const claimedAt = Math.min(
 		paidAt - MINUTE_MS,
-		Math.max(duringOpeningHours(random, midnight - random.int(0, MAX_CLAIM_LEAD_DAYS) * DAY_MS), paidAt - CLAIM_WINDOW_MS + MINUTE_MS),
+		Math.max(duringOpeningHours(random, midnight - random.number.int({ min: 0, max: MAX_CLAIM_LEAD_DAYS }) * DAY_MS), paidAt - CLAIM_WINDOW_MS + MINUTE_MS),
 	);
 	// Anyone may claim a Bronze reward; one needing a higher tier is left out, so no redemption breaks the tier rule.
 	const running = rewardsAt.filter((reward) => reward.minimumTier === "BRONZE" && reward.startMs <= claimedAt && reward.endMs >= paidAt);
@@ -578,16 +603,17 @@ function visit(
 		checkout: {
 			locationKey: location.key,
 			paidAt,
-			billTotalMinor: random.int(reward.minSpendMinor, reward.minSpendMinor * BILL_SPREAD),
-			redemptionMethod: random.chance(MANUAL_REDEMPTION_SHARE) ? "MANUAL" : "SCAN",
+			billTotalMinor: random.number.int({ min: reward.minSpendMinor, max: reward.minSpendMinor * BILL_SPREAD }),
+			redemptionMethod: random.datatype.boolean(MANUAL_REDEMPTION_SHARE) ? "MANUAL" : "SCAN",
 		},
 	};
 }
 
 /** The merchants, their rewards, and a year of claims: ordinary visits and the loyal customers' round of five merchants. */
 export function buildMerchantNetworkPlan(input: MerchantNetworkInput): MerchantNetworkPlan {
-	const { random, nowMs, loyalCustomerIds } = input;
-	const customerIds = input.customerIds.filter((userId) => !loyalCustomerIds.includes(userId));
+	const { random, nowMs, loyalCustomerIds, tierCast } = input;
+	const scripted: readonly string[] = tierCast === null ? [] : [tierCast.lapsingDiamondUserId, tierCast.lapsedDiamondUserId];
+	const customerIds = input.customerIds.filter((userId) => !loyalCustomerIds.includes(userId) && !scripted.includes(userId));
 	const tenants = networkTenants();
 	const rewards: NetworkReward[] = [];
 	const rewardsByLocation = new Map<string, readonly NetworkReward[]>();
@@ -605,14 +631,14 @@ export function buildMerchantNetworkPlan(input: MerchantNetworkInput): MerchantN
 	for (const tenant of tenants) {
 		for (const location of tenant.locations) {
 			for (let index = 0; index < GENERAL_VISITS_PER_LOCATION && customerIds.length > 0; index += 1) {
-				const daysAgo = random.int(GENERAL_LAST_DAYS_AGO, GENERAL_FIRST_DAYS_AGO);
+				const daysAgo = random.number.int({ min: GENERAL_LAST_DAYS_AGO, max: GENERAL_FIRST_DAYS_AGO });
 				const key = `general:${location.key}:${String(index)}`;
 				const redeemed = visit(random, nowMs, rewardsAt(location), location, pickFrom(random, customerIds, "customer"), daysAgo, key);
 				if (redeemed !== null) {
 					claims.push(redeemed);
 				}
 				// Some claims are never redeemed: their window passed.
-				if (redeemed !== null && redeemed.claimExpiresAt < nowMs && random.chance(EXPIRED_CLAIM_SHARE)) {
+				if (redeemed !== null && redeemed.claimExpiresAt < nowMs && random.datatype.boolean(EXPIRED_CLAIM_SHARE)) {
 					claims.push({ ...redeemed, key: `${key}:expired`, userId: pickFrom(random, customerIds, "customer"), status: "EXPIRED", checkout: null });
 				}
 			}
@@ -630,6 +656,20 @@ export function buildMerchantNetworkPlan(input: MerchantNetworkInput): MerchantN
 				const loyal = visit(random, nowMs, rewardsAt(location), location, userId, daysAgo, `loyal:${String(customerIndex)}:${tenant.key}:${String(visitIndex)}`);
 				if (loyal !== null) {
 					claims.push(loyal);
+				}
+			}
+		}
+	}
+	if (tierCast !== null) {
+		for (const role of ["lapsingDiamondUserId", "lapsedDiamondUserId"] satisfies readonly (keyof NetworkTierCast)[]) {
+			for (let visitIndex = 0; visitIndex < NETWORK_TIER_CAST_VISITS; visitIndex += 1) {
+				const tenant = cycle(loyalMerchants, visitIndex, "loyal merchant");
+				const location = cycle(tenant.locations, visitIndex, "branch");
+				const daysAgo = NETWORK_TIER_CAST_FIRST_DAYS_AGO[role] - visitIndex;
+				// Every branch runs evergreen Bronze rewards across the whole window, so each visit redeems (the spec pins all 51).
+				const scriptedVisit = visit(random, nowMs, rewardsAt(location), location, tierCast[role], daysAgo, `tier-cast:${role}:${String(visitIndex)}`);
+				if (scriptedVisit !== null) {
+					claims.push(scriptedVisit);
 				}
 			}
 		}

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
-import { SystemCommandAuditEntrySchema, type SystemCommandAuditEntry } from "../../../application/ports/command-audit.port";
+import { SystemCommandAuditEntrySchema, type SystemCommandAuditEntry } from "@kit/core";
 import { RequestContextService } from "../../context/request-context";
 import { auditEntry, OCCURRED_AT } from "../../transaction-log/__tests__/transaction-log-fixtures";
 import { DisabledTransactionLog } from "../../transaction-log/transaction-log.port";

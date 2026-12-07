@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { LogsModule } from "../../../infrastructure/logging/logs.module";
 import { HealthModule } from "../health/health.module";
-import { HealthService, MODULE_HEALTH_INDICATORS } from "../health/health.service";
+import { HealthService, MODULE_HEALTH_INDICATORS } from "@kit/health";
 import { ActorContextFactory } from "../security/actor-context.factory";
 import { ActorContextSecurityModule } from "../security/actor-context-security.module";
 import { CookieConfigService } from "../security/cookies/cookie.config";

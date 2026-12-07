@@ -1,7 +1,7 @@
 import { DataChangeLogListQuerySchema, LIST_SLOT_INDEX } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { DATA_CHANGE_READ_OPERATION } from "../audit-read-operations";
 import { AuditApplicationService } from "../services/audit.application-service";
 import { dataChangeLogDetail, dataChangeLogSummary, many, recordId, VIEWER } from "./fakes/audit-records.fixtures";

@@ -34,9 +34,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { OptionalAuth } from "../../../../platform/presentation/http/security/decorators/optional-auth.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ApiEventStreamResponse } from "../../../../platform/presentation/http/validation/decorators/api-event-stream.decorator";
-import { ZodBody, ZodQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ApiEventStreamResponse, ZodBody, ZodQuery, ZodResponse } from "@kit/http";
 import { FEATURE_FLAGS_EVALUATE_OPERATION } from "../../application/ports/feature-flags.operations";
 import { CATALOG_VERSION_SIGNAL, FLAG_CATALOG_SOURCE, type CatalogVersionSignal, type FlagCatalogSource } from "../../application/ports/flag-catalog.port";
 import type { ExposureIntakeService } from "../../application/services/exposure-intake.service";

@@ -3,13 +3,12 @@ import { Inject, Logger } from "@nestjs/common";
 import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 
 import { systemActor } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock, caughtErrorLogFields } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { SignupReferralSucceeded } from "../../../../referrals/public-api";
 import type { ClaimsScope } from "../../claims-scope";
 import { CLAIMS_UNIT_OF_WORK } from "../../ports/claims.tokens";
 import { SIGNUP_SUCCESS_NOTICE_OPERATION, SignupSuccessNoticeApplicationService } from "../../services/signup-success-notice.application-service";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
 
 /**
  * After the checkout committed: deliver the referrer's "referral successful" notice for the referral

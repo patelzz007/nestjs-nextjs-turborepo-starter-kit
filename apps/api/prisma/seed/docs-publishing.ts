@@ -2,7 +2,7 @@ import type { DocsSourceKind, DocsSyncRunStatus, DocsSyncTrigger, Prisma } from 
 import type { DocsSyncHeldBackPage } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 // ---------------------------------------------------------------------------
 // Docs sync runs (ADR 084) — development scenario.
@@ -137,7 +137,7 @@ const SOURCE: DocsSourceKind = "NOTION";
 
 export async function seedDocsPublishing(now: number): Promise<number> {
 	for (const run of RUNS) {
-		const id = deterministicUuid(NAMESPACE, `run:${run.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `run:${run.key}`);
 		const startedAt = now - run.minutesAgo * MINUTE_MS;
 		const finishedAt = startedAt + RUN_DURATION_MS;
 		const row: Omit<Prisma.DocsSyncRunCreateInput, "id"> = {

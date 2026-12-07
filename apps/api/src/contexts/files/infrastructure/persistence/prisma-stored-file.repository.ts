@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
 import { legacyBucketFieldsFromLocator } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
-import { sanitizePostgresText } from "../../../../platform/infrastructure/storage/utils/sanitize-postgres-text.util";
+import { sanitizePostgresText } from "@kit/storage";
 import type { FileRenditionRecord, StoredFileAggregate, VerdictRecord, VerifiedUpload } from "../../domain/aggregates/stored-file.aggregate";
 import type { StoredFileRepository, StoredFileSaveOutcome } from "../../domain/repositories/stored-file.repository";
 import { toStoredFileAggregate, type StoredFileDbClient } from "./stored-file.mapper";

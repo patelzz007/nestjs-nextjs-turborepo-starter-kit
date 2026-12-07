@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { LIST_SLOT_INDEX } from "../../named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 import { resolveMenuTrail, withMenuTrailTailLabel, type MenuTrailCrumb, type ResolveMenuTrailConfig, type SidebarMenuTrailData, type SidebarTrailPage } from "../menu-trail";
 
 /** The trail is generic over its icons: plain names stand in for an app's icon components. */

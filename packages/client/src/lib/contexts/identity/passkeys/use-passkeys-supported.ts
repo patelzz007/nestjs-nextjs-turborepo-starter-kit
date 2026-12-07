@@ -1,8 +1,7 @@
 "use client";
 
+import { passkeysSupported } from "@kit/api-client/passkeys";
 import { useSyncExternalStore } from "react";
-
-import { passkeysSupported } from "./browser-passkeys";
 
 /** Browser support never changes while a page is open: nothing to subscribe to. */
 function subscribe(): () => void {

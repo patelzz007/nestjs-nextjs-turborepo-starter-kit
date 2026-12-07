@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { AdminPermissionResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { PermissionAggregate, type PermissionState } from "../../../domain/aggregates/permission.aggregate";
 import { PermissionAlreadyExistsError } from "../../../domain/errors/authorization.errors";
 import { permissionKeyOf } from "../../../domain/rbac-catalog";

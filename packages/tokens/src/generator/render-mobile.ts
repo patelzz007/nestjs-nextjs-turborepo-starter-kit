@@ -45,7 +45,11 @@ const UNIWIND_BUILT_IN_THEMES: readonly MobileThemeName[] = ["light", "dark"];
 /** The shared theme the phone's own themes build on: they inherit every role they do not set from it. */
 const MOBILE_ONLY_BASE_THEME: ThemeName = "dark";
 
-/** The shared theme behind `theme`: itself, or the base for a theme only the phone has. */
+/**
+ * The shared theme behind `theme`: itself, or the base for a theme only the phone has.
+ *
+ * **Design:** a Zod membership check, not a type cast.
+ */
 function sharedThemeOf(theme: MobileThemeName): ThemeName {
 	return ThemeNameSchema.safeParse(theme).data ?? MOBILE_ONLY_BASE_THEME;
 }
@@ -55,6 +59,8 @@ function sharedThemeOf(theme: MobileThemeName): ThemeName {
  * generated stylesheet for an `extraThemes` entry. Declared here as well because Uniwind compiles this
  * file while it discovers the themes, before its own stylesheet knows the new one: without it, adding a
  * theme fails on the first build ("Cannot use `@variant` with unknown variant").
+ *
+ * **Design:** derived from the theme list, so a new theme needs no change here (OCP).
  */
 function customThemeVariants(): readonly string[] {
 	return MobileThemeNameSchema.options
@@ -62,13 +68,22 @@ function customThemeVariants(): readonly string[] {
 		.map((theme) => `@custom-variant ${theme} (&:where(.${theme}, .${theme} *))`);
 }
 
-/** `source` with the mobile app's re-maps for `theme` applied to that theme (MOBILE_THEME_OVERRIDES). */
+/**
+ * `source` with the mobile app's re-maps for `theme` applied to that theme (MOBILE_THEME_OVERRIDES).
+ *
+ * **Design:** pure (a new source, never a mutated one); later layers win: shared theme, base re-maps, theme re-maps.
+ */
 function withMobileOverrides(source: TokenSource, theme: MobileThemeName): TokenSource {
 	const shared = sharedThemeOf(theme);
 	return { ...source, themes: { ...source.themes, [shared]: { ...source.themes[shared], ...source.mobileThemeOverrides[shared], ...source.mobileThemeOverrides[theme] } } };
 }
 
-/** Every variable one Uniwind theme variant declares, each with a literal value (the mobile app's re-maps and component colours applied). */
+/**
+ * Every variable one Uniwind theme variant declares, each with a literal value (the mobile app's re-maps and
+ * component colours applied).
+ *
+ * **Design:** literal values only — React Native cannot follow `var()` chains, so references are resolved here.
+ */
 function variantDeclarations(source: TokenSource, theme: MobileThemeName): readonly CssDeclaration[] {
 	const lookups = createColorLookups(withMobileOverrides(source, theme), sharedThemeOf(theme));
 	const literal = (name: ColorTokenName): string => formatColorLiteral(resolveColorValue(colorToken(name), lookups));
@@ -80,6 +95,14 @@ function variantDeclarations(source: TokenSource, theme: MobileThemeName): reado
 	];
 }
 
+/**
+ * `mobile.css`: one Uniwind `@variant` per theme (every value literal, parity checked), plus the `@theme inline`
+ * mapping to the web's utility names and the phone's own type roles and radii.
+ *
+ * **How to use:** `renderMobileStylesheet(source)` → the file's text.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** pure renderer over the CSS tree; theme parity enforced before printing.
+ */
 export function renderMobileStylesheet(source: TokenSource): string {
 	const variants = MobileThemeNameSchema.options.map((theme) => ({ theme, declarations: variantDeclarations(source, theme) }));
 	assertThemeParity("mobile.css", new Map(variants.map(({ theme, declarations }) => [theme, declarations.map(({ name }) => name)])));

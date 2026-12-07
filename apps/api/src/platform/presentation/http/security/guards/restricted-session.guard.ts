@@ -1,10 +1,12 @@
-import { CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { FastifyRequest } from "fastify";
 
+import { routeTemplateOf } from "@kit/http";
+import { RouteAllowlist, type RouteSuffixRule } from "@kit/identity";
+import { RestrictedSessionGuard as KitRestrictedSessionGuard } from "@kit/identity/nest";
+
 import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
-import { routeTemplateOf } from "../../routed-path";
-import type { AccessTokenPayload } from "@workspace/shared";
 
 /** Metadata key for routes that explicitly require a full (non-restricted) session. */
 export const REQUIRES_FULL_SESSION_KEY = "requiresFullSession";
@@ -12,17 +14,12 @@ export const REQUIRES_FULL_SESSION_KEY = "requiresFullSession";
 /** Metadata key for routes that remain accessible on a restricted enrollment session. */
 export const ALLOW_RESTRICTED_SESSION_KEY = "allowRestrictedSession";
 
-interface RestrictedRouteRule {
-	readonly method: string;
-	readonly pathSuffix: string;
-}
-
 /**
  * Routes accessible while `sessionScope === "restricted"`.
  * Matched against the route TEMPLATE Fastify dispatched to (never the raw `request.url`, whose query or
  * `#` fragment the caller controls), by suffix so versioned prefixes (`/api/v1/...`) are handled.
  */
-const RESTRICTED_SESSION_ALLOWLIST: readonly RestrictedRouteRule[] = [
+const RESTRICTED_SESSION_ALLOWLIST: readonly RouteSuffixRule[] = [
 	{ method: "GET", pathSuffix: "/auth/me" },
 	{ method: "GET", pathSuffix: "/auth/permissions" },
 	{ method: "GET", pathSuffix: "/session" },
@@ -42,82 +39,68 @@ const RESTRICTED_SESSION_ALLOWLIST: readonly RestrictedRouteRule[] = [
 	{ method: "GET", pathSuffix: "/auth/mfa/recovery/status" },
 ];
 
+/** A file id route (`GET /files/:fileId`): its template ends in one named parameter. */
+const FILE_BY_ID_TEMPLATE = /\/files\/:[A-Za-z]+$/u;
+
+/**
+ * The KYB document download and the file routes an enrollment needs (finishing an upload, reading one back).
+ *
+ * **Design:** Predicate for the routes the suffix rules can't express (OCP: the allowlist takes it as data).
+ */
+function isEnrollmentFileRoute(method: string, path: string): boolean {
+	if (method === "GET" && path.includes("/merchant/kyb/documents/") && path.endsWith("/download")) {
+		return true;
+	}
+	if (!path.includes("/files/")) {
+		return false;
+	}
+	if (method === "POST") {
+		return path.endsWith("/complete") || path.endsWith("/local-upload");
+	}
+	return method === "GET" && (path.endsWith("/download-url") || FILE_BY_ID_TEMPLATE.test(path));
+}
+
+const RESTRICTED_ROUTES: RouteAllowlist = new RouteAllowlist(RESTRICTED_SESSION_ALLOWLIST, [isEnrollmentFileRoute]);
+
 /**
  * Blocks restricted enrollment sessions from privileged routes.
  *
  * Restricted tokens may only reach the built-in allowlist (logout, profile,
  * email verification, MFA enrollment). Apply `@RequiresFullSession()` on
  * handlers that must reject restricted tokens even when not on the allowlist.
+ *
+ * **How to use:** listed in the guard order; `@AllowRestrictedSession()` opens a route.
+ * **Where to use:** the API's global guards.
+ * **Design:** Inheritance — `@kit/identity`'s `RestrictedSessionGuard` with this product's allowlist and token
+ * payload; restates `implements CanActivate` for the Nest lint plugin.
  */
 @Injectable()
-export class RestrictedSessionGuard implements CanActivate {
-	public constructor(@Inject(Reflector) private readonly reflector: Pick<Reflector, "getAllAndOverride">) {}
-
-	public canActivate(context: ExecutionContext): boolean {
-		const isPublic: boolean = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [context.getHandler(), context.getClass()]);
-		if (isPublic) {
-			return true;
-		}
-
-		const allowRestricted: boolean = this.reflector.getAllAndOverride<boolean>(ALLOW_RESTRICTED_SESSION_KEY, [context.getHandler(), context.getClass()]);
-		if (allowRestricted) {
-			return true;
-		}
-
-		const request: FastifyRequest = context.switchToHttp().getRequest<FastifyRequest>();
-		const user = request.user;
-
-		if (user === undefined || !("sessionScope" in user) || !("hasAdminAccess" in user)) {
-			return true;
-		}
-
-		const accessUser: AccessTokenPayload = user;
-
-		if (accessUser.sessionScope !== "restricted") {
-			return true;
-		}
-
-		if (this.isAllowlistedRoute(request)) {
-			return true;
-		}
-
-		const message: string = accessUser.isEmailVerified
-			? "Set up two-factor authentication to access this resource."
-			: "Verify your email address and set up two-factor authentication to access this resource.";
-
-		throw new ForbiddenException({
-			message,
-			error: "RESTRICTED_SESSION",
-		});
-	}
-
+export class RestrictedSessionGuard extends KitRestrictedSessionGuard<FastifyRequest> implements CanActivate {
 	/**
-	 * Decides on the route template only: `GET /admin/users#/merchant/me` is routed to `/admin/users`, so its
-	 * template is `/admin/users` whatever the raw target says. No template (no route matched) is never allowlisted.
+	 * Binds the kit guard to the reflector.
+	 *
+	 * **How to use:** Nest injects it; tests pass a stand-in.
+	 * **Where to use:** the guard order and guard tests.
+	 * **Design:** Adapter — route metadata and the access-token payload as the kit's ports.
 	 */
-	private isAllowlistedRoute(request: FastifyRequest): boolean {
-		const method: string = request.method.toUpperCase();
-		const path: string | undefined = routeTemplateOf(request);
-		if (path === undefined) {
-			return false;
-		}
-
-		if (method === "GET" && path.includes("/merchant/kyb/documents/") && path.endsWith("/download")) {
-			return true;
-		}
-
-		if (path.includes("/files/")) {
-			if (method === "POST" && (path.endsWith("/complete") || path.endsWith("/local-upload"))) {
-				return true;
-			}
-			if (method === "GET" && path.endsWith("/download-url")) {
-				return true;
-			}
-			if (method === "GET" && /\/files\/:[A-Za-z]+$/u.test(path)) {
-				return true;
-			}
-		}
-
-		return RESTRICTED_SESSION_ALLOWLIST.some((rule: RestrictedRouteRule): boolean => method === rule.method && path.endsWith(rule.pathSuffix));
+	public constructor(@Inject(Reflector) reflector: Pick<Reflector, "getAllAndOverride">) {
+		super(RESTRICTED_ROUTES, {
+			isExempt: (context: ExecutionContext): boolean =>
+				reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [context.getHandler(), context.getClass()]) ||
+				reflector.getAllAndOverride<boolean>(ALLOW_RESTRICTED_SESSION_KEY, [context.getHandler(), context.getClass()]),
+			restrictionOf: (request: FastifyRequest): string | null => {
+				const user = request.user;
+				if (user === undefined || !("sessionScope" in user) || !("hasAdminAccess" in user) || user.sessionScope !== "restricted") {
+					return null;
+				}
+				return user.isEmailVerified
+					? "Set up two-factor authentication to access this resource."
+					: "Verify your email address and set up two-factor authentication to access this resource.";
+			},
+			routeOf: (request: FastifyRequest): { readonly method: string; readonly template: string | undefined } => ({
+				method: request.method,
+				template: routeTemplateOf(request),
+			}),
+		});
 	}
 }

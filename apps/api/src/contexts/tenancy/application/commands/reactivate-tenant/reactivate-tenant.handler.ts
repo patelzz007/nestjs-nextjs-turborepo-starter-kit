@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { TenantLifecycleResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { TenantOwnerRequiredError } from "../../../domain/errors/tenants.errors";
 import type { TenantLifecycleReadPort } from "../../ports/tenant-lifecycle-read.port";

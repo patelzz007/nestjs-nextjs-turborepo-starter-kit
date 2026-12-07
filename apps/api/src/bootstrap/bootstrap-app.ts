@@ -5,7 +5,7 @@
 // several module files decide their imports from the config at load time.
 
 import { ApiDocsAccessGate } from "../platform/presentation/http/api-docs-access.gate";
-import { TrustedProxies } from "../platform/infrastructure/http/client-ip";
+import { TrustedProxies } from "@kit/http/request-info";
 import { ACCESS_TOKEN_STATE, ACCESS_TOKEN_VERIFIER, type AccessTokenStatePort, type AccessTokenVerifierPort } from "../platform/application/ports/access-token.port";
 import type { IncomingMessage } from "node:http";
 
@@ -25,13 +25,12 @@ import type { ApiConfig, ApiDocsPolicy } from "../config/api-config.schema";
 import { TypedConfigService } from "../config/typed-config.service";
 import { warmupAjvValidators } from "../platform/presentation/http/ajv-warmup";
 import { buildOpenApiDocument, setupApiDocs } from "../platform/presentation/http/api-docs";
-import { correlationIdFor } from "../platform/infrastructure/context/correlation-id";
-import { buildPinoRedactPaths, REDACTED } from "../platform/infrastructure/nest-logging/redaction";
+import { correlationIdFor, registerGracefulShutdown } from "@kit/core/node";
+import { buildPinoRedactPaths, REDACTED } from "@kit/audit";
 import { nestLoggerLevelsFor } from "../platform/infrastructure/nest-logging/nest-log-levels";
-import { registerGracefulShutdown } from "../platform/infrastructure/lifecycle/graceful-shutdown";
-import { HealthService } from "../platform/presentation/http/health/health.service";
+import { HealthService } from "@kit/health";
 import { enableApiVersioning } from "../platform/presentation/http/versioning/enable-api-versioning";
-import { LogService } from "../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
 
 /** 1 MiB request body cap. */
 const BODY_LIMIT_BYTES = 1024 * 1024;
@@ -76,7 +75,7 @@ export async function bootstrapApp(config: ApiConfig, composition: AppCompositio
 	//  - `exposeHeadRoutes` — HEAD routes for every GET (cheap uptime probes).
 	//  - `trustProxy` — ONLY the proxies listed in TRUST_PROXY (IPs/CIDRs/
 	//    presets); unset = trust none, the client IP is the TCP peer. Same list
-	//    and semantics as the request context (platform/infrastructure/http/client-ip.ts), so
+	//    and semantics as the request context (`@kit/http/request-info`'s `TrustedProxies`), so
 	//    `request.ip`, rate-limit trackers and audit rows always agree and a
 	//    client can never spoof its IP with X-Forwarded-For.
 	//  - `keepAliveTimeout` — detect dead keep-alive sockets faster than Node's

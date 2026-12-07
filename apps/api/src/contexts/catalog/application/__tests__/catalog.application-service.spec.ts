@@ -12,8 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { ActorContextSchema, type ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { NotFoundError, TransactionalEventCollector } from "@kit/core";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import type { CatalogList, ProductRepository } from "../../domain/repositories/product.repository";
 import type { SampleCategoryRepository } from "../../domain/repositories/sample-category.repository";

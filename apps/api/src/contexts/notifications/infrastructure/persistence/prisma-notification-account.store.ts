@@ -23,18 +23,23 @@ import {
 } from "@workspace/shared";
 
 import { ADMIN_PANEL_ROLE_NAMES } from "../../../authorization/public-api";
-import { timestampIdKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
 import {
+	timestampIdKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type SortColumns,
 	fieldWhere,
 	toPrismaComparableFilter,
 	toPrismaEqualityFilter,
 	toPrismaNullableComparableFilter,
-} from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
-import { fetchListPage, mapListResult, toPaginatedServiceResult } from "../../../../platform/infrastructure/persistence/list-page";
+	fetchListPage,
+	mapListResult,
+	toPaginatedServiceResult,
+} from "@kit/database";
 import type { ConsentRecord, NewPushDevice, NotificationAccountStore, PushDeviceTouch, TenantLink } from "../../application/ports/notification-account-store.port";
 import type { ActivePushDevice, StoredSchedule } from "../../application/ports/notification-store.port";
-import { PLATFORM_PREFERENCE_KEY, type StoredPreference } from "../../domain/policies/notification-rules";
+import { PLATFORM_PREFERENCE_KEY } from "@kit/notifications";
+import type { StoredPreference } from "../../domain/policies/notification-rules";
 import type { PublicUrlResolve } from "../../../../config/public-url.resolver";
 import { toDeliveryEntry, toInAppNotificationResponse, toPushDeviceResponse, toSuppressionEntry } from "./notification-row.mappers";
 

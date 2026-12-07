@@ -13,7 +13,7 @@ import {
 	RetentionScheduler,
 	type AbortableSleep,
 	type MessageHandlerDeps,
-} from "@workspace/messaging/inbox";
+} from "@workspace/analytics-inbox";
 
 import { loadConsumerEnv, type ConsumerEnv } from "./infrastructure/env";
 import { createKafkaClient } from "./infrastructure/kafka";
@@ -23,7 +23,11 @@ import { createAnalyticsWorker, EXIT_FAILED } from "./worker";
 
 const SERVICE_NAME = "analytics-consumer";
 
-/** Validates the environment before connecting to anything; prints a value-free error and exits if invalid. */
+/**
+ * Validates the environment before connecting to anything; prints a value-free error and exits if invalid.
+ *
+ * **Design:** fail-fast at the composition root; any other error is rethrown (not swallowed).
+ */
 function loadEnvOrExit(): ConsumerEnv {
 	try {
 		return loadConsumerEnv();
@@ -46,8 +50,17 @@ pool.on("error", (error: Error): void => {
 const kafkaClient = createKafkaClient(env.kafka, logger);
 const inboxStore = new PgInboxStore(pool);
 const shutdownSignal = new AbortController();
+/**
+ * A retry wait that shutdown can cut short.
+ *
+ * **Design:** Adapter — Node's abortable timer behind the inbox's `AbortableSleep` port.
+ */
 const sleep: AbortableSleep = (delayMs: number, signal: AbortSignal): Promise<void> => delay(delayMs, undefined, { signal });
-/** The one clock the handler and both jobs read. */
+/**
+ * The one clock the handler and both jobs read.
+ *
+ * **Design:** a single injected clock (DIP), so every component agrees on "now".
+ */
 const nowMs = (): number => Date.now();
 const handlerDeps: MessageHandlerDeps = {
 	store: inboxStore,

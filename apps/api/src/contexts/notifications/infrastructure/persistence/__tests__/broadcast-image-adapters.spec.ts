@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { ValidationError } from "../../../../../platform/application/errors/app-error";
+import { ValidationError } from "@kit/core";
 import type { BindableFile, FileBindingRequest } from "../../../../files/public-api";
 import { PrismaBroadcastImageFiles } from "../prisma-broadcast-image-files";
 import { BroadcastImageUseScopeFactory, PrismaBroadcastImageUses } from "../prisma-broadcast-image-uses";

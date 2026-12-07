@@ -6,10 +6,11 @@ export default defineConfig({
 			provider: "v8",
 			reporter: ["text-summary"],
 			include: ["src/**/*.ts"],
-			// The CLIs only wire the environment to the tested modules.
-			// Test helpers in `__tests__/` are not product code.
-			exclude: ["src/cli.ts", "src/sources/notion/import/cli.ts", "src/**/__tests__/**"],
-			thresholds: { lines: 98, statements: 98, functions: 98, branches: 95 },
+			// Every source file counts, the CLI entries too (their tests run them with the command mocked). Test helpers
+			// in `__tests__/` are not product code.
+			exclude: ["src/**/__tests__/**"],
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Tests live in `__tests__/` folders beside the code they test (rules/11 → "Where tests live").

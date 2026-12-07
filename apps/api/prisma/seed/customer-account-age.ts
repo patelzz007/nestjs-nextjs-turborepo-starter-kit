@@ -12,8 +12,8 @@
 import { DAY_MS } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
-import { SeededRandom } from "./prng";
+import { uuid } from "./seed-uuid";
+import { seedFaker } from "./seed-faker";
 
 /** Days between signing up and the first reward activity (each customer gets one value in this range). */
 const MIN_SIGNUP_LEAD_DAYS = 2;
@@ -37,9 +37,10 @@ export interface AccountTimeline {
 
 /** The account timeline of `userId`: created `MIN…MAX_SIGNUP_LEAD_DAYS` days before `firstActivityAt`, verified minutes later. */
 export function accountTimeline(seed: number, userId: string, firstActivityAt: number): AccountTimeline {
-	const random = SeededRandom.derive(seed, `account-age:${userId}`);
-	const createdAt = firstActivityAt - random.int(MIN_SIGNUP_LEAD_DAYS, MAX_SIGNUP_LEAD_DAYS) * DAY_MS - random.int(0, DAY_MS / MINUTE_MS - 1) * MINUTE_MS;
-	return { createdAt, verifiedAt: createdAt + random.int(MIN_VERIFY_DELAY_MINUTES, MAX_VERIFY_DELAY_MINUTES) * MINUTE_MS };
+	const { number } = seedFaker(seed, `account-age:${userId}`);
+	const createdAt =
+		firstActivityAt - number.int({ min: MIN_SIGNUP_LEAD_DAYS, max: MAX_SIGNUP_LEAD_DAYS }) * DAY_MS - number.int({ min: 0, max: DAY_MS / MINUTE_MS - 1 }) * MINUTE_MS;
+	return { createdAt, verifiedAt: createdAt + number.int({ min: MIN_VERIFY_DELAY_MINUTES, max: MAX_VERIFY_DELAY_MINUTES }) * MINUTE_MS };
 }
 
 /** Earliest reward activity (claim, bill, referral sent) per user, and earliest claim, from the seeded rows. */
@@ -76,7 +77,7 @@ async function alignLegalAcceptance(userId: string, firstClaimAt: number, accept
 		}
 	}
 	if (rows.length === 0) {
-		const id = deterministicUuid("seed-legal-acceptance", userId);
+		const id = uuid.uuidFor("seed-legal-acceptance", userId);
 		const data = { termsVersion: SEED_HISTORIC_LEGAL_VERSION, privacyVersion: SEED_HISTORIC_LEGAL_VERSION, acceptedAt, createdAt: acceptedAt, updatedAt: acceptedAt };
 		await prisma.rewardLegalAcceptance.upsert({ where: { id }, create: { id, userId, ...data }, update: data });
 	}

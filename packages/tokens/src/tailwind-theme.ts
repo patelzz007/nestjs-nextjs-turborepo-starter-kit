@@ -10,7 +10,11 @@ import { RADIUS_SCALE } from "./radius";
 import type { ColorTokenName, Shadow, ShadowLayer, TailwindTheme } from "./schema";
 import { colorToken } from "./value";
 
-/** A drop-shadow layer at x = 0 (every layer in the scale is vertical). */
+/**
+ * A drop-shadow layer at x = 0 (every layer in the scale is vertical).
+ *
+ * **Design:** a factory that keeps the shadow scale below readable (one call per layer).
+ */
 function dropLayer(offsetY: number, blur: number, spread: number, color: ColorTokenName): ShadowLayer {
 	return { isInset: false, offsetX: 0, offsetY, blur, spread, color: colorToken(color) };
 }

@@ -1,9 +1,9 @@
+import { PRISMA_MIGRATIONS_TABLE } from "@kit/rls";
 import { Prisma } from "@prisma/client";
 import { describe, expect, it } from "vitest";
 
-import { schemaTablesFromDmmf, type SchemaTable } from "../../../scripts/lib/seed-coverage";
-import { AUDIT_PAYLOAD_MAX_BYTES, PII_MASK } from "../../../src/platform/infrastructure/audit/audit-data-policy";
-import { REDACTED } from "../../../src/platform/infrastructure/nest-logging/redaction";
+import { schemaTablesFromDmmf, type SchemaTable } from "@kit/seed-coverage";
+import { AUDIT_PAYLOAD_MAX_BYTES, PII_MASK, REDACTED } from "@kit/audit";
 import { TRANSACTION_GROUP_PREFIX } from "../../../src/contexts/audit/infrastructure/persistence/data-change-group-key";
 import {
 	buildDataChangeCaptureSql,
@@ -19,7 +19,6 @@ import {
 	DataChangeCaptureManifestError,
 	findDataChangeManifestProblems,
 	planDataChangeCapture,
-	PRISMA_MIGRATIONS_TABLE,
 	type DataChangeCaptureManifest,
 	type DataChangeCatalogTable,
 } from "../data-change-capture";

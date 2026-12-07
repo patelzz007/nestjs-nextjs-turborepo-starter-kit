@@ -36,6 +36,13 @@ export interface LaunchColors {
 	readonly foregroundColor: string;
 }
 
+/**
+ * The `splash` and `splash-foreground` colours as `#rrggbb` (native splash screens take only sRGB hex).
+ *
+ * **How to use:** `launchColors(TOKENS).backgroundColor`.
+ * **Where to use:** the renderers below and `launch-colors.json`.
+ * **Design:** one resolution of the launch colours shared by every launch asset (DRY).
+ */
 export function launchColors(source: TokenSource): LaunchColors {
 	const lookups = createColorLookups(source, COLOR_THEME);
 	return {
@@ -44,10 +51,22 @@ export function launchColors(source: TokenSource): LaunchColors {
 	};
 }
 
+/**
+ * A square tile spec with the mark scaled and centred (`tileColor` null: no tile).
+ *
+ * **Design:** one spec builder for both launch images (DRY).
+ */
 function markSpec(colors: LaunchColors, markScale: number, tileColor: string | null): TileSpec {
 	return { size: BRAND_MARK_SIZE, radius: NO_RADIUS, markScale, markOffset: (BRAND_MARK_SIZE * (1 - markScale)) / 2, tileColor, markColor: colors.foregroundColor };
 }
 
+/**
+ * The 1024 px app icon: the mark at half size on a full `splash` square (the platforms mask the corners).
+ *
+ * **How to use:** `renderAppIcon(source)` → the PNG's bytes.
+ * **Where to use:** `generateTokenStylesheets` (copied into `apps/mobile/assets/`).
+ * **Design:** pure renderer.
+ */
 export function renderAppIcon(source: TokenSource): Uint8Array {
 	const colors = launchColors(source);
 	return encodePng(
@@ -57,10 +76,26 @@ export function renderAppIcon(source: TokenSource): Uint8Array {
 	);
 }
 
+/**
+ * The 1024 px splash image: the mark alone, edge to edge, on transparency (the native splash centres it on the
+ * `splash` colour).
+ *
+ * **How to use:** `renderSplashIcon(source)` → the PNG's bytes.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** pure renderer.
+ */
 export function renderSplashIcon(source: TokenSource): Uint8Array {
 	return encodePng(MOBILE_ASSET_PIXELS, MOBILE_ASSET_PIXELS, rasterizeTile(markSpec(launchColors(source), SPLASH_MARK_SCALE, null), BRAND_MARK_FACETS, MOBILE_ASSET_PIXELS));
 }
 
+/**
+ * `launch-colors.json`: the launch colours for `app.config.ts`, so the native splash and the in-app launch screen
+ * match.
+ *
+ * **How to use:** `renderLaunchColorsJson(source)` → the file's text.
+ * **Where to use:** `generateTokenStylesheets`.
+ * **Design:** deterministic serialisation (tab indent, trailing newline).
+ */
 export function renderLaunchColorsJson(source: TokenSource): string {
 	return `${JSON.stringify(launchColors(source), null, "\t")}\n`;
 }

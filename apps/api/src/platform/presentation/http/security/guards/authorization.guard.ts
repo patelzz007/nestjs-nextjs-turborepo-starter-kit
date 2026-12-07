@@ -2,11 +2,17 @@ import { CanActivate, ExecutionContext, Inject, Injectable, UnauthorizedExceptio
 import { Reflector } from "@nestjs/core";
 import type { Prisma } from "@prisma/client";
 import type { FastifyRequest } from "fastify";
-import type { AuthorizationAttributes, AuthorizationContext, AuthorizationRequest, PermissionAction, PermissionResource } from "@workspace/shared";
-import { isFunctionValue, isStringPrimitive } from "@workspace/shared";
+import {
+	type AuthorizationAttributes,
+	type AuthorizationContext,
+	type AuthorizationRequest,
+	type PermissionAction,
+	type PermissionResource,
+	isFunctionValue,
+	isStringPrimitive,
+} from "@workspace/shared";
 
-import { NotFoundError } from "../../../../application/errors/app-error";
-import { readFirstHeader } from "../../../../infrastructure/utils/http-headers";
+import { NotFoundError, readFirstHeader } from "@kit/core";
 import {
 	decideTenantLifecycle,
 	MembershipInactiveError,
@@ -17,11 +23,10 @@ import {
 	type TenantLifecycleRouteKind,
 } from "../../../../../contexts/tenancy/public-api";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
-import { MAX_USER_AGENT_LENGTH } from "../../../../infrastructure/http/user-agent-header";
+import { MAX_USER_AGENT_LENGTH } from "@kit/http/request-info";
 import type { SystemDatabaseContext } from "../../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../../prisma/tenant-transaction.service";
-import type { AuthenticatedUser } from "../../../../../types/authenticated-user";
-import { isAuthenticatedUser } from "../../../../../types/authenticated-user";
+import { type AuthenticatedUser, isAuthenticatedUser } from "../../../../../types/authenticated-user";
 import {
 	AUTHORIZATION_KERNEL,
 	AuthorizationException,

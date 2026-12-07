@@ -14,9 +14,9 @@ function CalendarIllustration(): React.JSX.Element | null {
 	}
 	return (
 		<Svg accessibilityElementsHidden importantForAccessibility="no-hide-descendants" width="160" height="140" viewBox="0 0 160 140" fill="none">
-			<Rect x="24" y="28" width="112" height="96" rx="10" fill={colors.background} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="24" y="28" width="112" height="24" rx="10" fill={colors.muted} />
-			<Rect x="24" y="42" width="112" height="10" fill={colors.muted} />
+			<Rect transform="translate(24 28)" width="112" height="96" rx="10" fill={colors.background} stroke={colors.border} strokeWidth="1.5" />
+			<Rect transform="translate(24 28)" width="112" height="24" rx="10" fill={colors.muted} />
+			<Rect transform="translate(24 42)" width="112" height="10" fill={colors.muted} />
 			<Line x1="56" y1="20" x2="56" y2="36" stroke={colors.mutedForeground} strokeOpacity={0.3} strokeWidth="3" strokeLinecap="round" />
 			<Line x1="104" y1="20" x2="104" y2="36" stroke={colors.mutedForeground} strokeOpacity={0.3} strokeWidth="3" strokeLinecap="round" />
 			<Circle cx="48" cy="68" r="4" fill={colors.mutedForeground} fillOpacity={0.1} />

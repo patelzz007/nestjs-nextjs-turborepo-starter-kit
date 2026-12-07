@@ -2,7 +2,7 @@ import { ForbiddenException, NotFoundException, ServiceUnavailableException } fr
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { inMemoryWebhookReceiver, ManualClock } from "../../../../../e2e/support/in-memory-received-webhooks";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 import { githubWebhookSignature } from "../../domain/policies/github-webhook-signature.policy";
 import { DisableLiveUpdatesCommand } from "../commands/disable-live-updates/disable-live-updates.command";

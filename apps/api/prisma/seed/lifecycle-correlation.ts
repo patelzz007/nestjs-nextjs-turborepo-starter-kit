@@ -1,5 +1,5 @@
-import { CorrelationIdSchema } from "../../src/platform/infrastructure/context/correlation-id";
-import { deterministicUuid } from "./deterministic-uuid";
+import { CorrelationIdSchema } from "@kit/core/node";
+import { uuid } from "./seed-uuid";
 
 const LIFECYCLE_CORRELATION_NAMESPACE = "tenant-lifecycle-correlation";
 
@@ -10,5 +10,5 @@ const LIFECYCLE_CORRELATION_NAMESPACE = "tenant-lifecycle-correlation";
  * and validated by the same `CorrelationIdSchema` the API accepts.
  */
 export function seedLifecycleCorrelationId(eventKey: string): string {
-	return CorrelationIdSchema.parse(`seed-${deterministicUuid(LIFECYCLE_CORRELATION_NAMESPACE, eventKey)}`);
+	return CorrelationIdSchema.parse(`seed-${uuid.uuidFor(LIFECYCLE_CORRELATION_NAMESPACE, eventKey)}`);
 }

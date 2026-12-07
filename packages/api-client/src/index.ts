@@ -7,6 +7,14 @@
 // session transports (cookie for browsers, body tokens for mobile, ADR 029).
 // No next, react, react-dom, DOM-only or Node imports (lint-enforced); the
 // React bindings live in the "./react" entry.
+//
+// The product-free engine — refresh cooldown and single flight, the
+// transient-failure breaker, the token store port, response contract
+// parsing — is `@kit/api-client` (plan 5.1). It is NOT re-exported here:
+// callers import it from the kit (no re-export shims, recipe 8.C step 9).
+//
+// Design: Facade — one entry for this product's client; DIP — built on the
+// kit's abstractions rather than its own copies.
 
 export { BodyTokenPairSchema, BodyTokenRefreshResponseSchema, type BodyTokenPair } from "./body-token-contract";
 export { CAPABILITY_REFUSAL_CODES, isCapabilityRefusal } from "./capability-refusal";
@@ -65,7 +73,6 @@ export {
 	type PollVerdict,
 	type WaitForFileReadyOptions,
 } from "./file-readiness";
-export { createRefreshCooldown, REFRESH_TRANSIENT_COOLDOWN_MS, RefreshResultSchema, type RefreshCall, type RefreshResult } from "./refresh";
 export {
 	createApiRequestContext,
 	createCaller,
@@ -94,14 +101,6 @@ export {
 	type QueryCaller,
 	type UncheckedApiRequestContext,
 } from "./request";
-export {
-	ApiResponseContractError,
-	MAX_RESPONSE_CONTRACT_ISSUES,
-	parseResponseContract,
-	parseResponseText,
-	type ApiResponseContractIssue,
-	type ResponseContractSource,
-} from "./response-contract";
 export {
 	apiRouter,
 	assertCompleteRouterTree,
@@ -147,5 +146,4 @@ export {
 	type PosTerminalCredentials,
 } from "./pos";
 export { TokenProviderSchema, type TokenProvider } from "./token-provider";
-export { createTransientFailureBreaker, type TransientFailureBreaker, type TransientFailureBreakerOptions } from "./transient-failure-breaker";
 export type { AnonymousTokenRequestTransport, CookieRequestTransport, OnSessionExpired, RequestTransport, TokenRequestTransport } from "./transport";

@@ -1,7 +1,7 @@
 import type { FileUploadRequest } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { FileCategoryAccessRegistry, FileCategoryAccessUnregisteredError, uploaderOnly, type FileAccessSubject } from "../ports/file-category-access.port";
 import { bindFileReferenceGuard, FileReferenceGuardRegistry, type FileReferenceBlock, type FileReferenceGuard, type FileReferenceSubject } from "../ports/file-reference.port";
 import { CHECKSUM, FILE_ID, ORG_ID, RecordingAccessRule, UPLOADER_ID, cleanupActor, userActor } from "./fakes/files.fakes";

@@ -4,7 +4,7 @@ import { FakeCustomerTierAccess } from "../../../../platform/application/__tests
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
-import { ConflictError } from "../../../../platform/application/errors/app-error";
+import { ConflictError } from "@kit/core";
 import { AuthorizationDeniedError } from "../../../../platform/domain/errors/authorization-denied.error";
 import {
 	RewardAudienceInvalidError,

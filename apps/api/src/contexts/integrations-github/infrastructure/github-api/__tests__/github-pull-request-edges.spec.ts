@@ -1,3 +1,4 @@
+import type { GithubSubmittedReviewWire } from "@kit/github";
 import { describe, expect, it } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
@@ -5,7 +6,6 @@ import { GithubPullRequestNotFoundError, GithubResponseError } from "../../../ap
 import { toBodyImages, AS_GITHUB_SERVES } from "../github-body-images";
 import { GithubHttpTransport, type GithubCredential, type GithubFetch } from "../github-http.transport";
 import { GithubPullRequestClient } from "../github-pull-request.client";
-import type { GithubSubmittedReviewWire } from "../github-pull-requests.wire-schemas";
 import { toMergeOptions, toPullRequestCommitPage, toPullRequestDetail, toReviewThreadList, toSubmittedReview, toTimelineItem } from "../github-pull-requests.mappers";
 import { actorWire, CREATED_AT, CREATED_AT_MS, detailWire, HEAD_SHA, mergeStateWire, PULL_REQUEST, reviewThreadWire } from "./github-pull-request-wire.builders";
 

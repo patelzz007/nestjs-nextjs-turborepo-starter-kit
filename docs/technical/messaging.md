@@ -68,7 +68,7 @@ Optional (API): `MESSAGING_CLIENT_ID` / `MESSAGING_CONNECTION_NAME`, `RABBITMQ_U
 
 ## Kafka client
 
-Both the API producer and the analytics consumer use **`@platformatic/kafka`**, a maintained Kafka client written in JavaScript: no native addon and no install script, so it installs the same on every Node release (the Confluent librdkafka binding it replaced shipped no build for Node 26) — decision record: [ADR 088](../adr/088-platformatic-kafka-client.md), which supersedes the client choice of [ADR 024](../adr/024-confluent-kafka-client.md). Shared pieces live in `@workspace/messaging/kafka`: the TLS / SASL env contract (`KafkaSecurityEnvShape`, cross-field rules in `listKafkaSecurityEnvIssues`), `buildKafkaClientOptions` (brokers, client id, request timeout, TLS, SASL and **explicit retries** — with the client's defaults a request about an unknown topic never settled), `observeKafkaClient`, `withKafkaDeadline`, `AggregatingKafkaLogSink`, and `provisionKafkaTopics`.
+Both the API producer and the analytics consumer use **`@platformatic/kafka`**, a maintained Kafka client written in JavaScript: no native addon and no install script, so it installs the same on every Node release (the Confluent librdkafka binding it replaced shipped no build for Node 26) — decision record: [ADR 088](../adr/088-platformatic-kafka-client.md), which supersedes the client choice of [ADR 024](../adr/024-confluent-kafka-client.md). Shared pieces live in `@kit/messaging/kafka`: the TLS / SASL env contract (`KafkaSecurityEnvShape`, cross-field rules in `listKafkaSecurityEnvIssues`), `buildKafkaClientOptions` (brokers, client id, request timeout, TLS, SASL and **explicit retries** — with the client's defaults a request about an unknown topic never settled), `observeKafkaClient`, `withKafkaDeadline`, `AggregatingKafkaLogSink`, and `provisionKafkaTopics`.
 
 - **Client diagnostics.** The client reports trouble as events; `observeKafkaClient` turns a broker it could not reach (`client:broker:failed`, warn) and any client `error` (error) into `kafka.client_log` lines through the app logger, and the analytics consumer adds failed heartbeats (`consumer:heartbeat:error`, warn) and a lost group (`consumer:group:lost`, error). Each line carries `namespace` (`producer`, `admin`, `consumer`) and `clientEvent`. `AggregatingKafkaLogSink` collapses a retry storm: the first occurrence of a diagnostic is logged at once, further identical ones are counted and logged as ONE line with `repeatCount` / `repeatWindowMs` at the end of the window (60 s); pending counts are flushed when the client shuts down. Nothing is dropped.
 - **Boot never waits for Kafka; "connected" is honest.** `KafkaProducerService.onModuleInit` starts a background connect loop and returns, so a configured-but-unreachable broker does not stop the API from starting. Each attempt needs real round trips (an admin topic listing, then the producer's own API-versions request, each bounded by 5 s); a failure logs `kafka.connect_failed` (`attempt`, `retryInMs`, `error`) and retries after capped exponential backoff with jitter (`DEFAULT_KAFKA_CONNECT_BACKOFF`: 1 s, 2 s, 4 s … max 30 s, ±20 %; override with the validated `kafkaConnectBackoff` messaging option). Until the first success the state is `connecting`; then `kafka.producer_connected` is logged and the state is `connected` — no restart needed. Shutdown aborts the backoff wait at once and waits at most for the attempt in flight.
@@ -217,7 +217,7 @@ Three ledgers would otherwise grow forever. Each is purged by the process that o
 | --- | --- | --- | --- | --- |
 | `PlatformResourceIdempotencyRecord` | `IdempotencyRetentionService` (`apps/api/src/platform/idempotency/`) | API, BullMQ queue `idempotency.retention`, job scheduler `idempotency-retention`, hourly | Rows with `expiresAt` more than **1 hour** in the past — COMPLETED rows past their 24 h replay window and abandoned IN\_PROGRESS rows past their 60 s lease. 500 rows/batch, 60 s budget. | One BullMQ scheduler cluster-wide (`upsertJobScheduler` with a fixed id), so each tick is ONE job on ONE worker; the 60 s budget is far below the 1 h interval. Runs under the registered `idempotency.retention` system operation. |
 | `OutboxEvent` | `OutboxRetentionService` (`apps/api/src/infrastructure/outbox/`) | API, BullMQ queue `outbox.retention`, job scheduler `outbox-retention`, hourly | `PUBLISHED` rows whose `publishedAt` is older than **7 days**, and dead-lettered `FAILED` rows whose `updatedAt` is older than **30 days** (logged at `warn`: an event nobody replayed). `PENDING` rows are never deleted. 500 rows/batch, 60 s budget per status. | One BullMQ scheduler cluster-wide (fixed id); every batch is a conditional DELETE re-checking status + settle time, so an operator resetting a row to `PENDING` mid-run keeps it. Runs under the registered `outbox.retention` system operation. |
-| `InboxProcessedEvent` | `runLedgerRetention("inbox_claims")` (`packages/messaging/src/inbox/inbox-retention.ts`) | analytics-consumer, in-process timer: first run 1 min after start, then hourly | The `analytics-warehouse` claims with `processedAt` older than `ANALYTICS_INBOX_RETENTION_DAYS` (default `KAFKA_TOPIC_RETENTION_DAYS` × 2 = **14**; must exceed the topic retention). 1 000 rows/batch, 60 s budget. | Transaction-level advisory lock `pg_try_advisory_xact_lock(hashtextextended('analytics.inbox_retention', 0))` taken inside EACH batch transaction (released by its COMMIT — correct behind PgBouncer transaction pooling). A second instance skips the run; if it takes the lock between two batches the first one stops (`outcome = yielded`). Runs as the `analytics_consumer` role. |
+| `InboxProcessedEvent` | `runLedgerRetention("inbox_claims")` (`packages/analytics-inbox/src/inbox-retention.ts`) | analytics-consumer, in-process timer: first run 1 min after start, then hourly | The `analytics-warehouse` claims with `processedAt` older than `ANALYTICS_INBOX_RETENTION_DAYS` (default `KAFKA_TOPIC_RETENTION_DAYS` × 2 = **14**; must exceed the topic retention). 1 000 rows/batch, 60 s budget. | Transaction-level advisory lock `pg_try_advisory_xact_lock(hashtextextended('analytics.inbox_retention', 0))` taken inside EACH batch transaction (released by its COMMIT — correct behind PgBouncer transaction pooling). A second instance skips the run; if it takes the lock between two batches the first one stops (`outcome = yielded`). Runs as the `analytics_consumer` role. |
 | `InboxDeadLetter` | `runLedgerRetention("dead_letters")` (same file) | same timer, after the inbox ledger | Parked records with `receivedAt` older than `ANALYTICS_DEAD_LETTER_RETENTION_DAYS` (default **30**). Same batching. | Same pattern, lock `analytics.dead_letter_retention`. |
 
 **Why the idempotency grace is 1 hour.** An expired record is already equivalent to a missing one — the service takes it over in place — so the grace does not change what a client sees. It keeps the purge clear of a request that is taking over a just-expired row, and absorbs clock skew between API instances (each stamps `expiresAt` from its own clock). The DELETE also re-checks `expires_at < cutoff` on the rows it locks, so a row taken over in the meantime (new lease in the future) survives. If the purge removes a row between a request's failed insert and its read, `begin()` simply acquires the key again.
@@ -233,7 +233,7 @@ Three ledgers would otherwise grow forever. Each is purged by the process that o
 | Event | Level | Meaning |
 | --- | --- | --- |
 | `idempotency.retention_summary` | log / warn | Per run: `deleted`, `batches`, `durationMs`, `stoppedBy` (`drained` / `time_budget`), `cutoffEpochMs`. `warn` when the time budget stopped it — repeated warnings mean the table grows faster than one run per hour drains it. |
-| `outbox.retention_summary` | log / warn | Per run: `published` and `deadLettered` (`deleted`, `batches`, `durationMs`, `stoppedBy`, `cutoffEpochMs`). `warn` when a time budget stopped it or a dead letter was deleted. |
+| `outbox.retention_summary` | log / warn | Per run, flat fields per settled status: `publishedDeleted`, `publishedBatches`, `publishedDurationMs`, `publishedStoppedBy`, `publishedCutoffEpochMs`, and the same five with the `deadLettered` prefix. `warn` when a time budget stopped it or a dead letter was deleted. |
 | `analytics.retention_summary` | info / warn | Per ledger (`ledger` = `inbox_claims` / `dead_letters`): same fields plus `retentionDays` and `outcome` (`completed` / `yielded`). |
 | `analytics.retention_skipped` | info | Another consumer instance holds that ledger's lock. |
 | `analytics.retention_failed` | error | The ledger's run failed (e.g. database down); retried on the next tick. The other ledger still runs and the consumer keeps consuming. |
@@ -265,7 +265,7 @@ SELECT consumer, COUNT(*), MIN(processed_at) AS oldest FROM inbox_processed_even
 | `storage.cdn-invalidate` | CDN (CloudFront) cache purge after a public file is withdrawn, so the delete request never waits on the CDN (one job per file) |
 | `transaction-log.write` | One entry of the plain-text [transaction log](operations/transaction-log.md) appended to its day file; global concurrency 1, so the file stays in order |
 
-Job retry defaults: `packages/shared` → `QUEUE_JOB_OPTIONS` (mirrors `@workspace/messaging` presets).
+Job retry defaults: `packages/shared` → `QUEUE_JOB_OPTIONS` (mirrors `@kit/messaging` presets).
 
 **Adding a queue**
 
@@ -282,7 +282,7 @@ names, features own processors), registered in that feature's queue module (e.g.
 Every queue AND worker key lives under one prefix, `BULLMQ_PREFIX` (API env, validated:\
 letters, digits, `:`, `_`, `-`, max 64; default `bull` = Bull Board's `BULL_PREFIX` in\
 `compose.yml`). It is set in exactly one place — `BullModule.forRoot({ prefix })` in\
-`@workspace/messaging`'s `BullMqInfrastructureModule`, fed from `buildAppMessagingConfig`\
+`@kit/messaging`'s `BullMqInfrastructureModule`, fed from `buildAppMessagingConfig`\
 (`apps/api/src/messaging/app-messaging.config.ts`) — and every `registerQueue` /\
 `@Processor` inherits it. Never set a prefix on an individual queue or worker.
 
@@ -326,8 +326,9 @@ invalidations; each message carries `origin` (instance id) and `trigger`. With\
 ### Periodic (scheduler) jobs
 
 Every periodic job — outbox sweep, rewards maintenance, storage cleanup, idempotency\
-retention — is registered with `registerMaintenanceScheduler`\
-(`apps/api/src/infrastructure/jobs/maintenance-scheduler.ts`):
+retention — is registered through `@kit/jobs`: each queue module adds its scheduler to the global\
+`MaintenanceSchedulerRegistry` in `onModuleInit`, and the registry calls `registerMaintenanceScheduler`\
+for all of them once the API has booted (`packages/jobs`):
 
 - **One scheduler cluster-wide.** `upsertJobScheduler` with a fixed id: every API instance\
 calls it at boot and there is still one job per tick.
@@ -341,7 +342,7 @@ unless something was actually removed.
 
 ### Graceful shutdown
 
-On `SIGTERM` / `SIGINT` / `SIGHUP` the API (`platform/infrastructure/lifecycle/graceful-shutdown.ts`)\
+On `SIGTERM` / `SIGINT` / `SIGHUP` the API (`registerGracefulShutdown` from `@kit/core/node`, wired in `bootstrap-app.ts`)\
 marks itself not-ready and calls `app.close()`, which is graceful on its own\
 ([ADR 095](../adr/095-shutdown-finishes-work-before-closing-connections.md)):
 

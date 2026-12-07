@@ -21,6 +21,14 @@ const RunnerEnvSchema = z.object({
 
 export type RunnerEnv = z.output<typeof RunnerEnvSchema>;
 
+/**
+ * The runner's validated configuration; throws a `ZodError` naming every bad or missing variable.
+ *
+ * **How to use:** `const env = loadRunnerEnv();` once at start-up; tests pass their own `source`.
+ * **Where to use:** `main.ts` (the composition root) only — the env boundary rule forbids `process.env` elsewhere.
+ * **Design:** SRP — the one reader of the environment; fail-fast validation at the boundary (rules/28); the source
+ * is injectable (DIP), so tests never touch the real environment.
+ */
 export function loadRunnerEnv(source: Readonly<Record<string, string | undefined>> = process.env): RunnerEnv {
 	return RunnerEnvSchema.parse(source);
 }

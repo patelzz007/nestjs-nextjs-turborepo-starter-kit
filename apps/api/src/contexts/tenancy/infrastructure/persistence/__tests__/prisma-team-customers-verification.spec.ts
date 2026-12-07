@@ -3,7 +3,7 @@ import { epochMs, maskEmailAddress, TenantMemberInviteListQuerySchema, TenantMem
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { interpolatedSql, RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { PrismaReadExecutor } from "../../../../../platform/infrastructure/unit-of-work/prisma-read-executor";
 import { userActor } from "../../../application/__tests__/fakes/tenancy-store.fakes";
 import { MerchantVerification } from "../../../domain/aggregates/merchant-verification.aggregate";

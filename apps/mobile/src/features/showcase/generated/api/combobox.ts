@@ -146,14 +146,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "SelectVariant",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "",
 				required: false,
 			},
 			{
 				name: "size",
 				type: "SelectSize",
-				defaultValue: null,
+				defaultValue: '"md"',
 				description: "",
 				required: false,
 			},
@@ -359,14 +359,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "SelectVariant",
-				defaultValue: null,
+				defaultValue: '"default"',
 				description: "",
 				required: false,
 			},
 			{
 				name: "size",
 				type: "SelectSize",
-				defaultValue: null,
+				defaultValue: '"md"',
 				description: "",
 				required: false,
 			},

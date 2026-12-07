@@ -1,13 +1,12 @@
 import { InjectQueue, Processor, WorkerHost } from "@nestjs/bullmq";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import type { Job } from "bullmq";
 
-import { EmptyQueuePayloadSchema } from "@workspace/messaging";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
+import { EmptyQueuePayloadSchema } from "@kit/messaging";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
-import type { MaintenanceSchedulerQueue } from "../jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../jobs/maintenance-scheduler.registry";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
 import {
 	OUTBOX_PURGE_INTERVAL_MS,
@@ -16,7 +15,8 @@ import {
 	OUTBOX_RETENTION_QUEUE,
 	OUTBOX_RETENTION_SCHEDULER_ID,
 } from "./outbox-retention.constants";
-import { OutboxRetentionService, type OutboxRetentionSummary } from "./outbox-retention.service";
+import type { OutboxRetentionSummary } from "@kit/outbox";
+import { OutboxRetentionService } from "./outbox-retention.service";
 
 /** The one job field the processor reads. */
 export type OutboxRetentionJob = Pick<Job, "data">;

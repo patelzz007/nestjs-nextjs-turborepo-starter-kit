@@ -7,13 +7,18 @@
 // made by hand) is adopted and brought up to date instead of duplicated.
 
 import { Inject, Injectable } from "@nestjs/common";
+import {
+	GITHUB_REPOSITORY_VISIBLE_QUERY,
+	GITHUB_REST_API_URL,
+	GithubHookListWireSchema,
+	GithubHookWireSchema,
+	GithubRepositoryVisibleResponseWireSchema,
+	type GithubHookWire,
+} from "@kit/github";
 import { GITHUB_WEBHOOK_EVENTS, type GithubRepositoryParams } from "@workspace/shared";
 
-import { GITHUB_REST_API_URL } from "./github.constants";
 import { GithubRepositoryNotFoundError, GithubResponseError, repositoryTarget, type GithubReadTarget } from "../../application/errors/github.errors";
 import { GithubHttpTransport, type GithubCredential } from "./github-http.transport";
-import { GITHUB_REPOSITORY_VISIBLE_QUERY } from "./github-pull-requests.queries";
-import { GithubHookListWireSchema, GithubHookWireSchema, GithubRepositoryVisibleResponseWireSchema, type GithubHookWire } from "./github-pull-requests.wire-schemas";
 
 /** Where a hook delivers and how it signs — the server's own settings. */
 export interface WebhookEndpoint {

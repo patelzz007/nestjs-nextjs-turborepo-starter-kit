@@ -5,22 +5,21 @@
 // |-----------------|----------------------------------------------------------|-----------------------------|
 // | GitHub          | `X-GitHub-Delivery`                                      | no (GitHub signs the body)  |
 // | Resend (Svix)   | `webhook-id` / `svix-id`                                 | yes (part of the signature) |
-// | Billplz         | `id:state:paid:paid_at` (form fields)                    | yes                         |
-// | CHIP            | `id:status:updated_on` (purchase JSON)                   | yes                         |
-// | Fake gateway    | `id:status` (JSON)                                       | yes                         |
-// | Twilio status   | `status:MessageSid:MessageStatus` (form fields)          | yes                         |
+// | Twilio status  | `status:MessageSid:MessageStatus` (form fields)          | yes                         |
 // | Twilio inbound  | `inbound:MessageSid` (form fields)                       | yes                         |
 // | Notion          | the event's `id` (JSON)                                  | yes                         |
 //
 // GitHub's id is the one header it does not sign, so a captured delivery replayed under a new id is
 // processed again — harmless, because GitHub's handler is idempotent on its own effect (ADR 052).
+//
+// The payment gateways' identities (Billplz `id:state:paid:paid_at`, CHIP `id:status:updated_on`, HitPay
+// `id:status:updated_at`, the fake gateway `id:status`) are read by `@kit/payment-gateway`; the payments context
+// turns them into profiles (`payment-callback-profiles.ts`).
 
+import { formFields, presentHeader, standardWebhookHeaders, type InboundWebhookRequest } from "@kit/signature";
 import { JsonValueSchema } from "@workspace/shared";
 import { z } from "zod";
 
-import { formFields } from "../form-fields";
-import { presentHeader, type InboundWebhookRequest } from "../inbound-webhook-request";
-import { standardWebhookHeaders } from "../signatures/standard-webhooks.signature";
 import { deliveryIdOf, eventTypeOf, type InboundWebhookEnvelope, type InboundWebhookProfile } from "./inbound-webhook-profile";
 
 /** A verified body that is not JSON reads as nothing, never as a crash. */
@@ -49,45 +48,6 @@ export const RESEND_WEBHOOK_PROFILE: InboundWebhookProfile = {
 	envelopeOf: (request: InboundWebhookRequest): InboundWebhookEnvelope => {
 		const event = ResendEventSchema.safeParse(jsonBody(request.rawBody));
 		return { deliveryId: deliveryIdOf([standardWebhookHeaders(request.headers).id]), eventType: event.success ? eventTypeOf(event.data.type) : null };
-	},
-};
-
-export const BILLPLZ_CALLBACK_PROFILE: InboundWebhookProfile = {
-	provider: "BILLPLZ",
-	envelopeOf: (request: InboundWebhookRequest): InboundWebhookEnvelope => {
-		const fields = formFields(request.rawBody);
-		const state = fields.get("state");
-		return { deliveryId: deliveryIdOf([fields.get("id"), state, fields.get("paid")], [fields.get("paid_at")]), eventType: eventTypeOf(state) };
-	},
-};
-
-const ChipPurchaseEnvelopeSchema = z.object({
-	id: z.string(),
-	status: z.string(),
-	/** Unix seconds of the purchase's last change: two callbacks of one status differ by it. */
-	updated_on: z.number().int().optional(),
-	event_type: z.string().optional(),
-});
-
-export const CHIP_CALLBACK_PROFILE: InboundWebhookProfile = {
-	provider: "CHIP",
-	envelopeOf: (request: InboundWebhookRequest): InboundWebhookEnvelope => {
-		const purchase = ChipPurchaseEnvelopeSchema.safeParse(jsonBody(request.rawBody));
-		if (!purchase.success) {
-			return NO_ENVELOPE;
-		}
-		const { id, status, updated_on: updatedOn, event_type: eventType } = purchase.data;
-		return { deliveryId: deliveryIdOf([id, status], [updatedOn === undefined ? undefined : String(updatedOn)]), eventType: eventTypeOf(eventType ?? status) };
-	},
-};
-
-const FakeCallbackEnvelopeSchema = z.object({ id: z.string(), status: z.string() });
-
-export const FAKE_PAYMENT_CALLBACK_PROFILE: InboundWebhookProfile = {
-	provider: "FAKE_PAYMENTS",
-	envelopeOf: (request: InboundWebhookRequest): InboundWebhookEnvelope => {
-		const callback = FakeCallbackEnvelopeSchema.safeParse(jsonBody(request.rawBody));
-		return callback.success ? { deliveryId: deliveryIdOf([callback.data.id, callback.data.status]), eventType: eventTypeOf(callback.data.status) } : NO_ENVELOPE;
 	},
 };
 

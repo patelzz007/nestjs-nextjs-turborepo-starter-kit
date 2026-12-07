@@ -5,6 +5,8 @@ import { afterEach, describe, it, vi } from "vitest";
 
 import LandingLoading from "@/app/(landing)/loading";
 import WebLoginLoading from "@/app/auth/login/loading";
+import WebMagicLinkLoading from "@/app/auth/magic-link/loading";
+import WebSocialCallbackLoading from "@/app/auth/social/callback/loading";
 import HelloLoading from "@/app/hello/loading";
 import DashboardAccountLoading from "@/app/dashboard/account/loading";
 import DashboardActivityLoading from "@/app/dashboard/activity/loading";
@@ -45,6 +47,8 @@ interface RouteLoadingCase {
 const ROUTE_LOADING_CASES: readonly RouteLoadingCase[] = [
 	{ route: "/", loadingView: LandingLoading, announcement: LANDING_LOADING_LABELS.loading },
 	{ route: "/auth/login", loadingView: WebLoginLoading, announcement: SIGN_IN_LOADING_LABELS.loading },
+	{ route: "/auth/magic-link", loadingView: WebMagicLinkLoading, announcement: SIGN_IN_LOADING_LABELS.loading },
+	{ route: "/auth/social/callback", loadingView: WebSocialCallbackLoading, announcement: SIGN_IN_LOADING_LABELS.loading },
 	{ route: "/hello", loadingView: HelloLoading, announcement: PROFILE_LOADING_LABELS.loading },
 	{ route: "/dashboard", loadingView: DashboardBrowseLoading, announcement: REWARDS_CATALOG_LOADING_LABELS.loading },
 	{ route: "/dashboard/account", loadingView: DashboardAccountLoading, announcement: ACCOUNT_SETTINGS_LOADING_LABELS.loading },

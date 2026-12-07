@@ -3,8 +3,8 @@ import { ANALYTICS_EXPORT_RATE_LIMIT, ANALYTICS_EXPORT_RATE_LIMIT_WINDOW_MS } fr
 import type { FastifyRequest } from "fastify";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { RateLimitError } from "../../../../platform/application/errors/app-error";
-import { RATE_LIMITER, type RateLimiter } from "../../../../platform/application/ports/rate-limiter.port";
+import { RateLimitError } from "@kit/core";
+import { RATE_LIMITER, type RateLimiter } from "@kit/rate-limit";
 import { ActorContextFactory, type ActorContextFromHttpOptions } from "../../../../platform/presentation/http/security/actor-context.factory";
 
 /** Name of this policy in the shared rate limiter (key segment and refusal-log name). */

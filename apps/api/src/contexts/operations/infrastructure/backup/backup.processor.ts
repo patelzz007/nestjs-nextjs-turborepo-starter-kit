@@ -6,7 +6,7 @@
 // runner is the operations module's, found through ModuleRef.
 
 import { Processor, WorkerHost } from "@nestjs/bullmq";
-import { MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { QUEUE_NAMES } from "@workspace/shared";

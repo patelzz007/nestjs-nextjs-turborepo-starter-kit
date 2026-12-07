@@ -1,11 +1,11 @@
 import { Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
+import { expiryToMilliseconds, revokedSessionLookbackMs, tokenRevocationOf, type TokenRevocationVerdict } from "@kit/auth-session";
 import { z } from "zod";
 
-import { parseExpiryToMilliseconds } from "../../../../platform/infrastructure/utils/expiry";
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import type { AccessTokenStatePort } from "../../../../platform/application/ports/access-token.port";
-import { APP_CACHE, defineCache, userScope, type AppCache, type CacheDefinition } from "../../../../platform/application/ports/app-cache.port";
+import { APP_CACHE, defineCache, userScope, type AppCache, type CacheDefinition } from "@kit/cache";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
 import { PRINCIPAL_LOOKUP_OPERATION } from "../../../../platform/application/shared-system-operations";
@@ -23,12 +23,13 @@ export interface AccessTokenAccountState {
 	readonly revokedSessionIds: ReadonlySet<string>;
 }
 
-/**
- * Slack added to the access-token lifetime when looking back for revoked
- * sessions: covers clock skew between API instances and the database, so a
- * token signed just before its session was revoked can never outlive the window.
- */
-export const REVOKED_SESSION_LOOKBACK_MARGIN_MS = 60_000;
+/** The 401 each refusing verdict of `@kit/auth-session` answers with (their wording is part of the API contract). */
+const REFUSALS: Readonly<Record<Exclude<TokenRevocationVerdict, "valid">, { readonly message: string; readonly error: string }>> = {
+	"account-deleted": { message: "Account has been deleted. Please contact support.", error: "ACCOUNT_DELETED" },
+	"account-inactive": { message: "Account is inactive. Please contact support.", error: "ACCOUNT_IS_INACTIVE" },
+	"token-version-mismatch": { message: "Token revoked — please sign in again", error: "TOKEN_VERSION_MISMATCH" },
+	"session-revoked": { message: "This device was signed out. Please sign in again.", error: "SESSION_REVOKED" },
+};
 
 /** Account state is never served stale: a revocation must take effect on the next request. */
 const NO_STALE_MS = 0;
@@ -72,7 +73,7 @@ export class AccessTokenStateService implements AccessTokenStatePort {
 		config: TypedConfigService,
 		@Inject(APP_CACHE) private readonly cache: AppCache,
 	) {
-		this.revokedSessionLookbackMs = parseExpiryToMilliseconds(config.auth.jwtAccessExpiry) + REVOKED_SESSION_LOOKBACK_MARGIN_MS;
+		this.revokedSessionLookbackMs = revokedSessionLookbackMs(expiryToMilliseconds(config.auth.jwtAccessExpiry));
 		this.states = defineCache<AccessTokenAccountState, "user">({
 			name: "identity.access-token-state",
 			version: 1,
@@ -95,34 +96,9 @@ export class AccessTokenStateService implements AccessTokenStatePort {
 	 * impersonation token) is accepted until it expires.
 	 */
 	public async assertTokenValid(userId: string, tokenVersion: number, sessionId?: string): Promise<void> {
-		const state = await this.getAccountState(userId);
-
-		if (state.isDeleted) {
-			throw new UnauthorizedException({
-				message: "Account has been deleted. Please contact support.",
-				error: "ACCOUNT_DELETED",
-			});
-		}
-
-		if (!state.isActive) {
-			throw new UnauthorizedException({
-				message: "Account is inactive. Please contact support.",
-				error: "ACCOUNT_IS_INACTIVE",
-			});
-		}
-
-		if (state.tokenVersion !== tokenVersion) {
-			throw new UnauthorizedException({
-				message: "Token revoked — please sign in again",
-				error: "TOKEN_VERSION_MISMATCH",
-			});
-		}
-
-		if (sessionId !== undefined && state.revokedSessionIds.has(sessionId)) {
-			throw new UnauthorizedException({
-				message: "This device was signed out. Please sign in again.",
-				error: "SESSION_REVOKED",
-			});
+		const verdict = tokenRevocationOf(await this.getAccountState(userId), { tokenVersion, sessionId });
+		if (verdict !== "valid") {
+			throw new UnauthorizedException(REFUSALS[verdict]);
 		}
 	}
 

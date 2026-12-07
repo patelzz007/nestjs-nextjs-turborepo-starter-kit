@@ -2,7 +2,7 @@ import { Inject, Logger } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { MAX_PASSKEYS_PER_ACCOUNT, type EpochMs, type Passkey as PasskeyView } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { Passkey, type VerifiedPasskeyCredential } from "../../../domain/aggregates/passkey.aggregate";
 import type { UserAccount } from "../../../domain/aggregates/user-account.aggregate";

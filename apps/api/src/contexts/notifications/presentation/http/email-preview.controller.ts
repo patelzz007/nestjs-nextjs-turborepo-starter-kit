@@ -20,8 +20,7 @@ import { AdminAccessOnly } from "../../../../platform/presentation/http/security
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodParam } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodParam, ZodResponse } from "@kit/http";
 import { SendTestEmailCommand } from "../../application/commands/send-test-email/send-test-email.command";
 import { EMAIL_LOG_WRITE_OPERATION } from "../../application/notifications-scope";
 import { EmailPreviewApplicationService } from "../../application/services/email-preview.application-service";

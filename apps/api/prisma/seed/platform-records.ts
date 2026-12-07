@@ -3,7 +3,7 @@ import { JsonObjectSchema, PLATFORM_EVENT_TOPICS, PlatformEventEnvelopeSchema, t
 
 import { resolvePartitionKey } from "../../src/platform/infrastructure/outbox/platform-outbox.service";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS, TENANT_SEED_SLUGS } from "./tenants";
 
 // ---------------------------------------------------------------------------
@@ -33,7 +33,7 @@ const SLUG_RESERVATION_DAYS = 90;
 const OUTBOX_DEAD_LETTER_ATTEMPTS = 5;
 
 const at = (minutes: number): bigint => BigInt(BASE_EPOCH_MS + minutes * ONE_MINUTE_MS);
-const id = (key: string): string => deterministicUuid(NAMESPACE, key);
+const id = (key: string): string => uuid.uuidFor(NAMESPACE, key);
 const correlation = (key: string): string => `seed-${id(`correlation:${key}`)}`;
 
 export interface PlatformRecordsActors {

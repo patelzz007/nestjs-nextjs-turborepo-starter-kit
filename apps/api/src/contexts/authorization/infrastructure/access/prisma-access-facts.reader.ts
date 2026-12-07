@@ -12,7 +12,7 @@ import { epochMs, PermissionResourceSchema, type EpochMs, type PermissionPair } 
 
 import type { SystemOperationRunner } from "../../../../prisma/system-operation-runner";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { ACCESS_FACTS_OPERATION } from "../../../../platform/application/shared-system-operations";
 import type { AccessFactsReader } from "../../application/ports/access-facts.port";
 import type { AccessFacts, ActiveGrant, ActiveShare } from "../../domain/access/access-facts";

@@ -2,21 +2,22 @@
 // a Platform Developer's shared view the super admin sees, and one removed view (soft-deleted).
 
 import type { Prisma } from "@prisma/client";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 const NAMESPACE = "saved-views";
 
 export async function seedSavedViews(now: number): Promise<number> {
-	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: "superadmin@example.com", isDeleted: false }, select: { id: true } });
-	const developer = await prisma.user.findFirstOrThrow({ where: { email: "developer@example.com", isDeleted: false }, select: { id: true } });
+	const superAdmin = await prisma.user.findFirstOrThrow({ where: { email: PLATFORM_ACCOUNTS.superAdmin.email, isDeleted: false }, select: { id: true } });
+	const developer = await prisma.user.findFirstOrThrow({ where: { email: PLATFORM_ACCOUNTS.developer.email, isDeleted: false }, select: { id: true } });
 	const view = (
 		key: string,
 		userId: string,
 		fields: Omit<Prisma.SavedListViewUncheckedCreateInput, "id" | "userId" | "createdBy" | "updatedBy">,
 	): Prisma.SavedListViewUncheckedCreateInput => ({
-		id: deterministicUuid(NAMESPACE, key),
+		id: uuid.uuidFor(NAMESPACE, key),
 		userId,
 		createdBy: userId,
 		updatedBy: userId,

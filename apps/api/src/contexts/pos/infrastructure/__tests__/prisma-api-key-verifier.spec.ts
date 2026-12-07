@@ -6,7 +6,7 @@ import { describe, expect, it, vi, type Mock } from "vitest";
 
 import { SERVES_EVERY_TENANT, servesOnly } from "../../../../../e2e/support/served-tenants";
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
-import type { ServedTenantPolicy } from "../../../../platform/application/tenancy/served-tenant.port";
+import type { ServedTenantPolicy } from "@kit/tenancy";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
 import { PrismaService } from "../../../../prisma/prisma.service";
 import type { SystemDatabaseContext } from "../../../../prisma/tenant-context";

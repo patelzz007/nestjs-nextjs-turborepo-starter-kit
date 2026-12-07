@@ -209,6 +209,8 @@ export const DOMAIN_ERROR_HTTP_STATUS: Readonly<Record<DomainErrorCode, HttpStat
 	OPS_BACKUP_IN_PROGRESS: HttpStatus.CONFLICT,
 	OPS_BACKUP_NOT_CONFIGURED: HttpStatus.SERVICE_UNAVAILABLE,
 	WEBHOOKS_NOT_CONFIGURED: HttpStatus.SERVICE_UNAVAILABLE,
+	// A sign-in provider (Google, Apple, …) could not be reached or answered with an error of its own.
+	SOCIAL_PROVIDER_UNREACHABLE: HttpStatus.BAD_GATEWAY,
 	LOAD_TEST_DISABLED: HttpStatus.CONFLICT,
 	LOAD_TEST_OVER_CAP: HttpStatus.BAD_REQUEST,
 	LOAD_TEST_ALREADY_RUNNING: HttpStatus.CONFLICT,

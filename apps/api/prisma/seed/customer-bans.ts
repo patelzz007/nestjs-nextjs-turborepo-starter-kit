@@ -1,7 +1,7 @@
 import { DAY_MS } from "@workspace/shared";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { EXTRA_SEED_USER_EMAILS } from "./extra-users";
 import { REWARD_SEED_IDS } from "./rewards";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
@@ -41,7 +41,7 @@ export async function seedCustomerBans(now: number): Promise<number> {
 	const liftedAt = liftedBannedAt + LIFTED_AFTER_DAYS * DAY_MS;
 	const rows = [
 		{
-			id: deterministicUuid(NAMESPACE, "active"),
+			id: uuid.uuidFor(NAMESPACE, "active"),
 			tenantId,
 			customerUserId: active.userId,
 			sourceRedemptionId: active.id,
@@ -59,7 +59,7 @@ export async function seedCustomerBans(now: number): Promise<number> {
 			deletedBy: null,
 		},
 		{
-			id: deterministicUuid(NAMESPACE, "lifted"),
+			id: uuid.uuidFor(NAMESPACE, "lifted"),
 			tenantId,
 			customerUserId: lifted.userId,
 			sourceRedemptionId: lifted.id,

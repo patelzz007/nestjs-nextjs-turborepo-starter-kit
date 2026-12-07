@@ -1,6 +1,6 @@
 import { epochMs, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 import { PasskeyChallengeInvalidError } from "../errors/identity.errors";
 import type { IdentityEvent } from "../events/identity.events";

@@ -632,7 +632,7 @@ Renders the invite email for a business name and pilot city, for a live preview 
 | --- | --- | --- | --- |
 | `data.description` | string | yes | at least 1 characters |
 | `data.html` | string | yes | at least 1 characters |
-| `data.key` | "verification" \| "password-reset" \| "password-changed" \| "account-locked" \| "welcome" \| "security-alert" \| "two-factor-enabled" \| "two-factor-disabled" \| "passkey-added" \| "passkey-removed" \| … (+10 more) | yes |  |
+| `data.key` | "verification" \| "password-reset" \| "magic-link" \| "password-changed" \| "account-locked" \| "welcome" \| "security-alert" \| "two-factor-enabled" \| "two-factor-disabled" \| "passkey-added" \| … (+11 more) | yes |  |
 | `data.label` | string | yes | at least 1 characters |
 | `data.previewText` | string | yes | at least 1 characters |
 | `data.props` | object | yes |  |

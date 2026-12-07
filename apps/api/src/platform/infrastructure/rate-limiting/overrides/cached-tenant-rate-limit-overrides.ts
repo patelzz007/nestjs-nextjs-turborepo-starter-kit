@@ -14,8 +14,8 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "../../../application/ports/app-cache.port";
-import type { Clock } from "../../../application/clock.port";
+import { defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "@kit/cache";
+import type { Clock } from "@kit/core";
 import type { TenantRateLimitOverridesPort } from "../../../application/ports/tenant-rate-limit-overrides.port";
 
 /** Where overrides are stored (`PrismaTenantRateLimitOverrides`). */

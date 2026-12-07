@@ -5,26 +5,27 @@ import { Readable } from "node:stream";
 import type { StoredFile } from "@prisma/client";
 import type { StorageObjectLocator } from "@workspace/shared";
 
-import type {
-	ObjectStorage,
-	StorageBrowserUploadTicketInput,
-	StorageBrowserUploadTicketResult,
-	StorageHeadObjectResult,
-	StorageSignedUrlInput,
-	StorageStreamUploadInput,
-	StorageStreamUploadResult,
-	StorageUploadInput,
-	StorageUploadResult,
-} from "../../src/platform/infrastructure/storage/domain/object-storage.port";
-import type {
-	PublicAssetPublicationInput,
-	PublicAssetPublicationResult,
-	PublicAssetWithdrawalInput,
-	PublicAssetWithdrawalResult,
-	PublicDelivery,
-} from "../../src/platform/infrastructure/storage/domain/public-delivery.port";
+import {
+	type ObjectStorage,
+	type StorageBrowserUploadTicketInput,
+	type StorageBrowserUploadTicketResult,
+	type StorageHeadObjectResult,
+	type StorageSignedUrlInput,
+	type StorageStreamUploadInput,
+	type StorageStreamUploadResult,
+	type StorageUploadInput,
+	type StorageUploadResult,
+	type PublicAssetPublicationInput,
+	type PublicAssetPublicationResult,
+	type PublicAssetWithdrawalInput,
+	type PublicAssetWithdrawalResult,
+	type PublicDelivery,
+	ImageProcessor,
+	UnreadableImageError,
+	type ImageDimensions,
+	type RenderedImage,
+} from "@kit/storage";
 import { ImageRenditionService } from "../../src/contexts/files/infrastructure/adapters/image-rendition.service";
-import { ImageProcessor, UnreadableImageError, type ImageDimensions, type RenderedImage } from "../../src/platform/infrastructure/storage/domain/image-processor.port";
 import { LIVE_ROW_FIELDS } from "../../src/platform/infrastructure/persistence/__tests__/base-row-fields";
 
 export const FILE_ID = "0b7c2a5e-6f1d-4c2e-9d3a-1f2e3d4c5b6a";

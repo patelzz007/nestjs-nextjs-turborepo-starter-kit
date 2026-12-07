@@ -8,8 +8,8 @@
  * itself, as it would without the warmup.
  */
 import { apiContract, CaughtValueSchema, isArrayValue } from "@workspace/shared";
-import { readCaughtErrorMessage } from "../../infrastructure/utils/caught-error";
-import { ZodValidationPipe } from "./validation/pipes/zod-validation.pipe";
+import { readCaughtErrorMessage } from "@kit/core";
+import { ZodValidationPipe } from "@kit/http";
 import { Logger } from "@nestjs/common";
 import type { z as ZodV4 } from "zod/v4";
 import { z } from "zod";

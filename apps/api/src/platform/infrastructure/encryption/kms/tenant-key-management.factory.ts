@@ -2,8 +2,7 @@ import { Logger } from "@nestjs/common";
 
 import type { TenantKmsProvider } from "../../../../config/api-env.fields";
 import { TypedConfigService } from "../../../../config/typed-config.service";
-import { LocalDevelopmentKeyManagementService } from "./local-development-key-management.service";
-import type { TenantKeyManagementPort } from "./tenant-key-management.port";
+import { LocalDevelopmentKeyManagementService, type TenantKeyManagementPort } from "@kit/encryption";
 
 const logger: Logger = new Logger("TenantKeyManagement");
 

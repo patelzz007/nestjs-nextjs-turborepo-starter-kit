@@ -1,7 +1,7 @@
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common";
 
-import { RateLimitError } from "../../../../../platform/application/errors/app-error";
-import { RATE_LIMITER, type RateLimiter } from "../../../../../platform/application/ports/rate-limiter.port";
+import { RateLimitError } from "@kit/core";
+import { RATE_LIMITER, type RateLimiter } from "@kit/rate-limit";
 import { getTillPointFromRequest, type ApiKeyAuthRequest } from "../../../../../platform/presentation/http/security/api-keys/api-key-request";
 
 /** Window of the per-API-key POS limit. */

@@ -31,7 +31,7 @@ import type {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { SHARE_LEVEL_ACTIONS } from "../../domain/access/access-request";
 import { StoreScope } from "../../domain/access/store-scope";
 import {

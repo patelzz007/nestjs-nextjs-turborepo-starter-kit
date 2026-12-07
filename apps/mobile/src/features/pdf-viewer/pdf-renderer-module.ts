@@ -38,7 +38,7 @@ const PdfPageSizeSchema = z.object({ width: z.number().positive(), height: z.num
 /** What `openDocument` answers: the page count and every page's size, in order. */
 export const PdfDocumentInfoSchema = z
 	.object({ pageCount: z.number().int().nonnegative(), pages: z.array(PdfPageSizeSchema) })
-	.refine((info): boolean => info.pages.length === info.pageCount, { message: "pages must list every page" });
+	.refine((info): boolean => info.pages.length === info.pageCount, { error: "pages must list every page" });
 
 export type PdfDocumentInfo = z.output<typeof PdfDocumentInfoSchema>;
 

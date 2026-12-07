@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { LIST_SLOT_INDEX, API_VERSION_PREFIX, ApiPaginatedMetaSchema, ProductSchema } from "@workspace/shared";
@@ -92,7 +93,7 @@ describe("List query grammar on GET /product (e2e, real Postgres)", () => {
 			);
 		}
 		app = await createE2eApp();
-		session = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		session = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 	});
 
 	afterAll(async () => {

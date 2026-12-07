@@ -440,6 +440,13 @@ describe("DataTable", () => {
 		expect(screen.queryByText(/^Showing/u)).toBeNull();
 	});
 
+	it("lets a virtualised body without a maxHeight take its natural height", async () => {
+		await render(table({ virtualizeRows: true }));
+
+		expect(shownInvoices()).toEqual(INVOICES.map((invoice): string => invoice.id));
+		expect(screen.queryByText(/^Showing/u)).toBeNull();
+	});
+
 	it("forwards its ref and merges the caller's className", async () => {
 		const ref = React.createRef<ViewInstance>();
 		await render(<DataTable<Invoice> ref={ref} data={INVOICES} columns={COLUMNS} className="mt-4" testID="table" />);

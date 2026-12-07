@@ -1,10 +1,19 @@
-import { AuthClientTypeSchema, CLIENT_TYPE_HEADER, CLIENT_TYPE_QUERY_PARAM, FastifyQuerySchema, type AuthClientType } from "@workspace/shared";
+import { AuthClientTypeSchema, BrowserClientTypeSchema, CLIENT_TYPE_HEADER, CLIENT_TYPE_QUERY_PARAM, FastifyQuerySchema, type AuthClientType } from "@workspace/shared";
 import type { FastifyRequest } from "fastify";
 
-import { readFirstHeader, readQueryParam } from "../../../infrastructure/utils/http-headers";
+import { ClientTypeResolver } from "@kit/identity";
 
 /** The client type of a request that declares none (or an unknown one): the consumer web app, as before client types existed. */
 export const DEFAULT_CLIENT_TYPE: AuthClientType = AuthClientTypeSchema.enum.web;
+
+/** This product's client types for `@kit/identity`'s resolver: `X-Client-Type`, then `?client_type=`, else `web`. */
+const CLIENT_TYPES: ClientTypeResolver<AuthClientType> = new ClientTypeResolver<AuthClientType>({
+	schema: AuthClientTypeSchema,
+	header: CLIENT_TYPE_HEADER,
+	queryParam: CLIENT_TYPE_QUERY_PARAM,
+	fallback: DEFAULT_CLIENT_TYPE,
+	browserTypes: BrowserClientTypeSchema.options,
+});
 
 /**
  * The validated client type of a request — the ONE place the API decides it,
@@ -19,11 +28,12 @@ export const DEFAULT_CLIENT_TYPE: AuthClientType = AuthClientTypeSchema.enum.web
  * The client type selects a token TRANSPORT, never a permission (ADR 029):
  * declaring `mobile` from a browser only switches that request to bearer /
  * body tokens, which a page cannot obtain from its httpOnly cookies.
+ *
+ * **How to use:** `resolveRequestClientType(request)`.
+ * **Where to use:** guards and interceptors.
+ * **Design:** Adapter over `@kit/identity`'s `ClientTypeResolver`, bound to this product's client types.
  */
 export function resolveRequestClientType(request: Pick<FastifyRequest, "headers" | "query">): AuthClientType {
-	const header: string | undefined = readFirstHeader(request.headers[CLIENT_TYPE_HEADER.toLowerCase()]);
-	const query = FastifyQuerySchema.safeParse(request.query);
-	const declared: string | undefined = header ?? (query.success ? readQueryParam(query.data, CLIENT_TYPE_QUERY_PARAM) : undefined);
-	const parsed = AuthClientTypeSchema.safeParse(declared);
-	return parsed.success ? parsed.data : DEFAULT_CLIENT_TYPE;
+	// Fastify types the query as `unknown`: parse it at this boundary; a malformed one reads as no query.
+	return CLIENT_TYPES.resolve({ headers: request.headers, query: FastifyQuerySchema.safeParse(request.query).data });
 }

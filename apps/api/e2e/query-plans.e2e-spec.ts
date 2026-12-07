@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -97,10 +98,10 @@ describe("Query plans of the busiest list endpoints (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		explain = new Pool({ connectionString: getApiConfig().database.url });
-		await markSeedUserEmailVerified(explain, "alice.johnson@example.com");
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		await markSeedUserEmailVerified(explain, DEMO_CUSTOMERS.alice.email);
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

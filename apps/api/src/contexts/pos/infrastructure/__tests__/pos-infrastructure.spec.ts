@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../e2e/support/recording-prisma";
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import type { IntegrationEventMapper } from "../../../../platform/application/events/integration-event-mapper";
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
 import type { CustomerTierSnapshotPort } from "../../../../platform/application/ports/customer-tier-snapshot.port";

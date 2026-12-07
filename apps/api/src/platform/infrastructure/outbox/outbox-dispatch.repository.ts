@@ -6,9 +6,10 @@ import { JsonValueSchema, NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE } from "@works
 
 import type { SystemDatabaseContext } from "../../../prisma/tenant-context";
 import { TenantTransactionService } from "../../../prisma/tenant-transaction.service";
-import type { ClaimedOutboxRow, OutboxBacklog, OutboxClaimRoute, OutboxDispatchStore } from "./outbox-dispatcher";
+import type { ClaimedOutboxRow, OutboxBacklog, OutboxDispatchStore } from "@kit/outbox";
 import type { OutboxEmailRelayStore } from "./outbox-email-relay";
 import { OUTBOX_PUBLISH_OPERATION } from "./outbox-operations";
+import type { ApiOutboxRoute } from "./outbox-routes";
 
 /** `OutboxEvent.lastError` is TEXT; bound what we store so one huge broker error cannot bloat rows. */
 const OUTBOX_LAST_ERROR_MAX_LENGTH = 4_000;
@@ -41,7 +42,7 @@ interface OutboxPublishTransactions {
  * — `OutboxEvent` reads and updates are bypass-only under RLS.
  */
 @Injectable()
-export class OutboxDispatchRepository implements OutboxDispatchStore, OutboxEmailRelayStore {
+export class OutboxDispatchRepository implements OutboxDispatchStore<ApiOutboxRoute>, OutboxEmailRelayStore {
 	public constructor(@Inject(TenantTransactionService) private readonly transactions: OutboxPublishTransactions) {}
 
 	private run<TResult>(reason: string, work: (tx: Prisma.TransactionClient) => Promise<TResult>): Promise<TResult> {
@@ -54,7 +55,7 @@ export class OutboxDispatchRepository implements OutboxDispatchStore, OutboxEmai
 	 * concurrently without claiming the same row; a worker that dies mid-publish
 	 * simply lets the lease lapse and the row is claimed again (at-least-once).
 	 */
-	public async claimDue(limit: number, nowMs: number, leaseMs: number, route: OutboxClaimRoute = "any"): Promise<readonly ClaimedOutboxRow[]> {
+	public async claimDue(limit: number, nowMs: number, leaseMs: number, route: ApiOutboxRoute = "any"): Promise<readonly ClaimedOutboxRow[]> {
 		const leaseUntil = nowMs + leaseMs;
 		const rows = await this.run(
 			"Claim due outbox rows",
@@ -172,8 +173,8 @@ function toClaimedRow(row: z.output<typeof ClaimedOutboxRowSchema>): ClaimedOutb
 	return { id: row.id, topic: row.topic, partitionKey: row.partitionKey, attempts: row.attempts, payload: row.payload };
 }
 
-/** The SQL condition that keeps one relay's claim on its own route (see {@link OutboxClaimRoute}). */
-function routeFilter(route: OutboxClaimRoute): Prisma.Sql {
+/** The SQL condition that keeps one relay's claim on its own route (see {@link ApiOutboxRoute}). */
+function routeFilter(route: ApiOutboxRoute): Prisma.Sql {
 	switch (route) {
 		case "any":
 			return Prisma.empty;

@@ -75,7 +75,7 @@ error codes as **`errorCode`**, never `code`.
 ## Alerts
 
 Work that completed but needs an operator is logged at `error` with `alert: true` and a stable\
-`event` name (`OperationalAlertPort`, `platform/infrastructure/logging/logger-operational-alerts.ts`).\
+`event` name (`OperationalAlertPort`, `LoggerOperationalAlerts` from `@kit/logging`, provided by its `OperationalAlertsLogModule`).\
 Route `alert: true` lines to on-call. Current events:
 
 | Event | Meaning |

@@ -14,10 +14,16 @@
  * Adding a table is a one-line change here — never hand-write REVOKEs.
  */
 
-import type { TableName } from "./table-types";
+import {
+	buildWithheldPrivilegeRevocationSql as buildRevocationSql,
+	findHandWrittenRevokes,
+	listWithheldPrivileges as listDeclaredWithheldPrivileges,
+	type WithheldPrivilege,
+	type WithheldPrivilegeEntry,
+} from "@kit/rls";
+import { ACCOUNT_ERASURE_WITHHELD_PRIVILEGES } from "@kit/privacy";
 
-/** A table privilege that may be withheld from the application role. */
-export type WithheldPrivilege = "UPDATE" | "DELETE";
+import type { TableName } from "./table-types";
 
 /** The application role the blanket grant targets. */
 export const APP_RUNTIME_ROLE = "app_runtime";
@@ -44,7 +50,8 @@ export const APP_RUNTIME_WITHHELD_PRIVILEGES: WithheldPrivileges = {
 	StatusIncidentUpdate: APPEND_ONLY,
 	AuditLegalHold: NEVER_DELETED,
 	// ── Account erasure (ADR 077): the request is the evidence; it ends as CANCELLED or COMPLETED, never deleted ──
-	AccountErasure: NEVER_DELETED,
+	// @kit/privacy's table travels with its withheld privileges (packages plan R5).
+	AccountErasure: ACCOUNT_ERASURE_WITHHELD_PRIVILEGES,
 	// ── Proof of marketing consent (ADR 070): a withdrawal is a new row, never an edit ──
 	MarketingConsent: APPEND_ONLY,
 	// ── Never deleted: ended via `endedAt`, kept as forensic record ──
@@ -75,67 +82,22 @@ export const APP_RUNTIME_WITHHELD_PRIVILEGES: WithheldPrivileges = {
 	PaymentEvent: APPEND_ONLY,
 };
 
-/** A PostgreSQL identifier this module will interpolate (a table name: letters, digits and underscores). */
-const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/** One table and the privileges withheld on it. */
-export interface WithheldPrivilegeEntry {
-	readonly table: string;
-	readonly privileges: readonly WithheldPrivilege[];
-}
-
 /** The declared entries in a stable (alphabetical) order. */
 export function listWithheldPrivileges(
 	declared: Readonly<Record<string, readonly WithheldPrivilege[] | undefined>> = APP_RUNTIME_WITHHELD_PRIVILEGES,
 ): WithheldPrivilegeEntry[] {
-	return Object.entries(declared)
-		.flatMap(([table, privileges]: [string, readonly WithheldPrivilege[] | undefined]): WithheldPrivilegeEntry[] => (privileges === undefined ? [] : [{ table, privileges }]))
-		.sort((left: WithheldPrivilegeEntry, right: WithheldPrivilegeEntry) => left.table.localeCompare(right.table));
+	return listDeclaredWithheldPrivileges(declared);
 }
 
-/** Thrown when a declared entry cannot be turned into safe SQL. */
-export class WithheldPrivilegeDeclarationError extends Error {
-	public constructor(message: string) {
-		super(message);
-		this.name = "WithheldPrivilegeDeclarationError";
-	}
-}
-
-/**
- * The REVOKE statements for `entries` — appended after the blanket grant.
- * Rejects identifiers that are not plain snake case and entries without a
- * privilege, so nothing unvalidated is ever interpolated into SQL.
- */
+/** The REVOKE statements for `entries`, appended after the blanket grant (`@kit/rls` refuses anything unsafe). */
 export function buildWithheldPrivilegeRevocationSql(entries: readonly WithheldPrivilegeEntry[], role: string = APP_RUNTIME_ROLE): string {
-	if (!SAFE_IDENTIFIER.test(role)) {
-		throw new WithheldPrivilegeDeclarationError(`Unsafe role identifier: ${role}`);
-	}
-	const statements: string[] = entries.map((entry: WithheldPrivilegeEntry): string => {
-		if (!SAFE_IDENTIFIER.test(entry.table)) {
-			throw new WithheldPrivilegeDeclarationError(`Unsafe table identifier: ${entry.table}`);
-		}
-		if (entry.privileges.length === 0) {
-			throw new WithheldPrivilegeDeclarationError(`No privilege declared for ${entry.table}`);
-		}
-		return `REVOKE ${[...new Set(entry.privileges)].join(", ")} ON TABLE public."${entry.table}" FROM ${role};`;
-	});
-	return ["-- Generated from prisma/security/withheld-privileges.ts (APP_RUNTIME_WITHHELD_PRIVILEGES)", ...statements].join("\n");
+	return buildRevocationSql(entries, { role, source: "prisma/security/withheld-privileges.ts (APP_RUNTIME_WITHHELD_PRIVILEGES)" });
 }
-
-/** Declared tables that are not Prisma tables (typo, renamed or dropped table) — each is a manifest error. */
-export function findUnknownWithheldPrivilegeTables(entries: readonly WithheldPrivilegeEntry[], prismaTables: ReadonlySet<string>): string[] {
-	return entries.filter((entry: WithheldPrivilegeEntry) => !prismaTables.has(entry.table)).map((entry: WithheldPrivilegeEntry) => entry.table);
-}
-
-/** A table-level REVOKE from the application role written by hand in the RLS SQL. */
-const HAND_WRITTEN_APP_RUNTIME_REVOKE = /^\s*REVOKE\s+[^;]*?\s+ON\s+(?:TABLE\s+)?(?!ALL\s+TABLES)[^;]*?\s+FROM\s+app_runtime\s*;/gim;
 
 /**
- * Hand-written `REVOKE … ON TABLE … FROM app_runtime` statements in the RLS
- * SQL. They are always undone by the blanket grant in `99-app-runtime-grants.sql`,
- * so they give a false sense of protection — the table belongs in
- * {@link APP_RUNTIME_WITHHELD_PRIVILEGES} instead.
+ * Hand-written `REVOKE … ON TABLE … FROM app_runtime` statements in the RLS SQL. The blanket grant always undoes
+ * them, so they give a false sense of protection — the table belongs in {@link APP_RUNTIME_WITHHELD_PRIVILEGES}.
  */
 export function findHandWrittenAppRuntimeRevokes(rlsSqlWithoutComments: string): string[] {
-	return [...rlsSqlWithoutComments.matchAll(HAND_WRITTEN_APP_RUNTIME_REVOKE)].map(([statement]: RegExpMatchArray) => statement.trim());
+	return findHandWrittenRevokes(rlsSqlWithoutComments, APP_RUNTIME_ROLE);
 }

@@ -1,8 +1,6 @@
+import { TieredAppCache, type CacheMemoryStats } from "@kit/cache";
+import { RedisNamespace } from "@kit/core";
 import { Logger } from "@nestjs/common";
-
-import type { CacheMemoryStats } from "../../src/platform/application/ports/app-cache.port";
-import { TieredAppCache } from "../../src/platform/infrastructure/cache/tiered-app-cache";
-import { RedisNamespace } from "../../src/platform/infrastructure/redis/redis-namespace";
 
 /** The real cache of ADR 072 without Redis: every tier answers from this process, as on a single local API. */
 export function localAppCache(now?: () => number): TieredAppCache {

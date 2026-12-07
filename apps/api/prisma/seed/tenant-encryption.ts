@@ -5,10 +5,8 @@ import type { TenantEncryptionKey } from "@prisma/client";
 import { getApiConfig } from "../../src/config/api-config";
 import type { TenantKmsProvider } from "../../src/config/api-env.fields";
 import { TypedConfigService } from "../../src/config/typed-config.service";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmEncrypt } from "../../src/platform/infrastructure/encryption/aes-256-gcm";
-import { LEGACY_PILOT_KEK_ID } from "../../src/platform/infrastructure/encryption/kms/local-development-key-management.service";
+import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmEncrypt, LEGACY_PILOT_KEK_ID, type TenantKeyManagementPort, type WrappedDataKey } from "@kit/encryption";
 import { createTenantKeyManagement } from "../../src/platform/infrastructure/encryption/kms/tenant-key-management.factory";
-import type { TenantKeyManagementPort, WrappedDataKey } from "../../src/platform/infrastructure/encryption/kms/tenant-key-management.port";
 import { TENANT_KEY_AUDIT_ACTIONS } from "../../src/platform/infrastructure/encryption/tenant-encryption.service";
 
 import { prisma } from "./client";

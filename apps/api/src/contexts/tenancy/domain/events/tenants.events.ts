@@ -1,6 +1,6 @@
 import type { EpochMs, KybStatus, TenantInvitationStatus, TenantLifecycleState, LocationStatus } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** The KYB review status of a merchant tenant changed (submission, scan verdict or admin decision). */
 export class MerchantVerificationStatusChanged extends DomainEvent {

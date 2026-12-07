@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
-import { CLOCK, type Clock } from "../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../platform/application/unit-of-work.port";
 import { SystemCommandModule } from "../../../platform/infrastructure/system-command.module";
 import type { AfterCommitPublisher } from "../../../platform/infrastructure/unit-of-work/after-commit-publisher";

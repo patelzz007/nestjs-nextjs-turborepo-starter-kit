@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { TestingModuleBuilder } from "@nestjs/testing";
@@ -39,7 +40,7 @@ import { restoreGithubAccountLinks, snapshotGithubAccountLinks, type GithubAccou
  * Staff without GitHub pull requests: a seed account given, for this spec only, a platform role with the
  * admin panel and GitHub reads but no pull-request permission (ADR 067 retired the seeded Manager).
  */
-const STAFF_EMAIL = "jack.anderson@example.com";
+const STAFF_EMAIL = DEMO_CUSTOMERS.jack.email;
 const STAFF_PERMISSIONS: TestPermissionPairs = [
 	["READ", "ADMIN_DASHBOARD"],
 	["READ", "GITHUB"],
@@ -240,15 +241,15 @@ describe("GitHub comment pictures kept in the repository (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp((builder: TestingModuleBuilder): TestingModuleBuilder => builder.overrideProvider(GITHUB_FETCH).useValue(FAKE_GITHUB));
 		pool = new Pool({ connectionString: DATABASE_URL });
-		adminId = await userIdOf("admin@example.com");
+		adminId = await userIdOf(PLATFORM_ACCOUNTS.admin.email);
 		await createTestPlatformRole(pool, { id: staffRoleId, label: "github reader", permissions: STAFF_PERMISSIONS, holderEmail: STAFF_EMAIL });
 		managerId = await userIdOf(STAFF_EMAIL);
 		linksBefore = await snapshotGithubAccountLinks(pool, [adminId]);
-		for (const email of ["admin@example.com", STAFF_EMAIL]) {
+		for (const email of [PLATFORM_ACCOUNTS.admin.email, STAFF_EMAIL]) {
 			await markSeedUserEmailVerified(pool, email);
 		}
-		admin = await login(app, "admin@example.com", "Admin@123");
-		manager = await login(app, STAFF_EMAIL, "Jack@123");
+		admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password);
+		manager = await login(app, STAFF_EMAIL, DEMO_CUSTOMERS.jack.password);
 		const linked = await send({
 			method: "PUT",
 			url: `${API_VERSION_PREFIX}/github/account`,

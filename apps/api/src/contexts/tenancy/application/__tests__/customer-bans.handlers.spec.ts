@@ -2,7 +2,7 @@ import { epochMs, MERCHANT_CAPABILITY, TenantCustomerBanListQuerySchema, type Pa
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { MerchantAccessGrant, MerchantAccessPort, MerchantAccessRequest } from "../../../../platform/application/ports/authorization.port";
 import type { RedemptionCustomer, RedemptionCustomerPort } from "../../../../platform/application/ports/redemption-customer.port";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";

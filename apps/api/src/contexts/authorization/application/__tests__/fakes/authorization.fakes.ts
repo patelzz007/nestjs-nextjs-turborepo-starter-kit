@@ -1,8 +1,8 @@
 import { epochMs, type EpochMs, type PermissionDefinition } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import type { Clock } from "@kit/core";
+import { TransactionalEventCollector } from "@kit/core";
 import type { IdentitySessionsPort, SessionRevocationActor } from "../../../../../platform/application/ports/identity-sessions.port";
 import type { SystemOperationName } from "../../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";

@@ -1,7 +1,8 @@
-import { apiContract, epochMs, MERCHANT_TERMINALS_PAGE_SIZE, type SerializableInput } from "@workspace/shared";
+import { apiContract, clientTypeHeader, epochMs, MERCHANT_TERMINALS_PAGE_SIZE, type SerializableInput } from "@workspace/shared";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
+import { mergeProcedureHeaders } from "../http";
 import {
 	apiRouter,
 	GITHUB_PULL_REQUESTS_QUERY_ROOT,
@@ -357,16 +358,55 @@ describe("GitHub pull-request query keys", () => {
 	});
 });
 
-describe("passkey sign-in (ADR 080)", () => {
-	it("sends the admin and merchant client type on both steps of a passwordless sign-in, as their password sign-ins do", () => {
-		expect(apiRouter.auth.adminLoginPasskeyOptions.baseOptions).toStrictEqual(apiRouter.auth.adminLogin.baseOptions);
-		expect(apiRouter.auth.adminLoginPasskey.baseOptions).toStrictEqual(apiRouter.auth.adminLogin.baseOptions);
-		expect(apiRouter.auth.merchantLoginPasskeyOptions.baseOptions).toStrictEqual(apiRouter.auth.merchantLogin.baseOptions);
-		expect(apiRouter.auth.merchantLoginPasskey.baseOptions).toStrictEqual(apiRouter.auth.merchantLogin.baseOptions);
-		expect(apiRouter.auth.loginPasskey.baseOptions).toBeUndefined();
+describe("one set of sign-in procedures for every app (F-02)", () => {
+	it("has no per-app copies of the sign-in procedures", () => {
+		const removed: readonly string[] = [
+			"merchantLogin",
+			"adminLoginPasskeyOptions",
+			"adminLoginPasskey",
+			"merchantLoginPasskeyOptions",
+			"merchantLoginPasskey",
+			"adminMagicLink",
+			"adminMagicLinkRedeem",
+			"adminMagicLinkRedeemCode",
+			"merchantMagicLink",
+			"merchantMagicLinkRedeem",
+			"merchantMagicLinkRedeemCode",
+			"adminSocialStart",
+			"adminSocialComplete",
+			"merchantSocialStart",
+			"merchantSocialComplete",
+		];
+		expect(Object.keys(apiRouter.auth).filter((name) => removed.includes(name))).toStrictEqual([]);
 	});
 
+	it("leaves the client type to the calling app: the shared procedures set none, and the app's own always wins", () => {
+		for (const procedure of [
+			apiRouter.auth.login,
+			apiRouter.auth.loginPasskeyOptions,
+			apiRouter.auth.loginPasskey,
+			apiRouter.auth.magicLink,
+			apiRouter.auth.magicLinkRedeem,
+			apiRouter.auth.magicLinkRedeemCode,
+			apiRouter.auth.socialStart,
+			apiRouter.auth.socialComplete,
+		]) {
+			expect(procedure.baseOptions).toBeUndefined();
+		}
+		expect(mergeProcedureHeaders("merchant", clientTypeHeader("web"))).toMatchObject(clientTypeHeader("merchant"));
+		expect(mergeProcedureHeaders("admin", undefined)).toMatchObject(clientTypeHeader("admin"));
+	});
+});
+
+describe("passkey sign-in (ADR 080)", () => {
 	it("keys the passkey list under auth, so adding, renaming or removing one reloads it", () => {
 		expect(apiRouter.auth.passkeys.queryKey(undefined)).toEqual(["auth", "passkeys"]);
+	});
+});
+
+describe("social sign-in", () => {
+	it("keys the providers and the linked identities under auth, so linking or unlinking reloads the list", () => {
+		expect(apiRouter.auth.socialProviders.queryKey(undefined)).toEqual(["auth", "social-providers"]);
+		expect(apiRouter.auth.socialIdentities.queryKey(undefined)).toEqual(["auth", "social-identities"]);
 	});
 });

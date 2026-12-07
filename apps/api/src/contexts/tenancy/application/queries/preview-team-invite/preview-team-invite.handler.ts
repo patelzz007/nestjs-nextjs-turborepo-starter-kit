@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { TenantTeamInvitePreview } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { ACCOUNT_PROVISIONING, type AccountProvisioningPort } from "../../../../../platform/application/ports/account-provisioning.port";
 import { assertTeamInviteNotExpired } from "../../../domain/policies/invitation-validity.policy";
 import { notFound } from "../../tenant-actor";

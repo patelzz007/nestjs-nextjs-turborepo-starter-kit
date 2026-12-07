@@ -2,7 +2,7 @@ import { DAY_MS } from "@workspace/shared";
 import type { PaymentEventEffect, PaymentEventSource, PaymentProvider, PaymentStatus } from "@prisma/client";
 
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { REWARD_SEED_IDS } from "./rewards";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 
@@ -99,6 +99,29 @@ const PAYMENTS: readonly SeedPayment[] = [
 		],
 	},
 	{
+		key: "pending-hitpay",
+		provider: "HITPAY",
+		status: "PENDING",
+		amountMinor: 5_990,
+		description: "Bean subscription, December",
+		payer: { name: "Farah Hassan", email: "farah.demo@example.com" },
+		daysAgo: 1,
+		history: [{ source: "CHECKOUT", providerStatus: "pending", status: "PENDING", effect: "UNCHANGED" }],
+	},
+	{
+		key: "paid-hitpay",
+		provider: "HITPAY",
+		status: "PAID",
+		amountMinor: 12_000,
+		description: "Private tasting for four",
+		payer: { name: "Daniel Ong", email: "daniel.demo@example.com" },
+		daysAgo: 2,
+		history: [
+			{ source: "CHECKOUT", providerStatus: "pending", status: "PENDING", effect: "UNCHANGED" },
+			{ source: "CALLBACK", providerStatus: "completed", status: "PAID", effect: "APPLIED" },
+		],
+	},
+	{
 		key: "paid-fake-deleted",
 		provider: "FAKE",
 		status: "PAID",
@@ -111,16 +134,26 @@ const PAYMENTS: readonly SeedPayment[] = [
 	},
 ];
 
-/** Gateway-side ids as the gateways write them: Billplz bill ids are short, CHIP's are UUIDs. */
+/** Gateway-side ids as the gateways write them: Billplz bill ids are short, CHIP's and HitPay's are UUIDs. */
 function providerPaymentIdOf(payment: SeedPayment): string {
-	return payment.provider === "BILLPLZ" ? `bp_${payment.key.replaceAll("-", "").slice(0, 8)}` : deterministicUuid(NAMESPACE, `gateway:${payment.key}`);
+	return payment.provider === "BILLPLZ" ? `bp_${payment.key.replaceAll("-", "").slice(0, 8)}` : uuid.uuidFor(NAMESPACE, `gateway:${payment.key}`);
 }
 
+/** Where each gateway's checkout page for a payment lives (sandbox hosts: no seeded link reaches real money). */
 function checkoutUrlOf(payment: SeedPayment, providerPaymentId: string): string | null {
 	if (payment.status !== "PENDING") {
 		return null;
 	}
-	return payment.provider === "BILLPLZ" ? `https://www.billplz-sandbox.com/bills/${providerPaymentId}` : `https://gate.chip-in.asia/p/${providerPaymentId}/`;
+	switch (payment.provider) {
+		case "BILLPLZ":
+			return `https://www.billplz-sandbox.com/bills/${providerPaymentId}`;
+		case "CHIP":
+			return `https://gate.chip-in.asia/p/${providerPaymentId}/`;
+		case "HITPAY":
+			return `https://securecheckout.sandbox.hit-pay.com/payment-request/@kit/${providerPaymentId}/checkout`;
+		case "FAKE":
+			return `http://localhost:3001/payments/return?fake_payment=${providerPaymentId}`;
+	}
 }
 
 export async function seedPayments(now: number): Promise<{ readonly payments: number; readonly events: number }> {
@@ -128,7 +161,7 @@ export async function seedPayments(now: number): Promise<{ readonly payments: nu
 	const actor = REWARD_SEED_IDS.klOwnerUser;
 	let events = 0;
 	for (const payment of PAYMENTS) {
-		const id = deterministicUuid(NAMESPACE, payment.key);
+		const id = uuid.uuidFor(NAMESPACE, payment.key);
 		const createdAt = now - payment.daysAgo * DAY_MS;
 		const providerPaymentId = providerPaymentIdOf(payment);
 		const paidStep = payment.history.findIndex((step) => step.status === "PAID" && step.effect === "APPLIED");
@@ -155,7 +188,7 @@ export async function seedPayments(now: number): Promise<{ readonly payments: nu
 		};
 		await prisma.paymentIntent.upsert({ where: { id }, create: { id, ...row }, update: row });
 		for (const [index, step] of payment.history.entries()) {
-			const eventId = deterministicUuid(NAMESPACE, `${payment.key}:event:${String(index)}`);
+			const eventId = uuid.uuidFor(NAMESPACE, `${payment.key}:event:${String(index)}`);
 			const occurredAt = BigInt(createdAt + index * MINUTE_MS);
 			const event = {
 				tenantId,

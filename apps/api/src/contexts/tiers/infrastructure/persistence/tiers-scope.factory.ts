@@ -1,8 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { EpochMs, TierRules } from "@workspace/shared";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { NotificationsTransactionalPorts } from "../../../notifications/public-api";
 import type { TiersScope } from "../../application/tiers-scope";
 import type { CountedRedemption } from "../../domain/policies/tier-window.policy";

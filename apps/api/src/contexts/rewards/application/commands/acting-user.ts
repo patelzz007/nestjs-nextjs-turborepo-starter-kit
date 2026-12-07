@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The signed-in person behind a command that only people may issue (reviews, legal acceptance). */
 export function actingUserId(actor: ActorContext): string {

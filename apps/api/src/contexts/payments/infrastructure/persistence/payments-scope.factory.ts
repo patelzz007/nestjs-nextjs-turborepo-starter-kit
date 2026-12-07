@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { PaymentsScope } from "../../application/payments-scope";
 import { PrismaPaymentIntentRepository } from "./prisma-payment-intent.repository";
 

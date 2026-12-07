@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Pool } from "pg";
@@ -13,8 +14,8 @@ import { createE2eApp, login, type InjectResponse, type LoginResult, mutationHea
 const DATABASE_URL: string = getApiConfig().database.url;
 const ORG_PATH = `${API_VERSION_PREFIX}/tenants/${TENANT_SEED_SLUGS.kl}`;
 const ORG_ID = TENANT_SEED_IDS.klTenant;
-const APPROVED_REQUESTER_EMAIL = "grace.wilson@example.com";
-const REJECTED_REQUESTER_EMAIL = "frank.miller@example.com";
+const APPROVED_REQUESTER_EMAIL = DEMO_CUSTOMERS.grace.email;
+const REJECTED_REQUESTER_EMAIL = DEMO_CUSTOMERS.frank.email;
 
 type Row = Record<string, string | number | boolean | null>;
 
@@ -82,7 +83,7 @@ describe("Tenant access request review (e2e)", () => {
 			ORG_ID,
 			rejectedRequesterId,
 		]);
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

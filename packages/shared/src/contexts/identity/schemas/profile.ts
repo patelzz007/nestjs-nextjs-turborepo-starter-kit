@@ -90,7 +90,7 @@ export const UpdateOwnProfileSchema = OwnProfileEditableFieldsSchema.partial()
 	})
 	.strict()
 	.refine((input): boolean => OWN_PROFILE_EDITABLE_FIELDS.some((field): boolean => input[field] !== undefined), {
-		message: "Send at least one profile field to change",
+		error: "Send at least one profile field to change",
 	});
 
 export type UpdateOwnProfileInput = z.output<typeof UpdateOwnProfileSchema>;

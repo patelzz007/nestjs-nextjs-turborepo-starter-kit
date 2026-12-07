@@ -1,5 +1,8 @@
 import { LoginForm, type DemoAccount } from "@workspace/client/lib/contexts/identity/forms/login-form";
+import type { OAuthCallback } from "@kit/api-client/auth";
 import Link from "next/link";
+
+import { ROUTES } from "@/lib/routes";
 
 import { AdminAuthLayout } from "@/contexts/identity/components/auth/admin-auth-layout";
 import { appRoute } from "@workspace/client/lib/navigation/app-route";
@@ -11,9 +14,13 @@ export interface LoginViewProps {
 	readonly webBaseUrl: string;
 	/** Seeded demo logins to offer — empty outside development. */
 	readonly demoAccounts: readonly DemoAccount[];
+	/** The magic link the page was opened from (`/auth/magic-link?token=`): signed in with on mount. */
+	readonly magicLinkToken?: string;
+	/** What a social provider sent back (`/auth/social/callback?state=&code=`): finished on mount. */
+	readonly socialCallback?: OAuthCallback;
 }
 
-export function LoginView({ redirectPath, webBaseUrl, demoAccounts }: LoginViewProps): React.JSX.Element {
+export function LoginView({ redirectPath, webBaseUrl, demoAccounts, magicLinkToken, socialCallback }: LoginViewProps): React.JSX.Element {
 	return (
 		<AdminAuthLayout
 			tagline="Manage users, roles, and permissions from one secure place."
@@ -26,6 +33,8 @@ export function LoginView({ redirectPath, webBaseUrl, demoAccounts }: LoginViewP
 				mode="admin"
 				redirectPath={redirectPath}
 				{...(demoAccounts.length > 0 ? { demoAccounts } : {})}
+				{...(magicLinkToken === undefined ? {} : { magicLinkToken })}
+				{...(socialCallback === undefined ? {} : { socialCallback, socialLinkedPath: ROUTES.account.security })}
 				footer={
 					<p className="text-center text-xs text-balance text-muted-foreground">
 						Returning to{" "}

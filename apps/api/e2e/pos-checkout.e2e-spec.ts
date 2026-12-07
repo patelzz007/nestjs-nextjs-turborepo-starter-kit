@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { CommandBus } from "@nestjs/cqrs";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -215,9 +216,9 @@ describe("POS checkout (e2e)", () => {
 		codeHasher = app.get(RewardCodeHasher);
 		pool = new Pool({ connectionString: DATABASE_URL });
 		// Alice is seeded unverified (verify-email demo); this suite needs her full session.
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
-		aliceId = await userIdFor("alice.johnson@example.com");
-		bobId = await userIdFor("bob.smith@example.com");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
+		aliceId = await userIdFor(DEMO_CUSTOMERS.alice.email);
+		bobId = await userIdFor(DEMO_CUSTOMERS.bob.email);
 		await insertReward(rewardId, "E2E checkout reward");
 		await insertReward(storeOnlyRewardId, "E2E store-only reward", { scope: "SELECTED" });
 		await insertReward(referrerRewardId, "E2E referrer reward", { kind: "REFERRER" });
@@ -384,7 +385,7 @@ describe("POS checkout (e2e)", () => {
 	});
 
 	it("feeds merchant sales, the customer's spending and the admin's platform sales", async () => {
-		const owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const merchant = await app.inject({
 			method: "GET",
 			url: `${API_VERSION_PREFIX}/tenants/${TENANT_SEED_SLUGS.kl}/analytics`,
@@ -395,7 +396,7 @@ describe("POS checkout (e2e)", () => {
 		expect(merchantSales.totalSalesMinor.value).toBeGreaterThanOrEqual(BILL_MINOR);
 		expect(merchantSales.overTime.reduce((sum, week) => sum + week.salesMinor, 0)).toBe(merchantSales.totalSalesMinor.value);
 
-		const alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		const alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 		const user = await app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/claims/analytics`, headers: { cookie: cookies(alice) } });
 		expect(user.statusCode, user.body).toBe(200);
 		const spending = parseSuccessEnvelope(user, UserRewardsAnalyticsResponseSchema).data.spending;
@@ -407,7 +408,7 @@ describe("POS checkout (e2e)", () => {
 		const consumerAsAdmin = await app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/admin/analytics/sales`, headers: { cookie: cookies(alice) } });
 		expect(consumerAsAdmin.statusCode).toBe(403);
 
-		const superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		const superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 		const admin = await app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/admin/analytics/sales`, headers: mutationHeaders({ cookie: cookies(superAdmin) }) });
 		expect(admin.statusCode, admin.body).toBe(200);
 		const platform = parseSuccessEnvelope(admin, AdminSalesAnalyticsResponseSchema).data;

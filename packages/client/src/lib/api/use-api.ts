@@ -19,7 +19,6 @@ import type { MutationDef, ProcedureDef, QueryDef, RouterTree } from "./endpoint
 export {
 	createApiRequestContext,
 	createCaller,
-	createRefreshCooldown,
 	createUncheckedApiRequestContext,
 	fetchMutation,
 	fetchMutationOrThrow,
@@ -43,8 +42,6 @@ export {
 	type OnUnauthorized,
 	type ProcedureCallOptions,
 	type QueryCaller,
-	type RefreshCall,
-	type RefreshResult,
 	type UncheckedApiRequestContext,
 } from "./api-request";
 

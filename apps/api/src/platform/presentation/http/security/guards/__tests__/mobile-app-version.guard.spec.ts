@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createHttpContext, testRequest } from "../../../../../../../e2e/support/http-execution-context";
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
-import { AppVersionUnsupportedError } from "../../../../../application/errors/app-error";
-import { HTTP_STATUS_UPGRADE_REQUIRED } from "../../../../../application/errors/http-status";
+import { AppVersionUnsupportedError, HTTP_STATUS_UPGRADE_REQUIRED } from "@kit/core";
 import { MobileAppVersionGuard } from "../mobile-app-version.guard";
 
 const MINIMUM_VERSION = "1.4.0";

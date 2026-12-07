@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Pool } from "pg";
@@ -142,8 +143,8 @@ describe("Merchant store scope (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		aliceId = await userIdFor("alice.johnson@example.com");
-		storeAdminId = await userIdFor("alice.kl@kl-rewards.demo");
+		aliceId = await userIdFor(DEMO_CUSTOMERS.alice.email);
+		storeAdminId = await userIdFor(MERCHANT_ACCOUNTS.klPendingCashier.email);
 
 		// A store-limited MANAGER (may manage API keys and terminals, but only at Bukit Beruang), holding the
 		// tenant's copy of the Manager role (ADR 067).
@@ -168,15 +169,15 @@ describe("Merchant store scope (e2e)", () => {
 		await insertRedemption(katilRedemptionId, KATIL, KATIL_BILL_MINOR);
 		await insertRedemption(beruangRedemptionId, BERUANG, BERUANG_BILL_MINOR);
 
-		owner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
-		cashier = await login(app, "jonker.cashier@melaka-rewards.demo", "JonkerCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.mlkCashier.email, MERCHANT_ACCOUNTS.mlkCashier.password, "merchant");
 		// A Cashier reads analytics only through a grant (ADR 067, edge cases 4–5).
 		analyticsGrantId = await grantTenantPermission(app, owner, {
 			tenantSlug: TENANT_SEED_SLUGS.mlk,
 			membershipId: TENANT_SEED_IDS.mlkCashierMembership,
 			permission: { action: "READ", resource: "ANALYTICS" },
 		});
-		storeAdmin = await login(app, "alice.kl@kl-rewards.demo", "AliceKl@123", "merchant");
+		storeAdmin = await login(app, MERCHANT_ACCOUNTS.klPendingCashier.email, MERCHANT_ACCOUNTS.klPendingCashier.password, "merchant");
 	});
 
 	afterAll(async () => {

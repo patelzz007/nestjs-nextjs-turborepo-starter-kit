@@ -16,10 +16,10 @@ import {
 	type EnterpriseMemberRow,
 	type EnterpriseTenantRow,
 } from "../enterprise-dataset";
-import type { ProductSeedRow } from "../products";
+import type { ProductSeedRow } from "../factories/product.factory";
 import { seedReferenceData } from "../reference-data";
 import { requireRow } from "../require-row";
-import { buildCategorySeedRows, seedSamplePlatform } from "../sample-platform";
+import { categorySeedIds, seedSamplePlatform } from "../sample-platform";
 import { seedLocationRoles } from "../location-roles";
 import { PLATFORM_SUPERADMIN_EMAIL, printPlatformAccountCredentials, seedPlatformAccounts } from "./platform-accounts";
 import { seedLog } from "../seed-log";
@@ -246,7 +246,7 @@ export async function runEnterpriseScenario(options: EnterpriseScenarioOptions):
 	const dataset = buildEnterpriseDataset({
 		seed: options.seed,
 		sizes: ENTERPRISE_DATASET_SIZES,
-		categoryIds: buildCategorySeedRows().map((category) => category.id),
+		categoryIds: categorySeedIds(),
 	});
 	const summary = await persistEnterpriseDataset(dataset, reference.roles);
 

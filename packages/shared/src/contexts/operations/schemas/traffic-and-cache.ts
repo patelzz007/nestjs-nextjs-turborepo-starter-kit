@@ -1,15 +1,14 @@
 import { z } from "zod";
 
+import { CacheScopeSchema, CacheTierSchema } from "@kit/cache/contracts";
+import { RateLimitAlgorithmSchema, RateLimitSubjectKindSchema } from "@kit/rate-limit/contracts";
+
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
 
 // ── Rate limits (ADR 071) and the cache (ADR 072) in the admin Operations console ──────────────
 
-export const RateLimitAlgorithmSchema = z.enum(["sliding-window", "token-bucket", "concurrency"]);
-export type RateLimitAlgorithm = z.output<typeof RateLimitAlgorithmSchema>;
-
-export const RateLimitSubjectKindSchema = z.enum(["ip", "principal", "tenant", "apiKey", "destination"]);
-export type RateLimitSubjectKind = z.output<typeof RateLimitSubjectKindSchema>;
-
+// The algorithms and the subjects a limit counts are the rate limiter's own (`@kit/rate-limit/contracts`).
+export { RateLimitAlgorithmSchema, RateLimitSubjectKindSchema, type RateLimitAlgorithm, type RateLimitSubjectKind } from "@kit/rate-limit/contracts";
 /** The tenant policies a tenant override can change. */
 export const TenantRateLimitPolicyNameSchema = z.enum(["TENANT_TRAFFIC", "API_KEY_TRAFFIC", "TENANT_BROADCASTS"]);
 export type TenantRateLimitPolicyName = z.output<typeof TenantRateLimitPolicyNameSchema>;
@@ -101,7 +100,7 @@ export const SetTenantRateLimitOverrideSchema = z.discriminatedUnion("policyName
 			burst: z.number().int().min(1).max(RATE_LIMIT_OVERRIDE_MAX_BURST),
 		})
 		.strict()
-		.refine((input): boolean => input.burst >= input.ratePerSecond, { message: "The burst is at least one second's worth of the rate", path: ["burst"] }),
+		.refine((input): boolean => input.burst >= input.ratePerSecond, { error: "The burst is at least one second's worth of the rate", path: ["burst"] }),
 	z.object({ ...OVERRIDE_COMMON_SHAPE, policyName: z.literal("TENANT_BROADCASTS"), perWeek: z.number().int().min(1).max(RATE_LIMIT_OVERRIDE_MAX_PER_WEEK) }).strict(),
 ]);
 export type SetTenantRateLimitOverrideInput = z.output<typeof SetTenantRateLimitOverrideSchema>;
@@ -126,8 +125,8 @@ export function describeRateLimitAllowance(policyName: TenantRateLimitPolicyName
 export const LiftRateLimitPenaltySchema = z.object({ subjectRef: z.string().regex(/^[0-9a-f]{32}$/), reason: z.string().trim().min(10).max(500) }).strict();
 export type LiftRateLimitPenaltyInput = z.output<typeof LiftRateLimitPenaltySchema>;
 
-export const CacheTierSchema = z.enum(["local", "shared", "two-tier"]);
-export const CacheScopeSchema = z.enum(["tenant", "user", "platform"]);
+// A cache's tier and scope are the cache engine's own (`@kit/cache/contracts`).
+export { CacheScopeSchema, CacheTierSchema, type CacheScope, type CacheTier } from "@kit/cache/contracts";
 
 export const CacheNamespaceSummarySchema = z.object({
 	name: z.string(),

@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
+import type { ScopeFactory } from "@kit/core";
 import type { RewardImageFileScope, RewardImageFileUses } from "../../application/ports/reward-image-files.port";
 
 class PrismaRewardImageFileUses implements RewardImageFileUses {

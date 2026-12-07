@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import {
@@ -113,7 +114,7 @@ describe("Tenant and customer bans (e2e)", () => {
 				},
 			}),
 		);
-		await markSeedUserEmailVerified(pool, "alice.johnson@example.com");
+		await markSeedUserEmailVerified(pool, DEMO_CUSTOMERS.alice.email);
 		aliceStoredPhone = StoredPhoneSchema.parse(
 			(await pool.query(`SELECT phone, "phoneVerifiedAt"::text AS "phoneVerifiedAt" FROM public."User" WHERE email = 'alice.johnson@example.com'`)).rows.at(0),
 		);
@@ -131,11 +132,11 @@ describe("Tenant and customer bans (e2e)", () => {
 				)
 			).rows.at(0),
 		);
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		platformAdmin = await login(app, "admin@example.com", "Admin@123", "admin");
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		platformAdmin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password, "admin");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {

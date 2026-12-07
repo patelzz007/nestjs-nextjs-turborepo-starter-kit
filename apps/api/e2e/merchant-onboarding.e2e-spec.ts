@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { AdminMerchantInviteCreatedResponseSchema, API_VERSION_PREFIX } from "@workspace/shared";
@@ -27,7 +28,7 @@ describe("Merchant onboarding (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
 	});
 
 	afterAll(async () => {

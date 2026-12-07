@@ -1,6 +1,6 @@
 import { epochMs, type EpochMs, type SessionLocation, type SessionSignInMethod } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { RefreshTokenExpiredError, RefreshTokenInvalidError, RefreshTokenRevokedError } from "../errors/identity.errors";
 import { DeviceSessionsRevoked, type IdentityEvent } from "../events/identity.events";
 import type { SessionDeviceDetails } from "../value-objects/session-device.value-object";

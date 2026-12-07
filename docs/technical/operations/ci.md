@@ -138,7 +138,8 @@ time) to about 115 s with four workers, peaking at 42 Postgres connections (the 
 Postgres copies a database only while nothing else is connected to it, so the setup waits up to\
 15 s for the source to become idle and then fails naming what is still connected (usually a\
 running dev API). Seeded customers such as `alice.johnson@example.com` are deliberately unverified (they demo the verify-email flow): a suite that signs in as one must establish the verified state itself (`markSeedUserEmailVerified` in `e2e/e2e-helpers.ts`) and never depend on suite order. The sign-in restriction is never disabled.
-6. `pnpm db:seed -- --scenario enterprise --seed 1` — proves the large scenario still runs.
+6. `pnpm db:seed -- --scenario enterprise` — proves the large scenario still runs. Like every CI seed it draws a\
+random seed and prints it (`replay with --seed N or FAKER_SEED=N`), so a failure is replayed locally with that number.
 
 To reproduce locally against the Docker Postgres (never against a shared database; the suite only\
 copies `DATABASE_URL`'s database, but the copy needs it idle — stop `pnpm dev` first):
@@ -213,7 +214,7 @@ Installs always use `--frozen-lockfile`: CI never rewrites the lockfile.
 so a result recorded for an earlier commit can never stand in for this one. (Within one run,\
 turbo still builds each dependency once and reuses it.) Unit tests are never cached anywhere\
 (`"cache": false` on the root `test` task), and neither is any task of `@workspace/shared`,\
-`@workspace/api-client` or `@workspace/messaging` (their own `turbo.json`), locally included:\
+`@workspace/api-client` or `@kit/messaging` (their own `turbo.json`), locally included:\
 everything else depends on those packages, and a stale replay of them hid real failures.\
 Task hashes include each task's declared `env` (Turborepo strict env mode), so CI and local\
 builds never share outputs built with different configuration.

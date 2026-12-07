@@ -13,11 +13,13 @@ import {
 	optionalIntegerEnvSchema,
 	PostgresUrlEnvSchema,
 } from "@workspace/shared";
-import { KafkaSecurityEnvShape } from "@workspace/messaging/kafka";
+import { KafkaSecurityEnvShape } from "@kit/messaging/kafka";
 import { z } from "zod";
 
-import { TrustProxyEnvSchema } from "../../platform/infrastructure/http/client-ip";
+import { TrustProxyEnvSchema } from "@kit/http/request-info";
 import {
+	ApplePrivateKeyEnvSchema,
+	SocialMobileReturnSchemesEnvSchema,
 	AppVersionEnvSchema,
 	GithubRepositoriesEnvSchema,
 	BullMqPrefixEnvSchema,
@@ -172,6 +174,22 @@ export const ApiEnvInputSchema = z.object({
 	WEBAUTHN_ANDROID_PACKAGE_NAME: AndroidPackageNameEnvSchema.optional(),
 	WEBAUTHN_ANDROID_CERT_FINGERPRINTS: AndroidCertFingerprintsEnvSchema.optional(),
 	WEBAUTHN_APPLE_APP_IDS: AppleAppIdsEnvSchema.optional(),
+	// Social sign-in (@kit/social-sign-in): each provider is on when all of its variables are set.
+	SOCIAL_GOOGLE_CLIENT_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_GOOGLE_CLIENT_SECRET: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_GOOGLE_HOSTED_DOMAIN: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_APPLE_CLIENT_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_APPLE_TEAM_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_APPLE_KEY_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_APPLE_PRIVATE_KEY: ApplePrivateKeyEnvSchema.optional(),
+	SOCIAL_MICROSOFT_CLIENT_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_MICROSOFT_CLIENT_SECRET: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_MICROSOFT_TENANT: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_GITHUB_CLIENT_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_GITHUB_CLIENT_SECRET: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_FACEBOOK_APP_ID: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_FACEBOOK_APP_SECRET: NonEmptyEnvStringSchema.optional(),
+	SOCIAL_SIGN_IN_MOBILE_SCHEMES: SocialMobileReturnSchemesEnvSchema.optional(),
 	LOGIN_VERIFICATION_MODE: LoginVerificationModeSchema.default("new-device"),
 	PASSWORD_BREACH_CHECK: PasswordBreachCheckSchema.default("hibp"),
 	// ── Payments (ADR 020): each gateway is on when all of its settings are set ──
@@ -183,6 +201,10 @@ export const ApiEnvInputSchema = z.object({
 	CHIP_BRAND_ID: NonEmptyEnvStringSchema.optional(),
 	/** The company public key CHIP signs success callbacks with (PEM; `\n` for line breaks). */
 	CHIP_PUBLIC_KEY: NonEmptyEnvStringSchema.optional(),
+	HITPAY_API_KEY: SecretEnvSchema.optional(),
+	/** The salt of the webhook endpoint registered in HitPay's dashboard: it signs `Hitpay-Signature`. */
+	HITPAY_SALT: SecretEnvSchema.optional(),
+	HITPAY_SANDBOX: OptionalToggleEnvSchema,
 	/** The fake gateway's callback signing secret: development and tests only. */
 	PAYMENTS_FAKE_SECRET: SecretEnvSchema.optional(),
 	/** Outgoing webhooks (ADR 082): the key ring endpoint signing secrets are encrypted with; unset = webhooks are off. */

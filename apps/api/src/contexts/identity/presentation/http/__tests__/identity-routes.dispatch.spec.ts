@@ -15,7 +15,9 @@ import { EnableTwoFactorCommand } from "../../../application/commands/enable-two
 import { LogInCommand } from "../../../application/commands/log-in/log-in.command";
 import { LogOutAllDevicesCommand } from "../../../application/commands/log-out-all-devices/log-out-all-devices.command";
 import { LogOutDeviceCommand } from "../../../application/commands/log-out-device/log-out-device.command";
+import { RedeemMagicLinkCommand } from "../../../application/commands/redeem-magic-link/redeem-magic-link.command";
 import { RefreshSessionCommand } from "../../../application/commands/refresh-session/refresh-session.command";
+import { RequestMagicLinkCommand } from "../../../application/commands/request-magic-link/request-magic-link.command";
 import { RemovePasskeyCommand } from "../../../application/commands/remove-passkey/remove-passkey.command";
 import { RenamePasskeyCommand } from "../../../application/commands/rename-passkey/rename-passkey.command";
 import { RequestMfaRecoveryCommand } from "../../../application/commands/request-mfa-recovery/request-mfa-recovery.command";
@@ -49,6 +51,7 @@ import { ListUsersForAdminQuery } from "../../../application/queries/list-users-
 import { AuthController } from "../auth.controller";
 import { clientTypeFromHeaderOrQuery } from "../auth-flow-client-type";
 import { ImpersonationController } from "../impersonation.controller";
+import { MagicLinkController } from "../magic-link.controller";
 import { MfaRecoveryController } from "../mfa-recovery.controller";
 import { PasskeysController } from "../passkeys.controller";
 import { PreferencesController } from "../preferences.controller";
@@ -405,6 +408,60 @@ describeRoutes(PasskeysController, "controller", [
 				input: { challengeId: "challenge-1", response: { id: "credential" }, clientType: "web", device: DEVICE },
 			}),
 		],
+	},
+]);
+
+const MAGIC_TOKEN = "ab".repeat(32);
+
+describeRoutes(MagicLinkController, "controller", [
+	{
+		handler: "request",
+		args: [{ email: "user@example.com" }, undefined, { client_type: "merchant" }, ACTOR],
+		calls: "execute",
+		with: [sent(RequestMagicLinkCommand, { actor: ACTOR, input: { email: "user@example.com", clientType: "merchant" } })],
+		// Asking for the email is tracked as its own flow (the handler names the subject; without it, a 500).
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "magic-link-request", clientType: "merchant", status: "succeeded" } }],
+	},
+	{
+		handler: "request",
+		args: [{ email: "user@example.com" }, "admin", { client_type: "merchant" }, ACTOR],
+		calls: "execute",
+		with: [sent(RequestMagicLinkCommand, { actor: ACTOR, input: { email: "user@example.com", clientType: "admin" } })],
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "magic-link-request", clientType: "admin" } }],
+	},
+	{
+		handler: "redeem",
+		args: [{ token: MAGIC_TOKEN }, "web", {}, REQUEST, ACTOR],
+		calls: "execute",
+		with: [sent(RedeemMagicLinkCommand, { actor: ACTOR, input: { proof: { via: "token", token: MAGIC_TOKEN }, clientType: "web", device: DEVICE } })],
+		// A redemption is a sign-in: tracked as the `login` flow (without it, identifySubject() threw a 500).
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "login", clientType: "web", status: "succeeded" } }],
+	},
+	{
+		handler: "redeem",
+		args: [{ token: MAGIC_TOKEN }, undefined, { client_type: "mobile" }, REQUEST, ACTOR],
+		calls: "execute",
+		with: [sent(RedeemMagicLinkCommand, { actor: ACTOR, input: { proof: { via: "token", token: MAGIC_TOKEN }, clientType: "mobile", device: DEVICE } })],
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "login", clientType: "mobile" } }],
+	},
+	{
+		handler: "redeemCode",
+		args: [{ email: "user@example.com", code: "048213" }, undefined, { client_type: "mobile" }, REQUEST, ACTOR],
+		calls: "execute",
+		with: [
+			sent(RedeemMagicLinkCommand, {
+				actor: ACTOR,
+				input: { proof: { via: "code", email: "user@example.com", code: "048213" }, clientType: "mobile", device: DEVICE },
+			}),
+		],
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "login", clientType: "mobile", status: "succeeded" } }],
+	},
+	{
+		handler: "redeemCode",
+		args: [{ email: "user@example.com", code: "048213" }, "web", {}, REQUEST, ACTOR],
+		calls: "execute",
+		with: [sent(RedeemMagicLinkCommand, { actor: ACTOR, input: { proof: { via: "code", email: "user@example.com", code: "048213" }, clientType: "web", device: DEVICE } })],
+		alsoRecords: [{ method: "recordFlow", matching: { flow: "login", clientType: "web" } }],
 	},
 ]);
 

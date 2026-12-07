@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { CommandBus } from "@nestjs/cqrs";
 import {
 	AdminUserTierSchema,
@@ -14,7 +15,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { deterministicUuid } from "../prisma/seed/deterministic-uuid";
+import { uuid } from "../prisma/seed/seed-uuid";
 import { TENANT_SEED_IDS, TENANT_SEED_SLUGS } from "../prisma/seed/tenants";
 import { getApiConfig } from "../src/config/api-config";
 import { systemActor } from "../src/platform/application/actor-context";
@@ -31,9 +32,9 @@ type StandingRow = z.output<typeof StandingRowsSchema>[number];
 const CountRowsSchema = z.array(z.object({ n: z.coerce.number() }));
 
 /** Seeded running rewards (analytics-history.ts) and the minimum tier customer-tiers.ts gave them. */
-const GOLD_REWARD_ID = deterministicUuid("reward-seed-history-reward", "mlk-heritage-set");
-const DIAMOND_REWARD_ID = deterministicUuid("reward-seed-history-reward", "mlk-beruang-brunch");
-const OPEN_REWARD_ID = deterministicUuid("reward-seed-history-reward", "kl-morning-brew");
+const GOLD_REWARD_ID = uuid.uuidFor("reward-seed-history-reward", "mlk-heritage-set");
+const DIAMOND_REWARD_ID = uuid.uuidFor("reward-seed-history-reward", "mlk-beruang-brunch");
+const OPEN_REWARD_ID = uuid.uuidFor("reward-seed-history-reward", "kl-morning-brew");
 /**
  * The Melaka demo merchant's catalogue, where the Gold and Diamond rewards are. It fits on one page; the whole
  * marketplace does not (the merchant network adds 50 rewards per branch).
@@ -67,11 +68,11 @@ describe("Customer tiers (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		await grantSeedUsersFullSession(pool, ["superadmin@example.com", "alice.johnson@example.com"]);
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		customer = await login(app, "alice.johnson@example.com", "Alice@123");
-		klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
-		const row = await pool.query(`SELECT id FROM public."User" WHERE email = $1 AND "isDeleted" = false`, ["alice.johnson@example.com"]);
+		await grantSeedUsersFullSession(pool, [PLATFORM_ACCOUNTS.superAdmin.email, DEMO_CUSTOMERS.alice.email]);
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		customer = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
+		klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
+		const row = await pool.query(`SELECT id FROM public."User" WHERE email = $1 AND "isDeleted" = false`, [DEMO_CUSTOMERS.alice.email]);
 		customerId = z.object({ id: z.string() }).array().length(1).parse(row.rows).at(0)?.id ?? "";
 	});
 

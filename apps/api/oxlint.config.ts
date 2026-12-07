@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 import { nestjsConfig } from "@workspace/oxlint-config/nestjs";
 
 /**

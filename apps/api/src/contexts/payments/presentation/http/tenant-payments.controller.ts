@@ -2,7 +2,7 @@
 // payments/presentation/http/tenant-payments.controller.ts — a business takes payments (ADR 020)
 // ============================================
 // Owners and managers (`merchant:manage_payments`, checked in the service): ask for a payment through a
-// configured gateway (Billplz, CHIP), send the payer to its checkout, follow it, refund it (CHIP).
+// configured gateway (Billplz, CHIP, HitPay), send the payer to its checkout, follow it, refund it (CHIP, HitPay).
 import { Get, HttpStatus, Inject, Post, UseInterceptors } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
@@ -31,8 +31,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { GetMerchantActor } from "../../../../platform/presentation/http/security/decorators/get-merchant-actor.decorator";
 import { MerchantActorInterceptor } from "../../../../platform/presentation/http/security/interceptors/merchant-actor.interceptor";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { PAYMENTS_SERVICE } from "../../application/payments.tokens";
 import type { PaymentsService } from "../../application/services/payments.service";
 
@@ -98,7 +97,7 @@ export class TenantPaymentsController {
 
 	@Post(":paymentId/refund")
 	@RateLimit(RATE_LIMIT_POLICY.authenticatedMutation)
-	@ApiOperation({ summary: "Refund a paid payment in full through its gateway (CHIP; Billplz refunds in its own dashboard)" })
+	@ApiOperation({ summary: "Refund a paid payment in full through its gateway (CHIP, HitPay; Billplz refunds in its own dashboard)" })
 	@ZodResponse(PaymentRefundResponseSchema, { description: "Refunded, or pending at the gateway" })
 	public refund(
 		@GetMerchantActor() merchant: MerchantActor,

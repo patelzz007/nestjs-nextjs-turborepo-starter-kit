@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, AUTH_COOKIE_NAMES } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,8 +17,8 @@ import { createE2eApp, mutationHeaders, uniqueClientIp } from "./e2e-helpers";
  * replayed stop cannot mint another admin token.
  */
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const TARGET_EMAIL = "user@example.com";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const TARGET_EMAIL = PLATFORM_ACCOUNTS.customer.email;
 
 const ErrorEnvelopeSchema = z.object({ success: z.literal(false), error: z.object({ code: z.string() }) });
 

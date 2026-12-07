@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
-import { DependencyUnavailableError } from "../../platform/application/errors/app-error";
+import { DependencyUnavailableError } from "@kit/core";
 import { createTestTypedConfig } from "../../../e2e/support/test-api-env";
 
 import { PrismaService } from "../prisma.service";
-import { RlsPool } from "../rls-pool";
+import { RlsPool } from "@kit/database";
 
 /** A rejection value that is not an `Error` (a driver can reject with any object). */
 class DriverRefusal {

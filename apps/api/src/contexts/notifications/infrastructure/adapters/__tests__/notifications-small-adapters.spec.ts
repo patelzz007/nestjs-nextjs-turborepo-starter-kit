@@ -8,7 +8,8 @@ import { RecordingRateLimiter } from "../../../../../../e2e/support/recording-ra
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { RequestContextService } from "../../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../platform/infrastructure/logging/logs.module";
 import type { LegacyInboxNotice } from "../../../application/ports/legacy-inbox-import.port";
 import { DisabledEmailQueueService, EmailQueueService } from "../email-queue.adapter";
 import { EMAIL_RECIPIENT_POLICY, EmailRecipientRateLimiter } from "../email-recipient-rate-limiter.adapter";
@@ -155,7 +156,7 @@ describe("emailTransportProvider", () => {
 			providers: [
 				emailTransportProvider,
 				{ provide: TypedConfigService, useValue: createTestTypedConfig({ EMAIL_PROVIDER: "mailpit" }) },
-				{ provide: LogService, useValue: new LogService(new RequestContextService()) },
+				{ provide: LogService, useValue: new LogService(requestLogFieldsSource(new RequestContextService())) },
 			],
 		}).compile();
 

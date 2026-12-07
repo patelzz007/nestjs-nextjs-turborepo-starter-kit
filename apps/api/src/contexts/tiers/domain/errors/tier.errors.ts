@@ -1,11 +1,4 @@
-import { DomainError } from "../../../../platform/domain/errors/domain-error";
-import type { DomainErrorCode } from "../../../../platform/domain/errors/error-codes";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 
-/** Tiers are off for this deployment (the `customer-tiers` flag), so there is no tier page to show. */
-export class TiersDisabledError extends DomainError {
-	public readonly code: DomainErrorCode = "TIERS_DISABLED";
-
-	public constructor() {
-		super("Tiers are not available.");
-	}
-}
+/** Tiers are off for this deployment (the `customer-tiers` flag), so there is no tier page to show (plan A-10: one line over the factory). */
+export class TiersDisabledError extends domainError("TIERS_DISABLED", "Tiers are not available.") {}

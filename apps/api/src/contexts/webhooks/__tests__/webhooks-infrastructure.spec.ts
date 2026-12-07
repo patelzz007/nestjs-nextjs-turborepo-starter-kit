@@ -8,7 +8,7 @@ import { z } from "zod";
 import { RecordingPrisma } from "../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig } from "../../../../e2e/support/test-api-env";
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { InTransactionEventRegistry } from "../../../platform/application/events/in-transaction-event-registry";
+import { InTransactionEventRegistry } from "@kit/core";
 import type { NotificationsTransactionalPorts } from "../../notifications/public-api";
 import type { ReceivedWebhookFacts } from "../inbound/application/ports/received-webhook-store.port";
 import { HttpWebhookFailureReader } from "../inbound/infrastructure/adapters/http-webhook-failure.reader";

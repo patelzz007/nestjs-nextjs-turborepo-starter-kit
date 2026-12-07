@@ -14,7 +14,7 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 
 import type { DependencyProbe, DependencyProbeResult } from "../../application/ports/dependency-probe.port";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /** How long one check may take. */
 export const PROBE_TIMEOUT_MS = 3_000;

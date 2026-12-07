@@ -152,16 +152,7 @@ describe("New-device login verification", () => {
 	});
 
 	async function pendingVerification(): Promise<string> {
-		const handler = new LogInHandler(
-			store.uow,
-			harness.crypto,
-			harness.tokens,
-			harness.grants,
-			new SequentialIds("challenge"),
-			new RecordingFlowSubject(),
-			clock,
-			harness.gate,
-		);
+		const handler = new LogInHandler(store.uow, harness.crypto, harness.grants, new RecordingFlowSubject(), clock, harness.gate, harness.secondFactor);
 		const pending = await handler.execute(
 			new LogInCommand(anonymousActor(), {
 				body: { email: EMAIL, password: "Correct-Horse-1" },

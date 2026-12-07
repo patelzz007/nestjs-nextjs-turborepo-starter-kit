@@ -1,22 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { ALLOW_POLICY_DROPS_FLAG, DatabaseToolEnvError, policyDropsAllowed, readDatabaseToolEnv } from "../apply";
+import { DatabaseToolEnvError, readDatabaseToolEnv } from "../apply";
 
 const DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/app_ci?schema=public";
 
-describe("policyDropsAllowed", () => {
-	it("always allows dropping undeclared policies outside production", () => {
-		expect(policyDropsAllowed([], undefined)).toBe(true);
-		expect(policyDropsAllowed([], "development")).toBe(true);
-		expect(policyDropsAllowed([], "test")).toBe(true);
-	});
-
-	it("requires the explicit flag in production", () => {
-		expect(policyDropsAllowed([], "production")).toBe(false);
-		expect(policyDropsAllowed(["--verbose"], "production")).toBe(false);
-		expect(policyDropsAllowed([ALLOW_POLICY_DROPS_FLAG], "production")).toBe(true);
-	});
-});
+// When an apply may drop undeclared policies (`policyDropsAllowed`): @kit/rls's sql-runner tests.
 
 describe("readDatabaseToolEnv", () => {
 	// The analytics-consumer CI job applies the security SQL with nothing but a database: no API secrets,

@@ -10,8 +10,7 @@ import type { ActorContext } from "../../../../platform/application/actor-contex
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { OptionalAuth } from "../../../../platform/presentation/http/security/decorators/optional-auth.decorator";
-import { ZodListQuery, ZodParams } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { MARKETPLACE_REWARDS_READ_OPERATION } from "../../application/ports/rewards.tokens";
 import { RewardApplicationService } from "../../application/services/reward.application-service";
 import { ListMarketplaceRewardsQuery } from "../../application/queries/list-marketplace-rewards/list-marketplace-rewards.query";

@@ -6,7 +6,7 @@ import { DeviceSessionsRevoked, UserCredentialsChanged } from "../../../domain/e
 import type { AccessTokenInvalidationPort } from "../../ports/access-token-invalidation.port";
 import { ACCESS_TOKEN_INVALIDATION, USER_SESSION_CACHE } from "../../ports/identity.tokens";
 import type { UserSessionCachePort } from "../../ports/user-session-cache.port";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * After commit (mechanism 2): a credential change or a session revocation drops the cached

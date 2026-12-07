@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_RANDOM_SEED } from "../prng";
-import { DEFAULT_RANDOM_SEED, DEFAULT_SEED_SCENARIO, formatSeedUsage, parseSeedArguments, SeedArgumentError, SeedScenarioSchema } from "../seed-options";
+import { MAX_RANDOM_SEED } from "../seed-faker";
+import { DEFAULT_SEED_SCENARIO, drawRandomSeed, FAKER_SEED_ENV, formatSeedUsage, parseSeedArguments, SeedArgumentError, SeedScenarioSchema } from "../seed-options";
+
+/** A fixed draw, so the "no seed given" path is checked without randomness. */
+const DRAWN_SEED = 31_337;
+const fixedDraw = (): number => DRAWN_SEED;
+/** Enough draws that two equal in a row would mean the source is not random (chance ≈ 2⁻³²). */
+const DRAW_SAMPLES = 8;
 
 describe("parseSeedArguments", () => {
-	it("defaults to the development scenario and the default seed", () => {
-		expect(parseSeedArguments([])).toEqual({ kind: "run", scenario: DEFAULT_SEED_SCENARIO, seed: DEFAULT_RANDOM_SEED, allowDestructive: false });
+	it("defaults to the development scenario and a drawn seed", () => {
+		expect(parseSeedArguments([], {}, fixedDraw)).toEqual({ kind: "run", scenario: DEFAULT_SEED_SCENARIO, seed: DRAWN_SEED, allowDestructive: false });
 		expect(DEFAULT_SEED_SCENARIO).toBe("development");
+	});
+
+	it("does not draw when --seed names the seed", () => {
+		const neverDraw = (): number => {
+			throw new Error("drew a seed although --seed was given");
+		};
+		expect(parseSeedArguments(["--seed", "5"], {}, neverDraw)).toMatchObject({ seed: 5 });
 	});
 
 	it.each(["empty", "development", "enterprise"])("accepts --scenario %s", (scenario) => {
@@ -53,6 +66,48 @@ describe("parseSeedArguments", () => {
 			expect(() => parseSeedArguments(argv)).toThrow(SeedArgumentError);
 			expect(() => parseSeedArguments(argv)).toThrow(message);
 		});
+	});
+});
+
+describe("FAKER_SEED (P-10: replay a printed seed)", () => {
+	it("uses FAKER_SEED when --seed is absent", () => {
+		expect(parseSeedArguments([], { [FAKER_SEED_ENV]: "42" })).toMatchObject({ kind: "run", seed: 42 });
+	});
+
+	it("lets --seed win over FAKER_SEED", () => {
+		expect(parseSeedArguments(["--seed", "7"], { [FAKER_SEED_ENV]: "42" })).toMatchObject({ seed: 7 });
+	});
+
+	it("ignores an empty FAKER_SEED and draws a seed instead", () => {
+		expect(parseSeedArguments([], { [FAKER_SEED_ENV]: "" }, fixedDraw)).toMatchObject({ seed: DRAWN_SEED });
+		expect(parseSeedArguments([], {}, fixedDraw)).toMatchObject({ seed: DRAWN_SEED });
+	});
+
+	it("rejects an invalid FAKER_SEED, naming the variable", () => {
+		expect(() => parseSeedArguments([], { [FAKER_SEED_ENV]: "abc" })).toThrow(SeedArgumentError);
+		expect(() => parseSeedArguments([], { [FAKER_SEED_ENV]: "abc" })).toThrow(/FAKER_SEED/u);
+	});
+
+	it("still answers --help whatever FAKER_SEED holds", () => {
+		expect(parseSeedArguments(["--help"], { [FAKER_SEED_ENV]: "abc" })).toEqual({ kind: "help" });
+	});
+});
+
+describe("drawRandomSeed (P-10: every reseed gets fresh data)", () => {
+	it("draws valid seeds that differ between runs", () => {
+		const draws = Array.from({ length: DRAW_SAMPLES }, drawRandomSeed);
+		for (const seed of draws) {
+			expect(Number.isInteger(seed)).toBe(true);
+			expect(seed).toBeGreaterThanOrEqual(0);
+			expect(seed).toBeLessThanOrEqual(MAX_RANDOM_SEED);
+		}
+		expect(new Set(draws).size).toBeGreaterThan(1);
+	});
+
+	it("is the parser's default draw: runs without a seed differ", () => {
+		const seeds = new Set(Array.from({ length: DRAW_SAMPLES }, () => parseSeedArguments([])).map((command) => (command.kind === "run" ? command.seed : -1)));
+		expect(seeds.has(-1)).toBe(false);
+		expect(seeds.size).toBeGreaterThan(1);
 	});
 });
 

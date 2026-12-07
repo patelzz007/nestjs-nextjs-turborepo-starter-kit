@@ -174,7 +174,13 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-/** The component for a registered icon name. */
+/**
+ * The component for a registered icon name.
+ *
+ * **How to use:** `const Icon = iconComponent(item.icon)`.
+ * **Where to use:** components that draw a guide's or section's icon.
+ * **Design:** a registry keyed by name, so loader data carries a string, not a component.
+ */
 export function iconComponent(name: IconName): LucideIcon {
 	return ICONS[name];
 }
@@ -264,10 +270,24 @@ export const SECTION_ICONS: Readonly<Record<string, IconName>> = {
 	"More Guides": "fileText",
 };
 
+/**
+ * A guide's icon name (`fileText` when unmapped).
+ *
+ * **How to use:** `docIcon("technical/database")`.
+ * **Where to use:** navigation items and page meta.
+ * **Design:** a lookup table with a default (OCP).
+ */
 export function docIcon(id: string): IconName {
 	return DOC_ICONS[id] ?? "fileText";
 }
 
+/**
+ * A sidebar section's icon name (`layoutDashboard` when unmapped).
+ *
+ * **How to use:** `sectionIcon("Operations")`.
+ * **Where to use:** navigation sections.
+ * **Design:** a lookup table with a default (OCP).
+ */
 export function sectionIcon(title: string): IconName {
 	return SECTION_ICONS[title] ?? "layoutDashboard";
 }

@@ -34,8 +34,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { PublicOperation } from "../../../../platform/presentation/http/security/decorators/public-operation.decorator";
 import { Public } from "../../../../platform/presentation/http/security/decorators/public.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { CompleteMerchantOnboardingCommand } from "../../application/commands/complete-merchant-onboarding/complete-merchant-onboarding.command";
 import { CompleteOnboardingDocumentUploadCommand } from "../../application/commands/complete-onboarding-document-upload/complete-onboarding-document-upload.command";
 import { CompleteOnboardingDocumentUploadsCommand } from "../../application/commands/complete-onboarding-document-uploads/complete-onboarding-document-uploads.command";

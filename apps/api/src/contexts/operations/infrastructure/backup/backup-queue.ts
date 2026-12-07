@@ -12,7 +12,7 @@ import type { Queue } from "bullmq";
 
 import type { BackupQueuePort } from "../../application/ports/backup.ports";
 import type { RestoreDrillQueuePort } from "../../application/ports/restore-drill.port";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /** The backup job's payload. */
 export interface OpsBackupJob {

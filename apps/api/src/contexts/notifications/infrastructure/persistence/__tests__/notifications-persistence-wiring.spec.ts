@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { mountWithRecorder } from "../../../../../../e2e/support/controller-harness";
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { FixedClock } from "../../../../../platform/application/__tests__/fixed-clock";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { PlatformBroadcastImageFileAccessRule } from "../../../application/services/platform-broadcast-image-file-access.rule";
 import { NotificationsTransactionalPortsFactory } from "../../adapters/transactional-email-requests.adapter";
 import { TransactionalNotify } from "../../adapters/transactional-notify.adapter";

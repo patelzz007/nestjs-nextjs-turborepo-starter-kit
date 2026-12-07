@@ -7,6 +7,7 @@
 // Imported by apps/web/proxy.ts and apps/admin/proxy.ts.
 // ============================================
 
+import { createTransientFailureBreaker, type TransientFailureBreaker } from "@kit/api-client";
 import { z } from "zod";
 
 import {
@@ -21,7 +22,6 @@ import {
 
 import { API_URL_PREFIX, RUNTIME_NODE_ENV } from "../../../api/config";
 import { apiRouter } from "../../../api/endpoints";
-import { createTransientFailureBreaker, type TransientFailureBreaker } from "@workspace/api-client";
 import { decodeJwtPayload } from "./jwt";
 import { collectSetCookies, extractRotatedAccessToken, hasRotatedAuthCookies } from "./proxy-refresh-cookies";
 

@@ -1,4 +1,4 @@
-import type { RefreshResult } from "@workspace/client/lib/api/api-request";
+import type { RefreshResult } from "@kit/api-client";
 import { LIST_SLOT_INDEX } from "@workspace/shared";
 import { describe, expect, it, vi } from "vitest";
 

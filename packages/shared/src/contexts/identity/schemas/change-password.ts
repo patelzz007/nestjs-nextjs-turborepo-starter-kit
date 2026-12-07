@@ -11,11 +11,11 @@ export const ChangePasswordSchema = z
 	})
 	.strict()
 	.refine((data) => data.newPassword === data.confirmPassword, {
-		message: "Passwords do not match",
+		error: "Passwords do not match",
 		path: ["confirmPassword"],
 	})
 	.refine((data) => data.currentPassword !== data.newPassword, {
-		message: "New password must be different from current password",
+		error: "New password must be different from current password",
 		path: ["newPassword"],
 	});
 

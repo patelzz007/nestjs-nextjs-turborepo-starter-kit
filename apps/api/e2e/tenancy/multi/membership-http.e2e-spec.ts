@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -79,7 +80,7 @@ describe("tenancy multi: membership over HTTP", () => {
 
 	it("MT-006 (application): an owner naming another tenant's location on their own route is refused, never answered from it", async () => {
 		// Seeded tenants carry their default policies, so the owner is allowed and only the location can refuse.
-		const klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const response = await get(klOwner, `${API_VERSION_PREFIX}/tenants/${TENANT_SEED_SLUGS.kl}/rewards?locationId=${TENANT_SEED_IDS.mlkLocationKatil}`);
 
 		expect(response.statusCode, response.body).toBe(404);

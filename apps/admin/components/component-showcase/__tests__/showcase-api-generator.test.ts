@@ -12,8 +12,6 @@ import {
 	apiModuleSource,
 	apiModulesOf,
 	belongsTo,
-	clipType,
-	cvaDefaultsOf,
 	extractComponentApis,
 	fileOfSpecifier,
 	inheritedFrom,
@@ -64,19 +62,6 @@ describe("showcase API generator", () => {
 		expect(inheritedFrom("/x/node_modules/@base-ui/react/esm/use-render/useRender.d.ts")).toBe("HTML attributes");
 		expect(inheritedFrom("/x/node_modules/@types/react/index.d.ts")).toBe("HTML attributes");
 		expect(inheritedFrom("/x/node_modules/some-lib/index.d.ts")).toBeNull();
-	});
-
-	it("reads cva default variants, leaving out a key two calls disagree on", () => {
-		const source =
-			'const a = cva("", { variants: {}, defaultVariants: { variant: "default", size: "sm" } });\nconst b = cva("", { defaultVariants: { size: "lg", tone: true } });';
-		expect(Object.fromEntries(cvaDefaultsOf(source))).toEqual({ variant: '"default"', tone: "true" });
-	});
-
-	it("flattens a type and cuts a long one", () => {
-		expect(clipType("{\n  a: string;\n}")).toBe("{ a: string; }");
-		const long = clipType(`"${"x".repeat(400)}"`);
-		expect(long.length).toBe(240);
-		expect(long.endsWith("…")).toBe(true);
 	});
 
 	it("orders the page's own component first, then components, hooks and helpers", () => {

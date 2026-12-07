@@ -11,9 +11,7 @@ import {
 	type StorageObjectLocator,
 } from "@workspace/shared";
 
-import { ImageProcessor, type ImageDimensions } from "../../../../platform/infrastructure/storage/domain/image-processor.port";
-import type { ObjectStorage } from "../../../../platform/infrastructure/storage/domain/object-storage.port";
-import type { PublicDelivery } from "../../../../platform/infrastructure/storage/domain/public-delivery.port";
+import { ImageProcessor, type ImageDimensions, type ObjectStorage, type PublicDelivery } from "@kit/storage";
 import { OBJECT_STORAGE, PUBLIC_DELIVERY } from "../../../../platform/infrastructure/storage/domain/storage.tokens";
 import { buildPublicVariantPath } from "../../../../platform/infrastructure/storage/utils/file-path.util";
 import { toStorageObjectLocator } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";

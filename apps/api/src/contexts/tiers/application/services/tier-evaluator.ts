@@ -1,7 +1,7 @@
 import { epochMs, type CustomerTier } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { windowMs } from "../../domain/policies/tier-window.policy";
 import { TIER_STANDING_EVALUATE_OPERATION } from "../ports/tiers.tokens";

@@ -24,7 +24,17 @@ const SINGLETON_PACKAGES = [
 /** The export condition that points a workspace package at its TypeScript source. */
 const WORKSPACE_SOURCE_CONDITION = "development";
 
-const WORKSPACE_SCOPE = "@workspace/";
+/**
+ * The scopes of this repository's own packages: the private workspace packages and the public kit packages — the
+ * same list as metro.config.js, so a test never loads a kit's (possibly stale, possibly missing) `dist/` build while
+ * the app bundle loads its source.
+ */
+const WORKSPACE_SCOPES = ["@workspace/", "@kit/"];
+
+/** Whether `request` names one of this repository's own packages. */
+function isWorkspacePackage(request) {
+	return WORKSPACE_SCOPES.some((scope) => request.startsWith(scope));
+}
 
 const { createNativeRuntimeOptions } = require("@workspace/ui-native/jest/native-runtime-resolver");
 
@@ -60,7 +70,7 @@ module.exports = (request, jestOptions) => {
 		const fromApp = { ...options, basedir: path.resolve(__dirname) };
 		return options.defaultResolver(request, isCommonJsUnderTest(request) ? { ...fromApp, conditions: commonJsConditions(options) } : fromApp);
 	}
-	if (request.startsWith(WORKSPACE_SCOPE)) {
+	if (isWorkspacePackage(request)) {
 		return options.defaultResolver(request, { ...options, conditions: [...(options.conditions ?? []), WORKSPACE_SOURCE_CONDITION] });
 	}
 	if (isCommonJsUnderTest(request)) {

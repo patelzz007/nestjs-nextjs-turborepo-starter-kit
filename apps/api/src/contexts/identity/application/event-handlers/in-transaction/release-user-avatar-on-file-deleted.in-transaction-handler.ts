@@ -1,6 +1,5 @@
 import { FileDeleted } from "../../../../files/public-api";
-import type { DomainEvent } from "../../../../../platform/domain/domain-event";
-import type { InTransactionEventHandler } from "../../../../../platform/application/events/in-transaction-event-handler";
+import type { DomainEvent, InTransactionEventHandler } from "@kit/core";
 import type { UserAvatarFileScope } from "../../ports/user-avatar-bindings.port";
 
 /** A deleted avatar file stops being anyone's avatar, in the deletion transaction. */

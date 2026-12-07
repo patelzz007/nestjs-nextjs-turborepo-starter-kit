@@ -1,22 +1,20 @@
 import { Get, HttpStatus, Post, Req, UseInterceptors } from "@nestjs/common";
 import { CommandBus, QueryBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type {
-	BackupCodesRemainingResponse,
-	EnableTwoFactorInput,
-	LoginRestrictedEnrollmentResponse,
-	LoginServiceResponse,
-	LoginTwoFactorInput,
-	LoginVerificationPendingResponse,
-	RotateTwoFactorInput,
-	StartTwoFactorSetupInput,
-	TwoFactorMessageResponse,
-	TwoFactorSetupResponse,
-	VerifyBackupCodeInput,
-	VerifyBackupCodeLoginInput,
-	VerifyBackupCodeResponse,
-} from "@workspace/shared";
 import {
+	type BackupCodesRemainingResponse,
+	type EnableTwoFactorInput,
+	type LoginRestrictedEnrollmentResponse,
+	type LoginServiceResponse,
+	type LoginTwoFactorInput,
+	type LoginVerificationPendingResponse,
+	type RotateTwoFactorInput,
+	type StartTwoFactorSetupInput,
+	type TwoFactorMessageResponse,
+	type TwoFactorSetupResponse,
+	type VerifyBackupCodeInput,
+	type VerifyBackupCodeLoginInput,
+	type VerifyBackupCodeResponse,
 	apiContract,
 	BackupCodesRemainingResponseSchema,
 	LoginClientResponseSchema,
@@ -37,8 +35,7 @@ import { Public } from "../../../../platform/presentation/http/security/decorato
 import { SetAuthCookiesInterceptor } from "../../../../platform/presentation/http/security/interceptors/set-auth-cookies.interceptor";
 import { readSessionDeviceContext } from "../../../../platform/presentation/http/security/session-device-context";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodResponse } from "@kit/http";
 import { CompleteBackupCodeLoginCommand } from "../../application/commands/complete-backup-code-login/complete-backup-code-login.command";
 import { CompleteTotpLoginCommand } from "../../application/commands/complete-totp-login/complete-totp-login.command";
 import { EnableTwoFactorCommand } from "../../application/commands/enable-two-factor/enable-two-factor.command";

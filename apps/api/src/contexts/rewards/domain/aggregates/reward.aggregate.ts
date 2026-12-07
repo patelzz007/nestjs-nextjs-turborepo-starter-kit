@@ -1,6 +1,6 @@
 import { epochMs, type CustomerTier, type EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import type { CustomerTierAccess } from "../../../../platform/domain/customer-tier-access";
 import { ReferrerReward } from "../entities/referrer-reward.entity";
 import {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { LIST_SLOT_INDEX, API_VERSION_PREFIX, apiRoutes, HttpAuditLogDetailSchema, HttpAuditLogSummarySchema, JsonValueSchema } from "@workspace/shared";
@@ -88,8 +89,8 @@ describe("Global HTTP audit trail (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
-		admin = await login(app, "admin@example.com", "Admin@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
+		admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password);
 	});
 
 	afterAll(async () => {
@@ -116,7 +117,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 			outcome: "SUCCEEDED",
 			responseStatus: 201,
 			errorCode: null,
-			actorUserId: await userId("superadmin@example.com"),
+			actorUserId: await userId(PLATFORM_ACCOUNTS.superAdmin.email),
 			userAgent: USER_AGENT,
 		});
 		expect(row?.ipAddress).not.toBeNull();
@@ -131,7 +132,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 			method: "POST",
 			url: `${API_VERSION_PREFIX}/auth/login`,
 			headers: mutationHeaders({ "user-agent": USER_AGENT }),
-			payload: { email: "admin@example.com", password: "definitely-wrong-password" },
+			payload: { email: PLATFORM_ACCOUNTS.admin.email, password: "definitely-wrong-password" },
 		});
 		expect(response.statusCode).toBe(401);
 
@@ -152,7 +153,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 
 		const rows = await auditRowsFor(response);
 		expect(rows).toHaveLength(1);
-		expect(rows[LIST_SLOT_INDEX.first]).toMatchObject({ outcome: "FAILED", responseStatus: 403, actorUserId: await userId("admin@example.com") });
+		expect(rows[LIST_SLOT_INDEX.first]).toMatchObject({ outcome: "FAILED", responseStatus: 403, actorUserId: await userId(PLATFORM_ACCOUNTS.admin.email) });
 		expect(rows[LIST_SLOT_INDEX.first]?.errorCode).not.toBeNull();
 	});
 
@@ -175,7 +176,12 @@ describe("Global HTTP audit trail (e2e)", () => {
 
 		const rows = await auditRowsFor(response);
 		expect(rows).toHaveLength(1);
-		expect(rows[LIST_SLOT_INDEX.first]).toMatchObject({ method: "GET", outcome: "SUCCEEDED", responseStatus: 200, actorUserId: await userId("superadmin@example.com") });
+		expect(rows[LIST_SLOT_INDEX.first]).toMatchObject({
+			method: "GET",
+			outcome: "SUCCEEDED",
+			responseStatus: 200,
+			actorUserId: await userId(PLATFORM_ACCOUNTS.superAdmin.email),
+		});
 	});
 
 	it("does not audit the automated health probes", async () => {
@@ -252,7 +258,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 		const page = AuditListEnvelopeSchema.parse(list.json());
 		expect(page.meta.total).toBe(1);
 		const [summary] = page.data;
-		expect(summary).toMatchObject({ method: "POST", outcome: "SUCCEEDED", authMethod: "SESSION_COOKIE", actor: { email: "superadmin@example.com" } });
+		expect(summary).toMatchObject({ method: "POST", outcome: "SUCCEEDED", authMethod: "SESSION_COOKIE", actor: { email: PLATFORM_ACCOUNTS.superAdmin.email } });
 		expect(summary).not.toHaveProperty("requestBody");
 
 		const detail = await app.inject({ method: "GET", url: `${AUDIT_LOGS_URL}/${z.string().parse(summary?.id)}`, headers: { cookie: cookie(admin) } });
@@ -273,7 +279,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 			endpoint: AUDIT_LOGS_URL,
 			outcome: "SUCCEEDED",
 			responseStatus: 200,
-			actorUserId: await userId("admin@example.com"),
+			actorUserId: await userId(PLATFORM_ACCOUNTS.admin.email),
 			userAgent: USER_AGENT,
 			responseBody: { auditLogView: { view: "list", returned: 5 } },
 		});
@@ -281,7 +287,7 @@ describe("Global HTTP audit trail (e2e)", () => {
 	});
 
 	it("refuses the audit trail to a session without admin-panel access", async () => {
-		const customer = await login(app, "user@example.com", "User@123");
+		const customer = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 
 		const response = await app.inject({ method: "GET", url: AUDIT_LOGS_URL, headers: { cookie: cookie(customer) } });
 

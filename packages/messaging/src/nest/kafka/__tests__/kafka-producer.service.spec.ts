@@ -1,7 +1,7 @@
 import type { EventEmitter } from "node:events";
 
 import { compatibilityPartitioner, stringSerializers, type BaseOptions, type ProducerOptions } from "@platformatic/kafka";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 import { Logger } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

@@ -5,16 +5,15 @@ import { caughtValueError, nowEpochMs, type CaughtValue, type JsonValue, CaughtV
 import type { FastifyRequest } from "fastify";
 
 import { RequestContextService, type RequestContext } from "../context/request-context";
-import { correlationIdFor } from "../context/correlation-id";
+import { correlationIdFor } from "@kit/core/node";
 import type { PreSerializationPayload } from "../utils/serialize-pre-serialization-value";
 import { AuditContextMissingError, AuditLogWriteError } from "./audit-log.errors";
 import { AuditLogRepository, type AuditLogWriter } from "./audit-log.repository";
-import { readUserAgent } from "../http/user-agent-header";
+import { readUserAgent } from "@kit/http/request-info";
 import { buildHttpAuditEntry, isAuditedRoute, type HttpAuditEntry, type HttpAuditOutcome } from "./http-audit-entry";
-import type { SystemCommandAuditEntry } from "../../application/ports/command-audit.port";
+import { type SystemCommandAuditEntry, caughtErrorLogFields } from "@kit/core";
 import { systemCommandAuditEntry } from "./system-command-audit";
 import { TransactionLog } from "../transaction-log/transaction-log.port";
-import { caughtErrorLogFields } from "../../application/errors/caught-error-log";
 
 /** The audited request the interceptor is currently running a handler for. */
 export interface AuditedRequestScope {

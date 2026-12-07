@@ -17,8 +17,8 @@ export default defineConfig({
 			// Every source file counts, loaded by a test or not; test support (testing/, e2e/) and config are not source.
 			include: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "contexts/**/*.{ts,tsx}", "data/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}", "instrumentation.ts", "proxy.ts"],
 			exclude: ["**/__tests__/**", "**/*.d.ts"],
-			// Re-measured 2026-11-22 with every source file counted: 96.0 / 96.1 / 95.7 / 95.3.
-			thresholds: { lines: 95, statements: 95, functions: 95, branches: 95 },
+			// 2026-12-06 (plan C-01), every source file counted: 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Declares the React act environment for jsdom component tests.

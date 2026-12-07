@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 
 /** Same client message the old catalog service returned for a missing id. */
 export function missingCatalogResource(id: string): NotFoundError {

@@ -1,7 +1,9 @@
 import { NOTIFICATION_EMAIL_OUTBOX_TOPIC, NOTIFICATION_EMAIL_REQUESTED_EVENT_TYPE, type JsonValue, type NotificationEmailRequestedPayload } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { OUTBOX_RETRY_POLICY, type ClaimedOutboxRow, type OutboxClock, type OutboxLogEntry, type OutboxLogSink } from "../outbox-dispatcher";
+import type { ClaimedOutboxRow, OutboxClock, OutboxLogEntry, OutboxLogSink } from "@kit/outbox";
+
+import { OUTBOX_RETRY_POLICY } from "../outbox-dispatcher";
 import { OutboxEmailRelay, OutboxEmailRouteRegistry, type OutboxEmailRelayStore, type OutboxEmailRequestTarget } from "../outbox-email-relay";
 
 const NOW_MS = 1_790_812_800_000;
@@ -32,6 +34,8 @@ function emailPayload(emailLogId: string = EMAIL_LOG_ID): JsonValue {
 /** The relay's row store in memory, with lease semantics: a claimed row is invisible until released or settled. */
 class InMemoryEmailRows implements OutboxEmailRelayStore {
 	public readonly rows: StoredRow[] = [];
+	/** The last error each retried row recorded. */
+	public readonly lastErrors: Map<string, string> = new Map<string, string>();
 
 	public add(id: string, payload: JsonValue = emailPayload(), topic: string = NOTIFICATION_EMAIL_OUTBOX_TOPIC): void {
 		this.rows.push({ id, topic, payload, status: "PENDING", attempts: 0, availableAt: 0, leased: false });
@@ -63,7 +67,8 @@ class InMemoryEmailRows implements OutboxEmailRelayStore {
 		return Promise.resolve();
 	}
 
-	public scheduleRetry(id: string, attempts: number, _error: string, availableAtMs: number): Promise<void> {
+	public scheduleRetry(id: string, attempts: number, error: string, availableAtMs: number): Promise<void> {
+		this.lastErrors.set(id, error);
 		this.update(id, (row) => {
 			row.attempts = attempts;
 			row.availableAt = availableAtMs;

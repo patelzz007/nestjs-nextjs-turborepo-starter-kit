@@ -1,6 +1,6 @@
 import { epochMs, type ReceivedWebhookHeaders, type ReceivedWebhookOutcome, type ReceivedWebhookProvider, type ReceivedWebhookVerification } from "@workspace/shared";
 
-import type { Clock } from "../../src/platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type {
 	DeliveryClaim,
 	DeliveryClaimRequest,

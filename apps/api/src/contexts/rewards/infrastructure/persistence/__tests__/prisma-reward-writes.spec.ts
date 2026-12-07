@@ -3,7 +3,7 @@ import { epochMs } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { Reward } from "../../../domain/aggregates/reward.aggregate";
 import {
 	CUSTOMER_ID,

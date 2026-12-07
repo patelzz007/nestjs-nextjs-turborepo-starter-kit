@@ -1,8 +1,7 @@
 import { InjectQueue } from "@nestjs/bullmq";
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { FeatureFlagsMaintenanceJobSchema, QUEUE_NAMES } from "@workspace/shared";
-import type { MaintenanceSchedulerQueue } from "../../../../platform/infrastructure/jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../../../../platform/infrastructure/jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
 
 /** Every minute: a scheduled rollout's step is announced within a minute of its time (clients also refetch at `nextChangeAt`). */
 const MAINTENANCE_INTERVAL_MS = 60_000;

@@ -23,6 +23,13 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
+/**
+ * The `Content-Type` of a file, by extension (`application/octet-stream` when unknown).
+ *
+ * **How to use:** `contentTypeOf("docs/x.html")` → `"text/html; charset=utf-8"`.
+ * **Where to use:** the static server.
+ * **Design:** a lookup table (OCP: a new type is a row).
+ */
 export function contentTypeOf(file: string): string {
 	return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? DEFAULT_CONTENT_TYPE;
 }
@@ -30,6 +37,10 @@ export function contentTypeOf(file: string): string {
 /**
  * The files to try for a URL path, in order, all inside `root`: the pre-render writes `/docs/x` as `docs/x.html` and
  * `/` as `index.html`. Empty for a path that would leave `root`.
+ *
+ * **How to use:** `for (const file of staticCandidates(clientRoot, url.pathname)) { … }`.
+ * **Where to use:** the static server.
+ * **Design:** security — decoded, NUL-free and resolved inside `root`, or nothing (no path traversal).
  */
 export function staticCandidates(root: string, pathname: string): readonly string[] {
 	let decoded: string;

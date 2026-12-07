@@ -165,6 +165,38 @@ export type {
 	ValidateResetTokenResponse,
 	VerifyLoginInput,
 } from "./schemas/login-verification";
+export { MagicLinkCodeRedeemSchema, MagicLinkRedeemSchema, MagicLinkRequestResponseSchema, MagicLinkRequestSchema } from "./schemas/magic-link";
+export type { MagicLinkCodeRedeemInput, MagicLinkRedeemInput, MagicLinkRequestInput, MagicLinkRequestResponse } from "./schemas/magic-link";
+export {
+	LinkedSocialIdentityListSchema,
+	LinkedSocialIdentitySchema,
+	SOCIAL_CALLBACK_PATH,
+	SOCIAL_PROVIDER_NAMES,
+	SOCIAL_PROVIDERS,
+	SocialBindingSchema,
+	SocialCompleteSchema,
+	SocialIdentityMessageResponseSchema,
+	SocialIdentityPathSchema,
+	SocialProviderAnswerSchema,
+	SocialProviderSchema,
+	SocialProvidersResponseSchema,
+	SocialSignInPurposeSchema,
+	SocialStartResponseSchema,
+	SocialStartSchema,
+} from "./schemas/social-sign-in";
+export type {
+	LinkedSocialIdentity,
+	LinkedSocialIdentityList,
+	SocialCompleteInput,
+	SocialIdentityMessageResponse,
+	SocialIdentityPathInput,
+	SocialProvider,
+	SocialProviderAnswer,
+	SocialProvidersResponse,
+	SocialSignInPurpose,
+	SocialStartInput,
+	SocialStartResponse,
+} from "./schemas/social-sign-in";
 export {
 	BackupCodeSchema,
 	BackupCodesRemainingResponseSchema,
@@ -173,6 +205,7 @@ export {
 	LoginTwoFactorSchema,
 	RotateTwoFactorSchema,
 	MfaEncryptionKeysSchema,
+	SignInFirstFactorSchema,
 	TotpCodeSchema,
 	TotpSecretEncryptionContextSchema,
 	TwoFactorChallengeRefPayloadSchema,
@@ -199,6 +232,7 @@ export type {
 	LoginTwoFactorPendingResponse,
 	RotateTwoFactorInput,
 	MfaEncryptionKeys,
+	SignInFirstFactor,
 	TotpCode,
 	TotpSecretEncryptionContext,
 	TwoFactorChallengeRefPayload,
@@ -311,6 +345,7 @@ export type {
 	SessionSignInMethod,
 	SessionSystemRevoker,
 } from "./schemas/device-session";
+export { SESSION_CLIENT_TYPE_LABELS, SESSION_SIGN_IN_METHOD_LABELS, SESSION_UNKNOWN_CLIENT_TYPE_LABEL } from "./schemas/session-labels";
 export { AudienceTypeSchema, DeviceTypeSchema } from "./schemas/identity-enums";
 export type { AudienceType, DeviceType } from "./schemas/identity-enums";
 export {

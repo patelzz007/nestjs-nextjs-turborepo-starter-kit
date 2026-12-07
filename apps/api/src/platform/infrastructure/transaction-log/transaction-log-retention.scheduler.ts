@@ -4,8 +4,7 @@ import { nowEpochMs, CaughtValueSchema } from "@workspace/shared";
 
 import { TransactionLogFileWriter, type TransactionLogPurgeResult } from "./transaction-log-file-writer";
 import { TRANSACTION_LOG_RETENTION_INTERVAL_ID, TRANSACTION_LOG_RETENTION_INTERVAL_MS } from "./transaction-log.constants";
-import { caughtErrorLogFields } from "../../application/errors/caught-error-log";
-import { InFlightWork } from "../../application/in-flight-work";
+import { caughtErrorLogFields, InFlightWork } from "@kit/core";
 
 /**
  * Deletes day files past TRANSACTION_LOG_RETENTION_DAYS: at boot, then hourly.

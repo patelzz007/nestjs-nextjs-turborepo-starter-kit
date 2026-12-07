@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { CommandBus } from "@nestjs/cqrs";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -20,7 +21,7 @@ import { createE2eApp } from "./e2e-helpers";
  * tenant audit rows (written through tenants' transactional ports) commit together.
  */
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
 const OWNER_EMAIL = "owner@sunrise-kopitiam.demo";
 
 const IdRowSchema = z.object({ id: z.string() });

@@ -2,8 +2,9 @@ import { Inject, Logger } from "@nestjs/common";
 import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema } from "@workspace/shared";
 
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
-import { TENANT_ROUTE_CACHE, type TenantRouteCachePort } from "../../../../../platform/application/tenancy/tenant-route-cache.port";
+import { caughtErrorLogFields } from "@kit/core";
+import type { TenantRouteCachePort } from "@kit/tenancy";
+import { TENANT_ROUTE_CACHE } from "../../../../../platform/application/tenancy/tenant-route-cache.port";
 import { TenantLifecycleChanged } from "../../../domain/events/tenants.events";
 
 /**

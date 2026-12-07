@@ -1,7 +1,8 @@
+import { rowsToJson, type PersonalDataSectionContent } from "@kit/personal-data";
 import type { Prisma } from "@prisma/client";
 
-import type { PersonalDataExporter, PersonalDataSectionContent, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
-import { readAsPerson, rowsToJson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
+import type { PersonalDataExporter, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
+import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
 
 /** The notifications section of "Download my data" (ADR 077). Push device tokens are never exported (ciphertext or hash). */
 export class NotificationsPersonalDataExporter implements PersonalDataExporter {

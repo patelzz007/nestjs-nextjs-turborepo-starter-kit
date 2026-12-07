@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import { AccountErasureResponseSchema, API_VERSION_PREFIX, OwnAccountErasureResponseSchema } from "@workspace/shared";
@@ -148,7 +149,7 @@ describe("Account erasure (e2e)", () => {
 	});
 
 	it("refuses a business owner, saying why", async () => {
-		const owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const response = await app.inject({
 			method: "POST",
 			url: `${API_VERSION_PREFIX}/me/erasure`,
@@ -157,7 +158,7 @@ describe("Account erasure (e2e)", () => {
 				"x-client-type": "merchant",
 				"x-forwarded-for": uniqueClientIp(),
 			}),
-			payload: { password: "BrewOwner@123" },
+			payload: { password: MERCHANT_ACCOUNTS.klOwner.password },
 		});
 		expect(response.statusCode, response.body).toBe(HTTP_CONFLICT);
 		const error = ErrorSchema.parse(response.json()).error;
@@ -167,7 +168,7 @@ describe("Account erasure (e2e)", () => {
 
 	it("lets support erase someone's account only with a reason, and cancel it", async () => {
 		const { userId } = await newPerson();
-		const superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
+		const superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
 		expect((await post(superAdmin, `/admin/users/${userId}/erasure`, {}, "admin")).statusCode).toBe(HTTP_BAD_REQUEST);
 		const asked = await post(superAdmin, `/admin/users/${userId}/erasure`, { reason: "Asked by email on 2 November (ticket 4411)" }, "admin");
 		expect(asked.statusCode, asked.body).toBe(HTTP_CREATED);

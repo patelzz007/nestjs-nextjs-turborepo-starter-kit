@@ -475,22 +475,8 @@ export function parseFileUploadRequest(request: FileUploadRequest): FileUploadRe
 	return { ...CreateTenantFileUploadUrlSchema.parse(upload), tenantId: z.uuid().parse(tenantId) };
 }
 
-/** Active object-storage backend for a deployment or stored file row. */
-export const StorageProviderSchema = z.enum(["local", "s3", "firebase"]);
-
-export type StorageProvider = z.output<typeof StorageProviderSchema>;
-
-/** Provider-neutral pointer to a stored object. */
-export const StorageObjectLocatorSchema = z
-	.object({
-		provider: StorageProviderSchema,
-		container: z.string().min(1),
-		path: z.string().min(1),
-		revision: z.string().nullable().optional(),
-	})
-	.strict();
-
-export type StorageObjectLocator = z.output<typeof StorageObjectLocatorSchema>;
+/** The storage provider and the provider-neutral object locator are `@kit/storage`'s. */
+export { StorageObjectLocatorSchema, StorageProviderSchema, type StorageObjectLocator, type StorageProvider } from "@kit/storage/contracts";
 
 /** Browser upload transport supported by upload tickets. */
 export const BrowserUploadMethodSchema = z.enum(["POST_MULTIPART", "PUT"]);

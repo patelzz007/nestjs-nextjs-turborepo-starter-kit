@@ -1,7 +1,7 @@
 import type { FileUploadRequest, FileCategory } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 
 /** What the caller wants to do with an existing file. */
 export type FileAccessAction = "complete" | "read" | "delete";

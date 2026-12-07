@@ -1,7 +1,8 @@
+import { rowsToJson, type PersonalDataSectionContent } from "@kit/personal-data";
 import type { Prisma } from "@prisma/client";
 
-import type { PersonalDataExporter, PersonalDataSectionContent, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
-import { readAsPerson, rowsToJson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
+import type { PersonalDataExporter, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
+import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
 
 /** The claims section of "Download my data" (ADR 077). The QR token and backup code are never exported (hashes only exist). */
 export class ClaimsPersonalDataExporter implements PersonalDataExporter {

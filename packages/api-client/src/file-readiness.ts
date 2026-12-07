@@ -15,11 +15,26 @@ const FAILED_FILE_STATUSES: ReadonlySet<FileStatus> = new Set<FileStatus>(["QUAR
 
 export type FileProcessingFailureKind = "rejected" | "timeout";
 
-/** The file did not become READY: storage processing rejected it (`status`), or the wait ran out. */
+/**
+ * The file did not become READY: storage processing rejected it (`status`), or the wait ran out.
+ *
+ * **How to use:** `catch (error) { if (error instanceof FileProcessingError && error.kind === "rejected") … }`.
+ * **Where to use:** upload flows that await {@link waitForFileReady}.
+ * **Design:** one named error with a `kind` discriminator, so the UI words a rejection and a timeout differently.
+ */
 export class FileProcessingError extends Error {
 	public readonly kind: FileProcessingFailureKind;
 	public readonly status: FileStatus | null;
 
+	/**
+	 * @param kind rejected by processing, or timed out
+	 * @param message user-safe text
+	 * @param status the final file status (rejections only)
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** this module.
+	 * **Design:** immutable fields set once.
+	 */
 	public constructor(kind: FileProcessingFailureKind, message: string, status: FileStatus | null = null) {
 		super(message);
 		this.name = "FileProcessingError";
@@ -53,14 +68,31 @@ export interface FileStatusReader {
 /** Name every runtime gives an aborted operation (`AbortErrorSchema` in `./http`). */
 const ABORTED_WAIT_NAME = "AbortError";
 
-/** The wait was aborted without a reason of its own — named like an aborted `fetch`, on every runtime (React Native has no DOM exceptions). */
+/**
+ * The wait was aborted without a reason of its own — named like an aborted `fetch`, on every runtime (React Native
+ * has no DOM exceptions).
+ *
+ * **How to use:** match it with `AbortErrorSchema` (by name), as for an aborted `fetch`.
+ * **Where to use:** the poll's abort path.
+ * **Design:** shares the `AbortError` name, so one abort check covers fetches and waits (LSP for callers).
+ */
 export class FileWaitAbortedError extends Error {
+	/**
+	 * **How to use:** `new FileWaitAbortedError()`.
+	 * **Where to use:** {@link delay}.
+	 * **Design:** a fixed message and the shared abort name.
+	 */
 	public constructor() {
 		super("The wait for the file was aborted");
 		this.name = ABORTED_WAIT_NAME;
 	}
 }
 
+/**
+ * Waits `ms`, rejecting with the signal's reason (or {@link FileWaitAbortedError}) as soon as it aborts.
+ *
+ * **Design:** an abortable timer that clears itself, so an aborted wait leaves nothing scheduled.
+ */
 function delay(ms: number, signal: AbortSignal | undefined): Promise<void> {
 	return new Promise((resolve, reject): void => {
 		if (signal?.aborted === true) {
@@ -88,6 +120,11 @@ export type PollVerdict<T> = { readonly kind: "done"; readonly value: T } | { re
  * until `judge` says done (resolves), `read`/`judge` throw (rejects with that
  * error), the budget runs out (`timeout` FileProcessingError) or `signal`
  * aborts. `onProgress` sees every non-final answer.
+ *
+ * **How to use:** `pollWithBackoff(read, (value) => (isDone(value) ? { kind: "done", value } : { kind: "continue", progress: value }))`.
+ * **Where to use:** any bounded wait for a server-side state change ({@link waitForFileReady} is the first).
+ * **Design:** Template Method in function form — the loop, backoff and budget are fixed; `read` and `judge` are the
+ * injected steps (Strategy), so a new poll needs no new loop.
  */
 export async function pollWithBackoff<T>(
 	read: (signal: AbortSignal | undefined) => Promise<T>,
@@ -119,6 +156,10 @@ export async function pollWithBackoff<T>(
  * on a store without a scanner), and rejects as soon as it is QUARANTINED /
  * FAILED (scan failure) / DELETED or scanned INFECTED, when the budget runs
  * out, or when `signal` aborts.
+ *
+ * **How to use:** `const ready = await waitForFileReady(api, fileId, { signal })`.
+ * **Where to use:** after completing an upload, in every app (web, merchant, admin, mobile).
+ * **Design:** the file-specific `judge` over {@link pollWithBackoff}; ISP — needs only `files.detail`.
  */
 export function waitForFileReady(api: FileStatusReader, fileId: string, options: PollingOptions = {}): Promise<CompleteFileUploadResponse> {
 	return pollWithBackoff(

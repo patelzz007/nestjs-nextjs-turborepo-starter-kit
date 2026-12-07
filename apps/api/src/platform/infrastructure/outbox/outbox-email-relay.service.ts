@@ -4,8 +4,8 @@ import { nowEpochMs } from "@workspace/shared";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
 import { OutboxDispatchRepository } from "./outbox-dispatch.repository";
 import { OUTBOX_PUBLISH_OPERATION } from "./outbox-operations";
-import type { OutboxClock } from "./outbox-dispatcher";
-import { OutboxEmailRelay, OutboxEmailRouteRegistry, type OutboxEmailRelayOutcome, type OutboxEmailRelayStore, type OutboxEmailRelaySummary } from "./outbox-email-relay";
+import type { OutboxClock, OutboxHandOffOutcome, OutboxHandOffSummary } from "@kit/outbox";
+import { OutboxEmailRelay, OutboxEmailRouteRegistry, type OutboxEmailRelayStore } from "./outbox-email-relay";
 
 const SYSTEM_CLOCK: OutboxClock = { nowEpochMs: (): number => nowEpochMs() };
 
@@ -23,11 +23,25 @@ export class OutboxEmailRelayService {
 		this.relay = new OutboxEmailRelay(store, routes, SYSTEM_CLOCK, this.logger);
 	}
 
-	public relayDue(): Promise<OutboxEmailRelaySummary | null> {
-		return runWithSystemRlsContext(OUTBOX_PUBLISH_OPERATION, async (): Promise<OutboxEmailRelaySummary | null> => this.relay.relayDue());
+	/**
+	 * One sweep over due email requests, as `outbox.publish`.
+	 *
+	 * **How to use:** `await service.relayDue()`.
+	 * **Where to use:** the outbox publish processor (crash backstop).
+	 * **Design:** Decorator over the kit relay (adds the RLS system context).
+	 */
+	public relayDue(): Promise<OutboxHandOffSummary | null> {
+		return runWithSystemRlsContext(OUTBOX_PUBLISH_OPERATION, async (): Promise<OutboxHandOffSummary | null> => this.relay.relayDue());
 	}
 
-	public relayOne(outboxEventId: string): Promise<OutboxEmailRelayOutcome> {
-		return runWithSystemRlsContext(OUTBOX_PUBLISH_OPERATION, async (): Promise<OutboxEmailRelayOutcome> => this.relay.relayOne(outboxEventId));
+	/**
+	 * Hands off one request right after its transaction committed, as `outbox.publish`.
+	 *
+	 * **How to use:** `await service.relayOne(outboxEventId)`.
+	 * **Where to use:** the notifications after-commit nudge.
+	 * **Design:** Decorator over the kit relay.
+	 */
+	public relayOne(outboxEventId: string): Promise<OutboxHandOffOutcome> {
+		return runWithSystemRlsContext(OUTBOX_PUBLISH_OPERATION, async (): Promise<OutboxHandOffOutcome> => this.relay.relayOne(outboxEventId));
 	}
 }

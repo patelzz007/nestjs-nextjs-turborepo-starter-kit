@@ -7,7 +7,7 @@
 // every replica at once: claims and transitions are conditional.
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { notificationType } from "../../domain/catalog/notification-catalog";
 import type { NotificationRenderContext } from "../../domain/catalog/notification-type";

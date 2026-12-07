@@ -122,7 +122,7 @@ interface RouteGroup {
 }
 
 const RouteBuilderSchema = z.custom<RouteBuilder>((value) => isFunctionValue(value === null || value === undefined ? value : Object(value) === value ? value : null), {
-	message: "Expected a route builder function",
+	error: "Expected a route builder function",
 });
 
 /** Parses `ROUTES` generically, so a route added to it is covered without editing this test. */

@@ -1,15 +1,14 @@
+import type { RlsTransactionScope as KitRlsTransactionScope } from "@kit/database";
+
 import type { ActorContext } from "../../application/actor-context";
+import type { DatabaseRole, SystemOperation } from "../../../prisma/system-operation.registry";
 import { anonymousRlsContext, apiKeyRlsContext, systemRlsContext, userRlsContext, type RlsContext } from "../../../prisma/rls-context";
 
 /**
- * What one unit-of-work transaction must stamp on the Postgres session.
- * `reason` is the system-operation audit line. It is null for tenant, API-key, and anonymous scopes,
- * which do not bypass RLS and do not write that audit line.
+ * What one unit-of-work transaction must stamp on the Postgres session, bound to this product's registry.
+ * `reason` is the system-operation audit line; null for tenant, API-key and anonymous scopes.
  */
-export interface RlsTransactionScope {
-	readonly context: RlsContext;
-	readonly reason: string | null;
-}
+export type RlsTransactionScope = KitRlsTransactionScope<SystemOperation, DatabaseRole>;
 
 /**
  * Maps an actor onto the RLS context factories, field for field the scope

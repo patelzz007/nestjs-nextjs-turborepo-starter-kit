@@ -1,6 +1,6 @@
 import type { AppLanguage, EpochMs, OwnProfileEditableFields } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { UserProfileChanged, type IdentityEvent } from "../events/identity.events";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 

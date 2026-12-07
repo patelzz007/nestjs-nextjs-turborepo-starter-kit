@@ -28,9 +28,9 @@ import type { FastifyRequest } from "fastify";
 import type { z } from "zod";
 
 import type { SessionDeviceContext, SessionDeviceDetails } from "../../../../contexts/identity/public-api";
-import { parseUserAgent, type ParsedUserAgent } from "../../../infrastructure/http/user-agent";
+import { parseUserAgent, type ParsedUserAgent } from "@kit/http/request-info";
 import { extractClientInfo } from "../../../infrastructure/utils/client-info";
-import { readFirstHeader } from "../../../infrastructure/utils/http-headers";
+import { readFirstHeader } from "@kit/core";
 import { resolveRequestClientType } from "./client-type";
 
 /** What a device claims about itself, before validation. */

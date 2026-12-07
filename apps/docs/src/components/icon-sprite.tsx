@@ -2,7 +2,13 @@ import { createElement, type ReactElement } from "react";
 
 import { iconComponent, type IconName } from "@/lib/icons";
 
-/** The id of an icon's `<symbol>` in the page's sprite. */
+/**
+ * The id of an icon's `<symbol>` in the page's sprite.
+ *
+ * **How to use:** `spriteIconId("server")`.
+ * **Where to use:** {@link IconSprite} and {@link SpriteIcon}.
+ * **Design:** one naming rule for both ends.
+ */
 export function spriteIconId(name: IconName): string {
 	return `docs-icon-${name}`;
 }
@@ -19,6 +25,10 @@ export interface IconSpriteProps {
  * Each icon of the guide tree drawn once per page, as a `<symbol>`; the tree's links point at them with
  * `<use>` (`SpriteIcon`). Every page carries the whole tree, and an inline SVG per link cost ~100 kB a page.
  * Hidden from assistive tech: every icon sits beside the text that names it.
+ *
+ * **How to use:** `<IconSprite names={treeIcons} />` once per page.
+ * **Where to use:** the root layout.
+ * **Design:** Flyweight — each glyph drawn once, referenced many times (performance).
  */
 export function IconSprite({ names }: IconSpriteProps): ReactElement {
 	return (
@@ -37,7 +47,13 @@ export interface SpriteIconProps {
 	readonly size: number;
 }
 
-/** One icon from the page's sprite (decorative). */
+/**
+ * One icon from the page's sprite (decorative).
+ *
+ * **How to use:** `<SpriteIcon name={item.icon} size={16} />`.
+ * **Where to use:** the guide tree.
+ * **Design:** the Flyweight's lightweight reference.
+ */
 export function SpriteIcon({ name, size }: SpriteIconProps): ReactElement {
 	return (
 		<svg aria-hidden="true" focusable="false" width={size} height={size}>

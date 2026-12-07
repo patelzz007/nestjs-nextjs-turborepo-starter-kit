@@ -1,5 +1,5 @@
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 // ---------------------------------------------------------------------------
 // GitHub live updates (ADR 052) — development scenario.
@@ -50,7 +50,7 @@ export async function seedGithubWebhooks(actors: GithubWebhookSeedActors, nowMs:
 	};
 	await prisma.githubWebhookSubscription.upsert({
 		where: { owner_repository: helloWorld },
-		create: { id: deterministicUuid(SUBSCRIPTION_NAMESPACE, "hello-world"), ...helloWorld, ...helloWorldTurnedOff, createdAt: helloWorldSince },
+		create: { id: uuid.uuidFor(SUBSCRIPTION_NAMESPACE, "hello-world"), ...helloWorld, ...helloWorldTurnedOff, createdAt: helloWorldSince },
 		update: helloWorldTurnedOff,
 	});
 
@@ -67,7 +67,7 @@ export async function seedGithubWebhooks(actors: GithubWebhookSeedActors, nowMs:
 	};
 	await prisma.githubWebhookSubscription.upsert({
 		where: { owner_repository: oldSite },
-		create: { id: deterministicUuid(SUBSCRIPTION_NAMESPACE, "old-site"), ...oldSite, ...oldSiteTurnedOff, createdAt: oldSiteSince },
+		create: { id: uuid.uuidFor(SUBSCRIPTION_NAMESPACE, "old-site"), ...oldSite, ...oldSiteTurnedOff, createdAt: oldSiteSince },
 		update: oldSiteTurnedOff,
 	});
 

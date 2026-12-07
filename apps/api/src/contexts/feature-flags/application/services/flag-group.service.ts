@@ -12,7 +12,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { FlagGroupInUseError, FlagGroupInvalidError, FlagGroupKeyTakenError, FlagGroupNotFoundError } from "../../domain/errors/feature-flag.errors";
 import type { FlagCatalogSource } from "../ports/flag-catalog.port";
 import type { FlagGroupStore } from "../ports/flag-group.store";

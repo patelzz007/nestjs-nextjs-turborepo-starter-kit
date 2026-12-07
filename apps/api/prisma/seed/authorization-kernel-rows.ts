@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { DAY_MS } from "@workspace/shared";
 
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 import { buildProductSeedId } from "./products";
 import { REWARD_SEED_IDS } from "./rewards";
@@ -12,8 +12,8 @@ const ACL_TARGET_PRODUCT_SEQUENCE = 1;
 
 /** Fixed ids of the kernel seed rows the unit test (and docs) refer to. */
 export const KERNEL_SEED_IDS = Object.freeze({
-	productScopedAcl: deterministicUuid(ACL_NAMESPACE, "mlk-cashier-archived-product-update"),
-	retiredAcl: deterministicUuid(ACL_NAMESPACE, "retired-kl-owner-payment-read"),
+	productScopedAcl: uuid.uuidFor(ACL_NAMESPACE, "mlk-cashier-archived-product-update"),
+	retiredAcl: uuid.uuidFor(ACL_NAMESPACE, "retired-kl-owner-payment-read"),
 	productTarget: buildProductSeedId(ACL_TARGET_PRODUCT_SEQUENCE),
 });
 
@@ -40,7 +40,7 @@ export interface KernelSeedRows {
  */
 export function buildKernelSeedRows(actors: KernelSeedActors, now: number): KernelSeedRows {
 	const acl = (key: string, row: Omit<Prisma.ResourceAclUncheckedCreateInput, "id">): WithId<Prisma.ResourceAclUncheckedCreateInput> => ({
-		id: deterministicUuid(ACL_NAMESPACE, key),
+		id: uuid.uuidFor(ACL_NAMESPACE, key),
 		...row,
 	});
 

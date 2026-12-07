@@ -1,10 +1,12 @@
-import type { TenantAppealStatus, TenantLifecycleState, MembershipRole, Prisma, User } from "@prisma/client";
+import type { KybStatus, TenantAppealStatus, TenantLifecycleState, MembershipRole, Prisma, User } from "@prisma/client";
 import * as bcrypt from "bcrypt";
-import { assertNever, PILOT_CITY_TIME_ZONES, DAY_MS } from "@workspace/shared";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
+import { assertNever, PILOT_CITY_TIME_ZONES, DAY_MS, MS_PER_MINUTE as MINUTE_MS } from "@workspace/shared";
 
+import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
 import { prisma } from "./client";
 import { seedTenantRoleId } from "./tenant-roles";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { seedLifecycleCorrelationId } from "./lifecycle-correlation";
 import { upsertLiveSeedMembership } from "./memberships";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
@@ -43,7 +45,7 @@ const SEED_BCRYPT_ROUNDS = 10;
  */
 const REVIEW_HISTORY_EPOCH_MS = 1_789_459_200_000;
 
-const id = (key: string): string => deterministicUuid(NAMESPACE, key);
+const id = (key: string): string => uuid.uuidFor(NAMESPACE, key);
 
 /** The two demo accounts whose access requests were reviewed (additional demo users no e2e suite signs in as). */
 const APPROVED_REQUESTER_EMAIL = "user-02@example.com";
@@ -264,13 +266,32 @@ interface LifecycleTenant {
 	readonly phone: string;
 	readonly owner: { readonly email: string; readonly fullName: string; readonly password: string };
 	/** Lifecycle the tenant ends in. */
-	readonly finalState: Extract<TenantLifecycleState, "PENDING_DELETION" | "DELETED" | "SUSPENDED" | "BANNED">;
+	readonly finalState: Extract<TenantLifecycleState, "PENDING_DELETION" | "DELETED" | "SUSPENDED" | "BANNED" | "RESTRICTED">;
 	/** When the owner asked for deletion (or the platform suspended the tenant), relative to the seed run. */
 	readonly deletionRequestedDaysAgo: number;
+	/** Moves between activation and the final one, oldest first (P-07: every lifecycle transition is represented). */
+	readonly earlierMoves?: readonly EarlierMove[];
+	/** The merchant's KYB review (APPROVED unless the story says otherwise). */
+	readonly kybStatus?: KybStatus;
+}
+
+/** One lifecycle move before the final one: who made it, why, and how many days after activation. */
+interface EarlierMove {
+	readonly key: string;
+	readonly from: TenantLifecycleState;
+	readonly to: TenantLifecycleState;
+	readonly by: "platform" | "owner";
+	readonly reason: string;
+	readonly daysAfterActivation: number;
+	/** A reinstatement that followed an accepted appeal: the owner's message (the review note is the move's reason). */
+	readonly acceptedAppealMessage?: string;
 }
 
 /** Why the platform suspended the seeded suspended tenant (also the reason on its lifecycle event). */
 const SEED_SUSPENSION_REASON = "Repeated customer chargebacks under review by the platform risk team.";
+
+/** Why the platform restricted the seeded restricted tenant (also the reason on its lifecycle event). */
+const SEED_RESTRICTION_REASON = "A KYB document came back unreadable; rewards are paused until the merchant uploads a clear copy.";
 
 /** Why a super admin banned the seeded banned tenant (also the reason on its lifecycle event). */
 const SEED_BAN_REASON = "Sold counterfeit vouchers to customers; confirmed by the platform risk team.";
@@ -316,9 +337,19 @@ const LIFECYCLE_TENANTS: readonly LifecycleTenant[] = [
 		addressText: "3 Jalan Pelabuhan, Kuala Lumpur",
 		phone: "+60321450003",
 		owner: { email: "owner@harbour-noodle-house.demo", fullName: "Wong Mei Harbour", password: "HarbourOwner@123" },
-		// Suspended by the platform 10 days ago; one appeal was rejected, a second one waits for review.
+		// Restricted when chargebacks climbed, then suspended 10 days ago; one appeal was rejected, a second one waits for review.
 		finalState: "SUSPENDED",
 		deletionRequestedDaysAgo: 10,
+		earlierMoves: [
+			{
+				key: "restricted",
+				from: "ACTIVE",
+				to: "RESTRICTED",
+				by: "platform",
+				reason: "Chargeback rate above 1%: payouts held while the risk team reviews.",
+				daysAfterActivation: 90,
+			},
+		],
 	},
 	{
 		key: "lucky-gold-traders",
@@ -331,9 +362,40 @@ const LIFECYCLE_TENANTS: readonly LifecycleTenant[] = [
 		addressText: "41 Jalan Tukang Emas, 75200 Melaka",
 		phone: "+6062820004",
 		owner: { email: "owner@lucky-gold-traders.demo", fullName: "Goh Kim Lucky", password: "LuckyOwner@123" },
-		// Banned by a super admin 5 days ago: no appeal, no reactivation.
+		// Suspended once and reinstated on appeal; once banned by mistake and unbanned the same day; banned for good 5 days ago.
 		finalState: "BANNED",
 		deletionRequestedDaysAgo: 5,
+		kybStatus: "REJECTED",
+		earlierMoves: [
+			{ key: "first-suspension", from: "ACTIVE", to: "SUSPENDED", by: "platform", reason: "Unverified gold purity claims in two rewards.", daysAfterActivation: 20 },
+			{
+				key: "reinstated",
+				from: "SUSPENDED",
+				to: "ACTIVE",
+				by: "platform",
+				reason: "Appeal accepted: assay certificates provided.",
+				daysAfterActivation: 26,
+				acceptedAppealMessage: "Attached are the assay certificates for every item in the two rewards.",
+			},
+			{ key: "mistaken-ban", from: "ACTIVE", to: "BANNED", by: "platform", reason: "Banned in error (meant for another merchant).", daysAfterActivation: 60 },
+			{ key: "unbanned", from: "BANNED", to: "ACTIVE", by: "platform", reason: "Ban lifted: it was meant for another merchant.", daysAfterActivation: 60 },
+		],
+	},
+	{
+		key: "kampung-craft-co",
+		slug: "kampung-craft-co",
+		displayName: "Kampung Craft Co",
+		legalName: "Kampung Craft Co Enterprise",
+		category: "retail",
+		registrationNo: "202201078901",
+		city: "MELAKA",
+		addressText: "17 Jalan Kampung Hulu, 75200 Melaka",
+		phone: "+6062820005",
+		owner: { email: "owner@kampung-craft-co.demo", fullName: "Nur Aisyah Craft", password: "CraftOwner@123" },
+		// Restricted 2 days ago: a KYB document came back unreadable, so the review needs the merchant's action.
+		finalState: "RESTRICTED",
+		deletionRequestedDaysAgo: 2,
+		kybStatus: "ACTION_REQUIRED",
 	},
 ];
 
@@ -377,7 +439,8 @@ async function seedLifecycleTenant(spec: LifecycleTenant, platformAdminId: strin
 			displayName: spec.displayName,
 			lifecycleState: spec.finalState,
 			timeZone: PILOT_CITY_TIME_ZONES[spec.city],
-			deletionGraceEndsAt: suspended || banned ? null : graceEndsAt,
+			// Only a deletion request starts the grace period.
+			deletionGraceEndsAt: spec.finalState === "PENDING_DELETION" || deleted ? graceEndsAt : null,
 			isDeleted: deleted,
 			deletedAt: deleted ? deletedAt : null,
 			createdAt: provisionedAt,
@@ -393,7 +456,7 @@ async function seedLifecycleTenant(spec: LifecycleTenant, platformAdminId: strin
 			category: spec.category,
 			addressText: spec.addressText,
 			city: spec.city,
-			kybStatus: "APPROVED",
+			kybStatus: spec.kybStatus ?? "APPROVED",
 			kybFields: { registrationNo: spec.registrationNo },
 			contactEmail: spec.owner.email,
 			contactPhone: spec.phone,
@@ -453,10 +516,41 @@ async function seedLifecycleTenant(spec: LifecycleTenant, platformAdminId: strin
 	// Tenant policy + data key, as provisioning creates them (the key is created once; a re-run keeps it).
 	await seedTenantEncryptionKeys([{ tenantId, actorUserId: platformAdminId }]);
 
+	const earlier: readonly LifecycleEventSeed[] = (spec.earlierMoves ?? []).map((move: EarlierMove, index: number) => ({
+		key: move.key,
+		from: move.from,
+		to: move.to,
+		actorUserId: move.by === "platform" ? platformAdminId : owner.id,
+		reason: move.reason,
+		// Same-day moves keep their order by a minute each.
+		at: activatedAt + move.daysAfterActivation * DAY_MS + index * MINUTE_MS,
+	}));
+	const stateBeforeFinal: TenantLifecycleState = earlier.at(-1)?.to ?? "ACTIVE";
+	// An earlier reinstatement on appeal: the owner's appeal, accepted by the platform at the moment of the move.
+	for (const [index, move] of (spec.earlierMoves ?? []).entries()) {
+		const reviewedAt = earlier.at(index)?.at;
+		if (move.acceptedAppealMessage === undefined || reviewedAt === undefined) {
+			continue;
+		}
+		const appealId = id(`appeal:${spec.key}:${move.key}`);
+		const appeal = {
+			tenantId,
+			submittedByUserId: owner.id,
+			message: move.acceptedAppealMessage,
+			status: "ACCEPTED",
+			reviewedByUserId: platformAdminId,
+			reviewedAt,
+			reviewNote: move.reason,
+			createdAt: reviewedAt - DAY_MS,
+			updatedAt: reviewedAt,
+		} satisfies Omit<Prisma.TenantSuspensionAppealUncheckedCreateInput, "id">;
+		await prisma.tenantSuspensionAppeal.upsert({ where: { id: appealId }, create: { id: appealId, ...appeal }, update: appeal });
+	}
 	const events: LifecycleEventSeed[] = [
 		{ key: "provisioned", from: null, to: "PROVISIONING", actorUserId: platformAdminId, reason: "Platform admin invite created", at: provisionedAt },
 		{ key: "activated", from: "PROVISIONING", to: "ACTIVE", actorUserId: owner.id, reason: "Onboarding complete", at: activatedAt },
-		finalLifecycleEvent(spec.finalState, platformAdminId, owner.id, deletionRequestedAt),
+		...earlier,
+		finalLifecycleEvent(spec.finalState, stateBeforeFinal, platformAdminId, owner.id, deletionRequestedAt),
 	];
 	if (deleted) {
 		events.push({ key: "deleted", from: "PENDING_DELETION", to: "DELETED", actorUserId: null, reason: "Deletion grace period elapsed", at: deletedAt });
@@ -521,16 +615,21 @@ async function seedLifecycleTenant(spec: LifecycleTenant, platformAdminId: strin
 	}
 }
 
-/** The event that put a lifecycle tenant in its final state: a suspension, a ban, or the owner's deletion request. */
-function finalLifecycleEvent(finalState: LifecycleTenant["finalState"], platformAdminId: string, ownerId: string, at: number): LifecycleEventSeed {
+/**
+ * The event that put a lifecycle tenant in its final state: a restriction, a suspension, a ban, or the owner's deletion
+ * request, from the state its earlier moves left it in (`from`).
+ */
+function finalLifecycleEvent(finalState: LifecycleTenant["finalState"], from: TenantLifecycleState, platformAdminId: string, ownerId: string, at: number): LifecycleEventSeed {
 	switch (finalState) {
+		case "RESTRICTED":
+			return { key: "restricted", from, to: "RESTRICTED", actorUserId: platformAdminId, reason: SEED_RESTRICTION_REASON, at };
 		case "SUSPENDED":
-			return { key: "suspended", from: "ACTIVE", to: "SUSPENDED", actorUserId: platformAdminId, reason: SEED_SUSPENSION_REASON, at };
+			return { key: "suspended", from, to: "SUSPENDED", actorUserId: platformAdminId, reason: SEED_SUSPENSION_REASON, at };
 		case "BANNED":
-			return { key: "banned", from: "ACTIVE", to: "BANNED", actorUserId: platformAdminId, reason: SEED_BAN_REASON, at };
+			return { key: "banned", from, to: "BANNED", actorUserId: platformAdminId, reason: SEED_BAN_REASON, at };
 		case "PENDING_DELETION":
 		case "DELETED":
-			return { key: "deletion-requested", from: "ACTIVE", to: "PENDING_DELETION", actorUserId: ownerId, reason: "Owner requested deletion", at };
+			return { key: "deletion-requested", from, to: "PENDING_DELETION", actorUserId: ownerId, reason: "Owner requested deletion", at };
 		default:
 			return assertNever(finalState, "lifecycle tenant final state");
 	}
@@ -642,8 +741,8 @@ export interface TenantReviewStatesSummary {
 export async function seedTenantReviewStates(platformAdmin: Pick<User, "id">): Promise<TenantReviewStatesSummary> {
 	const now = Date.now();
 	const actors: ReviewActors = {
-		klOwnerId: await requireUserId("brew.owner@kl-rewards.demo"),
-		mlkOwnerId: await requireUserId("jonker.owner@melaka-rewards.demo"),
+		klOwnerId: await requireUserId(MERCHANT_ACCOUNTS.klOwner.email),
+		mlkOwnerId: await requireUserId(MERCHANT_ACCOUNTS.mlkOwner.email),
 		platformAdminId: platformAdmin.id,
 	};
 	const reviewedAccessRequests = await seedReviewedAccessRequests(actors, REVIEW_HISTORY_EPOCH_MS);
@@ -651,7 +750,110 @@ export async function seedTenantReviewStates(platformAdmin: Pick<User, "id">): P
 	for (const spec of LIFECYCLE_TENANTS) {
 		await seedLifecycleTenant(spec, platformAdmin.id, now);
 	}
+	await seedProvisioningTenant(platformAdmin.id, now);
 	await seedDeletedUser(now);
 	await seedBannedUser(platformAdmin.id, now);
-	return { reviewedAccessRequests, rejectedLocationRequests, lifecycleTenants: LIFECYCLE_TENANTS.length, deletedUsers: 1, bannedUsers: 1 };
+	return { reviewedAccessRequests, rejectedLocationRequests, lifecycleTenants: LIFECYCLE_TENANTS.length + 1, deletedUsers: 1, bannedUsers: 1 };
+}
+
+/** The merchant a platform admin invited yesterday: the invite is still open, so the tenant is PROVISIONING. */
+const PROVISIONING_TENANT = {
+	key: "teh-tarik-corner",
+	slug: "teh-tarik-corner",
+	displayName: "Teh Tarik Corner",
+	legalName: "Teh Tarik Corner Enterprise",
+	category: "cafe",
+	city: "KUALA_LUMPUR",
+	addressText: "5 Jalan Alor, Kuala Lumpur",
+	ownerEmail: "owner@teh-tarik-corner.demo",
+} satisfies Record<string, string>;
+
+/** Days the seeded onboarding invite has left (the app's invites last a week). */
+const PROVISIONING_INVITE_DAYS_LEFT = 6;
+
+/**
+ * A tenant exactly as the admin's merchant invite leaves it before the owner accepts (P-07: PROVISIONING held):
+ * the tenant, its merchant profile (KYB PENDING), placement, data key, its first lifecycle event and audit row, and the
+ * PENDING onboarding invitation. No owner account, membership or store exists yet; accepting the invite creates them.
+ *
+ * **How to use:** `await seedProvisioningTenant(platformAdminId, now)` from {@link seedTenantReviewStates}.
+ * **Where to use:** the development scenario's tenant review states.
+ * **Design:** SRP — one tenant in one state; data from {@link PROVISIONING_TENANT} (OCP).
+ */
+async function seedProvisioningTenant(platformAdminId: string, now: number): Promise<void> {
+	const spec = PROVISIONING_TENANT;
+	const tenantId = id(`tenant:${spec.key}`);
+	const invitedAt = now - DAY_MS;
+	await prisma.tenant.upsert({
+		where: { id: tenantId },
+		create: {
+			id: tenantId,
+			slug: spec.slug,
+			displayName: spec.displayName,
+			lifecycleState: "PROVISIONING",
+			timeZone: PILOT_CITY_TIME_ZONES.KUALA_LUMPUR,
+			createdAt: invitedAt,
+			updatedAt: invitedAt,
+		},
+		update: {},
+	});
+	await prisma.tenantMerchantProfile.upsert({
+		where: { tenantId },
+		create: {
+			tenantId,
+			legalName: spec.legalName,
+			category: spec.category,
+			addressText: spec.addressText,
+			city: "KUALA_LUMPUR",
+			kybStatus: "PENDING",
+			kybFields: {},
+			contactEmail: spec.ownerEmail,
+			createdAt: invitedAt,
+			updatedAt: invitedAt,
+		},
+		update: {},
+	});
+	await prisma.tenantPlacement.upsert({ where: { tenantId }, create: { tenantId, kind: "SHARED", regionCode: "default", createdAt: invitedAt }, update: {} });
+	await seedTenantEncryptionKeys([{ tenantId, actorUserId: platformAdminId }]);
+	const eventId = id(`lifecycle:${spec.key}:provisioned`);
+	const correlationId = seedLifecycleCorrelationId(`${spec.key}:provisioned`);
+	await prisma.tenantLifecycleEvent.upsert({
+		where: { id: eventId },
+		create: {
+			id: eventId,
+			tenantId,
+			fromState: null,
+			toState: "PROVISIONING",
+			actorUserId: platformAdminId,
+			reason: "Platform admin invite created",
+			correlationId,
+			createdAt: invitedAt,
+		},
+		update: { correlationId },
+	});
+	await auditRow(`${spec.key}:provisioned`, {
+		tenantId,
+		actorUserId: platformAdminId,
+		action: "tenant.provisioned",
+		resourceType: "Tenant",
+		resourceId: tenantId,
+		createdAt: invitedAt,
+		metadata: { source: "admin_merchant_invite" },
+	});
+	const invitationId = id(`invitation:${spec.key}:onboarding`);
+	const invitation = {
+		tenantId,
+		email: spec.ownerEmail,
+		// The plaintext token is only ever in the invite email; the seed keeps none.
+		tokenHash: sha256Hex(`seed_invite_token_${invitationId}`),
+		kind: "PLATFORM_ONBOARDING",
+		intendedRole: "OWNER",
+		locationScopeType: "ALL_LOCATIONS",
+		status: "PENDING",
+		createdByAdminId: platformAdminId,
+		expiresAt: BigInt(now + PROVISIONING_INVITE_DAYS_LEFT * DAY_MS),
+		createdAt: BigInt(invitedAt),
+		updatedAt: BigInt(invitedAt),
+	} satisfies Omit<Prisma.TenantInvitationUncheckedCreateInput, "id">;
+	await prisma.tenantInvitation.upsert({ where: { id: invitationId }, create: { id: invitationId, ...invitation }, update: invitation });
 }

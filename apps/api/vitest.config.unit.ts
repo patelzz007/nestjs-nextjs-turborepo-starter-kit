@@ -9,11 +9,13 @@ import { defineConfig } from "vitest/config";
 const UNIT_SPECS: readonly string[] = ["src/**/*.spec.ts", "prisma/**/*.spec.ts", "scripts/**/*.spec.ts", "e2e/support/**/*.spec.ts"];
 
 export default defineConfig({
-	esbuild: {
-		tsconfigRaw: {
-			compilerOptions: {
-				experimentalDecorators: true,
-			},
+	// Nest's decorators are TypeScript's legacy ("experimental") ones, and its injector reads the constructor types
+	// they emit (`design:paramtypes`), as tsconfig.build.json compiles them. Vite 8 transforms with oxc (its `esbuild`
+	// option is ignored once `oxc` applies), so the setting lives here.
+	oxc: {
+		decorator: {
+			legacy: true,
+			emitDecoratorMetadata: true,
 		},
 	},
 	test: {

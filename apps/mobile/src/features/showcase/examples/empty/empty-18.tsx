@@ -14,9 +14,19 @@ function CreditCardIllustration(): React.JSX.Element | null {
 	}
 	return (
 		<Svg accessibilityElementsHidden importantForAccessibility="no-hide-descendants" width="200" height="130" viewBox="0 0 200 130" fill="none">
-			<Rect x="48" y="12" width="120" height="78" rx="10" fill={colors.muted} fillOpacity={0.5} transform="rotate(6 108 51)" />
-			<Rect x="36" y="18" width="128" height="82" rx="10" fill={colors.background} stroke={colors.border} strokeWidth="1.5" />
-			<Rect x="52" y="38" width="22" height="16" rx="3" fill={colors.mutedForeground} fillOpacity={0.15} stroke={colors.mutedForeground} strokeOpacity={0.2} strokeWidth="1" />
+			<Rect width="120" height="78" rx="10" fill={colors.muted} fillOpacity={0.5} transform="rotate(6 108 51) translate(48 12)" />
+			<Rect transform="translate(36 18)" width="128" height="82" rx="10" fill={colors.background} stroke={colors.border} strokeWidth="1.5" />
+			<Rect
+				transform="translate(52 38)"
+				width="22"
+				height="16"
+				rx="3"
+				fill={colors.mutedForeground}
+				fillOpacity={0.15}
+				stroke={colors.mutedForeground}
+				strokeOpacity={0.2}
+				strokeWidth="1"
+			/>
 			<Line x1="52" y1="46" x2="74" y2="46" stroke={colors.mutedForeground} strokeOpacity={0.15} strokeWidth="0.8" />
 			<Line x1="63" y1="38" x2="63" y2="54" stroke={colors.mutedForeground} strokeOpacity={0.15} strokeWidth="0.8" />
 			<G stroke={colors.mutedForeground} strokeOpacity={0.2} strokeWidth="1.5" fill="none">
@@ -36,8 +46,8 @@ function CreditCardIllustration(): React.JSX.Element | null {
 				<Circle cx="110" cy="68" r="2" />
 				<Circle cx="118" cy="68" r="2" />
 			</G>
-			<Rect x="52" y="80" width="40" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.12} />
-			<Rect x="120" y="80" width="28" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(52 80)" width="40" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.12} />
+			<Rect transform="translate(120 80)" width="28" height="3" rx="1.5" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="140" cy="88" r="6" fill={colors.mutedForeground} fillOpacity={0.08} />
 			<Circle cx="150" cy="88" r="6" fill={colors.mutedForeground} fillOpacity={0.12} />
 			<Circle cx="26" cy="50" r="3" fill={colors.primary} fillOpacity={0.1} />

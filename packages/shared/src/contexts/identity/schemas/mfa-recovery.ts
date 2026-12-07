@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 
 export const MfaRecoveryRequestStatusSchema = z.enum(["PENDING", "APPROVED", "DENIED", "COMPLETED", "NONE"]);
 

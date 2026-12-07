@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { CatalogIndex } from "../catalog/catalog-index";
 import { EMPTY_FLAG_CATALOG, type FlagCatalog } from "../catalog/flag-catalog";
-import { bucketOf, rolloutSeed } from "../evaluation/bucketing";
+import { bucketOf, rolloutSeed } from "@kit/feature-flag";
 import { NO_FACTS, unitIdOf, type EvaluationSubject } from "../evaluation/evaluation-subject";
 import { evaluateConfig, evaluateFlag, nextChangeAt, requiredAttributes } from "../evaluation/flag-evaluator";
 
@@ -40,6 +40,16 @@ function rule(id: string, conditions: Condition[], percentage: number): FlagRule
 function index(catalog: Partial<FlagCatalog>): CatalogIndex {
 	return new CatalogIndex({ ...EMPTY_FLAG_CATALOG, ...catalog });
 }
+
+describe("CatalogIndex.override", () => {
+	it("answers a subject's override, null for a subject without one, and null without a subject", () => {
+		const catalog = index({ overrides: [{ key: "web-activity", unit: "USER", subjectId: USER, on: false }] });
+
+		expect(catalog.override("web-activity", "USER", USER)).toBe(false);
+		expect(catalog.override("web-activity", "USER", "someone-else")).toBeNull();
+		expect(catalog.override("web-activity", "USER", null)).toBeNull();
+	});
+});
 
 describe("evaluateFlag", () => {
 	it("answers the code default when nothing decides", () => {

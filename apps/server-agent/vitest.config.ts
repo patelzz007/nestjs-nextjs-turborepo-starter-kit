@@ -10,7 +10,8 @@ export default defineConfig({
 			// Every source file counts, loaded by a test or not; test files and their helpers are not source.
 			include: ["src/**/*.ts"],
 			exclude: ["**/__tests__/**"],
-			thresholds: { lines: 99, statements: 99, functions: 98, branches: 96 },
+			// 2026-12-06 (plan C-01): 100% on every metric, and the floor follows. Never lower it.
+			thresholds: { lines: 100, statements: 100, functions: 100, branches: 100 },
 		},
 		environment: "node",
 		// Unit tests only: the machine readings and the API are ports, faked in the tests.

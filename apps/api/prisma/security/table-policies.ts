@@ -1,3 +1,9 @@
+import { featureFlagTablePolicies } from "@kit/feature-flag";
+import { MAGIC_LINK_TOKEN_POLICIES } from "@kit/magic-link";
+import { ACCOUNT_ERASURE_POLICIES } from "@kit/privacy";
+import { SOCIAL_IDENTITY_POLICIES, SOCIAL_SIGN_IN_ATTEMPT_POLICIES } from "@kit/social-sign-in";
+import { RECEIVED_WEBHOOK_POLICIES, WEBHOOK_DELIVERY_POLICIES, WEBHOOK_ENDPOINT_POLICIES, WEBHOOK_EVENT_POLICIES } from "@kit/webhook";
+
 import type { DatabaseRoleName } from "./roles";
 import type { ColumnOf, PermissionAction, PermissionResource, SystemOperationName, TableName } from "./table-types";
 
@@ -240,17 +246,17 @@ function retentionPolicies(prefix: string): RolePolicy[] {
 	];
 }
 
+/** @kit/feature-flag's fragment tables travel with their policies (packages plan R5), bound to this product's roles. */
+const FEATURE_FLAG_POLICIES = featureFlagTablePolicies({ runtime: "app_runtime", analytics: "analytics_consumer" });
+
 /*
  * Tenant data checks a permission, not only membership (ADR 090). Where a route checks a different verb than the
  * catalogue's natural one (for example the terminal routes check `api_key.create`), the table lists both, so the
  * database never refuses what the API allows.
  */
 export const TABLE_POLICIES: TablePolicies = {
-	AccountErasure: [
-		{ name: "account_erasure_system_write", rule: "system" },
-		{ name: "account_erasure_owner_read", rule: "ownerOrSystemRead", column: "userId" },
-		{ name: "account_erasure_erasure_read", rule: "roleRead", to: "app_erasure" },
-	],
+	// @kit/privacy's table travels with its policies (packages plan R5).
+	AccountErasure: ACCOUNT_ERASURE_POLICIES,
 	AnalyticsEvent: [
 		{ name: "analytics_events_bypass", rule: "system", to: "app_runtime" },
 		{ name: "analytics_events_analytics_consumer_insert", rule: "roleInsert", to: "analytics_consumer" },
@@ -322,37 +328,22 @@ export const TABLE_POLICIES: TablePolicies = {
 		{ name: "email_logs_insert", rule: "anyoneInsert" },
 		...erasurePolicies("EmailLog"),
 	],
-	Experiment: [
-		{ name: "experiment_bypass", rule: "system", to: "app_runtime" },
-		{ name: "experiments_analytics_consumer_select", rule: "roleRead", to: "analytics_consumer", where: { column: "isDeleted", equals: false } },
-	],
-	ExperimentMetricEvent: [
-		{ name: "experiment_metric_event_bypass", rule: "system", to: "app_runtime" },
-		{ name: "experiment_metric_events_analytics_consumer", rule: "roleAll", to: "analytics_consumer" },
-	],
-	ExperimentResult: [
-		{ name: "experiment_result_bypass", rule: "system", to: "app_runtime" },
-		{ name: "experiment_results_analytics_consumer", rule: "roleAll", to: "analytics_consumer" },
-	],
-	FeatureFlagCatalogVersion: [{ name: "feature_flag_catalog_version_bypass", rule: "system" }],
-	FeatureFlagExposure: [
-		{ name: "feature_flag_exposure_bypass", rule: "system", to: "app_runtime" },
-		{ name: "feature_flag_exposures_analytics_consumer", rule: "roleAll", to: "analytics_consumer" },
-	],
-	FeatureFlagExposureDaily: [
-		{ name: "feature_flag_exposure_daily_bypass", rule: "system", to: "app_runtime" },
-		{ name: "feature_flag_exposure_dailies_analytics_consumer", rule: "roleAll", to: "analytics_consumer" },
-	],
-	FeatureFlagKillSwitch: [{ name: "feature_flag_kill_switch_bypass", rule: "system" }],
+	Experiment: FEATURE_FLAG_POLICIES.experiment,
+	ExperimentMetricEvent: FEATURE_FLAG_POLICIES.experimentMetricEvent,
+	ExperimentResult: FEATURE_FLAG_POLICIES.experimentResult,
+	FeatureFlagCatalogVersion: FEATURE_FLAG_POLICIES.featureFlagCatalogVersion,
+	FeatureFlagExposure: FEATURE_FLAG_POLICIES.featureFlagExposure,
+	FeatureFlagExposureDaily: FEATURE_FLAG_POLICIES.featureFlagExposureDaily,
+	FeatureFlagKillSwitch: FEATURE_FLAG_POLICIES.featureFlagKillSwitch,
 	FeatureFlagOverride: [{ name: "feature_flag_override_bypass", rule: "system" }],
 	FileVariant: [
 		{ name: "file_variants_reward_image_read", rule: "publicRewardImageVariant" },
 		{ name: "file_variants_read", rule: "fileVariantReadable" },
 		{ name: "file_variants_write", rule: "fileVariantWritable" },
 	],
-	FlagGroup: [{ name: "flag_group_bypass", rule: "system" }],
-	FlagGroupMember: [{ name: "flag_group_member_bypass", rule: "system" }],
-	FlagRevision: [{ name: "flag_revision_bypass", rule: "system" }],
+	FlagGroup: FEATURE_FLAG_POLICIES.flagGroup,
+	FlagGroupMember: FEATURE_FLAG_POLICIES.flagGroupMember,
+	FlagRevision: FEATURE_FLAG_POLICIES.flagRevision,
 	GithubAccountLink: [{ name: "github_account_links_own", rule: "ownerOrSystem", column: "userId" }],
 	GithubWebhookDelivery: [{ name: "github_webhook_deliveries_bypass", rule: "system" }],
 	GithubWebhookSubscription: [{ name: "github_webhook_subscriptions_bypass", rule: "system" }],
@@ -369,7 +360,7 @@ export const TABLE_POLICIES: TablePolicies = {
 	],
 	InboxProcessedEvent: [
 		{ name: "inbox_processed_events_bypass", rule: "system", to: "app_runtime" },
-		// The analytics consumer's inbox id (ANALYTICS_CONSUMER_ID in packages/messaging/src/inbox/message-handler.ts).
+		// The analytics consumer's inbox id (ANALYTICS_CONSUMER_ID in packages/analytics-inbox/src/message-handler.ts).
 		{ name: "inbox_processed_events_analytics_consumer", rule: "roleAll", to: "analytics_consumer", where: { column: "consumer", equals: "analytics-warehouse" } },
 	],
 	KanbanChecklistItem: [
@@ -496,6 +487,9 @@ export const TABLE_POLICIES: TablePolicies = {
 	],
 	PasswordHistory: [{ name: "password_history_own", rule: "ownerOrSystem", column: "userId" }],
 	PasswordResetToken: [{ name: "password_reset_tokens_own", rule: "ownerOrSystem", column: "userId" }],
+	MagicLinkToken: MAGIC_LINK_TOKEN_POLICIES,
+	SocialIdentity: SOCIAL_IDENTITY_POLICIES,
+	SocialSignInAttempt: SOCIAL_SIGN_IN_ATTEMPT_POLICIES,
 	// A payment's history is read and written only by the `payments.*` system operations.
 	PaymentEvent: [{ name: "payment_events_system_write", rule: "system" }],
 	// payment.read reads them; asking for and refunding a payment run as `payments.*` system operations.
@@ -517,7 +511,7 @@ export const TABLE_POLICIES: TablePolicies = {
 	],
 	ProductImage: [{ name: "product_images_catalog", rule: "system" }],
 	PushDevice: [{ name: "push_device_own", rule: "ownerOrSystem", column: "userId" }],
-	ReceivedWebhook: [{ name: "received_webhook_bypass", rule: "system" }],
+	ReceivedWebhook: RECEIVED_WEBHOOK_POLICIES,
 	DocsSyncRun: [{ name: "docs_sync_run_bypass", rule: "system" }],
 	RefreshToken: [{ name: "refresh_tokens_own", rule: "ownerOrSystem", column: "userId" }],
 	Region: [
@@ -809,32 +803,23 @@ export const TABLE_POLICIES: TablePolicies = {
 	TwoFactorPendingSetup: [{ name: "two_factor_pending_setups_own", rule: "ownerOrSystem", column: "userId" }],
 	User: [{ name: "users_own", rule: "systemOrOwner", column: "id" }],
 	UserAvatar: [{ name: "user_avatars_owner", rule: "ownerOrSystem", column: "userId" }],
-	UserPermission: [{ name: "user_permissions_own", rule: "ownerOrSystem", column: "userId" }],
+	// A person reads their own grants; only a system operation writes one (every grant and revoke runs as one).
+	// An owner write path would let a person grant themselves a permission in any tenant (tenant isolation part E).
+	UserPermission: [
+		{ name: "user_permissions_own", rule: "ownerOrSystemRead", column: "userId" },
+		{ name: "user_permissions_system", rule: "system" },
+	],
 	UserPreference: [{ name: "user_preferences_owner", rule: "ownerOrSystem", column: "userId" }],
-	UserRole: [{ name: "user_roles_own", rule: "ownerOrSystem", column: "userId" }],
+	UserRole: [
+		{ name: "user_roles_own", rule: "ownerOrSystemRead", column: "userId" },
+		{ name: "user_roles_system", rule: "system" },
+	],
 	WebAuthnChallenge: [{ name: "web_authn_challenges_own", rule: "ownerOrSystem", column: "userId" }],
 	WebAuthnCredential: [{ name: "web_authn_credentials_own", rule: "ownerOrSystem", column: "userId" }],
 	// Outgoing webhooks (ADR 082): webhook.read reads them; webhook.update tests, redelivers and changes an endpoint
 	// (writing deliveries); webhook.create adds one and webhook.delete removes one. Each writer reads back its rows.
-	WebhookDelivery: [
-		{ name: "webhook_delivery_system", rule: "system" },
-		{ name: "webhook_delivery_read", rule: "permissionRead", resource: "WEBHOOK", action: "READ", column: "tenantId" },
-		{ name: "webhook_delivery_manage_read", rule: "permissionRead", resource: "WEBHOOK", action: "UPDATE", column: "tenantId" },
-		{ name: "webhook_delivery_insert", rule: "permissionInsert", resource: "WEBHOOK", action: "UPDATE", column: "tenantId" },
-		{ name: "webhook_delivery_update", rule: "permissionUpdate", resource: "WEBHOOK", action: "UPDATE", column: "tenantId" },
-	],
-	WebhookEndpoint: [
-		{ name: "webhook_endpoint_system", rule: "system" },
-		{ name: "webhook_endpoint_read", rule: "permissionRead", resource: "WEBHOOK", action: "READ", column: "tenantId" },
-		{ name: "webhook_endpoint_manage_read", rule: "permissionRead", resource: "WEBHOOK", action: "UPDATE", column: "tenantId" },
-		{ name: "webhook_endpoint_creator_read", rule: "permissionRead", resource: "WEBHOOK", action: "CREATE", column: "tenantId" },
-		{ name: "webhook_endpoint_remover_read", rule: "permissionRead", resource: "WEBHOOK", action: "DELETE", column: "tenantId" },
-		{ name: "webhook_endpoint_insert", rule: "permissionInsert", resource: "WEBHOOK", action: "CREATE", column: "tenantId" },
-		{ name: "webhook_endpoint_update", rule: "permissionUpdate", resource: "WEBHOOK", action: "UPDATE", column: "tenantId" },
-		{ name: "webhook_endpoint_remove", rule: "permissionUpdate", resource: "WEBHOOK", action: "DELETE", column: "tenantId" },
-	],
-	WebhookEvent: [
-		{ name: "webhook_event_bypass", rule: "system" },
-		{ name: "webhook_event_append", rule: "webhookEventAppend" },
-	],
+	// @kit/webhook's tables travel with their policies (packages plan R5).
+	WebhookDelivery: WEBHOOK_DELIVERY_POLICIES,
+	WebhookEndpoint: WEBHOOK_ENDPOINT_POLICIES,
+	WebhookEvent: WEBHOOK_EVENT_POLICIES,
 };

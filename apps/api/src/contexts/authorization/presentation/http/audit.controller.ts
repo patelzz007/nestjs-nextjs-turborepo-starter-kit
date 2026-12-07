@@ -7,8 +7,7 @@ import type { ActorContext } from "../../../../platform/application/actor-contex
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
-import { ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodPaginatedResponse } from "@kit/http";
 import { PermissionAuditLogApplicationService } from "../../application/services/permission-audit-log.application-service";
 import { AUDIT_LOG_READ_OPERATION } from "../../application/ports/authorization.tokens";
 

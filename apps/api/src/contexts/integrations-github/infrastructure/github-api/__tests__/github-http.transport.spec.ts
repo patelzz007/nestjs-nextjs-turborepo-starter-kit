@@ -1,9 +1,9 @@
 import { Logger } from "@nestjs/common";
+import { GITHUB_REST_API_VERSION, GraphqlErrorsWireSchema } from "@kit/github";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import { GITHUB_REST_API_VERSION } from "../github.constants";
 import {
 	contentTarget,
 	GITHUB_ACCOUNT_TARGET,
@@ -20,7 +20,6 @@ import {
 	type GithubReadTarget,
 } from "../../../application/errors/github.errors";
 import { GithubHttpTransport, GLOBAL_GITHUB_FETCH, type GithubCredential, type GithubFetch } from "../github-http.transport";
-import { GraphqlErrorsWireSchema } from "../github.wire-schemas";
 
 const URL = "https://api.github.com/repos/octo-org/hello-world/pulls/42";
 const PULL_REQUEST = { owner: "octo-org", repository: "hello-world", number: 42 };

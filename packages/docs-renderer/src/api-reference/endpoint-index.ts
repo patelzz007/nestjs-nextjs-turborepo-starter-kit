@@ -39,6 +39,14 @@ export const EndpointIndexSchema = z.array(EndpointRowSchema);
 
 const REFERENCE_ROUTE = "/docs/technical/api-reference";
 
+/**
+ * How an endpoint is authenticated, in one word: `apiKey`, `refreshToken`, `public`, `session`, or `unknown` (no
+ * access record).
+ *
+ * **How to use:** `endpointAuth(access.get(operationId))`.
+ * **Where to use:** the endpoint index; the reference pages' badges.
+ * **Design:** a pure classifier with a fixed precedence (machine keys before public before session).
+ */
 export function endpointAuth(access: EndpointAccess | undefined): EndpointAuth {
 	if (access === undefined) return "unknown";
 	if (access.merchantApiKey) return "apiKey";
@@ -47,6 +55,11 @@ export function endpointAuth(access: EndpointAccess | undefined): EndpointAuth {
 	return "session";
 }
 
+/**
+ * One endpoint as an index row, linking to its heading on its reference page; throws when no page takes its tag.
+ *
+ * **Design:** mapper; an untagged operation fails generation instead of vanishing from the index.
+ */
 function endpointRow(endpoint: Endpoint, access: EndpointAccess | undefined): EndpointRow {
 	const page = pageForTags(endpoint.operation.tags);
 	if (page === undefined) {
@@ -67,7 +80,13 @@ function endpointRow(endpoint: Endpoint, access: EndpointAccess | undefined): En
 	};
 }
 
-/** Every operation in the OpenAPI document, in its path order, with its access rules. */
+/**
+ * Every operation in the OpenAPI document, in its path order, with its access rules.
+ *
+ * **How to use:** `buildEndpointIndex(openApiDocument, extractEndpointAccess(files, policySource))`.
+ * **Where to use:** the API reference generator (the docs site's searchable endpoint table).
+ * **Design:** pure composition of the listing and the row mapper.
+ */
 export function buildEndpointIndex(document: OpenApiDocument, access: ReadonlyMap<string, EndpointAccess>): readonly EndpointRow[] {
 	return listEndpoints(document).map((endpoint) => endpointRow(endpoint, access.get(endpoint.operation.operationId)));
 }

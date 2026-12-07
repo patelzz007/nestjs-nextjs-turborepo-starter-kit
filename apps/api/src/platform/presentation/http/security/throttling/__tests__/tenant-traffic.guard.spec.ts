@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createHttpContext, testRequest } from "../../../../../../../e2e/support/http-execution-context";
 import { RecordingRateLimiter } from "../../../../../../../e2e/support/recording-rate-limiter";
 import { createTestTypedConfig } from "../../../../../../../e2e/support/test-api-env";
-import { RateLimitError } from "../../../../../application/errors/app-error";
+import { RateLimitError } from "@kit/core";
 import type { TenantRateLimitOverridesPort } from "../../../../../application/ports/tenant-rate-limit-overrides.port";
 import { RequestContextService } from "../../../../../infrastructure/context/request-context";
 import { RateLimitExemptions } from "../../../../../infrastructure/rate-limiting/rate-limit-exemptions";

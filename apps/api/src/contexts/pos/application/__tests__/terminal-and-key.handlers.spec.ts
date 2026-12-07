@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
 import {
 	ApiKeyLocationRequiredError,

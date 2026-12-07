@@ -8,33 +8,19 @@
 // now answered without being applied again. `applyCallback` still reads the callback through the
 // gateway's adapter, which checks the signature once more before trusting a field (defence in depth).
 
+import type { GatewayCallback } from "@kit/payment-gateway";
 import { HttpStatus, Inject, Injectable, UnauthorizedException } from "@nestjs/common";
 import type { PaymentProviderName } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import {
-	BILLPLZ_CALLBACK_PROFILE,
-	CHIP_CALLBACK_PROFILE,
-	FAKE_PAYMENT_CALLBACK_PROFILE,
-	INBOUND_WEBHOOK_RECEIVER,
-	type InboundWebhookHandling,
-	type InboundWebhookProfile,
-	type InboundWebhookReceiverPort,
-} from "../../../webhooks/inbound/public-api";
+import { INBOUND_WEBHOOK_RECEIVER, type InboundWebhookHandling, type InboundWebhookReceiverPort } from "../../../webhooks/inbound/public-api";
 import { PAYMENT_CALLBACK_VERIFIERS, PAYMENTS_SERVICE } from "../payments.tokens";
 import type { PaymentCallbackVerifiersPort } from "../ports/payment-callback-verifiers.port";
-import type { ProviderCallback } from "../ports/payment-provider.port";
+import { PAYMENT_CALLBACK_PROFILES } from "./payment-callback-profiles";
 import type { PaymentsService } from "./payments.service";
 
-/** How each gateway's callbacks are told apart (ADR 081 §Delivery ids). */
-const CALLBACK_PROFILES: Readonly<Record<PaymentProviderName, InboundWebhookProfile>> = {
-	BILLPLZ: BILLPLZ_CALLBACK_PROFILE,
-	CHIP: CHIP_CALLBACK_PROFILE,
-	FAKE: FAKE_PAYMENT_CALLBACK_PROFILE,
-};
-
-/** What `PaymentsService.applyCallback` answers a callback it applied with. */
-type PaymentCallbackApplied = "applied";
+/** What `PaymentsService.applyCallback` answers a verified callback with: applied, or not about a payment. */
+type PaymentCallbackApplied = "applied" | "ignored";
 
 /** What the callback routes have always answered an unverifiable callback with. */
 export function callbackSignatureRejected(): UnauthorizedException {
@@ -49,10 +35,10 @@ export class PaymentCallbackReception {
 		@Inject(INBOUND_WEBHOOK_RECEIVER) private readonly receiver: InboundWebhookReceiverPort,
 	) {}
 
-	public async receive(actor: ActorContext, provider: PaymentProviderName, callback: ProviderCallback): Promise<void> {
+	public async receive(actor: ActorContext, provider: PaymentProviderName, callback: GatewayCallback): Promise<void> {
 		await this.receiver.receive<PaymentCallbackApplied>({
 			actor,
-			profile: CALLBACK_PROFILES[provider],
+			profile: PAYMENT_CALLBACK_PROFILES[provider],
 			request: callback,
 			verifier: this.verifiers.callbackVerifier(provider),
 			successStatus: HttpStatus.OK,
@@ -60,10 +46,12 @@ export class PaymentCallbackReception {
 			rejected: callbackSignatureRejected,
 			handle: async (): Promise<InboundWebhookHandling<PaymentCallbackApplied>> => {
 				// "rejected" here: signed, but not a callback body the adapter can read — refused as before.
-				if ((await this.payments.applyCallback(actor, provider, callback)) === "rejected") {
+				const applied = await this.payments.applyCallback(actor, provider, callback);
+				if (applied === "rejected") {
 					throw callbackSignatureRejected();
 				}
-				return { outcome: "RECORDED", result: "applied" };
+				// "ignored": genuine, but news about something other than a payment; recorded and answered 200.
+				return applied === "ignored" ? { outcome: "IGNORED", result: "ignored" } : { outcome: "RECORDED", result: "applied" };
 			},
 		});
 	}

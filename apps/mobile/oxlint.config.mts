@@ -1,4 +1,4 @@
-import { composeConfigs } from "@workspace/oxlint-config/compose";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 import { config } from "@workspace/oxlint-config/react-native";
 
 /**

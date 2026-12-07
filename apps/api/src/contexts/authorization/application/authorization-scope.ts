@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { IdentitySessionsPort } from "../../../platform/application/ports/identity-sessions.port";
 
 import type { PermissionRepository } from "../domain/repositories/permission.repository";

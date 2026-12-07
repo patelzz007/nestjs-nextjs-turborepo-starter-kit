@@ -3,9 +3,8 @@ import { hkdfSync } from "node:crypto";
 import { DocsWebhookHandshakeSchema, epochMs, JsonValueSchema, type DocsSourceKind, type DocsWebhookHandshake } from "@workspace/shared";
 import { z } from "zod";
 
-import type { Clock } from "../../../platform/application/clock.port";
-import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, GcmEnvelopeError, parseGcmEnvelope } from "../../../platform/infrastructure/encryption/aes-256-gcm";
-import type { RedisNamespace } from "../../../platform/infrastructure/redis/redis-namespace";
+import type { Clock, RedisNamespace } from "@kit/core";
+import { AES_256_KEY_BYTES, formatGcmEnvelope, gcmDecrypt, gcmEncrypt, GcmEnvelopeError, parseGcmEnvelope } from "@kit/encryption";
 import type { DocsWebhookHandshakeStorePort } from "../application/ports/docs-publishing.ports";
 
 /**

@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { epochMs, type EpochMs } from "@workspace/shared";
 import { z } from "zod";
 
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { TwoFactorEnrollment, type EncryptedTotpSecret, type TwoFactorChange } from "../../domain/aggregates/two-factor-enrollment.aggregate";
 import { TwoFactorLoginChallenge, type MfaChallengePurpose } from "../../domain/aggregates/two-factor-login-challenge.aggregate";
 import { BackupCodeRejectedError, InvalidTwoFactorCodeError, MfaChallengeAlreadyUsedError } from "../../domain/errors/identity.errors";

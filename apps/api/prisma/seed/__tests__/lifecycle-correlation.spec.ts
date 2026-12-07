@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CorrelationIdSchema } from "../../../src/platform/infrastructure/context/correlation-id";
+import { CorrelationIdSchema } from "@kit/core/node";
 import { seedLifecycleCorrelationId } from "../lifecycle-correlation";
 
 describe("seedLifecycleCorrelationId", () => {

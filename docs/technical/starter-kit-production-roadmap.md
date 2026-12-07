@@ -611,7 +611,7 @@ Parse **once per boundary** (HTTP handler, queue consumer, storage read), then p
 
 ### Lint enforcement
 
-`packages/oxlint-config/restricted-syntax-rules.js` — `RUNTIME_VALIDATION_SELECTORS`, part of the exported `restrictedSyntaxRules`.
+`packages/config/oxlint/restricted-syntax-rules.js` — `RUNTIME_VALIDATION_SELECTORS`, part of the exported `restrictedSyntaxRules`.
 
 Schema authoring paths exempt for `z.custom` predicates.
 

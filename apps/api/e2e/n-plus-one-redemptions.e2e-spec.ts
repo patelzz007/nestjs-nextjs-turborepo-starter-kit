@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -100,7 +101,7 @@ describe("merchant redemption history has no N+1 (e2e)", () => {
 		);
 		await query(INSERT_REWARD_COVER_SQL, [...rewardCoverParams(rewardId, TENANT_SEED_IDS.klTenant, "free-coffee")]);
 		app = await createE2eApp();
-		owner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async (): Promise<void> => {

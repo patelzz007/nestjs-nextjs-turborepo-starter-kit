@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { getApiConfig } from "../src/config/api-config";
-import { pgEnvironment } from "../src/contexts/operations/infrastructure/backup/pg-dump.adapter";
+import { pgEnvironment } from "@kit/pg-backup";
 import { PgRestoreDrillAdapter } from "../src/contexts/operations/infrastructure/backup/pg-restore-drill.adapter";
 
 const DRILL_TIMEOUT_MS = 300_000;

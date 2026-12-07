@@ -1,9 +1,10 @@
+import { rowsToJson, type PersonalDataSectionContent } from "@kit/personal-data";
 import type { Prisma } from "@prisma/client";
 
 import type { PersonalDataEraser } from "../../../../platform/application/personal-data/personal-data-erasure.registry";
-import type { PersonalDataExporter, PersonalDataSectionContent, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
+import type { PersonalDataExporter, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
 import { systemOperationEraser, type ErasureSystemTransactions } from "../../../../platform/infrastructure/personal-data/erasure-helpers";
-import { readAsPerson, rowsToJson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
+import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
 
 /**
  * The tiers section of "Download my data" (ADR 077, ADR 085): the person's tier standing and their tier history, read

@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { DocsWebhookHandshake } from "@workspace/shared";
 
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { DOCS_WEBHOOK_HANDSHAKE_STORE, type DocsWebhookHandshakeStorePort } from "../../ports/docs-publishing.ports";
 import { RevealDocsWebhookHandshakeCommand } from "./reveal-docs-webhook-handshake.command";
 

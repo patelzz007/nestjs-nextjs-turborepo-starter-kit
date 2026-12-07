@@ -2,7 +2,7 @@ import type { ApiResponseMeta, Envelope, UserResponse } from "@workspace/shared"
 import { describe, expect, it, vi } from "vitest";
 
 import { envelopeFixture, userFixture } from "../../../../../testing/auth-fixtures";
-import type { RefreshResult } from "../../../../api/api-request";
+import type { RefreshResult } from "@kit/api-client";
 import { syncSessionAfterEmailVerification, type EmailVerificationSessionApi, type EmailVerificationSessionCommands } from "../sync-after-verification";
 
 interface SessionCommandsFake extends EmailVerificationSessionCommands {

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
+import { DecisionStepKindSchema } from "@kit/feature-flag/contracts";
 import { AppLanguageSchema } from "../../identity/schemas/profile";
 import { AppVersionSchema } from "../../../schemas/api/app-version";
 import { ClientPlatformSchema, ConditionAttributeSchema } from "./conditions";
@@ -42,7 +43,7 @@ export const FeatureFlagBundleQuerySchema = z
 		locale: AppLanguageSchema.optional(),
 	})
 	.strict()
-	.refine((query) => query.locationId === undefined || query.tenantId !== undefined, { message: "A location needs its tenant", path: ["locationId"] });
+	.refine((query) => query.locationId === undefined || query.tenantId !== undefined, { error: "A location needs its tenant", path: ["locationId"] });
 export type FeatureFlagBundleQuery = z.output<typeof FeatureFlagBundleQuerySchema>;
 
 export const FlagResultSchema = z.object({
@@ -175,7 +176,7 @@ export type SubjectContext = z.output<typeof SubjectContextSchema>;
 
 /** One step of an explained decision, for "Check a subject". */
 export const DecisionTraceStepSchema = z.object({
-	step: z.enum(["KILL_SWITCH", "OVERRIDE", "RULE", "EXPERIMENT", "DEFAULT"]),
+	step: DecisionStepKindSchema,
 	label: z.string(),
 	matched: z.boolean(),
 	/** Why a rule didn't match: its first condition that failed, or its share. */

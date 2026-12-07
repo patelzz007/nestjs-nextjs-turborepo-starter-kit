@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { readFileSync } from "node:fs";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -12,10 +13,10 @@ import { LIST_SLOT_INDEX, ANALYTICS_EXPORT_CONTENT_TYPES, ANALYTICS_EXPORT_RATE_
 import { TENANT_SEED_IDS, TENANT_SEED_SLUGS } from "../prisma/seed/tenants";
 import { getApiConfig } from "../src/config/api-config";
 import { sha256Hex } from "../src/platform/infrastructure/crypto/sha256";
-import { REPORT_FONT_FAMILIES } from "../src/contexts/reporting/infrastructure/report/fonts/report-fonts";
+import { REPORT_FONT_FAMILIES } from "../src/contexts/reporting/infrastructure/report/fonts/noto-report-fonts";
 import { INSERT_REWARD_COVER_SQL, rewardCoverParams } from "./support/reward-image-fixture";
 import { createE2eApp, grantSeedUsersFullSession, grantTenantPermission, login, revokeTenantGrant, type InjectResponse, type LoginResult } from "./e2e-helpers";
-import { pdfTextRuns } from "./support/report-files";
+import { pdfTextRuns } from "@kit/reports/testing";
 import { renewSeededTemporaryAccess } from "./support/seeded-temporary-access";
 
 const DATABASE_URL: string = getApiConfig().database.url;
@@ -127,18 +128,18 @@ describe("Analytics exports (e2e)", () => {
 		await renewSeededTemporaryAccess(pool, Date.now());
 		// Full sessions for everyone the spec signs in as (a verified email, an MFA enrollment not yet due).
 		await grantSeedUsersFullSession(pool, [
-			"alice.johnson@example.com",
-			"superadmin@example.com",
-			"jonker.owner@melaka-rewards.demo",
-			"jonker.cashier@melaka-rewards.demo",
-			"brew.cashier@kl-rewards.demo",
-			"brew.owner@kl-rewards.demo",
+			DEMO_CUSTOMERS.alice.email,
+			PLATFORM_ACCOUNTS.superAdmin.email,
+			MERCHANT_ACCOUNTS.mlkOwner.email,
+			MERCHANT_ACCOUNTS.mlkCashier.email,
+			MERCHANT_ACCOUNTS.klCashier.email,
+			MERCHANT_ACCOUNTS.klOwner.email,
 		]);
 		const users = await pool.query<{ id: string; email: string }>('SELECT id, email FROM public."User" WHERE email = ANY($1::text[])', [
-			["alice.johnson@example.com", "jonker.owner@melaka-rewards.demo"],
+			[DEMO_CUSTOMERS.alice.email, MERCHANT_ACCOUNTS.mlkOwner.email],
 		]);
-		const aliceId = z.string().parse(users.rows.find((row) => row.email === "alice.johnson@example.com")?.id);
-		ownerId = z.string().parse(users.rows.find((row) => row.email === "jonker.owner@melaka-rewards.demo")?.id);
+		const aliceId = z.string().parse(users.rows.find((row) => row.email === DEMO_CUSTOMERS.alice.email)?.id);
+		ownerId = z.string().parse(users.rows.find((row) => row.email === MERCHANT_ACCOUNTS.mlkOwner.email)?.id);
 
 		await pool.query(
 			`INSERT INTO public."Reward" (id, "tenantId", title, description, "rewardType", "rewardValue", category, "quantityTotal", "quantityRemaining", "expiryDate", status, "referralsEnabled", "startDate")
@@ -164,8 +165,8 @@ describe("Analytics exports (e2e)", () => {
 			);
 		}
 
-		owner = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123", "merchant");
-		cashier = await login(app, "jonker.cashier@melaka-rewards.demo", "JonkerCashier@123", "merchant");
+		owner = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password, "merchant");
+		cashier = await login(app, MERCHANT_ACCOUNTS.mlkCashier.email, MERCHANT_ACCOUNTS.mlkCashier.password, "merchant");
 		// A Cashier reads analytics only through a grant (ADR 067, edge cases 4–5): the owner gives this
 		// store-limited cashier `analytics.read`, so what follows is the store scoping of analytics itself.
 		analyticsGrantId = await grantTenantPermission(app, owner, {
@@ -173,8 +174,8 @@ describe("Analytics exports (e2e)", () => {
 			membershipId: TENANT_SEED_IDS.mlkCashierMembership,
 			permission: { action: "READ", resource: "ANALYTICS" },
 		});
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
-		alice = await login(app, "alice.johnson@example.com", "Alice@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
+		alice = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {
@@ -304,7 +305,7 @@ describe("Analytics exports (e2e)", () => {
 		it("keeps the Chinese reward title intact in the CSV and the XLSX", async () => {
 			const to = Date.now();
 			const range = `from=${String(to - 365 * DAY_MS)}&to=${String(to)}`;
-			const klCashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123", "merchant");
+			const klCashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password, "merchant");
 			const csv = await merchantExport(klCashier, `${range}&format=csv`, TENANT_SEED_SLUGS.kl);
 			expect(csv.statusCode, csv.body).toBe(200);
 			expect(csv.rawPayload.toString("utf8")).toContain("糕点配咖啡 — 八折优惠");
@@ -345,7 +346,7 @@ describe("Analytics exports (e2e)", () => {
 
 	describe("rate limit", () => {
 		it(`lets one user start ${String(ANALYTICS_EXPORT_RATE_LIMIT)} exports per window, then answers 429 with Retry-After (nothing exported; the refusal itself is audited)`, async () => {
-			const klOwner = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+			const klOwner = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 			const range = `from=${String(FROM)}&to=${String(FROM + DAY_MS)}&format=csv`;
 			for (let attempt = 0; attempt < ANALYTICS_EXPORT_RATE_LIMIT; attempt += 1) {
 				expect((await merchantExport(klOwner, range, TENANT_SEED_SLUGS.kl)).statusCode).toBe(200);

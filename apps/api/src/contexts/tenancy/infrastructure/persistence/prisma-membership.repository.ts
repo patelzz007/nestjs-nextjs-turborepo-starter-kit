@@ -2,7 +2,7 @@ import type { Membership as MembershipRecord, MembershipLocationScope, Prisma } 
 import { epochMs, newRowId } from "@workspace/shared";
 
 import { Membership } from "../../domain/aggregates/membership.aggregate";
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { AlreadyMemberError } from "../../domain/errors/tenants.errors";
 import type { MembershipRepository, PersistedMembership } from "../../domain/repositories/membership.repository";
 import type { TenantsDb } from "./tenant-db";

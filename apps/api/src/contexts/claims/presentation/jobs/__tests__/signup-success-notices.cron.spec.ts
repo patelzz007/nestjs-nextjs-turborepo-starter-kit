@@ -3,7 +3,7 @@ import { Test } from "@nestjs/testing";
 import { describe, expect, it } from "vitest";
 
 import { RECORDING_COMMAND_DISPATCHER, RecordingCommandDispatcher } from "../../../../../../e2e/support/recording-command-dispatcher";
-import { CLOCK } from "../../../../../platform/application/clock.port";
+import { CLOCK } from "@kit/core";
 import { InMemoryClaimsStore } from "../../../application/__tests__/fakes/claims.fakes";
 import { SweepSignupSuccessNoticesCommand } from "../../../application/commands/sweep-signup-success-notices/sweep-signup-success-notices.command";
 import { SweepSignupSuccessNoticesHandler } from "../../../application/commands/sweep-signup-success-notices/sweep-signup-success-notices.handler";

@@ -3,7 +3,7 @@
 
 import type { MembershipRole, Prisma } from "@prisma/client";
 
-import { TenantRoleCopies, type TenantRoleCopiesDb } from "../../src/contexts/authorization/public-api";
+import { TenantRoleCopies, type TenantRoleCopiesDb } from "../../src/contexts/authorization/infrastructure/access/tenant-role-copies";
 
 /**
  * The tenant's live copy of `role`, copying the templates first if the tenant has none yet

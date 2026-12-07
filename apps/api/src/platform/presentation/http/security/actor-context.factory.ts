@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { FastifyRequest } from "fastify";
 
-import { AuthenticationError } from "../../../application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import type { ActorContext } from "../../../application/actor-context";
 import { RequestContextService, type RequestActorResolution, type RequestContext } from "../../../infrastructure/context/request-context";
 import { actorForPrincipal, buildRequestMetadata, resolveRequestPrincipal, type RequestPrincipalDecision } from "./request-principal";

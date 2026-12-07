@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { EmailLogRepository } from "../domain/repositories/email-log.repository";
 import type { EmailRequestTransactionalPort } from "./ports/email-request.port";
 import type { NotificationAccountStore } from "./ports/notification-account-store.port";

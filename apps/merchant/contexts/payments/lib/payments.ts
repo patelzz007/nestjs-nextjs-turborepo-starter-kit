@@ -29,6 +29,7 @@ export const PAYMENT_STATUS_LABELS: Readonly<Record<PaymentStatus, string>> = {
 export const PAYMENT_PROVIDER_LABELS: Readonly<Record<PaymentProviderName, string>> = {
 	BILLPLZ: "Billplz",
 	CHIP: "CHIP",
+	HITPAY: "HitPay",
 	FAKE: "Test gateway",
 };
 
@@ -36,6 +37,7 @@ export const PAYMENT_PROVIDER_LABELS: Readonly<Record<PaymentProviderName, strin
 export const PAYMENT_PROVIDER_DESCRIPTIONS: Readonly<Record<PaymentProviderName, string>> = {
 	BILLPLZ: "FPX online banking and cards. Refunds are made in your Billplz dashboard.",
 	CHIP: "FPX, cards and e-wallets. Refunds can be made here.",
+	HITPAY: "FPX, cards, DuitNow QR and e-wallets. Refunds can be made here.",
 	FAKE: "For development: no money moves.",
 };
 

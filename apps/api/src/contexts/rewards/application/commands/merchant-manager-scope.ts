@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import type { MerchantAccessGrant } from "../../../../platform/application/ports/authorization.port";
 import type { RewardManager } from "../../domain/aggregates/reward.aggregate";
 

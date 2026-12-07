@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { Pool } from "pg";
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
@@ -51,8 +52,8 @@ describe("Authorization hardening (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		userId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "user@example.com");
-		managerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "manager@example.com");
+		userId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.customer.email);
+		managerId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.manager.email);
 		targetUserId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "user-01@example.com");
 		superAdminRoleId = await idFor(pool, `SELECT id FROM public."Role" WHERE name = $1 AND "tenantId" IS NULL`, "SuperAdmin");
 		// The platform Admin role (tenants' roles share template names, so only tenantless rows).
@@ -63,7 +64,7 @@ describe("Authorization hardening (e2e)", () => {
 		await pool.query(`UPDATE public."User" SET "emailVerifiedAt" = $1, "mfaEnrollmentDeadline" = $2 WHERE email = ANY($3)`, [
 			Date.now(),
 			Date.now() + 86_400_000,
-			["user@example.com", "manager@example.com", "bob.smith@example.com", "admin@example.com"],
+			[PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.manager.email, DEMO_CUSTOMERS.bob.email, PLATFORM_ACCOUNTS.admin.email],
 		]);
 
 		await createTestPlatformRole(pool, { id: readerRoleId, label: "dashboard reader", permissions: [["READ", "ADMIN_DASHBOARD"]] });
@@ -85,7 +86,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("tenant context", () => {
 		it("ignores a forged x-tenant-id: a header never selects a tenant (D6), so the response is unchanged", async () => {
-			const session = await login(app, "user@example.com", "User@123");
+			const session = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 			const me = (headers: Readonly<Record<string, string>>): ReturnType<NestFastifyApplication["inject"]> =>
 				app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/auth/me`, headers: { cookie: cookieHeader(session), ...headers } });
 
@@ -97,7 +98,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("accepts the header for an active member", async () => {
-			const session = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123");
+			const session = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password);
 
 			const response = await app.inject({
 				method: "GET",
@@ -111,7 +112,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("informational headers", () => {
 		it("x-location-id narrows nothing: the owner's tenant context lists every store, header or not", async () => {
-			const session = await login(app, "jonker.owner@melaka-rewards.demo", "JonkerOwner@123");
+			const session = await login(app, MERCHANT_ACCOUNTS.mlkOwner.email, MERCHANT_ACCOUNTS.mlkOwner.password);
 			const context = (headers: Readonly<Record<string, string>>): ReturnType<NestFastifyApplication["inject"]> =>
 				app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/tenants/${TENANT_SEED_SLUGS.mlk}/context`, headers: { cookie: cookieHeader(session), ...headers } });
 
@@ -155,26 +156,26 @@ describe("Authorization hardening (e2e)", () => {
 		}
 
 		it("allows what the cashier's role gives at the cashier's own store, and nothing it does not give", async () => {
-			const klLocationId = await ownStoreOf("brew.cashier@kl-rewards.demo");
+			const klLocationId = await ownStoreOf(MERCHANT_ACCOUNTS.klCashier.email);
 			await pool.query(`UPDATE public."User" SET "emailVerifiedAt" = $1, "mfaEnrollmentDeadline" = $2 WHERE email = $3`, [
 				Date.now(),
 				Date.now() + 86_400_000,
-				"brew.cashier@kl-rewards.demo",
+				MERCHANT_ACCOUNTS.klCashier.email,
 			]);
-			const cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123");
+			const cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password);
 
 			expect(await decide(cashier, klLocationId)).toEqual([true, false]);
 		});
 
 		it("grants nothing at another tenant's store", async () => {
-			const mlkLocationId = await ownStoreOf("jonker.cashier@melaka-rewards.demo");
-			const cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123");
+			const mlkLocationId = await ownStoreOf(MERCHANT_ACCOUNTS.mlkCashier.email);
+			const cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password);
 
 			expect(await decide(cashier, mlkLocationId)).toEqual([false, false]);
 		});
 
 		it("reads nothing from the retired x-store-id header", async () => {
-			const cashier = await login(app, "brew.cashier@kl-rewards.demo", "BrewCashier@123");
+			const cashier = await login(app, MERCHANT_ACCOUNTS.klCashier.email, MERCHANT_ACCOUNTS.klCashier.password);
 
 			const response = await app.inject({ method: "GET", url: `${API_VERSION_PREFIX}/auth/me`, headers: { cookie: cookieHeader(cashier), "x-store-id": "not-a-store" } });
 
@@ -184,7 +185,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("capability decisions", () => {
 		it("evaluates implicit self grants and denies acting on others", async () => {
-			const session = await login(app, "user@example.com", "User@123");
+			const session = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -206,7 +207,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("restricts explain() to permission administrators", async () => {
-			const user = await login(app, "user@example.com", "User@123");
+			const user = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 			const denied = await app.inject({
 				method: "GET",
 				url: `${API_VERSION_PREFIX}/authorization/decisions/explain?action=READ&resource=USER`,
@@ -214,7 +215,7 @@ describe("Authorization hardening (e2e)", () => {
 			});
 			expect(denied.statusCode).toBe(403);
 
-			const admin = await login(app, "admin@example.com", "Admin@123");
+			const admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password);
 			const explained = await app.inject({
 				method: "GET",
 				url: `${API_VERSION_PREFIX}/authorization/decisions/explain?action=READ&resource=USER&userId=${userId}`,
@@ -227,7 +228,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("self-service routes enforce @RequirePermission with self()", () => {
 		it("lets a user reach their own change-password flow (fails on credentials, not authorization)", async () => {
-			const session = await login(app, "user@example.com", "User@123");
+			const session = await login(app, PLATFORM_ACCOUNTS.customer.email, PLATFORM_ACCOUNTS.customer.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -243,7 +244,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("privilege escalation", () => {
 		it("blocks changing one's own role assignments", async () => {
-			const manager = await login(app, "manager@example.com", "Manager@123");
+			const manager = await login(app, PLATFORM_ACCOUNTS.manager.email, PLATFORM_ACCOUNTS.manager.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -257,7 +258,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("blocks granting a role with permissions the actor does not hold", async () => {
-			const manager = await login(app, "manager@example.com", "Manager@123");
+			const manager = await login(app, PLATFORM_ACCOUNTS.manager.email, PLATFORM_ACCOUNTS.manager.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -271,7 +272,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("allows granting a role whose permissions the actor already holds", async () => {
-			const manager = await login(app, "manager@example.com", "Manager@123");
+			const manager = await login(app, PLATFORM_ACCOUNTS.manager.email, PLATFORM_ACCOUNTS.manager.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -290,7 +291,7 @@ describe("Authorization hardening (e2e)", () => {
 			);
 			expect(audited.rows.at(0)?.actorId).toBe(managerId);
 
-			const superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+			const superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 			const response = await app.inject({
 				method: "GET",
 				url: `${API_VERSION_PREFIX}/admin/audit?filter[action]=ROLE_ASSIGNED&filter[targetUserId]=${targetUserId}`,
@@ -301,8 +302,8 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("blocks a lesser admin from removing a role beyond its own reach (and from touching a SuperAdmin account)", async () => {
-			const manager = await login(app, "manager@example.com", "Manager@123");
-			const superAdminUserId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, "superadmin@example.com");
+			const manager = await login(app, PLATFORM_ACCOUNTS.manager.email, PLATFORM_ACCOUNTS.manager.password);
+			const superAdminUserId = await idFor(pool, `SELECT id FROM public."User" WHERE email = $1`, PLATFORM_ACCOUNTS.superAdmin.email);
 
 			const response = await app.inject({
 				method: "POST",
@@ -315,7 +316,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("refuses to delete a system role, even for a SuperAdmin", async () => {
-			const superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+			const superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 
 			const response = await app.inject({
 				method: "DELETE",
@@ -327,7 +328,7 @@ describe("Authorization hardening (e2e)", () => {
 		});
 
 		it("rejects a client-set isSystem flag on permission create", async () => {
-			const superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+			const superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 
 			const response = await app.inject({
 				method: "POST",
@@ -342,7 +343,7 @@ describe("Authorization hardening (e2e)", () => {
 
 	describe("refresh-token routes run under a user-scoped RLS context", () => {
 		it("refreshes and logs out without an RLS bypass", async () => {
-			const session = await login(app, "bob.smith@example.com", "Bob@123");
+			const session = await login(app, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.bob.password);
 
 			const refreshed = await app.inject({
 				method: "POST",

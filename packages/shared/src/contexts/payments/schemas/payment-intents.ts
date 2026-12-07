@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 import { PAYMENT_DESCRIPTION_MAX_LENGTH, PaymentAmountMinorSchema, PaymentCurrencySchema, PaymentProviderNameSchema, PaymentStatusSchema } from "./payments";
 
 // The payments API contract (ADR 020, phase B): a tenant's owners and managers ask for a payment, send the

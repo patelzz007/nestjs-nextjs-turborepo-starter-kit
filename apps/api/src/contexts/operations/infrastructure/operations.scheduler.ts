@@ -17,8 +17,7 @@ import type { HistoryMaintainer } from "../application/services/history-maintain
 import type { InstanceReporter } from "../application/services/instance-reporter";
 import type { OperationsMonitor } from "../application/services/operations-monitor";
 import { BACKUP_RUNNER, HISTORY_MAINTAINER, INSTANCE_REPORTER, OPERATIONS_MONITOR, OPS_RESTORE_DRILL_OPERATION } from "../application/ports/operations.tokens";
-import { caughtErrorLogFields } from "../../../platform/application/errors/caught-error-log";
-import { InFlightWork } from "../../../platform/application/in-flight-work";
+import { caughtErrorLogFields, InFlightWork } from "@kit/core";
 
 const HEARTBEAT_INTERVAL_ID = "operations.heartbeat";
 const MINUTE_INTERVAL_ID = "operations.minute";

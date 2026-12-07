@@ -13,6 +13,8 @@ export * from "./schemas/email-link-lifetimes";
 export * from "./schemas/enrollment";
 export * from "./schemas/identity-enums";
 export * from "./schemas/login-verification";
+export * from "./schemas/magic-link";
+export * from "./schemas/social-sign-in";
 export * from "./schemas/mfa-recovery";
 export * from "./schemas/passkeys";
 export * from "./schemas/password";

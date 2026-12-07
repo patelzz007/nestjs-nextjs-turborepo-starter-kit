@@ -22,7 +22,15 @@ export interface K6RunConfig {
 	readonly staff: LoadTestJob["staff"];
 }
 
-/** The scenarios a run picks from, with their weights (one scenario: weight 1; a mix: its weights, zeros left out). */
+/**
+ * The scenarios a run picks from, with their weights (one scenario: weight 1; a mix: its weights, zeros left out;
+ * an `ENDPOINT` run: none).
+ *
+ * **How to use:** `scenarioWeights(job)` → `[{ scenario: "BROWSE", weight: 3 }, …]`.
+ * **Where to use:** building the k6 plan ({@link k6RunConfig}); anything that must show a run's scenario mix.
+ * **Design:** pure function (SRP); a mix's defaults come from the shared `LOAD_TEST_SCENARIOS` catalogue, so a new
+ * scenario needs no change here (OCP).
+ */
 export function scenarioWeights(job: Pick<LoadTestJob, "target" | "scenario" | "mixWeights">): { scenario: LoadTestScenario; weight: number }[] {
 	if (job.target === "SCENARIO" && job.scenario !== null) {
 		return [{ scenario: job.scenario, weight: 1 }];
@@ -36,6 +44,15 @@ export function scenarioWeights(job: Pick<LoadTestJob, "target" | "scenario" | "
 	return [];
 }
 
+/**
+ * One run's plan for the k6 script: the job's target (or `targetOverride`, without a trailing slash), its traffic
+ * shape as k6 stages, the scenario weights and the load-test users.
+ *
+ * **How to use:** `JSON.stringify(k6RunConfig(job, env.LOAD_TEST_TARGET_URL))`, written where the script reads it.
+ * **Where to use:** `runLoadTest` only.
+ * **Design:** pure mapping (SRP, no I/O) from the queue's contract to the script's input; the stage maths stays in
+ * `@workspace/shared` (`loadTestStages`, DRY with the API's preview).
+ */
 export function k6RunConfig(job: LoadTestJob, targetOverride: string | undefined): K6RunConfig {
 	return {
 		baseUrl: (targetOverride ?? job.baseUrl).replace(/\/$/, ""),

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, GeoImportResultSchema, RegionSchema, SubregionSchema } from "@workspace/shared";
@@ -57,8 +58,8 @@ describe("Geo writes (e2e, real Postgres + RLS)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
-		admin = await login(app, "admin@example.com", "Admin@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
+		admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password);
 		const row = await pool.query<{ id: string }>("SELECT id FROM public.\"User\" WHERE email = 'superadmin@example.com'");
 		const id = row.rows.at(0)?.id;
 		if (id === undefined) throw new Error("Seed data missing: superadmin@example.com — run pnpm db:seed");

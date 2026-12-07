@@ -1,5 +1,9 @@
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 import type { DomainErrorCode } from "../../../../platform/domain/errors/error-codes";
+
+// Design (plan item A-10): fixed-message errors are one line, `class X extends domainError(code, message) {}`
+// (Factory Method; each stays its own named class). Errors that carry values stay hand-written.
 
 /** The one client-facing message for every refused authorization decision. It never says which rule failed. */
 export const PERMISSION_DENIED_MESSAGE = "You do not have permission to perform this action.";
@@ -14,13 +18,7 @@ const RESOURCE_NOT_FOUND_MESSAGE = "The requested resource was not found.";
  * change reached beyond the actor's own privileges (self-escalation, a SuperAdmin target, a permission it
  * does not hold). One uniform envelope that never reveals which rule failed.
  */
-export class AccessDeniedError extends DomainError {
-	public readonly code: DomainErrorCode = "PERMISSION_DENIED";
-
-	public constructor() {
-		super(PERMISSION_DENIED_MESSAGE);
-	}
-}
+export class AccessDeniedError extends domainError("PERMISSION_DENIED", PERMISSION_DENIED_MESSAGE) {}
 
 /** System roles are server-controlled: no API caller may rename, deactivate, re-parent, re-permission or delete them. */
 export class SystemRoleImmutableError extends DomainError {
@@ -139,13 +137,7 @@ export class DeletedPermissionNotFoundError extends DomainError {
 }
 
 /** A bulk change named at least one permission that does not exist (or is deleted). */
-export class PermissionsNotFoundError extends DomainError {
-	public readonly code: DomainErrorCode = "NOT_FOUND";
-
-	public constructor() {
-		super("One or more permissions were not found");
-	}
-}
+export class PermissionsNotFoundError extends domainError("NOT_FOUND", "One or more permissions were not found") {}
 
 export class RbacTargetUserNotFoundError extends DomainError {
 	public readonly code: DomainErrorCode = "NOT_FOUND";
@@ -182,44 +174,22 @@ export class PlatformRoleNotConfiguredError extends DomainError {
 
 // ── Support access ───────────────────────────────────────────────────────────
 
-export class SupportAccessApproverNotOwnerError extends DomainError {
-	public readonly code: DomainErrorCode = "SUPPORT_ACCESS_APPROVER_NOT_OWNER";
+/** Only an active owner of the tenant may approve a support grant. */
+export class SupportAccessApproverNotOwnerError extends domainError("SUPPORT_ACCESS_APPROVER_NOT_OWNER", "Only an active owner of the tenant may approve support access") {}
 
-	public constructor() {
-		super("Only an active owner of the tenant may approve support access");
-	}
-}
+/** The grant was already decided, revoked or expired, or the approver requested it. */
+export class SupportAccessGrantNotPendingError extends domainError(
+	"SUPPORT_ACCESS_GRANT_NOT_PENDING",
+	"Support access grant is not pending approval (already decided, revoked, expired, or requested by you)",
+) {}
 
-export class SupportAccessGrantNotPendingError extends DomainError {
-	public readonly code: DomainErrorCode = "SUPPORT_ACCESS_GRANT_NOT_PENDING";
+/** The grant is no longer live. */
+export class SupportAccessGrantNotRevocableError extends domainError("SUPPORT_ACCESS_GRANT_NOT_REVOCABLE", "Support access grant is already revoked, expired, or denied") {}
 
-	public constructor() {
-		super("Support access grant is not pending approval (already decided, revoked, expired, or requested by you)");
-	}
-}
+/** No support grant with that id. */
+export class SupportAccessGrantNotFoundError extends domainError("NOT_FOUND", "Support access grant not found") {}
 
-export class SupportAccessGrantNotRevocableError extends DomainError {
-	public readonly code: DomainErrorCode = "SUPPORT_ACCESS_GRANT_NOT_REVOCABLE";
-
-	public constructor() {
-		super("Support access grant is already revoked, expired, or denied");
-	}
-}
-
-export class SupportAccessGrantNotFoundError extends DomainError {
-	public readonly code: DomainErrorCode = "NOT_FOUND";
-
-	public constructor() {
-		super("Support access grant not found");
-	}
-}
-
-export class SupportAccessTenantNotFoundError extends DomainError {
-	public readonly code: DomainErrorCode = "NOT_FOUND";
-
-	public constructor() {
-		super("Tenant not found");
-	}
-}
+/** The grant's tenant does not exist. */
+export class SupportAccessTenantNotFoundError extends domainError("NOT_FOUND", "Tenant not found") {}
 
 // ── Persistence integrity ────────────────────────────────────────────────────

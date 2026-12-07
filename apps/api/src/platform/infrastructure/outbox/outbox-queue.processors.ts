@@ -2,31 +2,24 @@ import { Processor, InjectQueue, WorkerHost } from "@nestjs/bullmq";
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { Job } from "bullmq";
 
-import { EmptyQueuePayloadSchema, MessageEnvelopeSchema, type MessageEnvelope } from "@workspace/messaging";
-import { KafkaProducerNotConnectedError, KafkaProducerService, MONITORED_WORKER_OPTIONS } from "@workspace/messaging/nest";
+import { EmptyQueuePayloadSchema, MessageEnvelopeSchema, type MessageEnvelope } from "@kit/messaging";
+import { OutboxPublisherUnavailableError, type OutboxClock, type OutboxDispatchStore, type OutboxDispatchSummary, type OutboxHandOffSummary } from "@kit/outbox";
+import { KafkaProducerNotConnectedError, KafkaProducerService, MONITORED_WORKER_OPTIONS } from "@kit/messaging/nest";
 import { QUEUE_NAMES, nowEpochMs, type KafkaTopic, type PlatformEventMessage } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
 import { runWithSystemRlsContext } from "../../../prisma/rls-context";
-import type { MaintenanceSchedulerQueue } from "../jobs/maintenance-scheduler";
-import { MaintenanceSchedulerRegistry } from "../jobs/maintenance-scheduler.registry";
+import { MaintenanceSchedulerRegistry, type MaintenanceSchedulerQueue } from "@kit/jobs";
 import { OutboxDispatchRepository } from "./outbox-dispatch.repository";
-import {
-	OutboxDispatcher,
-	OutboxPublisherUnavailableError,
-	type OutboxClock,
-	type OutboxDispatchStore,
-	type OutboxDispatchSummary,
-	type OutboxPublisher,
-} from "./outbox-dispatcher";
-import type { OutboxEmailRelaySummary } from "./outbox-email-relay";
+import { PlatformEventDispatcher, type PlatformOutboxPublisher } from "./outbox-dispatcher";
 import { OutboxEmailRelayService } from "./outbox-email-relay.service";
 import { OUTBOX_PUBLISH_OPERATION } from "./outbox-operations";
+import type { ApiOutboxRoute } from "./outbox-routes";
 
 /** What one sweep did on each route: Kafka (`null` when Kafka is off) and the email queue (`null` without a target). */
 export interface OutboxSweepSummary {
 	readonly kafka: OutboxDispatchSummary | null;
-	readonly email: OutboxEmailRelaySummary | null;
+	readonly email: OutboxHandOffSummary | null;
 }
 
 const OUTBOX_SCHEDULER_ID = "outbox-publish";
@@ -53,7 +46,7 @@ export function toKafkaMessageEnvelope(message: PlatformEventMessage): MessageEn
  * nothing — reported as {@link OutboxPublisherUnavailableError} so the row
  * keeps its attempts and stays PENDING.
  */
-export class KafkaOutboxPublisher implements OutboxPublisher {
+export class KafkaOutboxPublisher implements PlatformOutboxPublisher {
 	public constructor(private readonly producer: Pick<KafkaProducerService, "publish">) {}
 
 	public async publish(topic: KafkaTopic, message: PlatformEventMessage, partitionKey: string | null): Promise<void> {
@@ -96,18 +89,18 @@ export class OutboxQueueScheduler implements OnModuleInit {
 @Injectable()
 export class OutboxPublishProcessor extends WorkerHost {
 	private readonly logger: Logger = new Logger(OutboxPublishProcessor.name);
-	private readonly dispatcher: OutboxDispatcher;
+	private readonly dispatcher: PlatformEventDispatcher;
 
 	public constructor(
 		// Injected only so the sweep's schedule is registered before this worker starts.
 		@Inject(OutboxQueueScheduler) _outboxQueueScheduler: Pick<OutboxQueueScheduler, "onModuleInit">,
 		@Inject(TypedConfigService) private readonly config: Pick<TypedConfigService, "useKafka">,
-		@Inject(OutboxDispatchRepository) dispatchRepository: OutboxDispatchStore,
+		@Inject(OutboxDispatchRepository) dispatchRepository: OutboxDispatchStore<ApiOutboxRoute>,
 		@Inject(KafkaProducerService) private readonly kafkaProducer: Pick<KafkaProducerService, "isEnabled" | "publish">,
 		@Inject(OutboxEmailRelayService) private readonly emailRelay: Pick<OutboxEmailRelayService, "relayDue">,
 	) {
 		super();
-		this.dispatcher = new OutboxDispatcher(dispatchRepository, new KafkaOutboxPublisher(kafkaProducer), SYSTEM_CLOCK, this.logger);
+		this.dispatcher = new PlatformEventDispatcher(dispatchRepository, new KafkaOutboxPublisher(kafkaProducer), SYSTEM_CLOCK, this.logger);
 	}
 
 	/**

@@ -71,14 +71,29 @@ export interface SyncOutcome {
 /** Synced file names use the start of the SHA-256: enough to never collide in one site, short enough to read. */
 const ASSET_HASH_LENGTH = 32;
 
+/**
+ * Text cut to the report's length cap, ending with `…` when cut.
+ *
+ * **Design:** pure helper, so the report always fits its schema.
+ */
 function clip(text: string): string {
 	return text.length > DOCS_SYNC_TEXT_MAX_LENGTH ? `${text.slice(0, DOCS_SYNC_TEXT_MAX_LENGTH - 1)}…` : text;
 }
 
+/**
+ * The hex SHA-256 of text or bytes.
+ *
+ * **Design:** pure helper (content hashes and asset names).
+ */
 function sha256(content: string | Uint8Array): string {
 	return createHash("sha256").update(content).digest("hex");
 }
 
+/**
+ * A page-level issue (no block), clipped.
+ *
+ * **Design:** a small factory, so every page issue has the same shape.
+ */
 function pageIssue(reason: string, fix: string): DocsSyncIssue {
 	return { blockId: null, blockType: null, reason: clip(reason), fix: clip(fix) };
 }
@@ -86,6 +101,11 @@ function pageIssue(reason: string, fix: string): DocsSyncIssue {
 /** A page that passed validation, so it has an address. */
 type PublishableDocumentMeta = SourceDocumentMeta & { readonly slug: string };
 
+/**
+ * The report row of a held-back page: title, slug and issues, each clipped and capped.
+ *
+ * **Design:** a factory enforcing the report's size limits in one place.
+ */
 function heldBackPage(meta: Pick<SourceDocumentMeta, "sourceId" | "sourceUrl" | "title" | "slug">, issues: readonly DocsSyncIssue[]): DocsSyncHeldBackPage {
 	return {
 		sourceId: meta.sourceId,
@@ -109,6 +129,12 @@ interface ConvertedPage {
 	readonly assets: ReadonlyMap<string, Uint8Array>;
 }
 
+/**
+ * One sync run's state (held-back pages, warnings, start time) and its steps.
+ *
+ * **Design:** Method Object — a long algorithm split into small private steps that share run state; the source and
+ * store are injected ports (DIP).
+ */
 class SyncRun {
 	private readonly _source: DocsSource;
 	private readonly _store: ContentStore;
@@ -117,6 +143,13 @@ class SyncRun {
 	private readonly _warnings: string[] = [];
 	private readonly _heldBack: DocsSyncHeldBackPage[] = [];
 
+	/**
+	 * @param source where documents come from
+	 * @param store where generated files go
+	 * @param options the run's settings and clock
+	 *
+	 * **Design:** constructor injection; the start time is read once, here.
+	 */
 	public constructor(source: DocsSource, store: ContentStore, options: SyncOptions) {
 		this._source = source;
 		this._store = store;
@@ -124,6 +157,12 @@ class SyncRun {
 		this._startedAt = options.now();
 	}
 
+	/**
+	 * Runs the sync: a corrupt manifest or a workspace problem blocks it, a source that cannot list fails it,
+	 * otherwise the pages are reconciled.
+	 *
+	 * **Design:** the run's entry point; expected failures become a report, never a throw.
+	 */
 	public async execute(): Promise<SyncOutcome> {
 		let manifest: Manifest;
 		try {
@@ -147,6 +186,11 @@ class SyncRun {
 		return this.reconcile(manifest, documents);
 	}
 
+	/**
+	 * Decides the whole run (convert, remove, redirects), then applies it only if something changed.
+	 *
+	 * **Design:** decide-then-apply (invariant 5): nothing is written before every decision is made.
+	 */
 	private async reconcile(manifest: Manifest, documents: readonly SourceDocumentMeta[]): Promise<SyncOutcome> {
 		const previous = new Map(manifest.entries.map((entry) => [entry.sourceId, entry]));
 		const valid = documents.filter((meta) => this.passesValidation(meta));
@@ -195,12 +239,21 @@ class SyncRun {
 		return this.finished(converted.length, valid.length - toRead.length, removed.length);
 	}
 
+	/**
+	 * The stored manifest, or the empty one on a first run; throws `CorruptManifestError` for an unreadable one.
+	 *
+	 * **Design:** reads through the store port.
+	 */
 	private async readManifest(): Promise<Manifest> {
 		const text = await this._store.read(MANIFEST_PATH);
 		return text === null ? EMPTY_MANIFEST : parseManifest(text);
 	}
 
-	/** A page with no issues has a slug: documentIssues reports a missing one (or the source already did). */
+	/**
+	 * A page with no issues has a slug: documentIssues reports a missing one (or the source already did).
+	 *
+	 * **Design:** a type guard that also records the held-back page.
+	 */
 	private passesValidation(meta: SourceDocumentMeta): meta is PublishableDocumentMeta {
 		const issues = documentIssues(meta);
 		if (issues.length > 0 || meta.slug === null) {
@@ -214,6 +267,8 @@ class SyncRun {
 	 * New and edited pages, pages whose slug changed, every page on a full sync or a converter change, and pages whose
 	 * link targets moved or were retitled. A slug can change without the page itself being edited: moving or renaming
 	 * the folder it sits in (a Notion tree, an Obsidian folder) changes its address but not its edit time.
+	 *
+	 * **Design:** pure selection; incremental by default, full on request.
 	 */
 	private documentsToRead(documents: readonly PublishableDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): readonly PublishableDocumentMeta[] {
 		const moved = new Set(
@@ -235,7 +290,11 @@ class SyncRun {
 		});
 	}
 
-	/** Each document's file after this run: where its slug puts it, or for a held-back page, its last good file. */
+	/**
+	 * Each document's file after this run: where its slug puts it, or for a held-back page, its last good file.
+	 *
+	 * **Design:** pure; feeds link resolution, so links point at files that will exist.
+	 */
 	private finalFiles(documents: readonly PublishableDocumentMeta[], previous: ReadonlyMap<string, ManifestEntry>): ReadonlyMap<string, string> {
 		const files = new Map([...previous.values()].map((entry) => [entry.sourceId, entry.filePath]));
 		for (const meta of documents) {
@@ -244,6 +303,12 @@ class SyncRun {
 		return files;
 	}
 
+	/**
+	 * One page read, checked (issues, broken links, a file it would take over) and turned into its generated file,
+	 * assets and manifest entry; `null` when the page is held back.
+	 *
+	 * **Design:** a failed page keeps its last good version (invariant 3).
+	 */
 	private async convert(
 		meta: PublishableDocumentMeta,
 		entry: ManifestEntry | undefined,
@@ -309,6 +374,11 @@ class SyncRun {
 		};
 	}
 
+	/**
+	 * The page's earlier slugs (for redirects), without its current one.
+	 *
+	 * **Design:** pure.
+	 */
 	private slugHistory(entry: ManifestEntry | undefined, slug: string): string[] {
 		if (entry === undefined) {
 			return [];
@@ -317,6 +387,11 @@ class SyncRun {
 		return history.filter((previous) => previous !== slug);
 	}
 
+	/**
+	 * Downloads a page's files (and a post's cover) under content-hash names; `null` (page held back) if any fails.
+	 *
+	 * **Design:** all-or-nothing per page; content-addressed names make the output byte-identical (invariant 1).
+	 */
 	private async downloadAssets(
 		meta: SourceDocumentMeta,
 		body: SourceBody,
@@ -351,12 +426,21 @@ class SyncRun {
 		return downloaded;
 	}
 
+	/**
+	 * Records a held-back page and answers `null`, so callers can `return this.hold(…)`.
+	 *
+	 * **Design:** one place that holds a page back.
+	 */
 	private hold(meta: SourceDocumentMeta, issues: readonly DocsSyncIssue[]): null {
 		this._heldBack.push(heldBackPage(meta, issues));
 		return null;
 	}
 
-	/** Pages gone from the source. One another page still links to stays, and is reported, until that link is fixed. */
+	/**
+	 * Pages gone from the source. One another page still links to stays, and is reported, until that link is fixed.
+	 *
+	 * **Design:** enforces invariant 6 (no dangling links).
+	 */
 	private removablePages(manifest: Manifest, next: ReadonlyMap<string, ManifestEntry>, listed: ReadonlySet<string>): readonly ManifestEntry[] {
 		const gone = manifest.entries.filter((entry) => !listed.has(entry.sourceId));
 		const goneIds = new Set(gone.map((entry) => entry.sourceId));
@@ -375,6 +459,11 @@ class SyncRun {
 		});
 	}
 
+	/**
+	 * The files to write and remove: converted pages and assets, a moved page's old file, removed pages' files.
+	 *
+	 * **Design:** pure staging, separate from applying (invariant 5).
+	 */
 	private stage(previous: ReadonlyMap<string, ManifestEntry>, converted: readonly ConvertedPage[], removed: readonly ManifestEntry[]): StagedChanges {
 		const staged: StagedChanges = { writes: new Map(), removals: new Set() };
 		for (const page of converted) {
@@ -393,6 +482,11 @@ class SyncRun {
 		return staged;
 	}
 
+	/**
+	 * Writes the staged changes, the manifest, redirects and navigation, then sweeps unused assets.
+	 *
+	 * **Design:** the only step that writes; a file both written and removed is kept.
+	 */
 	private async apply(
 		staged: StagedChanges,
 		next: Manifest,
@@ -414,6 +508,11 @@ class SyncRun {
 		await this.collectUnusedAssets(next);
 	}
 
+	/**
+	 * Updates the docs and blog navigation: synced entries merged in, removed or moved slugs taken out.
+	 *
+	 * **Design:** delegates the merge rules to docs-content (SRP).
+	 */
 	private async applyNavigation(next: Manifest, previous: ReadonlyMap<string, ManifestEntry>, removed: readonly ManifestEntry[]): Promise<void> {
 		const leaving = [...previous.values()].filter(
 			(entry) => removed.includes(entry) || next.entries.some((current) => current.sourceId === entry.sourceId && current.slug !== entry.slug),
@@ -424,6 +523,11 @@ class SyncRun {
 		await this.writeNavigation(BLOG_META_PATH, (meta) => mergeBlogNavigation(meta, entriesIn("blog"), idsIn("blog")));
 	}
 
+	/**
+	 * Merges one navigation file and writes it only when it changed.
+	 *
+	 * **Design:** an unchanged source writes nothing (invariant 1).
+	 */
 	private async writeNavigation(file: string, merge: (meta: NavigationMeta) => NavigationMeta): Promise<void> {
 		const text = await this._store.read(file);
 		const current = text === null ? EMPTY_NAVIGATION : parseNavigation(text);
@@ -433,7 +537,11 @@ class SyncRun {
 		}
 	}
 
-	/** Mark, then sweep: only a file no page uses is deleted. */
+	/**
+	 * Mark, then sweep: only a file no page uses is deleted.
+	 *
+	 * **Design:** mark-and-sweep garbage collection over the synced images folder (invariant 6).
+	 */
 	private async collectUnusedAssets(next: Manifest): Promise<void> {
 		const inUse = new Set(next.entries.flatMap((entry) => entry.assets));
 		for (const file of await this._store.list(SYNCED_IMAGES_FOLDER)) {
@@ -443,14 +551,29 @@ class SyncRun {
 		}
 	}
 
+	/**
+	 * The outcome of a run that wrote nothing.
+	 *
+	 * **Design:** one exit path for blocked and failed runs.
+	 */
 	private stopped(status: "BLOCKED" | "FAILED", reason: string): SyncOutcome {
 		return { warnings: this._warnings, report: this.report(status, clip(reason), 0, 0, 0) };
 	}
 
+	/**
+	 * The outcome of a completed run: partial when any page was held back.
+	 *
+	 * **Design:** one exit path for completed runs.
+	 */
 	private finished(processed: number, unchanged: number, removed: number): SyncOutcome {
 		return { warnings: this._warnings, report: this.report(this._heldBack.length > 0 ? "PARTIAL" : "SUCCEEDED", null, processed, unchanged, removed) };
 	}
 
+	/**
+	 * The run report the platform stores (publication facts are added later).
+	 *
+	 * **Design:** a single builder for the report shape.
+	 */
 	private report(status: DocsSyncRunReport["status"], errorSummary: string | null, processed: number, unchanged: number, removed: number): DocsSyncRunReport {
 		return {
 			runId: this._options.runId,
@@ -473,7 +596,13 @@ class SyncRun {
 	}
 }
 
-/** Runs one sync from `source` into `store`. */
+/**
+ * Runs one sync from `source` into `store`.
+ *
+ * **How to use:** `const { report, warnings } = await runSync(source, new FileContentStore(root), options)`.
+ * **Where to use:** the `docs:sync` command; tests pass fake sources and stores.
+ * **Design:** Facade over the {@link SyncRun} method object; the only export of the engine.
+ */
 export function runSync(source: DocsSource, store: ContentStore, options: SyncOptions): Promise<SyncOutcome> {
 	return new SyncRun(source, store, options).execute();
 }

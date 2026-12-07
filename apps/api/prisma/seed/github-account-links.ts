@@ -4,7 +4,7 @@ import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
 import { GithubCredentialCipher } from "../../src/contexts/integrations-github/infrastructure/adapters/github-credential.cipher";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 
 // ---------------------------------------------------------------------------
 // GitHub pull-request links (ADR 052) — development scenario.
@@ -97,7 +97,7 @@ export async function seedGithubAccountLinks(
 	if (!keepAdmin) {
 		await prisma.githubAccountLink.upsert({
 			where: { userId: actors.adminId },
-			create: { id: deterministicUuid(GITHUB_LINK_NAMESPACE, actors.adminId), userId: actors.adminId, ...adminLink, createdAt: adminLinkedAt },
+			create: { id: uuid.uuidFor(GITHUB_LINK_NAMESPACE, actors.adminId), userId: actors.adminId, ...adminLink, createdAt: adminLinkedAt },
 			update: adminLink,
 		});
 	}
@@ -120,7 +120,7 @@ export async function seedGithubAccountLinks(
 	if (!keepSuperAdmin) {
 		await prisma.githubAccountLink.upsert({
 			where: { userId: actors.superAdminId },
-			create: { id: deterministicUuid(GITHUB_LINK_NAMESPACE, actors.superAdminId), userId: actors.superAdminId, ...superAdminLink, createdAt: superAdminLinkedAt },
+			create: { id: uuid.uuidFor(GITHUB_LINK_NAMESPACE, actors.superAdminId), userId: actors.superAdminId, ...superAdminLink, createdAt: superAdminLinkedAt },
 			update: superAdminLink,
 		});
 	}

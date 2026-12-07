@@ -1,7 +1,7 @@
 import { type AdminMerchantDetailResponse, type TenantLifecycleResponse } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { SuspensionAppeal } from "../../domain/aggregates/suspension-appeal.aggregate";
 import { TenantAppealPendingError, TenantLifecycleTransitionError } from "../../domain/errors/tenants.errors";

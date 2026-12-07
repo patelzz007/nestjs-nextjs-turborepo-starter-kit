@@ -9,7 +9,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { StatusIncidentNotFoundError } from "../../domain/errors/operations.errors";
 import { overallStatus, publicComponentStatuses } from "../../domain/policies/public-status.policy";
 import type { OpsLiveStore } from "../ports/ops-live-store.port";

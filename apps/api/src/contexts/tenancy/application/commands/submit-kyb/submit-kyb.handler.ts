@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { buildMerchantSubmittedKybFields, MERCHANT_CAPABILITY, type MerchantKybProfileResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { merchantNotFound } from "../../kyb-errors";
 import { actingInTenant, requireUserActor } from "../../tenant-actor";

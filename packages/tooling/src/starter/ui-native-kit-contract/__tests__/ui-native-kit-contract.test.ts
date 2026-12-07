@@ -60,6 +60,33 @@ describe("kitContractProblems", () => {
 	});
 });
 
+/** A component file's import or re-export of its own implementation under `src/internal/` (plan F-10 façades). */
+const INTERNAL_MODULE = /from "(?<module>\.\.\/internal\/[^"]+)"/gu;
+/** An `export` keyword before a declaration: internal modules export their parts to each other, not to products. */
+const EXPORT_KEYWORD = /^export (?=(?:const|function|class|type|interface|async|default)\b)/gmu;
+
+/** The source of an internal module named without its extension (`../internal/chart/bar-chart`). */
+function internalSource(module: string): string {
+	const base = path.resolve(COMPONENTS_DIR, module);
+	const file = [`${base}.tsx`, `${base}.ts`].find((candidate) => existsSync(candidate));
+	if (file === undefined) {
+		throw new Error(`${module} does not exist`);
+	}
+	return readFileSync(file, "utf8");
+}
+
+/**
+ * A component's whole implementation: its file plus every `internal/` module it imports or re-exports. A façade that
+ * re-exports its charts from `internal/chart/` is held to the contract through the files that implement them. The
+ * internal modules are read as the private part of one file — as they were before the split — so the token, CVA and
+ * inline-literal rules cover them, while "every exported component is memo(forwardRef)" stays about the public file.
+ */
+function implementationSource(file: string): string {
+	const source = readFileSync(path.join(COMPONENTS_DIR, file), "utf8");
+	const modules = new Set([...source.matchAll(INTERNAL_MODULE)].map((match) => match.groups?.module ?? ""));
+	return [source, ...[...modules].map((module: string): string => internalSource(module).replace(EXPORT_KEYWORD, ""))].join("\n");
+}
+
 describe("packages/ui-native components", () => {
 	const files = readdirSync(COMPONENTS_DIR).filter((file) => file.endsWith(".tsx"));
 
@@ -67,10 +94,14 @@ describe("packages/ui-native components", () => {
 		expect(files.length).toBeGreaterThan(0);
 	});
 
+	it("reads a façade's implementation from the internal modules it names, and refuses a missing one", () => {
+		expect(implementationSource("chart.tsx")).toContain("cva(");
+		expect(() => internalSource("../internal/chart/no-such-chart")).toThrow("does not exist");
+	});
+
 	it.each(files)("%s meets the kit contract", (file) => {
 		const name = file.replace(/\.tsx$/u, "");
-		const source = readFileSync(path.join(COMPONENTS_DIR, file), "utf8");
 		const hasTest = existsSync(path.join(COMPONENTS_DIR, "__tests__", `${name}.test.tsx`));
-		expect(kitContractProblems(name, source, hasTest)).toStrictEqual([]);
+		expect(kitContractProblems(name, implementationSource(file), hasTest)).toStrictEqual([]);
 	});
 });

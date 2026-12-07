@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		"./mobile-showcase": "./src/starter/mobile-showcase/index.ts",
+		"./showcase-core": "./src/showcase-core/index.ts",
 		"./vitest-isolation": "./src/vitest-isolation/index.ts"
 	},
 	"description": "Repo-wide tooling scripts. Owns the syncpack dependency-hygiene commands so they can run as turbo tasks (turbo 2.x doesn't execute root package.json scripts).",
@@ -22,17 +23,17 @@
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
+		"@kit/config": "workspace:*",
 		"@types/node": "^26.6.11",
 		"@types/pg": "8.23.1",
 		"@workspace/oxlint-config": "workspace:*",
-		"@workspace/typescript-config": "workspace:*",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
 		"pg": "^8.23.1",
 		"shiki": "^4.6.0",
 		"syncpack": "^15.3.5",
-		"tsrs": "7.1.0-beta.tsrs7",
+		"tsrs": "7.1.0-beta.tsrs8",
 		"typescript": "7.0.2",
 		"vitest": "^5.1.2",
 		"yaml": "^2.9.1"

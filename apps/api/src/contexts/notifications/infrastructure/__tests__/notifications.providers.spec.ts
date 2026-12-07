@@ -8,7 +8,8 @@ import { CollaboratorRecorder } from "../../../../../e2e/support/controller-harn
 import { createTestApiConfig, createTestTypedConfig, type TestEnv } from "../../../../../e2e/support/test-api-env";
 import { TypedConfigService } from "../../../../config/typed-config.service";
 import { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../platform/infrastructure/logging/logs.module";
 import { PUSH_SENDER, SMS_SENDER } from "../../application/ports/channel-senders.port";
 import { IN_APP_SIGNAL } from "../../application/ports/in-app-signal.port";
 import { NOTIFICATION_QUEUES } from "../../application/ports/notification-queues.port";
@@ -26,14 +27,15 @@ import {
 import { PUSH_TOKEN_CIPHER } from "../../application/ports/push-token-cipher.port";
 import { BroadcastService } from "../../application/services/broadcast-service";
 import { NotificationDispatcher } from "../../application/services/notification-dispatcher";
-import { DisabledPushSender, MailpitPushSender, NativePushSender } from "../channels/push-senders";
-import { DisabledSmsSender, MailpitSmsSender, TwilioSmsSender } from "../channels/sms-senders";
+import { DisabledPushSender, MailpitPushSender, NativePushSender } from "@kit/push";
+import { DisabledSmsSender, MailpitSmsSender } from "@kit/sms";
+import { TwilioSmsSender } from "@kit/twilio";
 import { createPushSender, createSmsSender, notificationProviders } from "../notifications.providers";
 import { BullMqBroadcastQueue, InlineBroadcastQueue } from "../queue/broadcast-queues";
 import { BullMqNotificationQueues } from "../queue/bullmq-notification-queues";
 import { InlineNotificationQueues } from "../queue/inline-notification-queues";
 
-const LOG = new LogService(new RequestContextService());
+const LOG = new LogService(requestLogFieldsSource(new RequestContextService()));
 
 function config(env: TestEnv): TypedConfigService {
 	return createTestTypedConfig(env);

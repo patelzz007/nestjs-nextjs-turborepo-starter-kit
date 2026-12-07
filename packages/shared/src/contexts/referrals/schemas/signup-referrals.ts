@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery } from "../../../schemas/api/list-query";
+import { defineListQuery } from "@kit/core/contracts";
 import { SIGNUP_REFERRAL_CODE_LENGTH } from "./signup-referral.constants";
 
 export const SignupReferralStatusSchema = z.enum(["not_redeemed", "redeemed"]);

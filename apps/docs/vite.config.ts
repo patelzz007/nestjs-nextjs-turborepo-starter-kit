@@ -14,7 +14,11 @@ const SITE_URL: string = process.env["PUBLIC_SITE_URL"] ?? "http://localhost:300
 const REPO_ROOT: string = path.resolve(import.meta.dirname, "../..");
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg)$/i;
 
-/** Every file below a repo-root folder whose name matches `pattern`, as forward-slash paths relative to it. */
+/**
+ * Every file below a repo-root folder whose name matches `pattern`, as forward-slash paths relative to it.
+ *
+ * **Design:** sorted, so the build's output is the same on every machine.
+ */
 function filesBelow(folder: string, pattern: RegExp): readonly string[] {
 	return readdirSync(path.join(REPO_ROOT, folder), { recursive: true, encoding: "utf8" })
 		.filter((file) => pattern.test(file))

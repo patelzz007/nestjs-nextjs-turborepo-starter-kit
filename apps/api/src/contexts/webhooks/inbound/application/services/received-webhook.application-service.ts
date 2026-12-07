@@ -2,7 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { PaginatedServiceResult, ReceivedWebhookDetail, ReceivedWebhookIdParam, ReceivedWebhookListQuery, ReceivedWebhookSummary } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { ReceivedWebhookReadPort } from "../ports/received-webhook-read.port";
 import { RECEIVED_WEBHOOK_READ } from "../ports/webhooks-inbound.tokens";
 

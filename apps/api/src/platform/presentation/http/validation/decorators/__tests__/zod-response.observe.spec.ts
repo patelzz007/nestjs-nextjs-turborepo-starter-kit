@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { RequestContextService } from "../../../../../infrastructure/context/request-context";
 import { ResponseInterceptor } from "../../../interceptors/response.interceptor";
-import { ZodResponse } from "../zod-response.decorators";
+import { ZodResponse } from "@kit/http";
 
 /**
  * Regression: with `@nestjs/observe` instrumentation (on by default in

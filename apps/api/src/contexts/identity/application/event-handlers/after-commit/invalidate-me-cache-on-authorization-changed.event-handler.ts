@@ -5,7 +5,7 @@ import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 import { UserAuthorizationChanged } from "../../../../authorization/public-api";
 import { USER_SESSION_CACHE } from "../../ports/identity.tokens";
 import type { UserSessionCachePort } from "../../ports/user-session-cache.port";
-import { caughtErrorLogFields } from "../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * `InvalidateMeCacheOnAuthorizationChanged` (plan §7.6, M2): roles or permissions of these users

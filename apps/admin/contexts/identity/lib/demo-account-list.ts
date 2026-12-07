@@ -10,9 +10,16 @@
 import "server-only";
 
 import type { DemoAccount } from "@workspace/client/lib/contexts/identity/forms/login-form";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
-/** The seeded logins offered on the the admin panel login page. */
+/**
+ * The seeded logins offered on the admin panel login page; credentials come from `@workspace/demo-accounts`.
+ *
+ * **How to use:** only `demo-accounts.ts` imports it, behind the development-only policy.
+ * **Where to use:** the admin login page's quick-login buttons in development; never in production code.
+ * **Design:** DIP — depends on the shared seed module instead of repeating its values; SRP — only adds labels.
+ */
 export const ADMIN_DEMO_ACCOUNTS: readonly DemoAccount[] = [
-	{ label: "⭐ Super Admin", email: "superadmin@example.com", password: "SuperAdmin@123" },
-	{ label: "🔐 Admin", email: "admin@example.com", password: "Admin@123" },
+	{ label: "⭐ Super Admin", email: PLATFORM_ACCOUNTS.superAdmin.email, password: PLATFORM_ACCOUNTS.superAdmin.password },
+	{ label: "🔐 Admin", email: PLATFORM_ACCOUNTS.admin.email, password: PLATFORM_ACCOUNTS.admin.password },
 ];

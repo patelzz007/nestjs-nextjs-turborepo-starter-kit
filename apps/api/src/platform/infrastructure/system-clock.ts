@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { nowEpochMs, type EpochMs } from "@workspace/shared";
 
-import type { Clock } from "../application/clock.port";
+import type { Clock } from "@kit/core";
 
 @Injectable()
 export class SystemClock implements Clock {

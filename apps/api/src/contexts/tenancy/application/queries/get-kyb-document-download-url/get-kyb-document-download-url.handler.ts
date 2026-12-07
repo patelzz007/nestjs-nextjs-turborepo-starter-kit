@@ -3,7 +3,7 @@ import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import { MERCHANT_CAPABILITY, type MerchantKybDocumentDownloadResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { kybDocumentScanStatusOf } from "../../../domain/policies/kyb-evidence.policy";
 import { actingInTenant, requireUserActor } from "../../tenant-actor";
 import type { KybFileAccessPort } from "../../ports/kyb-files.port";

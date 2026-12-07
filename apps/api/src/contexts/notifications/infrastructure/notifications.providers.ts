@@ -4,16 +4,16 @@
 
 import { Logger, type Provider } from "@nestjs/common";
 import type Redis from "ioredis";
-import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@kit/messaging/nest";
 import { API_VERSION_PREFIX, APP_LINKS, apiRoutes, type EmailRenderContext } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantAccessPort } from "../../../platform/application/ports/authorization.port";
-import { RATE_LIMITER, type RateLimiter } from "../../../platform/application/ports/rate-limiter.port";
+import { RATE_LIMITER, type RateLimiter } from "@kit/rate-limit";
 import { MERCHANT_ACCESS } from "../../tenancy/public-api";
 import type { UnitOfWork } from "../../../platform/application/unit-of-work.port";
-import { LogService } from "../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
 import type { NotificationsScope } from "../application/notifications-scope";
 import { PUSH_SENDER, SMS_SENDER, type PushSender, type SmsSender } from "../application/ports/channel-senders.port";
 import { IN_APP_SIGNAL, type InAppSignalPort } from "../application/ports/in-app-signal.port";
@@ -39,11 +39,13 @@ import { NotificationDispatcher } from "../application/services/notification-dis
 import { NotificationsMaintenance } from "../application/services/notifications-maintenance";
 import { findNotificationType, NOTIFICATION_CATALOG } from "../domain/catalog/notification-catalog";
 import type { NotificationRenderContext } from "../domain/catalog/notification-type";
+import { ApnsClient, ApnsPushSender } from "@kit/apns";
+import { FcmClient, FcmPushSender } from "@kit/fcm";
+import { DisabledPushSender, MailpitPushSender, NativePushSender } from "@kit/push";
+import { DisabledSmsSender, MailpitSmsSender } from "@kit/sms";
+import { TwilioClient, TwilioSmsSender } from "@kit/twilio";
 import { MailpitEmailTransport } from "./adapters/transports/mailpit-email.transport";
-import { ApnsPushSender } from "./channels/apns-push.sender";
-import { fcmMessagingFor, FcmPushSender } from "./channels/fcm-push.sender";
-import { DisabledPushSender, MailpitPushSender, NativePushSender } from "./channels/push-senders";
-import { DisabledSmsSender, MailpitSmsSender, TwilioSmsSender } from "./channels/sms-senders";
+import { androidChannelIdOf } from "./channels/android-channel";
 import { GcmPushTokenCipher } from "./crypto/gcm-push-token.cipher";
 import { SignedUnsubscribeLinks } from "./crypto/unsubscribe-links";
 import type { BullMqNotificationQueues } from "./queue/bullmq-notification-queues";
@@ -56,6 +58,9 @@ import { RedisInAppSignal } from "./signals/redis-in-app-signal";
 
 type RenderContext = Omit<NotificationRenderContext, "groupCount">;
 
+/** The kits' own retries are off: `ChannelDelivery` owns retries and their back-off, so one attempt is one recorded attempt. */
+const NO_KIT_RETRIES = { attempts: 0 };
+
 export function createPushSender(config: TypedConfigService, logService: LogService): PushSender {
 	const settings = config.notifications;
 	switch (settings.pushProvider) {
@@ -65,8 +70,10 @@ export function createPushSender(config: TypedConfigService, logService: LogServ
 			return new MailpitPushSender(new MailpitEmailTransport(config.email, logService), config.email.fromAddress);
 		case "native":
 			return new NativePushSender(
-				settings.fcmServiceAccountJson === null ? null : new FcmPushSender(fcmMessagingFor(settings.fcmServiceAccountJson)),
-				settings.apns === null ? null : new ApnsPushSender(settings.apns),
+				settings.fcmServiceAccountJson === null
+					? null
+					: new FcmPushSender(new FcmClient({ serviceAccountJson: settings.fcmServiceAccountJson, retry: NO_KIT_RETRIES }), { androidChannelIdOf }),
+				settings.apns === null ? null : new ApnsPushSender(new ApnsClient(settings.apns), settings.apns.bundleId),
 			);
 	}
 }
@@ -83,7 +90,10 @@ export function createSmsSender(config: TypedConfigService, logService: LogServi
 				new Logger("Notifications").warn("SMS_PROVIDER=twilio without Twilio settings: SMS is off");
 				return new DisabledSmsSender();
 			}
-			return new TwilioSmsSender({ ...settings.twilio, statusCallbackUrl: `${config.http.publicUrl}${API_VERSION_PREFIX}${apiRoutes.notifications.twilioStatus}` });
+			return new TwilioSmsSender(new TwilioClient({ accountSid: settings.twilio.accountSid, authToken: settings.twilio.authToken, retry: NO_KIT_RETRIES }), {
+				messagingServiceSid: settings.twilio.messagingServiceSid,
+				statusCallbackUrl: `${config.http.publicUrl}${API_VERSION_PREFIX}${apiRoutes.notifications.twilioStatus}`,
+			});
 	}
 }
 

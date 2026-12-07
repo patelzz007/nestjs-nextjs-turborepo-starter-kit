@@ -1,0 +1,25 @@
+{
+	"extends": "@kit/config/tsconfig/base.json",
+	"compilerOptions": {
+		// ES plus the web platform types every client runtime provides (`URL`, `Response`, and the WebAuthn types the
+		// passkey entry's library declares). No Node types: the package must run in browsers and React Native.
+		"lib": [
+			"es2022",
+			"DOM"
+		],
+		"types": [],
+		"stripInternal": true,
+		"noEmit": true,
+		"customConditions": [
+			"development"
+		]
+	},
+	"include": [
+		"src",
+		"__tests__"
+	],
+	"exclude": [
+		"node_modules",
+		"dist"
+	]
+}

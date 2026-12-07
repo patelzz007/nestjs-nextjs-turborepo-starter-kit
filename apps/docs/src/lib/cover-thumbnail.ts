@@ -7,6 +7,10 @@ const THUMBNAIL_QUALITY = 70;
  * A cover at thumbnail size: guide covers are 1600px wide for the article band; a card needs a fraction of
  * that. For a host that resizes on request the width (and a crop that keeps the card's shape) is asked for;
  * any other URL is returned unchanged.
+ *
+ * **How to use:** `coverThumbnail(post.coverImage, 480, 270)`.
+ * **Where to use:** cards that show a cover.
+ * **Design:** pure; an allow-list of resizing hosts (OCP: a new host is a row).
  */
 export function coverThumbnail(url: string, width: number, height: number): string {
 	let parsed: URL;

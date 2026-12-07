@@ -107,7 +107,13 @@ export interface Endpoint {
 	readonly operation: Operation;
 }
 
-/** Every operation of the document, sorted by path, then by method order (GET, POST, PUT, PATCH, DELETE). */
+/**
+ * Every operation of the document, sorted by path, then by method order (GET, POST, PUT, PATCH, DELETE).
+ *
+ * **How to use:** `listEndpoints(document).map(…)`.
+ * **Where to use:** the reference pages and the endpoint index.
+ * **Design:** one ordering for every generated output (DRY).
+ */
 export function listEndpoints(document: OpenApiDocument): readonly Endpoint[] {
 	const endpoints: Endpoint[] = [];
 	for (const [path, item] of Object.entries(document.paths)) {
@@ -155,6 +161,13 @@ export const ApiSamplesFileSchema = z.object({
 });
 export type ApiSamplesFile = z.output<typeof ApiSamplesFileSchema>;
 
+/**
+ * Whether a sample entry holds a captured exchange (rather than a "not captured" note).
+ *
+ * **How to use:** `if (isCapturedSample(sample)) renderSample(sample)`.
+ * **Where to use:** the reference renderer.
+ * **Design:** a discriminating type guard over the two sample shapes.
+ */
 export function isCapturedSample(sample: Sample): sample is CapturedSample {
 	return "request" in sample;
 }

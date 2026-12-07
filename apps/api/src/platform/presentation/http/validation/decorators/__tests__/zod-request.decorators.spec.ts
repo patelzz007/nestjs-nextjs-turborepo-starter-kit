@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import { buildOpenApiDocument } from "../../../api-docs";
-import { ZodBody, ZodParam, ZodParams, ZodQuery } from "../zod-request.decorators";
+import { ZodBody, ZodParam, ZodParams, ZodQuery } from "@kit/http";
 
 const ProbeBodySchema = z
 	.object({

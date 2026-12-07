@@ -3,7 +3,7 @@
 // ============================================
 
 import { useForm } from "@tanstack/react-form";
-import { CaughtValueSchema, LoginSchema, type LoginInput } from "@workspace/shared";
+import { CaughtValueSchema, LoginSchema, type LoginInput, type SocialProvider } from "@workspace/shared";
 import { useRouter } from "expo-router";
 import * as React from "react";
 import { withRootGate } from "../../../runtime/root-navigator";
@@ -15,7 +15,18 @@ import { Button } from "@workspace/ui-native/components/button";
 import { TextField } from "@workspace/ui-native/components/text-field";
 import { QuickSignIn, type QuickSignInChoice } from "../../../components/quick-sign-in";
 import { TextLink } from "@workspace/ui-native/components/text-link";
-import { type DemoAccount, PASSKEYS_COPY, passkeyErrorMessage, passkeysSupported, useDemoAccounts, usePasskeySignIn, useSignInStepHandler } from "../../../contexts/identity";
+import {
+	type DemoAccount,
+	MAGIC_LINK_COPY,
+	PASSKEYS_COPY,
+	passkeyErrorMessage,
+	passkeysSupported,
+	SocialSignInButtons,
+	useDemoAccounts,
+	usePasskeySignIn,
+	useSignInStepHandler,
+	useSocialSignIn,
+} from "../../../contexts/identity";
 import { useSignedOutReason } from "../../../features/session/facade";
 import type { SignedOutReason } from "../../../features/session/state";
 import { useApi } from "../../../lib/api-context";
@@ -100,6 +111,28 @@ function SignInScreen(): React.JSX.Element {
 	const openSignUp = React.useCallback((): void => {
 		router.push(ROUTES.signUp);
 	}, [router]);
+	const openEmailLink = React.useCallback((): void => {
+		router.push(ROUTES.emailLink);
+	}, [router]);
+	// A provider's page opens in the browser; its answer comes back to the social callback screen.
+	const socialSignIn = useSocialSignIn();
+	const [pendingProvider, setPendingProvider] = React.useState<SocialProvider | null>(null);
+	const startSocialSignIn = React.useCallback(
+		(provider: SocialProvider): void => {
+			setRequestError(null);
+			setPendingProvider(provider);
+			void (async (): Promise<void> => {
+				try {
+					await socialSignIn.start(provider);
+				} catch (error) {
+					setRequestError(errorMessageOf(caughtError(CaughtValueSchema.safeParse(error).data)));
+				} finally {
+					setPendingProvider(null);
+				}
+			})();
+		},
+		[socialSignIn],
+	);
 
 	const notice = signedOutReason === null ? null : SIGNED_OUT_NOTICES[signedOutReason];
 
@@ -157,6 +190,8 @@ function SignInScreen(): React.JSX.Element {
 					testID="sign-in-passkey"
 				/>
 			) : null}
+			<Button label={MAGIC_LINK_COPY.openFromSignIn} variant="outline" onPress={openEmailLink} disabled={login.isPending || passkeyPending} testID="sign-in-email-link" />
+			<SocialSignInButtons providers={socialSignIn.providers} pendingProvider={pendingProvider} disabled={login.isPending || passkeyPending} onSelect={startSocialSignIn} />
 			{demoChoices.length === 0 ? null : (
 				<QuickSignIn title="Quick sign-in (development)" choices={demoChoices} onSelect={signInAsDemo} disabled={login.isPending} testID="quick-sign-in" />
 			)}

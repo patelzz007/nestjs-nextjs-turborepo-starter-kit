@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { describe, expect, it, vi, type Mock } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import { ConcurrentModificationError } from "../../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { PrismaService } from "../../../../../prisma/prisma.service";
 import { Reward } from "../../../domain/aggregates/reward.aggregate";
 import { LOADED_UPDATED_AT, NOW, REFERRER_ID, REWARD_ID, referrerRow, rewardState } from "../../../domain/__tests__/reward-state.fixture";

@@ -395,6 +395,7 @@ describe("A passkey as the second factor of a password sign-in", () => {
 			userId: USER_ID,
 			challengeId: LOGIN_CHALLENGE_ID,
 			purpose: "LOGIN",
+			firstFactor: "PASSWORD",
 			clientType: "web",
 			deviceInfo: "Firefox",
 			ipAddress: null,

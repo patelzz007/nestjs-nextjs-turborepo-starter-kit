@@ -8,7 +8,7 @@
 import { epochMs, OPS_HOUR_MS, OPS_HOUR_RETENTION_MS, OPS_MINUTE_RETENTION_MS, type EpochMs } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { bucketStartOf } from "../../domain/policies/history-window.policy";
 import { rollUpDependencyPoints, rollUpInstancePoints, rollUpServerPoints } from "../../domain/policies/metric-rollup.policy";

@@ -42,6 +42,11 @@ describe("CryptoService one-time secrets", () => {
 		expect(crypto.generateRandomToken()).not.toBe(token);
 	});
 
+	it("digests a one-time token to the same SHA-256 hex every time", () => {
+		expect(crypto.hashTokenDigest("token")).toBe("3c469e9d6c5875d37a43f353d4f88e61fcf812c66eee3457465a40b0da4153e0");
+		expect(crypto.hashTokenDigest("token")).toBe(crypto.hashTokenDigest("token"));
+	});
+
 	it("generates a numeric code of the requested length", () => {
 		expect(crypto.generateNumericCode(6)).toMatch(/^\d{6}$/);
 		expect(crypto.generateNumericCode(0)).toBe("");

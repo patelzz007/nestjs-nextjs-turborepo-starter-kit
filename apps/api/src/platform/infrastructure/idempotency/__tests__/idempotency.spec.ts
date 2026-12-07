@@ -16,28 +16,28 @@ import { AuditTrailService } from "../../audit/audit-trail.service";
 import { DisabledTransactionLog } from "../../transaction-log/transaction-log.port";
 import { RequestContextService } from "../../context/request-context";
 import { GlobalExceptionFilter } from "../../../presentation/http/errors/global-exception.filter";
-import { readFirstHeader } from "../../utils/http-headers";
-import { LogService } from "../../logging/logs.service";
+import { readFirstHeader } from "@kit/core";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../logging/logs.module";
 import { PrismaService } from "../../../../prisma/prisma.service";
 import { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";
-import { IdempotencyLedgerService, type IdempotencyHeldLease } from "../idempotency-ledger.service";
-import { InMemoryIdempotencyKeyLocks } from "./fakes/in-memory-idempotency-key-locks";
-import { IdempotencyRecordRepository, type IdempotencyLease, type IdempotencyRecordKey, type IdempotencyRecordSnapshot } from "../idempotency-record.repository";
 import {
-	IDEMPOTENCY_DUPLICATE_WAIT_MS,
-	IDEMPOTENCY_IN_PROGRESS_LEASE_MS,
-	IDEMPOTENCY_RETENTION_MS,
-	IDEMPOTENT_OPTIONS_METADATA,
 	IDEMPOTENT_REPLAYED_HEADER,
-	type IdempotentOptions,
-} from "../idempotency.constants";
-import {
 	IdempotencyKeyReusedError,
 	IdempotencyRequestInProgressError,
 	IdempotencyResponseNotStorableError,
 	IdempotencyUnsupportedContentTypeError,
-} from "../idempotency.errors";
-import { IdempotencyInterceptor } from "../idempotency.interceptor";
+	type IdempotencyHeldLease,
+	type IdempotencyLease,
+	type IdempotencyRecordKey,
+	type IdempotencyRecordSnapshot,
+} from "@kit/idempotency";
+import { IDEMPOTENT_OPTIONS_METADATA, IdempotencyInterceptor, type IdempotentOptions } from "@kit/idempotency/nest";
+import { IdempotencyLedgerService } from "../idempotency-ledger.service";
+import { InMemoryIdempotencyKeyLocks } from "./fakes/in-memory-idempotency-key-locks";
+import { IdempotencyRecordRepository } from "../idempotency-record.repository";
+import { IDEMPOTENCY_DUPLICATE_WAIT_MS, IDEMPOTENCY_IN_PROGRESS_LEASE_MS, IDEMPOTENCY_RETENTION_MS } from "../idempotency.constants";
+import { apiIdempotencyHttpPorts } from "../idempotency-http.ports";
 import { Idempotent } from "../../../presentation/http/idempotency/idempotent.decorator";
 
 /** One stored row, plus the fencing token of its current lease. */
@@ -376,7 +376,7 @@ class ThingsModule {}
 
 const records = new InMemoryIdempotencyRecords();
 const ledger = new IdempotencyLedgerService(records, new InMemoryIdempotencyKeyLocks());
-const interceptor = new IdempotencyInterceptor(new Reflector(), ledger, requestContext);
+const interceptor = new IdempotencyInterceptor(new Reflector(), ledger, apiIdempotencyHttpPorts(requestContext));
 
 // Decorators applied as calls — the unit-test transformer does not compile decorator syntax.
 function applyRoute(method: "create" | "createStrict" | "createPlain" | "createUnstorable", path: string, options: IdempotentOptions | null): void {
@@ -414,7 +414,7 @@ describe("@Idempotent() over HTTP (global interceptor)", () => {
 			new DisabledTransactionLog(),
 		);
 		vi.spyOn(auditTrail, "recordFailure").mockResolvedValue();
-		app.useGlobalFilters(new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestContext), requestContext, auditTrail, config));
+		app.useGlobalFilters(new GlobalExceptionFilter(app.get(HttpAdapterHost), new LogService(requestLogFieldsSource(requestContext)), requestContext, auditTrail, config));
 		app.useGlobalInterceptors(interceptor);
 		// Opens the request context like RequestContextMiddleware does in the real app.
 		app

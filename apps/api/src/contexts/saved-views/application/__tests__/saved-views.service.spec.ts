@@ -2,7 +2,7 @@ import { epochMs, type SavedListKey } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ConflictError, NotFoundError } from "../../../../platform/application/errors/app-error";
+import { ConflictError, NotFoundError } from "@kit/core";
 import type { NewSavedListView, SavedListViewRecord, SavedListViewStore, SaveViewOutcome } from "../ports/saved-list-view.store";
 import { SavedViewsService } from "../services/saved-views.service";
 

@@ -3,8 +3,7 @@ import type { Prisma } from "@prisma/client";
 
 import { AUTHORIZATION_KERNEL, type AuthorizationKernelPort } from "../../../authorization/public-api";
 import { bindFileReferenceGuard, FileCategoryAccessRegistry, FileReferenceGuardRegistry } from "../../../files/public-api";
-import { bindInTransactionHandler } from "../../../../platform/application/events/in-transaction-event-handler";
-import { InTransactionEventRegistry } from "../../../../platform/application/events/in-transaction-event-registry";
+import { bindInTransactionHandler, InTransactionEventRegistry } from "@kit/core";
 import { BindProductImageOnFileVerdict } from "../../application/event-handlers/in-transaction/bind-product-image-on-file-verdict.in-transaction-handler";
 import { ReleaseProductImagesOnFileDeleted } from "../../application/event-handlers/in-transaction/release-product-images-on-file-deleted.in-transaction-handler";
 import { ProductImageFileAccessRule } from "../../application/product-image-file-access.rule";

@@ -1,6 +1,6 @@
 import type { EpochMs, SaleCurrency } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** A paid bill was recorded with the rewards redeemed on it (the analytics `merchant.redeem_reward` event). */
 export class SaleCheckedOut extends DomainEvent {

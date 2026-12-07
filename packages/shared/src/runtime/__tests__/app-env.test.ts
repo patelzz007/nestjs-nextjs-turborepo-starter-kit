@@ -252,7 +252,7 @@ describe("parseEnvOrThrow", () => {
 	it("keeps a short value's message whole, and names a rule over the whole env (env)", () => {
 		const short = z.strictObject({ CODE: z.string().min(4, "must be at least 4 characters") });
 		expect(captureEnvError(() => parseEnvOrThrow(short, { CODE: "ab" }, SCOPE)).issues).toEqual([{ variable: "CODE", problem: "must be at least 4 characters" }]);
-		const whole = z.strictObject({ CODE: z.string().optional() }).refine(() => false, { message: "set CODE or MODE" });
+		const whole = z.strictObject({ CODE: z.string().optional() }).refine(() => false, { error: "set CODE or MODE" });
 		expect(captureEnvError(() => parseEnvOrThrow(whole, {}, SCOPE)).issues).toEqual([{ variable: "(env)", problem: "set CODE or MODE" }]);
 	});
 

@@ -1,4 +1,5 @@
 import * as bcrypt from "bcrypt";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { upsertLiveUserByEmail } from "../live-user";
 import { prisma } from "../client";
@@ -7,7 +8,7 @@ import { seedLog } from "../seed-log";
 import { PLATFORM_SUPERADMIN_EMAIL } from "./platform-accounts";
 
 /** The one account the minimal scenario creates, and its local-only password (change it on first sign-in). */
-const MINIMAL_SUPERADMIN_PASSWORD = "SuperAdmin@123";
+const MINIMAL_SUPERADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 /** bcrypt cost for seeded passwords (the other seeds use the same). */
 const SEED_BCRYPT_ROUNDS = 10;
 
@@ -28,7 +29,7 @@ export async function runMinimalScenario(): Promise<void> {
 	const superAdmin = await upsertLiveUserByEmail(
 		PLATFORM_SUPERADMIN_EMAIL,
 		{ isSuperAdmin: true, isActive: true, emailVerifiedAt: verifiedAt },
-		{ email: PLATFORM_SUPERADMIN_EMAIL, fullName: "Super Admin", passwordHash, isSuperAdmin: true, isActive: true, emailVerifiedAt: verifiedAt },
+		{ email: PLATFORM_SUPERADMIN_EMAIL, fullName: PLATFORM_ACCOUNTS.superAdmin.fullName, passwordHash, isSuperAdmin: true, isActive: true, emailVerifiedAt: verifiedAt },
 	);
 	await prisma.userRole.upsert({
 		where: { userId_roleId: { userId: superAdmin.id, roleId: superAdminRole.id } },

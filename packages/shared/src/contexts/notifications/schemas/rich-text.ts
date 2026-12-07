@@ -24,7 +24,7 @@ const CODE_LANGUAGE_MAX_LENGTH = 32;
 export const HttpsLinkSchema = z
 	.string()
 	.max(RICH_TEXT_LINK_MAX_LENGTH)
-	.refine((value: string): boolean => URL.canParse(value) && new URL(value).protocol === "https:", { message: "Links must be absolute https:// URLs" });
+	.refine((value: string): boolean => URL.canParse(value) && new URL(value).protocol === "https:", { error: "Links must be absolute https:// URLs" });
 
 /**
  * An object schema closed (`.strict()`: an unknown key is rejected) for what a client SENDS, or open (an

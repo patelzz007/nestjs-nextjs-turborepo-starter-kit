@@ -1,9 +1,20 @@
 // ============================================
 // github.mappers.ts - GitHub's shapes → the shared contract
 // ============================================
-// Pure functions over already-validated wire data (github.wire-schemas.ts).
+// Pure functions over already-validated wire data (`@kit/github`'s wire schemas).
 // The response interceptor validates the result against the contract again.
 
+import type {
+	GithubCommitDetailWire,
+	GithubCommitFileWire,
+	GithubCommitHistoryWire,
+	GithubCommitNodeWire,
+	GithubContributionCommitWire,
+	GithubContributorStatWire,
+	GithubRepositoryNodeWire,
+	GithubRepositorySummaryNodeWire,
+	GithubViewerRepositoriesWire,
+} from "@kit/github";
 import {
 	epochMs,
 	GITHUB_COMMIT_DIFF_MAX_LENGTH,
@@ -34,17 +45,6 @@ import {
 } from "@workspace/shared";
 
 import type { GithubCommitDetailResult } from "./github-api.client";
-import type {
-	GithubCommitDetailWire,
-	GithubCommitFileWire,
-	GithubCommitHistoryWire,
-	GithubCommitNodeWire,
-	GithubContributionCommitWire,
-	GithubContributorStatWire,
-	GithubRepositoryNodeWire,
-	GithubRepositorySummaryNodeWire,
-	GithubViewerRepositoriesWire,
-} from "./github.wire-schemas";
 
 const PERCENT = 100;
 /** Language shares are rounded to one decimal place (`82.4`). */

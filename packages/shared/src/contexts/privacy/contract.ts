@@ -1,19 +1,19 @@
 // API contract leaves owned by the `privacy` context (ADR 077). Composed into `apiContract`
 // (`src/contracts/index.ts`) with identical keys.
 
+import {
+	AccountErasureResponseSchema,
+	AccountErasureUserParamsSchema,
+	OwnAccountErasureResponseSchema,
+	PERSONAL_DATA_EXPORT_CONTENT_TYPE,
+	RequestAccountErasureBySupportSchema,
+	RequestOwnAccountErasureSchema,
+} from "@kit/privacy/contracts";
 import { z } from "zod";
 
 import { defineContract, defineFileContract, EmptyInputSchema } from "../../contracts/define-contract";
 import { fileResponse, singleResponse } from "../../contracts/response";
 import { adminPrivacyRoutes, privacyRoutes } from "./routes";
-import {
-	AccountErasureResponseSchema,
-	AccountErasureUserParamsSchema,
-	OwnAccountErasureResponseSchema,
-	RequestAccountErasureBySupportSchema,
-	RequestOwnAccountErasureSchema,
-} from "./schemas/account-erasure";
-import { PERSONAL_DATA_EXPORT_CONTENT_TYPE } from "./schemas/personal-data";
 
 export const privacyContract = {
 	/** "Download my data": one ZIP, at most once a day — fetch it with `fetchDownload`. */

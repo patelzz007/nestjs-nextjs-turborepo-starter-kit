@@ -1,6 +1,6 @@
 import type { MembershipRole, Role } from "@prisma/client";
 
-import { LOCATION_MANAGER_ROLE_NAME, LOCATION_STAFF_ROLE_NAME } from "../../src/contexts/authorization/public-api";
+import { LOCATION_MANAGER_ROLE_NAME, LOCATION_STAFF_ROLE_NAME } from "../../src/contexts/authorization/domain/rbac-catalog";
 import { prisma } from "./client";
 import { seedLocationClosureAndRemoval } from "./location-closure";
 

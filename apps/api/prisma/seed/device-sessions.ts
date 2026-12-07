@@ -57,6 +57,10 @@ export const SEED_DEVICE_PROFILES = {
 		appVersion: "1.4.0",
 	},
 	mobilePixel: { clientType: "mobile", userAgent: "okhttp/4.12.0", deviceModel: "Pixel 8", deviceName: "Sam’s Pixel 8", appVersion: "1.3.2" },
+	/** A developer's script calling the API with curl: parsed as the tool, device UNKNOWN. */
+	scriptCurl: { clientType: "web", userAgent: "curl/8.7.1" },
+	/** A synthetic uptime check that signs in to test the login flow: parsed as a BOT. */
+	uptimeMonitor: { clientType: "web", userAgent: "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)" },
 } satisfies Record<string, SeedDeviceProfile>;
 
 /** Browser profiles (web, merchant, admin) and mobile-app profiles, for picking one per seeded session. */
@@ -97,6 +101,22 @@ export const SEED_SIGN_IN_METHODS: readonly SessionSignInMethod[] = [
 	"PASSKEY_NEW_DEVICE_CODE",
 	"TEAM_INVITE_REGISTRATION",
 	"TEAM_INVITE_REGISTRATION_NEW_DEVICE_CODE",
+	"MAGIC_LINK",
+	"MAGIC_LINK_NEW_DEVICE_CODE",
+	"MAGIC_LINK_TOTP",
+	"MAGIC_LINK_TOTP_NEW_DEVICE_CODE",
+	"MAGIC_LINK_BACKUP_CODE",
+	"MAGIC_LINK_BACKUP_CODE_NEW_DEVICE_CODE",
+	"MAGIC_LINK_PASSKEY",
+	"MAGIC_LINK_PASSKEY_NEW_DEVICE_CODE",
+	"SOCIAL",
+	"SOCIAL_NEW_DEVICE_CODE",
+	"SOCIAL_TOTP",
+	"SOCIAL_TOTP_NEW_DEVICE_CODE",
+	"SOCIAL_BACKUP_CODE",
+	"SOCIAL_BACKUP_CODE_NEW_DEVICE_CODE",
+	"SOCIAL_PASSKEY",
+	"SOCIAL_PASSKEY_NEW_DEVICE_CODE",
 ];
 
 /** The device details the API stores for a profile — through its own parser and header validation. */

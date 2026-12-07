@@ -13,7 +13,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { FlagRulesInvalidError, PromotionInvalidError } from "../../domain/errors/feature-flag.errors";
 import { assertValidConfigContent, assertValidFlagRules, groupKeysOf } from "../../domain/policies/flag-rules.policy";
 import type { FlagAdminStore } from "../ports/flag-admin.store";

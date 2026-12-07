@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { RequestContextService } from "../../../../../../platform/infrastructure/context/request-context";
-import { LogService } from "../../../../../../platform/infrastructure/logging/logs.service";
+import { LogService } from "@kit/logging";
+import { requestLogFieldsSource } from "../../../../../../platform/infrastructure/logging/logs.module";
 import { createTestApiConfig } from "../../../../../../../e2e/support/test-api-env";
 import { createEmailTransport } from "../email-transport.provider";
 import { MailpitEmailTransport } from "../mailpit-email.transport";
 import { ResendEmailTransport } from "../resend-email.transport";
 
-const logService = new LogService(new RequestContextService());
+const logService = new LogService(requestLogFieldsSource(new RequestContextService()));
 
 describe("createEmailTransport", () => {
 	it("selects Resend by default", () => {

@@ -1,6 +1,6 @@
 import { TenantAccessRequestStatusSchema, type EpochMs, type TenantAccessRequestStatus } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { AccessRequestAlreadyReviewedError, AccessRequestPendingError, AlreadyMemberError } from "../errors/tenants.errors";
 import { AccessRequestReviewed, type TenantsDomainEvent } from "../events/tenants.events";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";

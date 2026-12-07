@@ -2,7 +2,7 @@ import { HttpStatus } from "@nestjs/common";
 import { describe, expect, it } from "vitest";
 
 import { InMemoryUnitOfWork } from "../../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
-import { AppError, AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AppError, AuthorizationError } from "@kit/core";
 import { FileChecksumMismatchError, FileUploadAlreadyCompletedError } from "../../domain/errors/files.errors";
 import { CompleteFileUploadCommand } from "../commands/complete-file-upload/complete-file-upload.command";
 import { CompleteFileUploadHandler } from "../commands/complete-file-upload/complete-file-upload.handler";

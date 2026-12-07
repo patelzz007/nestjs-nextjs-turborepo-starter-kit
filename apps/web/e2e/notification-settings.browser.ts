@@ -2,10 +2,11 @@
 // there after a reload. The test puts the setting back, so it can run again on the same database.
 
 import { expect, test, type Page } from "@playwright/test";
+import { DEMO_CUSTOMERS } from "@workspace/demo-accounts";
 
-/** A development-seed member with a verified email (apps/api/prisma/seed/users.ts). */
-const MEMBER_EMAIL = "frank.miller@example.com";
-const MEMBER_PASSWORD = "Frank@123";
+/** A development-seed member with a verified email (`@workspace/demo-accounts`). */
+const MEMBER_EMAIL = DEMO_CUSTOMERS.frank.email;
+const MEMBER_PASSWORD = DEMO_CUSTOMERS.frank.password;
 const SETTINGS_PATH = "/dashboard/notifications/settings";
 
 async function quietHours(page: Page): Promise<boolean> {

@@ -10,8 +10,8 @@ import { Inject, Injectable } from "@nestjs/common";
 import { TenantLifecycleStateSchema } from "@workspace/shared";
 import { z } from "zod";
 
-import { APP_CACHE, defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "../../application/ports/app-cache.port";
-import type { TenantRouteCachePort } from "../../application/tenancy/tenant-route-cache.port";
+import { APP_CACHE, defineCache, PLATFORM_SCOPE, type AppCache, type CacheDefinition } from "@kit/cache";
+import type { TenantRouteCachePort } from "@kit/tenancy";
 import type { TenantRouteLookup, TenantRouteRecord } from "../../application/tenancy/tenant-source.port";
 import { PrismaTenantRouteLookup } from "./prisma-tenant-route.lookup";
 

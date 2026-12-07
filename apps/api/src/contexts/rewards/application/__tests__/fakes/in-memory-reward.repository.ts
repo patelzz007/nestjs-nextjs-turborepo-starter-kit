@@ -1,4 +1,4 @@
-import { ConflictError } from "../../../../../platform/application/errors/app-error";
+import { ConflictError } from "@kit/core";
 import { Reward } from "../../../domain/aggregates/reward.aggregate";
 import type { RewardRowState, RewardSnapshot, RewardState } from "../../../domain/aggregates/reward.state";
 import { RewardNotFoundError } from "../../../domain/errors/reward.errors";

@@ -794,7 +794,15 @@ describe("payments config (ADR 020)", () => {
 	};
 
 	it("has no gateway until one is configured", () => {
-		expect(parse({ PAYMENTS_FAKE_SECRET: undefined }).payments).toStrictEqual({ billplz: null, chip: null, fakeSecret: null });
+		expect(parse({ PAYMENTS_FAKE_SECRET: undefined }).payments).toStrictEqual({ billplz: null, chip: null, hitpay: null, fakeSecret: null });
+	});
+
+	it("turns HitPay on with its key and webhook salt, sandboxed outside production unless said otherwise", () => {
+		const HITPAY = { HITPAY_API_KEY: "hitpay-api-key-000000000000000000", HITPAY_SALT: "hitpay-webhook-salt-00000000000000" };
+		expect(parse(HITPAY).payments.hitpay).toStrictEqual({ apiKey: HITPAY.HITPAY_API_KEY, salt: HITPAY.HITPAY_SALT, sandbox: true });
+		expect(parse({ ...HITPAY, HITPAY_SANDBOX: "false" }).payments.hitpay?.sandbox).toBe(false);
+		expect(captureEnvError({ HITPAY_API_KEY: HITPAY.HITPAY_API_KEY }).variables).toEqual(["HITPAY_SALT"]);
+		expect(captureEnvError({ ...DEPLOYED_PRODUCTION, ...HITPAY, HITPAY_SANDBOX: "true" }).variables).toContain("HITPAY_SANDBOX");
 	});
 
 	it("turns a gateway on when all of its settings are set (Billplz sandboxed outside production, the CHIP key's \\n made line breaks)", () => {
@@ -829,6 +837,57 @@ describe("docs sync dispatch (ADR 084)", () => {
 		expect(parse(DOCS_SYNC).docsPublishing.dispatch).toEqual({ token: "ghp_docs_sync_token", repository: "octo-org/docs", ref: "main" });
 		expect(parse().docsPublishing.dispatch).toBeNull();
 		expect(captureEnvError({ DOCS_SYNC_GITHUB_TOKEN: "ghp_docs_sync_token" }).variables).toEqual(["DOCS_SYNC_GITHUB_REPOSITORY", "DOCS_SYNC_GITHUB_REF"]);
+	});
+});
+
+const APPLE_KEY = String.raw`-----BEGIN PRIVATE KEY-----\nMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQg\n-----END PRIVATE KEY-----`;
+const ALL_SOCIAL = {
+	SOCIAL_GOOGLE_CLIENT_ID: "google-client",
+	SOCIAL_GOOGLE_CLIENT_SECRET: "google-secret",
+	SOCIAL_GOOGLE_HOSTED_DOMAIN: "example.com",
+	SOCIAL_APPLE_CLIENT_ID: "com.example.web",
+	SOCIAL_APPLE_TEAM_ID: "TEAM123456",
+	SOCIAL_APPLE_KEY_ID: "KEY1234567",
+	SOCIAL_APPLE_PRIVATE_KEY: APPLE_KEY,
+	SOCIAL_MICROSOFT_CLIENT_ID: "ms-client",
+	SOCIAL_MICROSOFT_CLIENT_SECRET: "ms-secret",
+	SOCIAL_MICROSOFT_TENANT: "organizations",
+	SOCIAL_GITHUB_CLIENT_ID: "gh-client",
+	SOCIAL_GITHUB_CLIENT_SECRET: "gh-secret",
+	SOCIAL_FACEBOOK_APP_ID: "fb-app",
+	SOCIAL_FACEBOOK_APP_SECRET: "fb-secret",
+};
+
+describe("social sign-in (@kit/social-sign-in)", () => {
+	it("turns each provider on with all of its settings, the Apple key's \\n escapes made line breaks", () => {
+		const { providers } = parse(ALL_SOCIAL).socialSignIn;
+
+		expect(providers).toEqual({
+			google: { clientId: "google-client", clientSecret: "google-secret", hostedDomain: "example.com" },
+			apple: { clientId: "com.example.web", teamId: "TEAM123456", keyId: "KEY1234567", privateKey: APPLE_KEY.replaceAll(String.raw`\n`, "\n") },
+			microsoft: { clientId: "ms-client", clientSecret: "ms-secret", tenant: "organizations" },
+			github: { clientId: "gh-client", clientSecret: "gh-secret" },
+			facebook: { appId: "fb-app", appSecret: "fb-secret" },
+		});
+		expect(parse().socialSignIn.providers).toEqual({ google: undefined, apple: undefined, microsoft: undefined, github: undefined, facebook: undefined });
+	});
+
+	it("refuses a provider configured by halves, and an Apple key that is not a PEM", () => {
+		expect(captureEnvError({ SOCIAL_GOOGLE_CLIENT_ID: "google-client" }).variables).toEqual(["SOCIAL_GOOGLE_CLIENT_SECRET"]);
+		expect(captureEnvError({ SOCIAL_APPLE_CLIENT_ID: "com.example.web", SOCIAL_APPLE_TEAM_ID: "TEAM123456" }).variables).toEqual([
+			"SOCIAL_APPLE_KEY_ID",
+			"SOCIAL_APPLE_PRIVATE_KEY",
+		]);
+		expect(captureEnvError({ ...ALL_SOCIAL, SOCIAL_APPLE_PRIVATE_KEY: "not a key" }).variables).toEqual(["SOCIAL_APPLE_PRIVATE_KEY"]);
+	});
+
+	it("returns phones to the app scheme, plus Expo Go outside production, and never Expo Go or the web in production", () => {
+		expect(parse().socialSignIn.mobileReturnSchemes).toEqual(["starter", "exp"]);
+		expect(parse(PRODUCTION).socialSignIn.mobileReturnSchemes).toEqual(["starter"]);
+		expect(parse({ SOCIAL_SIGN_IN_MOBILE_SCHEMES: "myapp" }).socialSignIn.mobileReturnSchemes).toEqual(["myapp"]);
+		expect(captureEnvError({ ...PRODUCTION, SOCIAL_SIGN_IN_MOBILE_SCHEMES: "myapp,exp" }).variables).toEqual(["SOCIAL_SIGN_IN_MOBILE_SCHEMES"]);
+		expect(captureEnvError({ SOCIAL_SIGN_IN_MOBILE_SCHEMES: "https" }).variables).toEqual(["SOCIAL_SIGN_IN_MOBILE_SCHEMES.0"]);
+		expect(captureEnvError({ SOCIAL_SIGN_IN_MOBILE_SCHEMES: "starter,Not A Scheme" }).variables).toEqual(["SOCIAL_SIGN_IN_MOBILE_SCHEMES.1"]);
 	});
 });
 

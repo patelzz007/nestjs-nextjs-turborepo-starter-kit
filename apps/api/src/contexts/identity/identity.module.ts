@@ -1,8 +1,7 @@
 import { Global, Inject, Module, type OnModuleInit } from "@nestjs/common";
 
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { CredentialCryptoPort } from "./application/ports/credential-crypto.port";
-import { JwtModule } from "@nestjs/jwt";
 import type { Prisma } from "@prisma/client";
 
 import { PublicUrlResolver } from "../../config/public-url.resolver";
@@ -49,6 +48,9 @@ import {
 	IDENTITY_TOKENS,
 	IDENTITY_UNIT_OF_WORK,
 	LOGIN_VERIFICATION_STORE,
+	MAGIC_LINK_ISSUER,
+	SOCIAL_RETURN_URLS,
+	SOCIAL_SIGN_IN,
 	REGISTRATION_SIGN_IN,
 	SESSION_LOCATION_LOOKUP,
 	TOTP_SECRET_CIPHER,
@@ -60,6 +62,16 @@ import { OPERATOR_IDENTITY } from "./application/ports/operator-identity.port";
 import { AccountProvisioningService } from "./application/services/account-provisioning.service";
 import { LoginVerificationGate } from "./application/services/login-verification.gate";
 import { MfaLoginCompletion } from "./application/services/mfa-login-completion";
+import { SecondFactorChallenge } from "./application/services/second-factor-challenge";
+import { SocialAttemptConsumption } from "./application/services/social-attempt-consumption";
+import { SocialIdentitiesApplicationService } from "./application/services/social-identities.application-service";
+import { SocialReturnApplicationService } from "./application/services/social-return.application-service";
+import { CompleteSocialLinkHandler } from "./application/commands/complete-social-link/complete-social-link.handler";
+import { CompleteSocialSignInHandler } from "./application/commands/complete-social-sign-in/complete-social-sign-in.handler";
+import { PurgeStaleSocialSignInAttemptsHandler } from "./application/commands/purge-stale-social-sign-in-attempts/purge-stale-social-sign-in-attempts.handler";
+import { StartSocialSignInHandler } from "./application/commands/start-social-sign-in/start-social-sign-in.handler";
+import { UnlinkSocialIdentityHandler } from "./application/commands/unlink-social-identity/unlink-social-identity.handler";
+import { SocialSignInController } from "./presentation/http/social-sign-in.controller";
 import { RegistrationSignInApplicationService } from "./application/services/registration-sign-in.application-service";
 import { SessionIssuer } from "./application/services/session-issuer";
 import { BootstrapSuperAdminHandler } from "./application/commands/bootstrap-super-admin/bootstrap-super-admin.handler";
@@ -71,8 +83,11 @@ import { EnableTwoFactorHandler } from "./application/commands/enable-two-factor
 import { LogInHandler } from "./application/commands/log-in/log-in.handler";
 import { LogOutAllDevicesHandler } from "./application/commands/log-out-all-devices/log-out-all-devices.handler";
 import { LogOutDeviceHandler } from "./application/commands/log-out-device/log-out-device.handler";
+import { PurgeStaleMagicLinksHandler } from "./application/commands/purge-stale-magic-links/purge-stale-magic-links.handler";
 import { PurgeStalePasswordResetTokensHandler } from "./application/commands/purge-stale-password-reset-tokens/purge-stale-password-reset-tokens.handler";
+import { RedeemMagicLinkHandler } from "./application/commands/redeem-magic-link/redeem-magic-link.handler";
 import { RefreshSessionHandler } from "./application/commands/refresh-session/refresh-session.handler";
+import { RequestMagicLinkHandler } from "./application/commands/request-magic-link/request-magic-link.handler";
 import { RequestMfaRecoveryHandler } from "./application/commands/request-mfa-recovery/request-mfa-recovery.handler";
 import { RequestPasswordResetHandler } from "./application/commands/request-password-reset/request-password-reset.handler";
 import { ResendVerificationEmailHandler } from "./application/commands/resend-verification-email/resend-verification-email.handler";
@@ -106,7 +121,7 @@ import { InvalidateMeCacheOnAuthorizationChanged } from "./application/event-han
 import { InvalidateMeCacheOnProfileChangedHandler } from "./application/event-handlers/after-commit/invalidate-me-cache-on-profile-changed.event-handler";
 import { AccessTokenInvalidationAdapter } from "./infrastructure/adapters/access-token-invalidation.adapter";
 import { OutboxAuthFlowRecorder, TrackedAuthFlowSubject } from "./infrastructure/adapters/auth-flow.adapters";
-import { identitySettingsFrom } from "./infrastructure/adapters/identity-settings.provider";
+import { identitySettingsFrom, magicLinkIssuerFrom, socialReturnUrlsFrom, socialSignInFrom } from "./infrastructure/adapters/identity-settings.provider";
 import { ImpersonationTokenCheck } from "./infrastructure/adapters/impersonation-token.check";
 import { LoginVerificationStore } from "./infrastructure/adapters/login-verification.store";
 import { NodeOperatorIdentity } from "./infrastructure/adapters/operator-identity.adapter";
@@ -145,6 +160,7 @@ import { StartPasskeyRegistrationHandler } from "./application/commands/start-pa
 import { StartPasskeySecondFactorHandler } from "./application/commands/start-passkey-second-factor/start-passkey-second-factor.handler";
 import { StartPasswordlessPasskeyLoginHandler } from "./application/commands/start-passwordless-passkey-login/start-passwordless-passkey-login.handler";
 import { SimpleWebAuthnAdapter } from "./infrastructure/security/simple-web-authn.adapter";
+import { MagicLinkController } from "./presentation/http/magic-link.controller";
 import { PasskeysController } from "./presentation/http/passkeys.controller";
 import { IdentityMaintenanceCron } from "./presentation/jobs/identity-maintenance.cron";
 import { AuthorizationChangeSweepScheduler } from "./presentation/jobs/authorization-change-sweep.scheduler";
@@ -162,8 +178,16 @@ const HANDLERS = [
 	LogInHandler,
 	LogOutAllDevicesHandler,
 	LogOutDeviceHandler,
+	PurgeStaleMagicLinksHandler,
 	PurgeStalePasswordResetTokensHandler,
+	PurgeStaleSocialSignInAttemptsHandler,
+	StartSocialSignInHandler,
+	CompleteSocialSignInHandler,
+	CompleteSocialLinkHandler,
+	UnlinkSocialIdentityHandler,
+	RedeemMagicLinkHandler,
 	RefreshSessionHandler,
+	RequestMagicLinkHandler,
 	RequestMfaRecoveryHandler,
 	RequestPasswordResetHandler,
 	ResendVerificationEmailHandler,
@@ -222,7 +246,6 @@ const HANDLERS = [
 		OutboxModule,
 		UnitOfWorkModule,
 		SystemCommandModule,
-		JwtModule.register({ global: true }),
 		NotificationsModule,
 		FilesModule,
 		TenantAccessModule,
@@ -234,6 +257,8 @@ const HANDLERS = [
 		AuthController,
 		TwoFactorController,
 		PasskeysController,
+		MagicLinkController,
+		SocialSignInController,
 		MfaRecoveryController,
 		ProfileController,
 		PreferencesController,
@@ -299,6 +324,9 @@ const HANDLERS = [
 		{ provide: TOTP_SECRET_CIPHER, useExisting: SecretEncryptionService },
 		SimpleWebAuthnAdapter,
 		{ provide: WEB_AUTHN, useExisting: SimpleWebAuthnAdapter },
+		{ provide: MAGIC_LINK_ISSUER, inject: [TypedConfigService], useFactory: magicLinkIssuerFrom },
+		{ provide: SOCIAL_SIGN_IN, inject: [TypedConfigService], useFactory: socialSignInFrom },
+		{ provide: SOCIAL_RETURN_URLS, inject: [TypedConfigService], useFactory: socialReturnUrlsFrom },
 		UuidIdGenerator,
 		{ provide: ID_GENERATOR, useExisting: UuidIdGenerator },
 		{ provide: OPERATOR_IDENTITY, useClass: NodeOperatorIdentity },
@@ -326,6 +354,10 @@ const HANDLERS = [
 		SessionIssuer,
 		LoginVerificationGate,
 		MfaLoginCompletion,
+		SecondFactorChallenge,
+		SocialAttemptConsumption,
+		SocialIdentitiesApplicationService,
+		SocialReturnApplicationService,
 		AccountProvisioningService,
 		{ provide: ACCOUNT_PROVISIONING, useExisting: AccountProvisioningService },
 		RegistrationSignInApplicationService,

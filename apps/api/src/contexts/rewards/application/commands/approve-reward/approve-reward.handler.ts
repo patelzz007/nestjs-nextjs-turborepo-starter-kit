@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { RewardResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { REWARDS_UNIT_OF_WORK, REWARDS_ADMIN_REVIEW_OPERATION, REWARD_MERCHANT_DISPLAY } from "../../ports/rewards.tokens";
 import type { RewardMerchantDisplayPort } from "../../ports/reward-merchant-display.port";

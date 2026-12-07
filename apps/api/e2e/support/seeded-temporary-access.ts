@@ -5,7 +5,7 @@
 // database is never touched (e2e/global-setup-e2e.ts only copies it).
 import type { Pool } from "pg";
 
-import { deterministicUuid } from "../../prisma/seed/deterministic-uuid";
+import { uuid } from "../../prisma/seed/seed-uuid";
 import { SEED_HOUR_MS, TEMPORARY_GRANT_HOURS, TEMPORARY_SHARE_HOURS } from "../../prisma/seed/tenant-access-durations";
 import { TENANT_SEED_IDS } from "../../prisma/seed/tenant-seed-ids";
 
@@ -33,7 +33,7 @@ export async function renewSeededTemporaryAccess(pool: Pool, nowMs: number): Pro
 		TENANT_SEED_IDS.klCashierMembership,
 		TENANT_SEED_IDS.klTenant,
 	]);
-	const share = await pool.query(RENEW_TEMPORARY_SHARE_SQL, [String(nowMs + TEMPORARY_SHARE_HOURS * SEED_HOUR_MS), deterministicUuid("tenant-share", "kl-cashier:reward")]);
+	const share = await pool.query(RENEW_TEMPORARY_SHARE_SQL, [String(nowMs + TEMPORARY_SHARE_HOURS * SEED_HOUR_MS), uuid.uuidFor("tenant-share", "kl-cashier:reward")]);
 	if (grant.rowCount !== ONE_ROW || share.rowCount !== ONE_ROW) {
 		throw new Error(`Expected the seed's one temporary grant and one temporary share; renewed ${String(grant.rowCount)} and ${String(share.rowCount)}.`);
 	}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { DataChangeActorKindSchema, DataChangeLogSummarySchema } from "./data-change-log";
 import { DeviceTypeSchema } from "../../identity/schemas/identity-enums";
 import { IpAddressScopeSchema } from "./audit-enums";

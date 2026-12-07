@@ -40,7 +40,8 @@ belongs in detail is `rules/01-repository-architecture.md`.
 | `packages/shared` | `@workspace/shared` | Zod schemas, `apiContract`, `apiRoutes`, permissions — **the contract** | — |
 | `packages/client` | `@workspace/client` | Typed API client (TanStack Query), auth/session, `can()`, shared auth forms | — |
 | `packages/ui` | `@workspace/ui` | Presentational, data-agnostic components (shadcn/ReUI based) | — |
-| `packages/messaging` | `@workspace/messaging` | Reusable Redis / BullMQ / Kafka / RabbitMQ wiring | — |
+| `packages/messaging` | `@kit/messaging` | Reusable Redis / BullMQ / Kafka / RabbitMQ wiring (public kit package) | — |
+| `packages/analytics-inbox` | `@workspace/analytics-inbox` | The analytics warehouse's Kafka inbox: idempotent claims, dead letters, retention, flag and experiment projections | — |
 | `packages/tooling` | `@workspace/tooling` | Repo scripts: `ci:local`, secret scan, migration-history check, syncpack | — |
 | `packages/oxlint-config`, `packages/typescript-config` |  | Shared lint and compiler presets | — |
 
@@ -50,7 +51,7 @@ flowchart BT
     ui["@workspace/ui<br/>presentational"] --> shared
     client["@workspace/client<br/>data + auth"] --> shared
     client --> ui
-    messaging["@workspace/messaging"]
+    messaging["@kit/messaging"]
     web[apps/web] --> client
     admin[apps/admin] --> client
     merchant[apps/merchant] --> client
@@ -172,7 +173,7 @@ tsrs only type-checks it. Fastify replaced Express entirely.
 - Next.js apps compile `@workspace/shared`, `client` and `ui` from source (`transpilePackages`); the\
 API consumes the built `dist/` of `@workspace/shared` (Turbo builds it first).
 - Turbo caches `build`, `lint` and `typecheck` — except every task of\
-`@workspace/shared`, `@workspace/api-client` and `@workspace/messaging`, which always run. `test`,\
+`@workspace/shared`, `@workspace/api-client` and `@kit/messaging`, which always run. `test`,\
 `dev`, `db:*` and `deps:*` are never cached, and CI keeps no cache between runs\
 ([CI → Caching](operations/ci.md)).
 

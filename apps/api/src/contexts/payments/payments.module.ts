@@ -5,7 +5,7 @@ import { pendingPaymentBlocker } from "./infrastructure/personal-data/payments-e
 import type { Prisma } from "@prisma/client";
 
 import { TypedConfigService } from "../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { MerchantAccessPort } from "../../platform/application/ports/authorization.port";
 import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
@@ -38,7 +38,7 @@ import { TenantPaymentsController } from "./presentation/http/tenant-payments.co
 import { PaymentReconciliationCron } from "./presentation/jobs/payment-reconciliation.cron";
 import { WebhooksInboundModule } from "../webhooks/inbound/public-api";
 
-/** Payments through Billplz, CHIP or the fake gateway (ADR 020). */
+/** Payments through Billplz, CHIP, HitPay or the fake gateway (ADR 020), adapters from `@kit/payment-gateway`. */
 @Module({
 	imports: [PrismaModule, UnitOfWorkModule, SystemCommandModule, TenantAccessModule, WebhooksInboundModule],
 	controllers: [TenantPaymentsController, PaymentCallbacksController],

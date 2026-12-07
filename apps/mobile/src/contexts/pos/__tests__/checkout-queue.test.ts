@@ -1,4 +1,5 @@
-import { ApiError, ApiResponseContractError } from "@workspace/api-client";
+import { ApiResponseContractError } from "@kit/api-client";
+import { ApiError } from "@workspace/api-client";
 import type { RedemptionCheckoutInput } from "@workspace/shared";
 
 import {

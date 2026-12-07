@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import {
@@ -72,10 +73,10 @@ describe("Feature flags v2 (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
-		await grantSeedUsersFullSession(pool, ["superadmin@example.com", "admin@example.com", "alice.johnson@example.com"]);
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		admin = await login(app, "admin@example.com", "Admin@123", "admin");
-		customer = await login(app, "alice.johnson@example.com", "Alice@123");
+		await grantSeedUsersFullSession(pool, [PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.admin.email, DEMO_CUSTOMERS.alice.email]);
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		admin = await login(app, PLATFORM_ACCOUNTS.admin.email, PLATFORM_ACCOUNTS.admin.password, "admin");
+		customer = await login(app, DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.alice.password);
 	});
 
 	afterAll(async () => {

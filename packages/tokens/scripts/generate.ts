@@ -42,6 +42,12 @@ const ICON_COPIES: readonly (readonly [string, string])[] = NEXT_APP_ICON_SUFFIX
 	["launch-colors.json", "apps/mobile/assets/launch-colors.json"],
 ]);
 
+/**
+ * Writes every generated file into `generated/`, then copies the icons and launch assets to the apps that serve
+ * them.
+ *
+ * **Design:** the I/O half of the generator — `generateTokenStylesheets` stays pure (SRP), this script only writes.
+ */
 function main(): void {
 	mkdirSync(GENERATED_DIRECTORY, { recursive: true });
 	for (const { fileName, contents } of generateTokenStylesheets(TOKEN_SOURCE)) {

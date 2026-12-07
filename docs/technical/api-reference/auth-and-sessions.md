@@ -2004,6 +2004,307 @@ _No fields._
 > [!WARNING]
 > No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
 
+### POST /api/v1/auth/magic-link
+
+Email a single-use sign-in link and code (the same answer whether or not the account exists)
+
+- **Public** — no session required.
+- Rate limit: 3 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `MagicLinkController_request` · [source](../../../apps/api/src/contexts/identity/presentation/http/magic-link.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `client_type` | query | "web" \| "admin" \| "merchant" \| "mobile" | no | Which frontend initiated the action (fallback for the X-Client-Type header). |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `email` | string (email) | yes | The email address of the account; at most 100 characters |
+
+**Response 201 Created** (`application/json`) — The link was sent if the account exists
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.message` | string | yes |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/magic-link/redeem
+
+Sign in with a magic link's token
+
+- **Public** — no session required.
+- Rate limit: 5 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `MagicLinkController_redeem` · [source](../../../apps/api/src/contexts/identity/presentation/http/magic-link.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `client_type` | query | "web" \| "admin" \| "merchant" \| "mobile" | no | Which frontend initiated the action (fallback for the X-Client-Type header). |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `token` | string | yes | The token from the sign-in link (64 hex characters); exactly 64 characters; pattern `^[0-9a-f]+$` |
+
+**Response 201 Created** (`application/json`) — Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.⟨shape 1⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 1⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 1⟩ message` | string | yes |  |
+| `data.⟨shape 1⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 1⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 1⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 1⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 1⟩ user` | object | no |  |
+| `data.⟨shape 1⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 1⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 1⟩ user.email` | string | yes |  |
+| `data.⟨shape 1⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 1⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 1⟩ user.id` | string | yes |  |
+| `data.⟨shape 1⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 1⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 1⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 1⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 1⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 1⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 1⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 1⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 2⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 2⟩ message` | string | yes |  |
+| `data.⟨shape 2⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 2⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 2⟩ user` | object | no |  |
+| `data.⟨shape 2⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 2⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 2⟩ user.email` | string | yes |  |
+| `data.⟨shape 2⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 2⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 2⟩ user.id` | string | yes |  |
+| `data.⟨shape 2⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 2⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 2⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 2⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 2⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 2⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 2⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 2⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 3⟩ message` | string | yes |  |
+| `data.⟨shape 3⟩ passkeyAvailable` | boolean | yes |  |
+| `data.⟨shape 3⟩ requiresTwoFactor` | true | yes |  |
+| `data.⟨shape 3⟩ tempToken` | string | yes | at least 1 characters |
+| `data.⟨shape 4⟩ message` | string | yes |  |
+| `data.⟨shape 4⟩ requiresVerification` | true | yes |  |
+| `data.⟨shape 4⟩ verificationId` | string | yes | at least 1 characters |
+| `data.⟨shape 5⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 5⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 5⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 5⟩ user` | object | yes |  |
+| `data.⟨shape 5⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 5⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 5⟩ user.email` | string | yes |  |
+| `data.⟨shape 5⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 5⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 5⟩ user.id` | string | yes |  |
+| `data.⟨shape 5⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 5⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 5⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 5⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 5⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 5⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 5⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 5⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 6⟩ user` | object | yes |  |
+| `data.⟨shape 6⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 6⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 6⟩ user.email` | string | yes |  |
+| `data.⟨shape 6⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 6⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 6⟩ user.id` | string | yes |  |
+| `data.⟨shape 6⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 6⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 6⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 6⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 6⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 6⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 6⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 6⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | — | The link is invalid, used or expired |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/magic-link/redeem-code
+
+Sign in with a magic link's six-digit code (on another device)
+
+- **Public** — no session required.
+- Rate limit: 5 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `MagicLinkController_redeemCode` · [source](../../../apps/api/src/contexts/identity/presentation/http/magic-link.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `client_type` | query | "web" \| "admin" \| "merchant" \| "mobile" | no | Which frontend initiated the action (fallback for the X-Client-Type header). |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and make the link open that app; 'mobile' delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `code` | string | yes | The six-digit code from the email |
+| `email` | string (email) | yes | The email address the link was sent to; at most 100 characters |
+
+**Response 201 Created** (`application/json`) — Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.⟨shape 1⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 1⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 1⟩ message` | string | yes |  |
+| `data.⟨shape 1⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 1⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 1⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 1⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 1⟩ user` | object | no |  |
+| `data.⟨shape 1⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 1⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 1⟩ user.email` | string | yes |  |
+| `data.⟨shape 1⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 1⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 1⟩ user.id` | string | yes |  |
+| `data.⟨shape 1⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 1⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 1⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 1⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 1⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 1⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 1⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 1⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 2⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 2⟩ message` | string | yes |  |
+| `data.⟨shape 2⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 2⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 2⟩ user` | object | no |  |
+| `data.⟨shape 2⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 2⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 2⟩ user.email` | string | yes |  |
+| `data.⟨shape 2⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 2⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 2⟩ user.id` | string | yes |  |
+| `data.⟨shape 2⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 2⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 2⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 2⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 2⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 2⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 2⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 2⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 3⟩ message` | string | yes |  |
+| `data.⟨shape 3⟩ passkeyAvailable` | boolean | yes |  |
+| `data.⟨shape 3⟩ requiresTwoFactor` | true | yes |  |
+| `data.⟨shape 3⟩ tempToken` | string | yes | at least 1 characters |
+| `data.⟨shape 4⟩ message` | string | yes |  |
+| `data.⟨shape 4⟩ requiresVerification` | true | yes |  |
+| `data.⟨shape 4⟩ verificationId` | string | yes | at least 1 characters |
+| `data.⟨shape 5⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 5⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 5⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 5⟩ user` | object | yes |  |
+| `data.⟨shape 5⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 5⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 5⟩ user.email` | string | yes |  |
+| `data.⟨shape 5⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 5⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 5⟩ user.id` | string | yes |  |
+| `data.⟨shape 5⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 5⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 5⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 5⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 5⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 5⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 5⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 5⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 6⟩ user` | object | yes |  |
+| `data.⟨shape 6⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 6⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 6⟩ user.email` | string | yes |  |
+| `data.⟨shape 6⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 6⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 6⟩ user.id` | string | yes |  |
+| `data.⟨shape 6⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 6⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 6⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 6⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 6⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 6⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 6⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 6⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | — | The code is wrong, or the link is used, expired or spent by wrong codes |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
 ### GET /api/v1/auth/me
 
 Get the currently authenticated user's profile
@@ -3128,6 +3429,413 @@ People who registered with the caller's referral code
 > [!WARNING]
 > No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
 
+### POST /api/v1/auth/social/complete
+
+Complete a social sign-in with what the provider sent back and the kept binding
+
+- **Public** — no session required.
+- Rate limit: 5 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_complete` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `client_type` | query | "web" \| "admin" \| "merchant" \| "mobile" | no | Which frontend initiated the action (fallback for the X-Client-Type header). |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `binding` | string | yes | The secret `start` answered; exactly 64 characters; pattern `^[0-9a-f]+$` |
+| `code` | string | yes | The authorization code the provider sent back; length 1–2048 |
+| `state` | string | yes | The `state` the provider sent back; exactly 64 characters; pattern `^[0-9a-f]+$` |
+
+**Response 201 Created** (`application/json`) — Login result — browser client types: tokens set as httpOnly cookies, never in the body; client type mobile: tokens returned in the body with tokenTransport: body
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.⟨shape 1⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 1⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 1⟩ message` | string | yes |  |
+| `data.⟨shape 1⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 1⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 1⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 1⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 1⟩ user` | object | no |  |
+| `data.⟨shape 1⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 1⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 1⟩ user.email` | string | yes |  |
+| `data.⟨shape 1⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 1⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 1⟩ user.id` | string | yes |  |
+| `data.⟨shape 1⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 1⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 1⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 1⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 1⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 1⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 1⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 1⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 1⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 2⟩ enrollmentReason` | "email_verification" \| "mfa_enrollment" | yes |  |
+| `data.⟨shape 2⟩ message` | string | yes |  |
+| `data.⟨shape 2⟩ requiresEnrollment` | true | yes |  |
+| `data.⟨shape 2⟩ tenantSlug` | string | no | length 2–64; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
+| `data.⟨shape 2⟩ user` | object | no |  |
+| `data.⟨shape 2⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 2⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 2⟩ user.email` | string | yes |  |
+| `data.⟨shape 2⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 2⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 2⟩ user.id` | string | yes |  |
+| `data.⟨shape 2⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 2⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 2⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 2⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 2⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 2⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 2⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 2⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 2⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 3⟩ message` | string | yes |  |
+| `data.⟨shape 3⟩ passkeyAvailable` | boolean | yes |  |
+| `data.⟨shape 3⟩ requiresTwoFactor` | true | yes |  |
+| `data.⟨shape 3⟩ tempToken` | string | yes | at least 1 characters |
+| `data.⟨shape 4⟩ message` | string | yes |  |
+| `data.⟨shape 4⟩ requiresVerification` | true | yes |  |
+| `data.⟨shape 4⟩ verificationId` | string | yes | at least 1 characters |
+| `data.⟨shape 5⟩ accessToken` | string | yes | Access token — send as `Authorization: Bearer`; length 1–8192 |
+| `data.⟨shape 5⟩ refreshToken` | string | yes | Refresh token — present once to `POST /auth/refresh`; rotated on every use; length 1–4096 |
+| `data.⟨shape 5⟩ tokenTransport` | "body" | yes | The tokens travel in this body (client type `mobile`) |
+| `data.⟨shape 5⟩ user` | object | yes |  |
+| `data.⟨shape 5⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 5⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 5⟩ user.email` | string | yes |  |
+| `data.⟨shape 5⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 5⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 5⟩ user.id` | string | yes |  |
+| `data.⟨shape 5⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 5⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 5⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 5⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 5⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 5⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 5⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 5⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 5⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+| `data.⟨shape 6⟩ user` | object | yes |  |
+| `data.⟨shape 6⟩ user.createdAt` | integer | yes | Epoch milliseconds when the record was created |
+| `data.⟨shape 6⟩ user.deletedAt` | integer \| null | yes | Epoch milliseconds when soft-delete occurred, or null if active |
+| `data.⟨shape 6⟩ user.email` | string | yes |  |
+| `data.⟨shape 6⟩ user.fullName` | string | yes |  |
+| `data.⟨shape 6⟩ user.hasAdminAccess` | boolean | yes | Whether the user can access the admin panel |
+| `data.⟨shape 6⟩ user.id` | string | yes |  |
+| `data.⟨shape 6⟩ user.isActive` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isDeleted` | boolean | yes | Soft-delete flag — false means the record is active |
+| `data.⟨shape 6⟩ user.isEmailVerified` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.isSuperAdmin` | boolean | yes |  |
+| `data.⟨shape 6⟩ user.roles` | object[] | yes |  |
+| `data.⟨shape 6⟩ user.roles[].description` | string \| null | yes |  |
+| `data.⟨shape 6⟩ user.roles[].id` | string | yes |  |
+| `data.⟨shape 6⟩ user.roles[].name` | string | yes |  |
+| `data.⟨shape 6⟩ user.tokenVersion` | number | yes | Incremented on role/permission mutations; JWTs with a stale version are rejected |
+| `data.⟨shape 6⟩ user.twoFactorEnabled` | boolean | yes | Whether TOTP two-factor authentication is enabled; default `false` |
+| `data.⟨shape 6⟩ user.updatedAt` | integer | yes | Epoch milliseconds when the record was last updated |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | — | The sign-in could not be completed, or the provider account is linked to no account |
+| 502 | — | The provider could not be reached |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### GET /api/v1/auth/social/identities
+
+List the provider accounts linked to the caller's account, oldest first
+
+- **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
+- **Policy** `READ:USER (own record only)` — A user lists the sign-in providers linked to their own account.
+- Content type: no request body; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_listIdentities` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Response 200 OK** (`application/json`) — The caller's linked provider accounts
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.identities` | object[] | yes |  |
+| `data.identities[].displayName` | string \| null | yes |  |
+| `data.identities[].email` | string \| null | yes |  |
+| `data.identities[].id` | string (uuid) | yes |  |
+| `data.identities[].lastSignInAt` | integer \| null | yes |  |
+| `data.identities[].linkedAt` | integer | yes |  |
+| `data.identities[].provider` | "GOOGLE" \| "APPLE" \| "MICROSOFT" \| "GITHUB" \| "FACEBOOK" | yes |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | `ACCESS_TOKEN_MISSING`, `ACCESS_TOKEN_EXPIRED`, `TOKEN_VERSION_MISMATCH`, … | No valid session — sign in again or refresh. |
+| 403 | `PERMISSION_DENIED`, `SUPER_ADMIN_REQUIRED`, … | The caller lacks the permission or role above. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### DELETE /api/v1/auth/social/identities/{identityId}
+
+Unlink one of the caller's provider accounts (soft delete; 404 for any id that is not one of them)
+
+- **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
+- **Policy** `UPDATE:USER (own record only)` — A user unlinks a sign-in provider from their own account.
+- Rate limit: `THROTTLE_DEFAULT_LIMIT` requests per `THROTTLE_TTL_MS` ms per signed-in principal (default limiter).
+- Browser calls must send `X-Mutation-Intent: same-origin` from an allowed origin (CSRF protection).
+- Content type: no request body; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_unlinkIdentity` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `identityId` | path | string (uuid) | yes |  |
+
+**Response 200 OK** (`application/json`) — The provider account is unlinked
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.message` | string | yes |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 401 | `ACCESS_TOKEN_MISSING`, `ACCESS_TOKEN_EXPIRED`, `TOKEN_VERSION_MISMATCH`, … | No valid session — sign in again or refresh. |
+| 403 | `PERMISSION_DENIED`, `SUPER_ADMIN_REQUIRED`, … | The caller lacks the permission or role above. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/social/link/complete
+
+Complete linking a provider to the caller's account
+
+- **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
+- **Policy** `UPDATE:USER (own record only)` — A user links a sign-in provider to their own account.
+- Rate limit: `THROTTLE_DEFAULT_LIMIT` requests per `THROTTLE_TTL_MS` ms per signed-in principal (default limiter).
+- Browser calls must send `X-Mutation-Intent: same-origin` from an allowed origin (CSRF protection).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_completeLink` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `binding` | string | yes | The secret `start` answered; exactly 64 characters; pattern `^[0-9a-f]+$` |
+| `code` | string | yes | The authorization code the provider sent back; length 1–2048 |
+| `state` | string | yes | The `state` the provider sent back; exactly 64 characters; pattern `^[0-9a-f]+$` |
+
+**Response 201 Created** (`application/json`) — The new link
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.displayName` | string \| null | yes |  |
+| `data.email` | string \| null | yes |  |
+| `data.id` | string (uuid) | yes |  |
+| `data.lastSignInAt` | integer \| null | yes |  |
+| `data.linkedAt` | integer | yes |  |
+| `data.provider` | "GOOGLE" \| "APPLE" \| "MICROSOFT" \| "GITHUB" \| "FACEBOOK" | yes |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | — | The link could not be completed |
+| 409 | — | CONFLICT — this provider account is already linked |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 401 | `ACCESS_TOKEN_MISSING`, `ACCESS_TOKEN_EXPIRED`, `TOKEN_VERSION_MISMATCH`, … | No valid session — sign in again or refresh. |
+| 403 | `PERMISSION_DENIED`, `SUPER_ADMIN_REQUIRED`, … | The caller lacks the permission or role above. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/social/link/start
+
+Start linking a provider to the caller's account (403 during impersonation)
+
+- **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
+- **Policy** `UPDATE:USER (own record only)` — A user starts linking a sign-in provider to their own account.
+- Rate limit: `THROTTLE_DEFAULT_LIMIT` requests per `THROTTLE_TTL_MS` ms per signed-in principal (default limiter).
+- Browser calls must send `X-Mutation-Intent: same-origin` from an allowed origin (CSRF protection).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_startLink` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `provider` | "GOOGLE" \| "APPLE" \| "MICROSOFT" \| "GITHUB" \| "FACEBOOK" | yes |  |
+| `returnUrl` | string | no | The phone app's callback deep link (mobile only); at most 2048 characters |
+
+**Response 201 Created** (`application/json`) — Open the URL; keep the binding
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.authorizationUrl` | string (uri) | yes | Open this URL: the provider's sign-in page |
+| `data.binding` | string | yes | Keep it (session storage, app memory) and send it back with the code; exactly 64 characters; pattern `^[0-9a-f]+$` |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 401 | `ACCESS_TOKEN_MISSING`, `ACCESS_TOKEN_EXPIRED`, `TOKEN_VERSION_MISMATCH`, … | No valid session — sign in again or refresh. |
+| 403 | `PERMISSION_DENIED`, `SUPER_ADMIN_REQUIRED`, … | The caller lacks the permission or role above. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### GET /api/v1/auth/social/providers
+
+The sign-in providers this deployment offers, in button order (empty when none is configured)
+
+- **Public** — no session required.
+- Content type: no request body; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_providers` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Response 200 OK** (`application/json`) — The configured providers
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.providers` | "GOOGLE" \| "APPLE" \| "MICROSOFT" \| "GITHUB" \| "FACEBOOK"[] | yes | 0–5 items |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### GET /api/v1/auth/social/return
+
+The provider's redirect URI: sends the person back to the app that started the sign-in (303)
+
+- **Public** — no session required.
+- Content type: no request body; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_returnByQuery` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `state` | query | string | no |  |
+| `code` | query | string | no |  |
+| `error` | query | string | no |  |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 303 | — | To the app's callback page (or the phone's deep link) with the state and the code or error |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/social/return
+
+The provider's redirect URI for a form post (Apple's `response_mode=form_post`): as GET, 303 to the app
+
+- **Public** — no session required.
+- Rate limit: 5 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_returnByFormPost` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `code` | string | no | at most 4096 characters |
+| `error` | string | no | at most 4096 characters |
+| `state` | string | no | at most 4096 characters |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 303 | — | As GET, for Apple's form post |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
+### POST /api/v1/auth/social/start
+
+Start a social sign-in: answers the provider's URL and the binding secret the page keeps until it returns
+
+- **Public** — no session required.
+- Rate limit: 5 requests per `THROTTLE_TTL_MS` ms per client IP (strict limiter).
+- Content type: accepts `application/json`; returns `application/json` (errors are always `application/json`)
+- Operation id `SocialSignInController_start` · [source](../../../apps/api/src/contexts/identity/presentation/http/social-sign-in.controller.ts)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+| --- | --- | --- | --- | --- |
+| `client_type` | query | "web" \| "admin" \| "merchant" \| "mobile" | no | Which frontend initiated the action (fallback for the X-Client-Type header). |
+| `x-client-type` | header | string | no | The app signing in, exactly as for POST /auth/login: 'admin' or 'merchant' apply their sign-in gates and return to that app's callback page; 'mobile' returns to the deep link in the body and delivers tokens in the body. |
+
+**Request body** (`application/json`, required)
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `provider` | "GOOGLE" \| "APPLE" \| "MICROSOFT" \| "GITHUB" \| "FACEBOOK" | yes |  |
+| `returnUrl` | string | no | The phone app's callback deep link (mobile only); at most 2048 characters |
+
+**Response 201 Created** (`application/json`) — Open the URL; keep the binding
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `data.authorizationUrl` | string (uri) | yes | Open this URL: the provider's sign-in page |
+| `data.binding` | string | yes | Keep it (session storage, app memory) and send it back with the code; exactly 64 characters; pattern `^[0-9a-f]+$` |
+
+**Errors** (standard envelope, branch on `error.code`)
+
+| Status | Code | When |
+| --- | --- | --- |
+| 404 | — | The provider is not configured |
+| 400 | `VALIDATION_ERROR` | The path, query or body failed the shared zod schema; `error.details.issues` lists each field. |
+| 429 | `RATE_LIMITED` | Too many requests from this client; retry after `error.details.retryAfterSeconds`. |
+
+> [!WARNING]
+> No captured sample. Add this endpoint to `apps/docs/scripts/capture-api-samples.mjs` and re-run the capture.
+
 ### POST /api/v1/auth/validate-reset-token
 
 Validate a password reset token without consuming it
@@ -3574,7 +4282,7 @@ List the caller's signed-in devices (every client type), most recently active fi
 | `data[].location.region` | string \| null | yes | length 1–64 |
 | `data[].osName` | string \| null | yes |  |
 | `data[].osVersion` | string \| null | yes |  |
-| `data[].signInMethod` | "PASSWORD" \| "PASSWORD_NEW_DEVICE_CODE" \| "PASSWORD_TOTP" \| "PASSWORD_TOTP_NEW_DEVICE_CODE" \| "PASSWORD_BACKUP_CODE" \| "PASSWORD_BACKUP_CODE_NEW_DEVICE_CODE" \| "TEAM_INVITE_REGISTRATION" \| "TEAM_INVITE_REGISTRATION_NEW_DEVICE_CODE" \| "PASSWORD_PASSKEY" \| "PASSWORD_PASSKEY_NEW_DEVICE_CODE" \| … (+2 more) \| null | yes |  |
+| `data[].signInMethod` | "PASSWORD" \| "PASSWORD_NEW_DEVICE_CODE" \| "PASSWORD_TOTP" \| "PASSWORD_TOTP_NEW_DEVICE_CODE" \| "PASSWORD_BACKUP_CODE" \| "PASSWORD_BACKUP_CODE_NEW_DEVICE_CODE" \| "TEAM_INVITE_REGISTRATION" \| "TEAM_INVITE_REGISTRATION_NEW_DEVICE_CODE" \| "PASSWORD_PASSKEY" \| "PASSWORD_PASSKEY_NEW_DEVICE_CODE" \| … (+18 more) \| null | yes |  |
 | `meta.hasNext` | boolean | yes | Whether a next page exists |
 | `meta.hasPrevious` | boolean | yes | Whether a previous page exists |
 | `meta.limit` | integer | yes | Items per page; range 1–100 |

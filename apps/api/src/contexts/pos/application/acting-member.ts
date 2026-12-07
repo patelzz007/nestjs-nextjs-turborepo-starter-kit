@@ -1,5 +1,5 @@
 import type { ActorContext } from "../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 
 /** The signed-in tenant member behind a console command (terminals and keys are managed by people, never by keys). */
 export function actingMemberId(actor: ActorContext): string {

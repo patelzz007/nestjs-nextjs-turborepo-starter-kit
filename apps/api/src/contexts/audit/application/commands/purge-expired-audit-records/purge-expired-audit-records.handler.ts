@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueMessage } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { RECORD_RETENTION_MS } from "../../../../../platform/domain/record-retention";
 import { AUDIT_RETENTION, AUDIT_RETENTION_TARGETS, type AuditRetentionPort, type AuditRetentionRunRecord, type AuditRetentionTarget } from "../../ports/audit-retention.port";
 import { PurgeExpiredAuditRecordsCommand } from "./purge-expired-audit-records.command";

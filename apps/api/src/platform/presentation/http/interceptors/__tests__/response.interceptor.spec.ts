@@ -8,9 +8,8 @@ import { z } from "zod";
 
 import { createHttpContext, testRequest } from "../../../../../../e2e/support/http-execution-context";
 import { RequestContextService } from "../../../../infrastructure/context/request-context";
-import { ResponseContractViolationError } from "../../../../application/errors/response-contract.error";
-import { SKIP_ENVELOPE } from "../../validation/decorators/skip-envelope.decorator";
-import { ZodFileResponse, ZodPaginatedResponse } from "../../validation/decorators/zod-response.decorators";
+import { ResponseContractViolationError } from "@kit/core";
+import { SKIP_ENVELOPE, ZodFileResponse, ZodPaginatedResponse } from "@kit/http";
 import { ResponseInterceptor } from "../response.interceptor";
 
 const ItemSchema = z.object({ id: z.string() });

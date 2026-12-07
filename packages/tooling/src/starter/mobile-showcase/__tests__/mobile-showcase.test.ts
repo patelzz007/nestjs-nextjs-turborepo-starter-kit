@@ -6,11 +6,23 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { settings } from "../../../shared/settings.ts";
-import { catalogGaps, cvaDefaultsOf, clipType, fileOfModule, inheritedFrom, kitPathOf, orderEntries } from "../api.ts";
+import {
+	clipType,
+	cvaDefaultsOf,
+	faqOf,
+	fencedBlocksOf,
+	listItemsOf,
+	orderEntries,
+	parseOverview,
+	pascalCaseOf,
+	sectionsOf,
+	uniqueAnchors,
+} from "../../../showcase-core/index.ts";
+import { catalogGaps, fileOfModule, inheritedFrom, kitPathOf } from "../api.ts";
 import { CODE_ROLES, encodeHighlighted, GITHUB_LIGHT_ROLES, loadHighlighter, highlightSource, readSnippets, rolePositionOf, TOKEN_SEPARATOR } from "../code.ts";
-import { DOCS_FILE, faqOf, fencedBlocksOf, listItemsOf, OVERVIEW_FILE, parseDocs, parseOverview, sectionsOf } from "../content.ts";
+import { DOCS_FILE, OVERVIEW_FILE, parseDocs } from "../content.ts";
 import { formatFiles, renderShowcaseFiles, staleFiles } from "../generate.ts";
-import { componentSlugs, constantCaseOf, examplesOf, parseGuidelines, parseManifest, pascalCaseOf, readComponent, uniqueAnchors } from "../features.ts";
+import { componentSlugs, examplesOf, parseGuidelines, parseManifest, readComponent } from "../features.ts";
 import { checkShowcase, catalogGaps as appCatalogGaps, layoutOf, writeShowcase } from "../index.ts";
 import type { ApiEntry, ShowcaseAppLayout, ShowcaseCatalogComponent, ShowcaseLayout } from "../layout.ts";
 
@@ -58,7 +70,6 @@ const SIDE = { text: "Say what it does.", file: "button-do-1", export: "ButtonDo
 describe("the features and guidelines manifests", () => {
 	it("name modules and anchors predictably", () => {
 		expect(pascalCaseOf("data-grid")).toBe("DataGrid");
-		expect(constantCaseOf("data-grid")).toBe("DATA_GRID");
 		expect(uniqueAnchors(["Basic", "Basic", "Sizes", "basic"], anchorOf)).toStrictEqual(["basic", "basic-2", "sizes", "basic-3"]);
 	});
 
@@ -237,7 +248,9 @@ describe("the generator", () => {
 	it(
 		"writes every module into the generated folder, then finds it current — and reports a module it would not write",
 		async () => {
-			const scratch = mkdtempSync(path.join(APP_ROOT, ".showcase-test-"));
+			// The OS temp folder, never the app: a run killed before `finally` must not leave files in the repository
+			// (one such folder was committed — plan item F-08).
+			const scratch = mkdtempSync(path.join(tmpdir(), "showcase-test-"));
 			const { appRoot, ...rest } = LAYOUT;
 			const layout: ShowcaseAppLayout = { ...rest, appUrl: pathToFileURL(`${appRoot}/`), generatedDir: path.relative(appRoot, scratch) };
 			expect(layoutOf(layout).appRoot).toBe(path.join(appRoot, path.sep));
@@ -265,7 +278,7 @@ describe("the generator", () => {
 	it(
 		"renders a component without docs and leaves the API out when not asked for it",
 		async () => {
-			const examples = mkdtempSync(path.join(APP_ROOT, ".showcase-examples-"));
+			const examples = mkdtempSync(path.join(tmpdir(), "showcase-examples-"));
 			try {
 				cpSync(path.join(APP_ROOT, LAYOUT.examplesDir, "button"), path.join(examples, "button"), { recursive: true });
 				rmSync(path.join(examples, "button", OVERVIEW_FILE), { force: true });

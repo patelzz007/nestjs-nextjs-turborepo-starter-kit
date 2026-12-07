@@ -7,12 +7,12 @@ import { z } from "zod";
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
-import { ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodResponse } from "@kit/http";
 import { Public } from "../../../../platform/presentation/http/security/decorators/public.decorator";
 import { SkipMutationIntent } from "../../../../platform/presentation/http/security/decorators/skip-mutation-intent.decorator";
 import { RecordGithubWebhookDeliveryCommand } from "../../application/commands/record-github-webhook-delivery/record-github-webhook-delivery.command";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { inboundWebhookRequest } from "../../../webhooks/inbound/public-api";
+import { inboundWebhookRequest } from "@kit/signature";
 
 const GithubWebhookReceivedSchema = z.object({
 	received: z.literal(true),

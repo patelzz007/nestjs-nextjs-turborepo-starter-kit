@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { CompiledSidebarMenuData, SidebarMenuData, SidebarMenuItem } from "../sidebar-menu-schema";
+import { type CompiledSidebarMenuData, type SidebarMenuData, type SidebarMenuItem, SidebarMenuDataSchema } from "../sidebar-menu-schema";
 import { PERMISSION } from "../../../authorization/permission";
-import { LIST_SLOT_INDEX } from "../../named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 
-import { SidebarMenuDataSchema } from "../sidebar-menu-schema";
 import { evaluateSidebarAuthorization, filterCompiledSidebarMenu, filterSidebarMenuData } from "../filter-sidebar-menu-by-capabilities";
 
 const A = "platform:a.read";

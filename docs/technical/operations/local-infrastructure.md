@@ -81,7 +81,7 @@ pnpm db:seed                                 # development scenario — see Data
 The API reaches tenant data through the `app_runtime` role (`SET ROLE`), which is subject to RLS.\
 `pnpm tools db:apply-security` creates it in `prisma/rls/01-roles.sql` (generated from\
 `prisma/security/roles.ts`), the first file it applies, so a brand-new cluster needs no manual\
-bootstrap. The apply plan (`apps/api/prisma/security/apply-plan.ts`) refuses to run if any file uses a role before the file that\
+bootstrap. The apply plan (`buildRlsApplyPlan` in `@kit/rls`, `packages/rls/src/apply/apply-plan.ts`) refuses to run if any file uses a role before the file that\
 creates it, so this can't regress unnoticed on long-lived dev clusters, where roles already exist\
 cluster-wide.
 

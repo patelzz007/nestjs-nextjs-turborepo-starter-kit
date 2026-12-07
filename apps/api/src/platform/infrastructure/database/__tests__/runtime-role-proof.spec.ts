@@ -5,10 +5,12 @@ import {
 	evaluateRuntimeRoleProof,
 	RuntimeRoleProof,
 	RuntimeRoleProofError,
+	type RoleReachFacts,
 	type RuntimeRoleFactsReader,
 	type RuntimeRoleProofFacts,
 	type TableRlsFacts,
 } from "../runtime-role-proof";
+import { UNFILTERED_PRIVILEGES } from "../database-security-names";
 
 const FORCED: TableRlsFacts = { table: "Reward", exists: true, rlsEnabled: true, rlsForced: true };
 
@@ -16,6 +18,10 @@ function facts(overrides: Partial<RuntimeRoleProofFacts> = {}): RuntimeRoleProof
 	return {
 		role: { role: "app_runtime", exists: true, isSuperuser: false, bypassesRls: false },
 		tables: [FORCED],
+		memberships: [],
+		ownedTables: [],
+		unfilteredPrivileges: [],
+		tenantBoundaries: [{ table: "Reward", present: true }],
 		...overrides,
 	};
 }
@@ -53,6 +59,42 @@ describe("evaluateRuntimeRoleProof", () => {
 			{ subject: "table Tenant", problem: "does not ENABLE ROW LEVEL SECURITY" },
 			{ subject: "table Tenant", problem: "does not FORCE ROW LEVEL SECURITY, so its owner bypasses every policy" },
 			{ subject: "table Membership", problem: "does not exist (migrations not applied)" },
+		]);
+	});
+
+	it("B.1: names a membership of the application's roles, and why a powerful one is worse", () => {
+		const reach: RoleReachFacts = { role: "app_runtime", reached: "app_owner", isSuperuser: false, bypassesRls: false, ownsTables: false };
+		expect(
+			evaluateRuntimeRoleProof(
+				facts({
+					memberships: [reach, { ...reach, role: "app_retention", reached: "postgres", isSuperuser: true, bypassesRls: true, ownsTables: true }],
+				}),
+			),
+		).toEqual([
+			{ subject: "role app_runtime", problem: "is a member of app_owner; roles.ts declares no membership" },
+			{
+				subject: "role app_retention",
+				problem: "is a member of postgres (SUPERUSER, BYPASSRLS, owns application tables: SET ROLE to it escapes row-level security); roles.ts declares no membership",
+			},
+		]);
+	});
+
+	it("B.2: names an application table one of the application's roles owns", () => {
+		expect(evaluateRuntimeRoleProof(facts({ ownedTables: [{ table: "Reward", owner: "app_runtime" }] }))).toEqual([
+			{ subject: "table Reward", problem: "is owned by app_runtime, which could DISABLE ROW LEVEL SECURITY on it" },
+		]);
+	});
+
+	it("B.3: names TRUNCATE, REFERENCES or TRIGGER held by one of the application's roles", () => {
+		expect(evaluateRuntimeRoleProof(facts({ unfilteredPrivileges: [{ table: "Reward", role: "app_erasure", privilege: "TRUNCATE" }] }))).toEqual([
+			{ subject: "role app_erasure", problem: "holds TRUNCATE on Reward, which row-level security does not filter" },
+		]);
+		expect(UNFILTERED_PRIVILEGES).toStrictEqual(["TRUNCATE", "REFERENCES", "TRIGGER"]);
+	});
+
+	it("B.4: names a tenant table whose RESTRICTIVE boundary is missing", () => {
+		expect(evaluateRuntimeRoleProof(facts({ tenantBoundaries: [{ table: "WebhookEndpoint", present: false }] }))).toEqual([
+			{ subject: "table WebhookEndpoint", problem: "has no RESTRICTIVE webhook_endpoint_tenant_boundary policy (run pnpm tools db:apply-security)" },
 		]);
 	});
 

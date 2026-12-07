@@ -62,6 +62,20 @@ export const authRoutes = {
 	/** A passwordless sign-in with a discoverable passkey. */
 	loginPasskeyOptions: "/auth/login/passkey/options",
 	loginPasskey: "/auth/login/passkey",
+	magicLink: "/auth/magic-link",
+	magicLinkRedeem: "/auth/magic-link/redeem",
+	magicLinkRedeemCode: "/auth/magic-link/redeem-code",
+	/** Social sign-in (@kit/social-sign-in): the providers on offer, starting and completing a sign-in. */
+	socialProviders: "/auth/social/providers",
+	socialStart: "/auth/social/start",
+	/** The one redirect URI registered at every provider (GET, and Apple's form POST): it sends the person back to the app. */
+	socialReturn: "/auth/social/return",
+	socialComplete: "/auth/social/complete",
+	/** Linking a provider to the signed-in account, listing and unlinking them. */
+	socialLinkStart: "/auth/social/link/start",
+	socialLinkComplete: "/auth/social/link/complete",
+	socialIdentities: "/auth/social/identities",
+	socialIdentity: "/auth/social/identities/:identityId",
 	mfaRecoveryInitiate: "/auth/mfa/recovery",
 	mfaRecoveryStatus: "/auth/mfa/recovery/status",
 	adminMfaRecoveryReview: "/auth/admin/mfa/recovery/review",

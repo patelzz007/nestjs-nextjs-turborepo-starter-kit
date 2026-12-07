@@ -1,7 +1,7 @@
 // The tint an entity's monogram gets (a shop, a tenant, a team without a logo), shared by the web and native kits:
 // one of the four saturated chart tokens, picked from the name so the same name always gets the same colour.
 
-import { LIST_SLOT_INDEX } from "./named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 
 /** The chart tokens a monogram is tinted with (`chart-5` is each theme's near-grey slot, so it is left out). */
 export type EntityAvatarTone = "chart-1" | "chart-2" | "chart-3" | "chart-4";

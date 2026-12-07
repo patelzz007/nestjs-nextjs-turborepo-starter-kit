@@ -1,3 +1,4 @@
+import type { GithubMergeableWire, GithubTimelineNodeWire } from "@kit/github";
 import {
 	GITHUB_PULL_REQUEST_LABELS_MAX,
 	GITHUB_TIMELINE_EVENT_DETAIL_MAX_LENGTH,
@@ -27,7 +28,6 @@ import {
 	toSubmittedReview,
 } from "../github-pull-requests.mappers";
 import { AS_GITHUB_SERVES } from "../github-body-images";
-import type { GithubMergeableWire, GithubTimelineNodeWire } from "../github-pull-requests.wire-schemas";
 import {
 	mergeStateWire,
 	actorWire,

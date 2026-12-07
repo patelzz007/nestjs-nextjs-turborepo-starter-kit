@@ -1,4 +1,5 @@
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { API_VERSION_PREFIX } from "@workspace/shared";
@@ -10,8 +11,8 @@ import { createE2eApp, login, mutationHeaders, renewSeedTeamInvitation } from ".
 const DATABASE_URL: string = getApiConfig().database.url;
 const ORG_ID = TENANT_SEED_IDS.klTenant;
 /** The seeded invitee: an existing account with a pending Brew & Bean KL cashier invitation and no live membership. */
-const INVITEE_EMAIL = "alice.kl@kl-rewards.demo";
-const INVITEE_PASSWORD = "AliceKl@123";
+const INVITEE_EMAIL = MERCHANT_ACCOUNTS.klPendingCashier.email;
+const INVITEE_PASSWORD = MERCHANT_ACCOUNTS.klPendingCashier.password;
 
 type Row = Record<string, string | number | boolean | null>;
 

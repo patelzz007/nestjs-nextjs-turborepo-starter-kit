@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, apiRoutes, AuditTrailEntrySchema, JsonValueSchema, LIST_SLOT_INDEX } from "@workspace/shared";
@@ -63,7 +64,7 @@ describe("Audit trail timeline (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 	});
 
 	afterAll(async () => {
@@ -102,7 +103,7 @@ describe("Audit trail timeline (e2e)", () => {
 		const correlationId = z.string().parse(response.headers["x-correlation-id"]);
 		const actor = z
 			.object({ id: z.string(), fullName: z.string() })
-			.parse((await pool.query('SELECT id, "fullName" FROM public."User" WHERE email = $1', ["superadmin@example.com"])).rows.at(LIST_SLOT_INDEX.first));
+			.parse((await pool.query('SELECT id, "fullName" FROM public."User" WHERE email = $1', [PLATFORM_ACCOUNTS.superAdmin.email])).rows.at(LIST_SLOT_INDEX.first));
 		const scoped = (search: string): Promise<TrailPage> => trail({ search, "filter[correlationId][eq]": correlationId });
 
 		expect((await scoped("SUPERADMIN@example")).meta.total).toBe(1);

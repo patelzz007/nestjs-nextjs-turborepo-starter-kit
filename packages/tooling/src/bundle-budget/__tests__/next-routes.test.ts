@@ -18,7 +18,8 @@ const BUILD_DIR = path.join(import.meta.dirname, "fixtures", "next-app", "next-b
 const CLIENT_MANIFEST_MODULE = /page_client-reference-manifest\.js$/;
 
 /**
- * The module text Next 16.3 writes for a page's client reference manifest
+ * The module text Next 16.3 writes for a page's client reference manifest (still read: one JSON literal; the
+ * 16.5 shape is covered under parseClientReferenceManifest below)
  * (copied from `.next/server/app/dashboard/page_client-reference-manifest.js`).
  */
 function renderModule(appPath: string, manifest: object): string {
@@ -105,8 +106,36 @@ describe("parseClientReferenceManifest", () => {
 		expect(() => parseClientReferenceManifest(manifest("/hello/page", { entryJSFiles: {} }), "/dashboard/page")).toThrow(/is for \/hello\/page, expected \/dashboard\/page/);
 	});
 
-	it("rejects a module without the manifest assignment", () => {
-		expect(() => parseClientReferenceManifest("export default {};\n", "/dashboard/page")).toThrow(/no __RSC_MANIFEST assignment/);
+	it("reads the Next 16.5 shape: entries built from path prefixes and slices of one shared chunk list", () => {
+		// Trimmed from .next/server/app/(landing)/page_client-reference-manifest.js of a Next 16.5.0 build of apps/web.
+		const source = [
+			"(() => {",
+			'const p0 = "/_next/static/chunks/", p2 = "static/chunks/";',
+			'const s = [p0+"a.js",p2+"layout.js",p2+"page.js",p2+"extra.js"];',
+			"const r = (...a) => { const parts = []; for (let i = 0; i < a.length; i += 2) parts.push(s.slice(a[i], a[i] + a[i + 1])); return parts.length === 1 ? parts[0] : [].concat(...parts); };",
+			'const m = {"moduleLoading":{"prefix":""},"clientModules":{},"entryJSFiles":{"[project]/apps/web/app/layout":r(1,1),"[project]/apps/web/app/(landing)/page":r(1,1,2,2)}};',
+			'(globalThis.__RSC_MANIFEST ??= {})["/(landing)/page"] = m;',
+			"})();",
+		].join("\n");
+		expect(parseClientReferenceManifest(source, "/(landing)/page")).toEqual({
+			"[project]/apps/web/app/layout": ["static/chunks/layout.js"],
+			"[project]/apps/web/app/(landing)/page": ["static/chunks/layout.js", "static/chunks/page.js", "static/chunks/extra.js"],
+		});
+	});
+
+	it("rejects a script without the manifest assignment", () => {
+		expect(() => parseClientReferenceManifest("const unrelated = {};\n", "/dashboard/page")).toThrow(/no __RSC_MANIFEST assignment/);
+	});
+
+	it("runs the script with nothing of Node's in reach", () => {
+		expect(() => parseClientReferenceManifest('require("node:fs");\n', "/dashboard/page")).toThrow(/require is not defined/);
+		expect(() => parseClientReferenceManifest('globalThis.__RSC_MANIFEST = { "/p": eval("({ entryJSFiles: {} })") };\n', "/p")).toThrow(
+			/Code generation from strings disallowed/,
+		);
+	});
+
+	it("stops a script that does not finish", () => {
+		expect(() => parseClientReferenceManifest("for (;;) {}\n", "/dashboard/page")).toThrow(/timed out/);
 	});
 
 	it("rejects a manifest whose entryJSFiles has the wrong shape", () => {

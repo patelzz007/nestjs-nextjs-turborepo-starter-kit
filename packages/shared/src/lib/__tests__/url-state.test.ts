@@ -16,7 +16,7 @@ import {
 	urlParamWithDefault,
 	urlStateToRawParams,
 } from "../url-state";
-import { LIST_FIRST_PAGE } from "../../schemas/api/list-query";
+import { LIST_FIRST_PAGE } from "@kit/core/contracts";
 
 const StatusSchema = z.enum(["active", "locked"]);
 const DEFAULT_WEEKS = 8;

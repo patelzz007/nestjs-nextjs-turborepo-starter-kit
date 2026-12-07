@@ -22,15 +22,32 @@ export interface RssChannel {
 
 const XML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 
+/**
+ * Text escaped for XML content and attributes.
+ *
+ * **How to use:** `escapeXml(title)`.
+ * **Where to use:** the RSS feed.
+ * **Design:** security — every value escaped, `&` first.
+ */
 export function escapeXml(value: string): string {
 	// `&` first (it leads XML_ESCAPES), so the entities the later replacements add are not escaped again.
 	return Object.entries(XML_ESCAPES).reduce((escaped, [character, entity]) => escaped.replaceAll(character, entity), value);
 }
 
+/**
+ * One XML element with escaped text.
+ *
+ * **Design:** pure helper; never unescaped text.
+ */
 function element(name: string, value: string): string {
 	return `<${name}>${escapeXml(value)}</${name}>`;
 }
 
+/**
+ * One `<item>` of the feed, its link made absolute.
+ *
+ * **Design:** pure.
+ */
 function itemXml(item: RssItem, site: string): string {
 	const link = new URL(item.link, site).href;
 	return [
@@ -46,6 +63,13 @@ function itemXml(item: RssItem, site: string): string {
 	].join("");
 }
 
+/**
+ * The blog's RSS 2.0 feed.
+ *
+ * **How to use:** `buildRssFeed({ title, description, site, items })`.
+ * **Where to use:** the `/rss.xml` route.
+ * **Design:** pure string builder; every value escaped.
+ */
 export function buildRssFeed(channel: RssChannel): string {
 	const site = new URL("/", channel.site).href;
 	return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>${element("title", channel.title)}${element("description", channel.description)}${element("link", site)}${channel.items

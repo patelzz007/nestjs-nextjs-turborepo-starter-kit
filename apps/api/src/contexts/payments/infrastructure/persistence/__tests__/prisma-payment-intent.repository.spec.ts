@@ -2,7 +2,7 @@ import { PaymentIntentListQuerySchema } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { TransactionalEventCollector } from "@kit/core";
 import { PaymentIntent } from "../../../domain/aggregates/payment-intent.aggregate";
 import { PaymentIdsAdapter } from "../../adapters/payment-ids.adapter";
 import { pendingPaymentBlocker } from "../../personal-data/payments-erasure";

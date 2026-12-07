@@ -123,7 +123,7 @@ jobs:
           - shard: docs
             filters: --filter=@workspace/docs --filter=@workspace/docs-renderer --filter=@workspace/docs-content --filter=@workspace/docs-sync
           - shard: packages
-            filters: --filter=@workspace/shared --filter=@workspace/api-client --filter=@workspace/messaging --filter=@workspace/oxlint-config --filter=@workspace/tooling --filter=@workspace/analytics-consumer --filter=@workspace/aws-infrastructure --filter=@workspace/load-runner --filter=@workspace/server-agent
+            filters: --filter=@workspace/shared --filter=@workspace/demo-accounts --filter=@workspace/api-client --filter=@kit/messaging --filter=@workspace/analytics-inbox --filter=@workspace/oxlint-config --filter=@workspace/tooling --filter=@workspace/analytics-consumer --filter=@workspace/aws-infrastructure --filter=@workspace/load-runner --filter=@workspace/server-agent --filter=@workspace/security-doctor --filter=@kit/config --filter=@kit/signature --filter=@kit/payment-gateway --filter=@kit/core --filter=@kit/rate-limit --filter=@kit/encryption --filter=@kit/database --filter=@kit/rls --filter=@kit/tenancy --filter=@kit/http --filter=@kit/personal-data --filter=@kit/idempotency --filter=@kit/storage --filter=@kit/api-key --filter=@kit/audit --filter=@kit/privacy --filter=@kit/webhook --filter=@kit/feature-flag --filter=@kit/effect --filter=@kit/identity --filter=@kit/authorization --filter=@kit/billplz --filter=@kit/chip --filter=@kit/hitpay --filter=@kit/email --filter=@kit/resend --filter=@kit/sms --filter=@kit/push --filter=@kit/twilio --filter=@kit/fcm --filter=@kit/apns --filter=@kit/password --filter=@kit/mfa --filter=@kit/passkeys --filter=@kit/auth-session --filter=@kit/magic-link --filter=@kit/social-sign-in --filter=@kit/api-client --filter=@kit/logging --filter=@kit/health --filter=@kit/outbound-guard --filter=@kit/transaction-log --filter=@kit/pg-backup --filter=@kit/jobs --filter=@kit/cache --filter=@kit/outbox --filter=@kit/seed-coverage --filter=@kit/reports --filter=@kit/github --filter=@kit/notifications
     steps:
       - name: Check out repository
         if: needs.changes.outputs.code == 'true' || matrix.shard == 'docs'
@@ -431,8 +431,10 @@ jobs:
       - name: RLS runtime-role suite (DB-001…007)
         run: pnpm --filter @workspace/api test:e2e:rls
 
+      # Every seed in CI draws a random seed and prints it ("replay with --seed N or FAKER_SEED=N"), so a failure is
+      # replayable and a test that still depends on generated values surfaces (plan item P-10, owner decision Q-7).
       - name: Seed the enterprise scenario (additive; proves the scenario still runs)
-        run: pnpm db:seed -- --scenario enterprise --seed 1
+        run: pnpm db:seed -- --scenario enterprise
 
   e2e-single-tenant:
     name: Single-tenant e2e + RLS

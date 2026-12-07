@@ -2,7 +2,7 @@ import { HttpAuditLogListQuerySchema, LIST_SLOT_INDEX } from "@workspace/shared"
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import { AUDIT_READ_OPERATION } from "../audit-read-operations";
 import { AuditApplicationService } from "../services/audit.application-service";
 import { httpAuditLogDetail, httpAuditLogSummary, many, recordId, VIEWER, VIEWER_ID } from "./fakes/audit-records.fixtures";

@@ -28,6 +28,10 @@ const ID_SCHEMA = z.string();
  * headings on `file.data.headings`. Same algorithm as the `rehypeHeadingIds` Astro used, so every anchor the
  * Astro site published keeps working (`apps/docs/regression-baseline/routes.json` checks it). A heading that
  * already has an id keeps it.
+ *
+ * **How to use:** `.use(rehypeHeadingIds)`; read `file.data.headings` after rendering.
+ * **Where to use:** the docs markdown pipeline.
+ * **Design:** a unified plugin that also publishes data on the VFile (the outline is a by-product, not a second pass).
  */
 export function rehypeHeadingIds(): (tree: Root, file: VFile) => void {
 	return (tree: Root, file: VFile): void => {

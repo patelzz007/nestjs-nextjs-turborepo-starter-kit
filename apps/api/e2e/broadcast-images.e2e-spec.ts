@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { MERCHANT_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, BroadcastResponseSchema } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,7 +13,7 @@ import { createE2eApp, grantSeedUsersFullSession, login, mutationHeaders, unique
 
 const DataSchema = z.object({ data: z.looseObject({}) });
 const IdRowsSchema = z.array(z.object({ id: z.string() }));
-const OWNER_EMAIL = "brew.owner@kl-rewards.demo";
+const OWNER_EMAIL = MERCHANT_ACCOUNTS.klOwner.email;
 const BROADCASTS = `/tenants/${TENANT_SEED_SLUGS.kl}/broadcasts`;
 
 function draft(image: Record<string, string>): object {
@@ -64,7 +65,7 @@ describe("Pictures in broadcasts (e2e)", () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: getApiConfig().database.url });
 		await grantSeedUsersFullSession(pool, [OWNER_EMAIL]);
-		owner = await login(app, OWNER_EMAIL, "BrewOwner@123", "merchant");
+		owner = await login(app, OWNER_EMAIL, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 	});
 
 	afterAll(async () => {

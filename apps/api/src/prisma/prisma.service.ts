@@ -2,11 +2,12 @@ import { Inject, Injectable, Logger, OnApplicationShutdown, OnModuleInit } from 
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 
-import { DependencyUnavailableError } from "../platform/application/errors/app-error";
+import { DependencyUnavailableError } from "@kit/core";
+import { RlsPool } from "@kit/database";
 import { TypedConfigService } from "../config/typed-config.service";
 import { DATABASE_APPLICATION_NAME } from "./database-pool.constants";
 import { closePrismaConnections, databasePoolBudget, PRISMA_TRANSACTION_DEFAULTS, prismaLogSubscriptions } from "./prisma-client-setup";
-import { RlsPool } from "./rls-pool";
+import { DEFAULT_DATABASE_ROLE } from "./system-operation.registry";
 
 /** Result of one connection attempt — a value, never a rejection. */
 type ConnectionOutcome = { readonly connected: true } | { readonly connected: false; readonly error: Error };
@@ -31,6 +32,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnAppli
 			idleTimeoutMillis: config.database.idleTimeoutMs,
 			allowExitOnIdle: config.database.allowExitOnIdle,
 			application_name: DATABASE_APPLICATION_NAME.request,
+			// Every checkout runs as the restricted application role, never as the login (ADR 012).
+			runtimeRole: DEFAULT_DATABASE_ROLE,
 		});
 		super({ adapter: new PrismaPg(pool), log: prismaLogSubscriptions(config.isDebugLogging), transactionOptions: PRISMA_TRANSACTION_DEFAULTS });
 		this.pool = pool;

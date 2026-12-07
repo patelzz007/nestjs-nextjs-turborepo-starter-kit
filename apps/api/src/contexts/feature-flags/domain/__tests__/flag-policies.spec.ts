@@ -1,7 +1,7 @@
 import { type ConfigRevisionContent, type FlagRule } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { bucketOf, BUCKETS, variantAt } from "../evaluation/bucketing";
+import { bucketOf, BUCKETS, variantAt } from "@kit/feature-flag";
 import { FlagRulesInvalidError } from "../errors/feature-flag.errors";
 import { approvalsRequired, assertValidConfigContent, assertValidFlagRules, groupKeysOf } from "../policies/flag-rules.policy";
 import { READY_TO_REMOVE_AFTER_MS, readyToRemove, type FlagStateForRemoval } from "../policies/ready-to-remove.policy";

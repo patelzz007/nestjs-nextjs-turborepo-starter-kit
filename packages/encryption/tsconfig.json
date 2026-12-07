@@ -1,0 +1,24 @@
+{
+	"extends": "@kit/config/tsconfig/base.json",
+	"compilerOptions": {
+		"lib": [
+			"es2023"
+		],
+		"types": [
+			"node"
+		],
+		"stripInternal": true,
+		"noEmit": true,
+		"customConditions": [
+			"development"
+		]
+	},
+	"include": [
+		"src",
+		"__tests__"
+	],
+	"exclude": [
+		"node_modules",
+		"dist"
+	]
+}

@@ -1,7 +1,7 @@
 import { epochMs } from "@workspace/shared";
 
 import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import {
 	ACCOUNT_ERASE_OPERATION,
@@ -93,6 +93,7 @@ export class IdentityPersonalDataEraser implements PersonalDataEraser {
 			async (tx) => {
 				const changed = await Promise.all([
 					tx.passwordResetToken.deleteMany({ where: { userId } }),
+					tx.magicLinkToken.deleteMany({ where: { userId } }),
 					tx.passwordHistory.deleteMany({ where: { userId } }),
 					tx.backupCode.deleteMany({ where: { userId } }),
 					tx.twoFactorPendingSetup.deleteMany({ where: { userId } }),

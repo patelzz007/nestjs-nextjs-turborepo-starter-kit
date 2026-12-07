@@ -22,7 +22,7 @@ export interface AdminLoginPageProps {
 export default async function AdminLoginPage({ searchParams }: AdminLoginPageProps): Promise<React.JSX.Element> {
 	const params = await searchParams;
 	const rawRedirect = params[LOGIN_REDIRECT_PARAM];
-	const redirectPath: string = resolveAdminRedirectTarget(isStringPrimitive(rawRedirect) ? rawRedirect : undefined, clientEnv.NEXT_PUBLIC_ADMIN_URL);
+	const redirectPath: string = resolveAdminRedirectTarget(isStringPrimitive(rawRedirect) ? rawRedirect : undefined);
 
 	return <LoginView redirectPath={redirectPath} webBaseUrl={clientEnv.NEXT_PUBLIC_WEB_URL} demoAccounts={await loadAdminDemoAccounts()} />;
 }

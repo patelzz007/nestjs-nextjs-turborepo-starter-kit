@@ -1,6 +1,6 @@
+import { bothWays, checked, PolicyDeclarationError, permitted, SAFE_IDENTIFIER, systemBypass, type PolicyClauses } from "@kit/rls";
+
 import type { PolicyRule, PolicyDeclaration } from "../table-policies";
-import { permitted } from "./permission-check";
-import { bothWays, PolicyDeclarationError, systemBypass, type PolicyClauses } from "./policy-clauses";
 
 /**
  * What every reusable rule of table-policies.ts checks: one spelling per rule. A rule reads the table's own
@@ -18,22 +18,12 @@ export interface RuleDefinition {
 	readonly render: (table: string, policy: PolicyDeclaration) => PolicyClauses;
 }
 
-/** A PostgreSQL identifier this generator interpolates (a table, column or role name). */
-const SAFE_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** A catalogue resource or action (`REWARD`, `READ`). */
 const SAFE_CATALOGUE_WORD = /^[A-Z][A-Z_]*$/;
 /** A system operation name (`geo.reference_data.write`). */
 const SAFE_OPERATION = /^[a-z_]+(?:\.[a-z_]+)+$/;
 /** A row-filter text value. */
 const SAFE_TEXT_VALUE = /^[A-Za-z0-9_.-]+$/;
-
-/** `value` checked against `pattern`; the declaration is rejected otherwise, so nothing unvalidated reaches SQL. */
-export function checked(value: string, pattern: RegExp, what: string): string {
-	if (!pattern.test(value)) {
-		throw new PolicyDeclarationError(`Unsafe ${what}: ${value}`);
-	}
-	return value;
-}
 
 /** A quoted column of the table. */
 function columnOf(policy: PolicyDeclaration): string {
@@ -191,9 +181,4 @@ export function assertRuleInputs(table: string, policy: PolicyDeclaration, requi
 	if (missing.length > 0) {
 		throw new PolicyDeclarationError(`${table}.${policy.name}: rule "${policy.rule}" needs ${missing.join(", ")}`);
 	}
-}
-
-/** Checks a table name before it is interpolated. */
-export function checkedTable(table: string): string {
-	return checked(table, SAFE_IDENTIFIER, "table name");
 }

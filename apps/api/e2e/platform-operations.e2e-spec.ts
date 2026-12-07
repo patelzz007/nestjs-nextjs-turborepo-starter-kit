@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import {
@@ -93,8 +94,8 @@ describe("Platform operations console (e2e)", () => {
 
 	beforeAll(async () => {
 		app = await createE2eApp();
-		superAdmin = await login(app, "superadmin@example.com", "SuperAdmin@123", "admin");
-		developer = await login(app, "developer@example.com", "Developer@123", "admin");
+		superAdmin = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password, "admin");
+		developer = await login(app, PLATFORM_ACCOUNTS.developer.email, PLATFORM_ACCOUNTS.developer.password, "admin");
 	});
 
 	afterAll(async () => {
@@ -176,7 +177,7 @@ describe("Platform operations console (e2e)", () => {
 	});
 
 	it("refuses the console to a merchant", async () => {
-		const merchant = await login(app, "brew.owner@kl-rewards.demo", "BrewOwner@123", "merchant");
+		const merchant = await login(app, MERCHANT_ACCOUNTS.klOwner.email, MERCHANT_ACCOUNTS.klOwner.password, "merchant");
 		const response = await app.inject({
 			method: "GET",
 			url: `${API_VERSION_PREFIX}/admin/operations/overview`,

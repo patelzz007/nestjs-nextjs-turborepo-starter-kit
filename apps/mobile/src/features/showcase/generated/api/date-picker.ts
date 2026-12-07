@@ -118,14 +118,14 @@ export const API_ENTRIES: readonly ApiEntry[] = [
 			{
 				name: "variant",
 				type: "CalendarFieldVariant",
-				defaultValue: null,
+				defaultValue: '"outline"',
 				description: "",
 				required: false,
 			},
 			{
 				name: "size",
 				type: "CalendarFieldSize",
-				defaultValue: null,
+				defaultValue: '"md"',
 				description: "",
 				required: false,
 			},

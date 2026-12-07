@@ -78,6 +78,10 @@ export interface KafkaSecurityEnvIssue {
  * Cross-field rules a field schema cannot express. Every combination that
  * would be silently ignored, or would send a password in clear text, is an
  * error — so a misconfiguration fails at boot, not at the first publish.
+ *
+ * **How to use:** `listKafkaSecurityEnvIssues(env)` inside the app's env schema `superRefine`.
+ * **Where to use:** configuration validation.
+ * **Design:** pure validation function (fail fast at boot).
  */
 export function listKafkaSecurityEnvIssues(env: KafkaSecurityEnv): KafkaSecurityEnvIssue[] {
 	const issues: KafkaSecurityEnvIssue[] = [];
@@ -105,15 +109,37 @@ export function listKafkaSecurityEnvIssues(env: KafkaSecurityEnv): KafkaSecurity
 	return issues;
 }
 
-/** Thrown when security options are built from env that {@link listKafkaSecurityEnvIssues} rejects. */
+/**
+ * Thrown when security options are built from env that {@link listKafkaSecurityEnvIssues} rejects.
+ *
+ * **How to use:** let it fail the boot; its `issues` name each wrong variable.
+ * **Where to use:** thrown by {@link toKafkaSecurityOptions}.
+ * **Design:** a typed error carrying the issues.
+ */
 export class InvalidKafkaSecurityEnvError extends Error {
-	public constructor(public readonly issues: readonly KafkaSecurityEnvIssue[]) {
+	public readonly issues: readonly KafkaSecurityEnvIssue[];
+
+	/**
+	 * Lists every issue in the message.
+	 *
+	 * **How to use:** thrown by {@link toKafkaSecurityOptions}; never constructed by callers.
+	 * **Where to use:** configuration only.
+	 * **Design:** typed error constructor.
+	 */
+	public constructor(issues: readonly KafkaSecurityEnvIssue[]) {
 		super(`Invalid Kafka security configuration: ${issues.map((issue: KafkaSecurityEnvIssue): string => `${issue.variable} ${issue.message}`).join("; ")}`);
 		this.name = "InvalidKafkaSecurityEnvError";
+		this.issues = issues;
 	}
 }
 
-/** Parsed env → client security options. Throws {@link InvalidKafkaSecurityEnvError} on an inconsistent combination. */
+/**
+ * Parsed env → client security options. Throws {@link InvalidKafkaSecurityEnvError} on an inconsistent combination.
+ *
+ * **How to use:** `kafkaSecurity: toKafkaSecurityOptions(env)` in the messaging options.
+ * **Where to use:** the app's configuration layer.
+ * **Design:** pure mapping with a guard (the env vocabulary stays out of the clients).
+ */
 export function toKafkaSecurityOptions(env: KafkaSecurityEnv): KafkaSecurityOptions {
 	const issues = listKafkaSecurityEnvIssues(env);
 	if (issues.length > 0) {

@@ -1,6 +1,7 @@
+import { epochOrNullJson, type PersonalDataSectionContent } from "@kit/personal-data";
 import type { Prisma } from "@prisma/client";
-import type { PersonalDataExporter, PersonalDataSectionContent, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
-import { epochOrNullJson, readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
+import type { PersonalDataExporter, PersonalDataSubject } from "../../../../platform/application/personal-data/personal-data-export.registry";
+import { readAsPerson, type PersonTransactions } from "../../../../platform/infrastructure/personal-data/read-as-person";
 import { JsonValueSchema, type JsonValue } from "@workspace/shared";
 
 /**

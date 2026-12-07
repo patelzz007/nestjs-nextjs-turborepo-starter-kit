@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { systemActor } from "../actor-context";
 import { AuthorizationDeniedError } from "../../domain/errors/authorization-denied.error";
-import { AggregateRoot } from "../../domain/aggregate-root";
-import { DomainEvent } from "../../domain/domain-event";
+import { AggregateRoot, DomainEvent } from "@kit/core";
 import { FakeAuthorizationPort } from "./fakes/fake-authorization.port";
 import { FakeMerchantAccessPort } from "./fakes/fake-merchant-access.port";
 import { RecordingEventCollector } from "./fakes/recording-event-collector";

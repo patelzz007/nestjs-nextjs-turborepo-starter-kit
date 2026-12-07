@@ -1,6 +1,6 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { DomainEvent } from "../../../../platform/domain/domain-event";
+import { DomainEvent } from "@kit/core";
 
 /** Facts every reward event carries: which reward, whose, and its title at the time. */
 export interface RewardEventFacts {

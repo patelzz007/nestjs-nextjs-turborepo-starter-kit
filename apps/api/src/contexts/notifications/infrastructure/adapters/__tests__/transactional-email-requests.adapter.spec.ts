@@ -5,8 +5,7 @@ import { mountWithRecorder, type Mounted } from "../../../../../../e2e/support/c
 import { RecordingPrisma } from "../../../../../../e2e/support/recording-prisma";
 import { createTestTypedConfig, type TestEnv } from "../../../../../../e2e/support/test-api-env";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { CLOCK } from "../../../../../platform/application/clock.port";
-import { TransactionalEventCollector } from "../../../../../platform/application/events/transactional-event-collector";
+import { CLOCK, TransactionalEventCollector } from "@kit/core";
 import { FixedClock } from "../../../../../platform/application/__tests__/fixed-clock";
 import type { EmailSendAudit } from "../../../application/ports/email-request.port";
 import { EMAIL_RENDER_CONTEXT } from "../../../application/ports/notifications.tokens";

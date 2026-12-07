@@ -13,6 +13,13 @@ import { declaration, printStylesheet, rule } from "./css";
 /** The page widths the docs share with the apps; web, merchant, admin and the docs centre every page in the 10xl one. */
 export const SHARED_PAGE_WIDTHS: readonly SizeName[] = ["max-width-8xl", "max-width-9xl", "max-width-10xl"];
 
+/**
+ * `palette.css`: the palette primitives and the shared page widths, in `:root`.
+ *
+ * **How to use:** `renderPaletteStylesheet(source)` → the file's text.
+ * **Where to use:** `generateTokenStylesheets` (read by the docs site).
+ * **Design:** pure renderer; reuses the web's palette declarations (DRY), so the docs and apps share one scale.
+ */
 export function renderPaletteStylesheet(source: TokenSource): string {
 	const header = generatedNotice([
 		"The palette primitives (--palette-<scale>-<step>) on their own, for a surface",

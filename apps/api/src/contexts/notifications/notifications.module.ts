@@ -72,7 +72,8 @@ import { TenantBroadcastsController } from "./presentation/http/tenant-broadcast
 import { BroadcastSchedulerCron } from "./presentation/jobs/broadcast.jobs";
 import { FanOutOnNotificationRequested } from "./application/event-handlers/after-commit/fan-out-on-notification-requested.event-handler";
 import { describeSlidingWindow, RateLimitPolicyRegistry } from "../../platform/application/rate-limiting/rate-limit-policy-registry";
-import { SMS_CAP_WINDOW_MS, SMS_RECIPIENT_DAILY_POLICY, SMS_TENANT_DAILY_POLICY } from "./application/services/notification-fan-out";
+import { SMS_RECIPIENT_DAILY_POLICY, SMS_TENANT_DAILY_POLICY } from "./application/services/notification-fan-out";
+import { SMS_CAP_WINDOW_MS } from "@kit/notifications";
 import { TenantAccessModule } from "../tenancy/public-api";
 import { notificationsQueueWiring, type NotificationsQueueWiring } from "./infrastructure/queue/notifications-queue.wiring";
 import { PublicUrlResolver } from "../../config/public-url.resolver";

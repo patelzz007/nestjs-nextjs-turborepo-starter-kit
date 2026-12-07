@@ -30,12 +30,23 @@ export { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "./tokens";
 export { MESSAGING_OPTIONS, MESSAGING_QUEUE_NAMES } from "./tokens";
 export { type MessagingModuleOptions, type ResolvedMessagingOptions, resolveMessagingOptions } from "./messaging-options";
 
+/**
+ * The one messaging module (global) an application imports.
+ *
+ * **How to use:** `imports: [registerMessagingInfrastructureModule(options)]`.
+ * **Where to use:** the service's root module.
+ * **Design:** the static anchor of a dynamic module.
+ */
 @Module({})
 export class MessagingInfrastructureModule {}
 
 /**
  * One-call Nest wiring for Redis, BullMQ, Kafka, and RabbitMQ (placeholder).
  * Pass queue names + client id — no domain logic lives in this package.
+ *
+ * **How to use:** `registerMessagingInfrastructureModule({ clientId, connectionName, queueNames, redisUrl, kafkaBrokers, … })`.
+ * **Where to use:** the service's root module, once.
+ * **Design:** Facade over the four infrastructure modules (each a Factory of a dynamic module).
  */
 export function registerMessagingInfrastructureModule(options: MessagingModuleOptions): DynamicModule {
 	const resolved = resolveMessagingOptions(options);

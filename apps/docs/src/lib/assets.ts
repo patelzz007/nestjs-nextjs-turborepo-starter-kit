@@ -4,14 +4,26 @@
  * `?inline` glob, which yields data URLs; these turn them back into bytes.
  */
 
-/** Glob key (`../../../../../docs/images/email/a.png`) → route param (`email/a.png`). */
+/**
+ * Glob key (`../../../../../docs/images/email/a.png`) → route param (`email/a.png`).
+ *
+ * **How to use:** `imageRouteParam(key)`.
+ * **Where to use:** the images route.
+ * **Design:** pure.
+ */
 export function imageRouteParam(globKey: string): string | null {
 	const marker = "/docs/images/";
 	const index = globKey.indexOf(marker);
 	return index < 0 ? null : globKey.slice(index + marker.length);
 }
 
-/** Decodes a `data:` URL (base64 or percent-encoded, as Vite emits for SVG) into bytes. */
+/**
+ * Decodes a `data:` URL (base64 or percent-encoded, as Vite emits for SVG) into bytes; throws for anything else.
+ *
+ * **How to use:** `dataUrlToBytes(inlined)`.
+ * **Where to use:** the images route.
+ * **Design:** pure; both encodings Vite emits.
+ */
 export function dataUrlToBytes(dataUrl: string): Uint8Array<ArrayBuffer> {
 	const comma = dataUrl.indexOf(",");
 	if (!dataUrl.startsWith("data:") || comma < 0) {
@@ -35,7 +47,13 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
 	svg: "image/svg+xml",
 };
 
-/** Content type from a file extension (`application/octet-stream` when unknown). */
+/**
+ * Content type from a file extension (`application/octet-stream` when unknown).
+ *
+ * **How to use:** `imageContentType("email/a.png")`.
+ * **Where to use:** the images route.
+ * **Design:** a lookup table (OCP).
+ */
 export function imageContentType(filePath: string): string {
 	const extension = filePath.slice(filePath.lastIndexOf(".") + 1).toLowerCase();
 	return CONTENT_TYPES[extension] ?? "application/octet-stream";

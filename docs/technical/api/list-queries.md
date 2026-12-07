@@ -146,7 +146,7 @@ so the handler receives the normalized filter AST. Swagger documents every key f
 schema.
 
 The repository maps the AST to Prisma with the helpers in\
-`apps/api/src/platform/persistence/list-query/`, **one explicit column per whitelisted field**:
+`@kit/database` (`packages/database/src/persistence/list-query/`), **one explicit column per whitelisted field**:
 
 ```typescript
 // apps/api/src/contexts/catalog/infrastructure/persistence/prisma-product.repository.ts

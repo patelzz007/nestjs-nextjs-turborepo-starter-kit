@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 
 /** A KYB route for a tenant that has no merchant profile. */
 export function merchantNotFound(): NotFoundError {

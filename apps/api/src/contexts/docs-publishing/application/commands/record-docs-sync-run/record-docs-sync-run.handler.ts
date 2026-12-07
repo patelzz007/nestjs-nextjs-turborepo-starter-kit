@@ -4,8 +4,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { DocsSyncRunAck, DocsSyncRunReport, DocsSyncRunStatus } from "@workspace/shared";
 
-import { AuthenticationError, DependencyUnavailableError } from "../../../../../platform/application/errors/app-error";
-import { OPERATIONAL_ALERTS, type OperationalAlertPort } from "../../../../../platform/application/ports/operational-alert.port";
+import { AuthenticationError, DependencyUnavailableError, OPERATIONAL_ALERTS, type OperationalAlertPort } from "@kit/core";
 import { DOCS_PUBLISHING_SETTINGS, DOCS_SYNC_RUN_STORE, type DocsPublishingSettings, type DocsSyncRunStorePort } from "../../ports/docs-publishing.ports";
 import { RecordDocsSyncRunCommand } from "./record-docs-sync-run.command";
 

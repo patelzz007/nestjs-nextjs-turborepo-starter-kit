@@ -1,6 +1,6 @@
 import type { PaymentProviderName } from "@workspace/shared";
 
-import type { WebhookSignatureVerifier } from "../../../webhooks/inbound/public-api";
+import type { WebhookSignatureVerifier } from "@kit/signature";
 
 /** Each configured gateway's keyed callback signature check (ADR 081), by name. */
 export interface PaymentCallbackVerifiersPort {

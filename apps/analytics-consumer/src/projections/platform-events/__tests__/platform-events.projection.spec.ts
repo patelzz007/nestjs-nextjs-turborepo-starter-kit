@@ -10,7 +10,7 @@ import {
 	type InboxTransaction,
 	type ConsumerLogger,
 	type MessageHandlerDeps,
-} from "@workspace/messaging/inbox";
+} from "@workspace/analytics-inbox";
 import { RewardPlatformEventSchema } from "@workspace/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 

@@ -1,7 +1,7 @@
 import { EXPOSURE_BATCH_MAX, epochMs, type EpochMs } from "@workspace/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Clock } from "../../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { ExposureBatchRecord, ExposureRecorder } from "../../../application/ports/exposure-recorder.port";
 import type { ServerExposure } from "../../../application/ports/server-exposures.port";
 import { BufferedServerExposures, SERVER_EXPOSURE_DEDUPE_MAX_ENTRIES, SERVER_EXPOSURE_DEDUPE_MS, SERVER_EXPOSURE_FLUSH_MS } from "../buffered-server-exposures";

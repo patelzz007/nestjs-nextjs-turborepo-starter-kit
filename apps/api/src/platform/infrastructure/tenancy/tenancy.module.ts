@@ -1,4 +1,5 @@
 import { Global, Module } from "@nestjs/common";
+import { selectTenantSource as selectKitTenantSource } from "@kit/tenancy";
 
 import { TenancyConfigService } from "../../../config/tenancy.config";
 import { SERVED_TENANT_POLICY } from "../../application/tenancy/served-tenant.port";
@@ -13,9 +14,9 @@ import { RouteTenantSource } from "./route-tenant.source";
 import { ModeServedTenantPolicy } from "./served-tenant.policy";
 import { ModeTenantProvisioningGate } from "./tenant-provisioning.gate";
 
-/** Single mode serves the fixed tenant. Multi mode resolves `:tenantSlug`. This is the mode branch. */
+/** Single mode serves the fixed tenant. Multi mode resolves `:tenantSlug` (`@kit/tenancy`'s mode branch). */
 export function selectTenantSource(tenancy: Pick<TenancyConfigService, "mode">, fixed: TenantSource, route: TenantSource): TenantSource {
-	return tenancy.mode === "single" ? fixed : route;
+	return selectKitTenantSource(tenancy.mode, fixed, route);
 }
 
 /** Resolves the tenant a request is scoped to, verifies the single-mode tenant at boot, and says which tenants are served and whether new ones may be created. */

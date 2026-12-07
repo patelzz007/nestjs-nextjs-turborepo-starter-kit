@@ -1,8 +1,9 @@
 import { createHmac } from "node:crypto";
 
+import { inboundWebhookRequest } from "@kit/signature";
 import { describe, expect, it } from "vitest";
 
-import { NOTION_WEBHOOK_PROFILE, inboundWebhookRequest } from "../../../webhooks/inbound/public-api";
+import { NOTION_WEBHOOK_PROFILE } from "../../../webhooks/inbound/public-api";
 import { handshakeTokenOf, notionSignatureVerifier, warrantsSync } from "../notion-webhook.policy";
 
 const SECRET = "secret_verification_token";

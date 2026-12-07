@@ -5,7 +5,7 @@ import { isUniqueViolationOf } from "../../../../platform/infrastructure/persist
 import type { RewardSale, SaleLine } from "../../domain/aggregates/reward-sale.aggregate";
 import { SaleIdempotencyKeyTakenError } from "../../domain/errors/pos.errors";
 import type { RewardSaleRepository, StoredSale, StoredSaleLine } from "../../domain/repositories/pos.repositories";
-import { minorUnitsToNumber } from "../../../../platform/infrastructure/persistence/minor-units";
+import { minorUnitsToNumber } from "@kit/database";
 
 /** The `("tenantId", "idempotencyKey")` unique index of `RewardSale`: a concurrent request with the same key inserted first. */
 export const SALE_IDEMPOTENCY_KEY_INDEX = "RewardSale_tenantId_idempotencyKey_key";

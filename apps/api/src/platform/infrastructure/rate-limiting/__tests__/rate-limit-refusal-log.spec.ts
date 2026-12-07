@@ -1,48 +1,31 @@
 import { Logger } from "@nestjs/common";
-import { describe, expect, it, vi } from "vitest";
+import Redis from "ioredis";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createTestTypedConfig } from "../../../../../e2e/support/test-api-env";
-import type { RateLimitSubject } from "../../../application/ports/rate-limiter.port";
-import { maskSubject, RateLimitRefusalLog } from "../rate-limit-refusal-log";
+import { RateLimitRefusalLog } from "../rate-limit-refusal-log";
 
-describe("maskSubject", () => {
-	it("hides the last IPv4 octet and all but the start of any other id", () => {
-		expect(maskSubject({ kind: "ip", id: "203.0.113.42" })).toBe("203.0.113.•");
-		expect(maskSubject({ kind: "ip", id: "2001:db8::1" })).toBe("2001:db8•");
-		expect(maskSubject({ kind: "principal", id: "user:0193ab12-aaaa" })).toBe("user:019•");
-		expect(maskSubject({ kind: "destination", id: "9f86d081884c7d65" })).toBe("9f86d081•");
-	});
+// The log's behaviour is @kit/rate-limit's (tested there); this covers the API's binding: its Redis namespace,
+// its server secret and its Nest logger.
+
+afterEach(() => {
+	vi.restoreAllMocks();
 });
 
-describe("RateLimitRefusalLog without Redis", () => {
-	it("logs the refusal by policy and subject kind only, never the address", async () => {
+describe("RateLimitRefusalLog (API binding)", () => {
+	it("writes under the API's Redis namespace and logs through Nest", async () => {
+		const config = createTestTypedConfig();
+		const redis = new Redis({ lazyConnect: true });
+		const set = vi.spyOn(redis, "set").mockResolvedValue("OK");
+		vi.spyOn(redis, "xadd").mockResolvedValue("1-0");
 		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation((): void => undefined);
-		const log = new RateLimitRefusalLog(createTestTypedConfig(), null);
+		const log = new RateLimitRefusalLog(config, redis);
 
-		await log.record({ policyName: "SECURITY_ROUTES", subject: { kind: "ip", id: "203.0.113.42" }, penalized: true });
+		await log.record({ policyName: "PRE_AUTH", subject: { kind: "ip", id: "203.0.113.42" }, penalized: false });
 
-		expect(warn).toHaveBeenCalledWith("rate_limit.refused policy=SECURITY_ROUTES subjectKind=ip penalized=true");
-		expect(await log.recent(0, 10)).toEqual([]);
-		warn.mockRestore();
-	});
-});
-
-describe("RateLimitRefusalLog subject references", () => {
-	it("gives one subject of one policy one opaque reference, and every other a different one", () => {
-		const log = new RateLimitRefusalLog(createTestTypedConfig(), null);
-		const subject: RateLimitSubject = { kind: "ip", id: "203.0.113.42" };
-		const ref = log.subjectRef("SECURITY_ROUTES", subject);
-
-		expect(ref).toMatch(/^[0-9a-f]{32}$/);
-		expect(ref).not.toContain("203");
-		expect(log.subjectRef("SECURITY_ROUTES", subject)).toBe(ref);
-		expect(log.subjectRef("PRE_AUTH", subject)).not.toBe(ref);
-		expect(log.subjectRef("SECURITY_ROUTES", { kind: "ip", id: "203.0.113.43" })).not.toBe(ref);
-	});
-
-	it("resolves nothing without Redis", async () => {
-		const log = new RateLimitRefusalLog(createTestTypedConfig(), null);
-
-		await expect(log.resolveSubject("0".repeat(32))).resolves.toBeNull();
+		const [[key] = []] = set.mock.calls;
+		expect(key).toBe(config.redisNamespace.key(`rl:ref:${log.subjectRef("PRE_AUTH", { kind: "ip", id: "203.0.113.42" })}`));
+		expect(warn).toHaveBeenCalledWith("rate_limit.refused policy=PRE_AUTH subjectKind=ip penalized=false");
+		redis.disconnect();
 	});
 });

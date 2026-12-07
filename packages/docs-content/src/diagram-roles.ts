@@ -32,6 +32,11 @@ export interface RoleGraph {
  * The role of every node: the role its shape means, if it has one (a cylinder is a store, a diamond a decision, a
  * circle a person); otherwise a node nothing points to is an entry point, one that points to nothing an outcome, and
  * the rest are steps. A node the author styled keeps the author's colours, so it gets no role.
+ *
+ * **How to use:** `flowchartRoles({ nodes, edges }, (id) => (shapeOf(id) === "cylinder" ? "store" : undefined))`.
+ * **Where to use:** the docs site's diagram styling and the Notion diagram style, so both colour a node alike.
+ * **Design:** pure function (SRP); Strategy — each caller injects how it reads a shape (`shapeRoleOf`), while the
+ * graph rule lives here once (DRY across the two renderers).
  */
 export function flowchartRoles(graph: RoleGraph, shapeRoleOf: (id: string) => DiagramRole | undefined): Map<string, DiagramRole> {
 	const incoming = new Set(graph.edges.map((edge) => edge.end));

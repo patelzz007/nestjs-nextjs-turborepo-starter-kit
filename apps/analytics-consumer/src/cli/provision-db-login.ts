@@ -11,6 +11,13 @@ import { createConsoleJsonLogger } from "../infrastructure/logger";
 const SERVICE_NAME = "analytics-consumer.db-provision-login";
 const FAILURE_EXIT_CODE = 1;
 
+/**
+ * The command: validate the env, connect as the admin, provision the login, log the outcome; any failure sets a
+ * non-zero exit code (an env problem prints the variable list, never a value).
+ *
+ * **Design:** a thin composition root — the work is `provisionConsumerLogin` (SRP); the admin connection is always
+ * closed.
+ */
 async function run(): Promise<void> {
 	const logger = createConsoleJsonLogger(SERVICE_NAME);
 	try {

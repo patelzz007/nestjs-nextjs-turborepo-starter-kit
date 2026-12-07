@@ -7,7 +7,6 @@ import {
 	COVER_WIDTH,
 	coverHtml,
 	darkTokenHex,
-	escapeHtml,
 	highlightedCode,
 	httpCode,
 	linesHtml,
@@ -19,9 +18,11 @@ import type { CoverSpec } from "../cover-spec";
 const HEX = /^#[0-9a-f]{6}$/u;
 const ASSETS: CoverAssets = { fontSans: "file:///sans.woff2", fontMono: "file:///mono.woff2", screenshot: (name) => `file:///shots/${name}.webp` };
 
-describe("escapeHtml", () => {
-	it("escapes the characters that would break the page", () => {
-		expect(escapeHtml(`<a href="x">&</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;");
+describe("cover text escaping", () => {
+	it("escapes what a guide wrote, through the docs' one HTML escaper", async () => {
+		const html = await cardHtml({ kind: "summary", title: `<a href="x">&'</a>`, summary: "", tags: [] }, "label");
+
+		expect(html).toContain("&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
 	});
 });
 

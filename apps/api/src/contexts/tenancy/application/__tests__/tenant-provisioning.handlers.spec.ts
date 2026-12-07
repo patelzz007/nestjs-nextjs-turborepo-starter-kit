@@ -2,8 +2,8 @@ import { epochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
-import type { TenantProvisioningGate } from "../../../../platform/application/tenancy/tenant-provisioning.port";
+import type { Clock } from "@kit/core";
+import type { TenantProvisioningGate } from "@kit/tenancy";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { TenantProvisioningDisabledError } from "../../domain/errors/tenants.errors";
 import { ProvisionMerchantFromAdminInviteCommand } from "../commands/provision-merchant-from-admin-invite/provision-merchant-from-admin-invite.command";

@@ -13,7 +13,7 @@
 //   3. secrets + switches          — always forced (test-only signing keys,
 //                                    no OTP step, fixed CORS, EMAIL_MODE=noop,
 //                                    loopback as the trusted proxy)
-//   4. outside-service credentials — always removed (the docs sync's GitHub dispatch)
+//   4. outside-service credentials — always removed (the docs sync's GitHub dispatch, a real payment gateway)
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +42,12 @@ delete process.env.EMAIL_TEST_TO;
 delete process.env.DOCS_SYNC_GITHUB_TOKEN;
 delete process.env.DOCS_SYNC_GITHUB_REPOSITORY;
 delete process.env.DOCS_SYNC_GITHUB_REF;
+// A real payment gateway's credentials (a developer's HitPay sandbox key) would put HitPay beside the fake gateway
+// in every run, and let a test reach HitPay. e2e covers the fake gateway only (TEST_E2E_PAYMENTS); the HitPay
+// adapter is unit-tested against recorded HitPay answers.
+delete process.env.HITPAY_API_KEY;
+delete process.env.HITPAY_SALT;
+delete process.env.HITPAY_SANDBOX;
 // Multi-tenant mode has no fallback tenant (D12) and refuses to boot with one: a DEFAULT_TENANT_ID
 // from the fixtures or a single-mode apps/api/.env does not apply to a multi-tenant run.
 if (BooleanFlagEnvSchema.parse(process.env.TENANCY_ENABLED)) {

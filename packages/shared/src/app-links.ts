@@ -7,7 +7,7 @@
 // apps' route modules use these same constants for them. Rename a page in an
 // app and its `lib/routes.ts` + this file change together (docs/technical/frontend/routing.md).
 
-import { listFilterKey } from "./schemas/api/list-query";
+import { listFilterKey } from "@kit/core/contracts";
 import { MfaRecoveryRecordStatusSchema } from "./contexts/identity/schemas/mfa-recovery";
 
 /** The admin MFA-recovery queue page (all statuses). */
@@ -27,6 +27,10 @@ export interface AuthAppLinks {
 	readonly verifyEmail: string;
 	readonly resetPassword: string;
 	readonly forgotPassword: string;
+	/** The page a magic-link email opens: it signs in with the link's token. */
+	readonly magicLink: string;
+	/** The page a social sign-in comes back to (`?state=&code=` or `?error=`): it completes the sign-in or link. */
+	readonly socialCallback: string;
 }
 
 /** Consumer web app pages the API links to. */
@@ -94,6 +98,8 @@ export const APP_LINKS: AppLinks = {
 		verifyEmail: "/auth/verify-email",
 		resetPassword: "/auth/reset-password",
 		forgotPassword: "/auth/forgot-password",
+		magicLink: "/auth/magic-link",
+		socialCallback: "/auth/social/callback",
 	},
 	web: {
 		home: "/",

@@ -1,7 +1,8 @@
 import type { Permission, PermissionAction, PermissionResource, Prisma, Role, User } from "@prisma/client";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { DAY_MS } from "@workspace/shared";
 
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { prisma } from "./client";
 import { upsertSeedGrant } from "./tenant-roles";
 import { recordSeedAudit } from "./rbac-audit";
@@ -37,10 +38,10 @@ const EXPIRED_GRANT_AGE_MS = 2 * DAY_MS;
 /** Allowlisted operation of the hourly expiry job — the audited actor of every expiry. */
 const PERMISSION_EXPIRY_OPERATION = "maintenance.permission_expiry";
 
-const SUPPORT_VIEWER_ROLE_ID = deterministicUuid(NAMESPACE, "role:support-viewer");
-const SUPPORT_AGENT_ROLE_ID = deterministicUuid(NAMESPACE, "role:support-agent");
-const LEGACY_ROLE_ID = deterministicUuid(NAMESPACE, "role:legacy-report-viewer");
-const DELETED_PERMISSION_ID = deterministicUuid(NAMESPACE, "permission:delete-report");
+const SUPPORT_VIEWER_ROLE_ID = uuid.uuidFor(NAMESPACE, "role:support-viewer");
+const SUPPORT_AGENT_ROLE_ID = uuid.uuidFor(NAMESPACE, "role:support-agent");
+const LEGACY_ROLE_ID = uuid.uuidFor(NAMESPACE, "role:legacy-report-viewer");
+const DELETED_PERMISSION_ID = uuid.uuidFor(NAMESPACE, "permission:delete-report");
 /** The fixed demo clock of the retention history: 2026-05-01T09:00:00Z. */
 const RETENTION_DEMO_BASE_EPOCH_MS = 1_777_626_000_000;
 /** Retention of `PermissionAuditLog` (`AuditLogCleanup`): older rows are soft-deleted. */
@@ -114,7 +115,7 @@ async function attributeSelfProvisionedRoles(consumerRole: Role): Promise<number
 async function seedSupportRoles(find: Lookup, operator: User): Promise<void> {
 	const viewerPermissions = [find.permission("READ", "USER"), find.permission("LIST", "USER"), find.permission("READ", "PROFILE")];
 	const agentPermissions = [...viewerPermissions, find.permission("UPDATE", "USER")];
-	const agentHolder = find.user("david.lee@example.com");
+	const agentHolder = find.user(DEMO_CUSTOMERS.david.email);
 
 	await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<void> => {
 		await tx.role.upsert({
@@ -270,12 +271,39 @@ async function seedRetiredCatalogRows(find: Lookup, operator: User, nowMs: numbe
 			permissionId: DELETED_PERMISSION_ID,
 			detail: "DELETE:REPORT",
 		});
+
+		// Permissions an operator added for areas the code registry has no grants for yet (POST /admin/permissions):
+		// non-system, GLOBAL like every admin-created permission, each with its creation audit.
+		for (const custom of OPERATOR_PERMISSIONS) {
+			const id = uuid.uuidFor(NAMESPACE, `permission:operator:${custom.action}:${custom.resource}`);
+			await tx.permission.upsert({
+				where: { id },
+				create: { id, action: custom.action, resource: custom.resource, scope: "GLOBAL", description: custom.description, group: custom.group, isSystem: false },
+				update: {},
+			});
+			await recordSeedAudit(tx, {
+				key: `permission-created:${id}`,
+				action: "PERMISSION_CREATED",
+				actorKind: "USER",
+				actorId: operator.id,
+				permissionId: id,
+				detail: JSON.stringify({ action: custom.action, resource: custom.resource, description: custom.description, group: custom.group }),
+			});
+		}
 	});
 }
 
+/** Admin-created permissions (P-07: the registry's unused resources and the UNLOCK action each appear in the catalogue). */
+const OPERATOR_PERMISSIONS: readonly { readonly action: PermissionAction; readonly resource: PermissionResource; readonly description: string; readonly group: string }[] = [
+	{ action: "UNLOCK", resource: "SESSION", description: "Unlock a device session locked after repeated failures", group: "Sessions" },
+	{ action: "READ", resource: "ORDER", description: "Read customer orders (planned ordering module)", group: "Orders" },
+	{ action: "UPDATE", resource: "INVENTORY", description: "Adjust stock levels (planned inventory module)", group: "Inventory" },
+	{ action: "READ", resource: "DEVTOOLS", description: "Open the developer tools page", group: "Developer" },
+];
+
 /** Direct overrides: attributed grants, a live temporary grant, a DENY, and an expired grant expired by the job. */
 async function seedDirectOverrides(find: Lookup, operator: User, nowMs: number): Promise<void> {
-	const admin = find.user("admin@example.com");
+	const admin = find.user(PLATFORM_ACCOUNTS.admin.email);
 	const seeded: readonly {
 		readonly user: User;
 		readonly permission: Permission;
@@ -284,18 +312,18 @@ async function seedDirectOverrides(find: Lookup, operator: User, nowMs: number):
 		readonly expiresAt: number | null;
 	}[] = [
 		{ user: admin, permission: find.permission("DELETE", "USER"), effect: "ALLOW", assignedBy: operator, expiresAt: null },
-		{ user: find.user("frank.miller@example.com"), permission: find.permission("UPDATE", "PROFILE"), effect: "ALLOW", assignedBy: operator, expiresAt: null },
+		{ user: find.user(DEMO_CUSTOMERS.frank.email), permission: find.permission("UPDATE", "PROFILE"), effect: "ALLOW", assignedBy: operator, expiresAt: null },
 		// Temporary analytics access for a quarterly review. Granted to an account no e2e suite uses as a
 		// plain consumer, so the consumer personas (alice, bob, …) keep exactly their role's permissions.
 		{
-			user: find.user("isla.taylor@example.com"),
+			user: find.user(DEMO_CUSTOMERS.isla.email),
 			permission: find.permission("READ", "ANALYTICS"),
 			effect: "ALLOW",
 			assignedBy: admin,
 			expiresAt: nowMs + TEMPORARY_GRANT_TTL_MS,
 		},
 		// The Admin role grants LIST:REPORT; this admin is restricted from it (a legacy DENY row, ignored since ADR 067).
-		{ user: find.user("david.lee@example.com"), permission: find.permission("LIST", "REPORT"), effect: "DENY", assignedBy: admin, expiresAt: null },
+		{ user: find.user(DEMO_CUSTOMERS.david.email), permission: find.permission("LIST", "REPORT"), effect: "DENY", assignedBy: admin, expiresAt: null },
 	];
 	for (const grant of seeded) {
 		await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<void> => {
@@ -318,7 +346,7 @@ async function seedDirectOverrides(find: Lookup, operator: User, nowMs: number):
 	}
 
 	// A temporary grant that lapsed; the hourly job soft-deleted it as `maintenance.permission_expiry`.
-	const carol = find.user("carol.white@example.com");
+	const carol = find.user(DEMO_CUSTOMERS.carol.email);
 	const readReport = find.permission("READ", "REPORT");
 	const expiredAt = nowMs - EXPIRED_GRANT_AGE_MS;
 	await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<void> => {
@@ -342,7 +370,7 @@ async function seedDirectOverrides(find: Lookup, operator: User, nowMs: number):
 
 /** A removed staff role (soft-deleted assignment) and an impersonated re-attachment of a consumer role. */
 async function seedAssignmentHistory(find: Lookup, operator: User, nowMs: number): Promise<void> {
-	const eve = find.user("eve.davis@example.com");
+	const eve = find.user(DEMO_CUSTOMERS.eve.email);
 	const manager = find.role("Admin");
 	await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<void> => {
 		await tx.userRole.upsert({
@@ -361,7 +389,7 @@ async function seedAssignmentHistory(find: Lookup, operator: User, nowMs: number
 	});
 
 	// During the seeded SuperAdmin impersonation of user@, the onboarding flow re-attached the consumer role.
-	const impersonated = find.user("user@example.com");
+	const impersonated = find.user(PLATFORM_ACCOUNTS.customer.email);
 	const consumerRole = find.role("User");
 	await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<void> => {
 		await recordSeedAudit(tx, {
@@ -379,7 +407,7 @@ async function seedAssignmentHistory(find: Lookup, operator: User, nowMs: number
 
 export async function seedRbacDemo(users: readonly User[], roles: readonly Role[], permissions: readonly Permission[]): Promise<RbacDemoSummary> {
 	const find = lookup(users, roles, permissions);
-	const operator = find.user("superadmin@example.com");
+	const operator = find.user(PLATFORM_ACCOUNTS.superAdmin.email);
 	const nowMs = Date.now();
 
 	await stampRoleMatrixOperator(roles, operator.id);

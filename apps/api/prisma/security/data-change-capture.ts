@@ -28,12 +28,10 @@
  * the Prisma schema (`pnpm tools db:check-rls-manifest`).
  */
 
-import { AUDIT_PAYLOAD_MAX_BYTES, isEmailField, isPersonalDataField, PII_MASK } from "../../src/platform/infrastructure/audit/audit-data-policy";
-import { TRANSACTION_GROUP_PREFIX } from "../../src/contexts/audit/infrastructure/persistence/data-change-group-key";
-import { REDACTED } from "../../src/platform/infrastructure/nest-logging/redaction";
+import { PRISMA_MIGRATIONS_TABLE } from "@kit/rls";
 
-/** Prisma's own bookkeeping table: not part of `schema.prisma`, never captured. */
-export const PRISMA_MIGRATIONS_TABLE = "_prisma_migrations";
+import { AUDIT_PAYLOAD_MAX_BYTES, isEmailField, isPersonalDataField, PII_MASK, REDACTED } from "@kit/audit";
+import { TRANSACTION_GROUP_PREFIX } from "../../src/contexts/audit/infrastructure/persistence/data-change-group-key";
 
 /** The table the triggers append to. */
 export const DATA_CHANGE_LOG_TABLE = "DataChangeLog";
@@ -136,6 +134,8 @@ export const DATA_CHANGE_SECRET_COLUMNS = {
 	User: ["passwordHash", "twoFactorSecretCiphertext", "twoFactorSecretIv", "pendingAttributionToken"],
 	PasswordHistory: ["passwordHash"],
 	PasswordResetToken: ["token", "tokenDigest"],
+	MagicLinkToken: ["tokenDigest", "codeHash"],
+	SocialSignInAttempt: ["stateDigest", "bindingDigest", "codeVerifier", "nonce"],
 	BackupCode: ["codeHash"],
 	TwoFactorPendingSetup: ["secretCiphertext", "secretIv", "backupCodesHashes"],
 	WebAuthnChallenge: ["challengeHash"],

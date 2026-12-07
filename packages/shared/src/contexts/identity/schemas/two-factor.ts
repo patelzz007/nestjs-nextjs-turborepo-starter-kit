@@ -92,7 +92,7 @@ export const RotateTwoFactorSchema = z
 	})
 	.strict()
 	.refine((data) => (data.token !== undefined && data.backupCode === undefined) || (data.token === undefined && data.backupCode !== undefined), {
-		message: "Provide exactly one of token or backupCode",
+		error: "Provide exactly one of token or backupCode",
 	});
 
 export type RotateTwoFactorInput = z.output<typeof RotateTwoFactorSchema>;
@@ -173,12 +173,19 @@ export const MfaEncryptionKeysSchema = z.record(z.string().min(1), z.string().mi
 
 export type MfaEncryptionKeys = z.output<typeof MfaEncryptionKeysSchema>;
 
+/** What proved the first factor of a sign-in that then asks for a second: the password, or an emailed magic link. */
+export const SignInFirstFactorSchema = z.enum(["PASSWORD", "MAGIC_LINK", "SOCIAL"]);
+
+export type SignInFirstFactor = z.output<typeof SignInFirstFactorSchema>;
+
 /** JWT payload for an opaque MFA login / rotation challenge reference. */
 export const TwoFactorChallengeRefPayloadSchema = z
 	.object({
 		sub: z.string().min(1),
 		challengeId: z.uuid(),
 		purpose: z.enum(["LOGIN", "ROTATE"]),
+		/** What proved the first factor of a LOGIN challenge; absent means the password (references signed before magic links). */
+		firstFactor: SignInFirstFactorSchema.optional(),
 		clientType: z.string().nullable(),
 		deviceInfo: z.string().nullable(),
 		ipAddress: z.string().nullable(),

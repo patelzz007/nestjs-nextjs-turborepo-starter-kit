@@ -1,0 +1,66 @@
+{
+	"name": "@kit/social-sign-in",
+	"version": "0.0.0",
+	"description": "Sign-in with Google, Apple, Microsoft, GitHub and Facebook in Effect with a Promise façade: a generic OAuth 2.0 / OpenID Connect engine (authorization URL with PKCE, state and nonce; code exchange; ID-token verification against the provider's JWKS with effect/jose), each provider's sign-in API, the sign-in attempt and linked identity entities with their repository ports, the account-linking rule, the model fragment, its security declaration, seed builders and contracts.",
+	"type": "module",
+	"private": true,
+	"license": "MIT",
+	"scripts": {
+		"build": "tsrs -p tsconfig.build.json && tsc-alias -p tsconfig.build.json --resolve-full-paths",
+		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
+		"lint": "oxfmt --check \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\" && oxlint",
+		"typecheck": "tsrs --noEmit",
+		"test": "vitest run --coverage"
+	},
+	"files": [
+		"dist",
+		"prisma",
+		"LICENSE",
+		"README.md"
+	],
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"development": {
+				"types": "./src/index.ts",
+				"default": "./src/index.ts"
+			},
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./contracts": {
+			"development": {
+				"types": "./src/contracts/index.ts",
+				"default": "./src/contracts/index.ts"
+			},
+			"types": "./dist/contracts/index.d.ts",
+			"default": "./dist/contracts/index.js"
+		},
+		"./prisma": "./prisma/social-sign-in.prisma"
+	},
+	"dependencies": {
+		"@kit/core": "workspace:*",
+		"@kit/effect": "workspace:*",
+		"@kit/encryption": "workspace:*"
+	},
+	"peerDependencies": {
+		"@effect/platform-node": "^4.2.0",
+		"effect": "^4.2.0",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.2.0",
+		"@kit/config": "workspace:*",
+		"@types/node": "^26.6.11",
+		"effect": "4.2.0",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"oxlint-tsgolint": "7.0.2009",
+		"tsc-alias": "^1.9.12",
+		"tsrs": "7.1.0-beta.tsrs8",
+		"typescript": "7.0.2",
+		"vitest": "^5.1.2",
+		"zod": "4.6.7"
+	}
+}

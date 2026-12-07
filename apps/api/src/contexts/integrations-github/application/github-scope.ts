@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { GithubAccountLinkRepository } from "./ports/github-account-link.port";
 
 /** Everything one integrations-github transaction can touch. Repositories are bound to that transaction. */

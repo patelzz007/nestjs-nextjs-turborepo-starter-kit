@@ -3,7 +3,7 @@ import { Pool, type PoolClient } from "pg";
 import { LIST_SLOT_INDEX, RewardListQuerySchema } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { NotFoundError } from "../../../src/platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { ActorContext } from "../../../src/platform/application/actor-context";
 import type { MerchantAccessGrant } from "../../../src/platform/application/ports/authorization.port";
 import { RequestContextService } from "../../../src/platform/infrastructure/context/request-context";

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { TSX_WORKSPACE_SOURCE_ARGS } from "../scripts/lib/tsx-workspace-source";
 import { getApiConfig } from "../src/config/api-config";
 import { createScratchDatabase, SCRATCH_SETUP_TIMEOUT_MS, type ScratchDatabase } from "./support/scratch-database";
 
@@ -24,7 +25,7 @@ describe("The minimal seed scenario (e2e, scratch database)", () => {
 	}
 
 	function seedMinimal(): void {
-		const result = spawnSync("tsx", ["prisma/seed.ts", "--scenario", "minimal"], {
+		const result = spawnSync("tsx", [...TSX_WORKSPACE_SOURCE_ARGS, "prisma/seed.ts", "--scenario", "minimal"], {
 			cwd: API_ROOT,
 			env: { ...process.env, DATABASE_URL: database.url, NODE_ENV: "development" },
 			encoding: "utf8",

@@ -17,8 +17,7 @@ import { CurrentActor } from "../../../../../platform/presentation/http/security
 import { AdminAccessOnly } from "../../../../../platform/presentation/http/security/decorators/admin-access.decorator";
 import { PlatformOperation } from "../../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../../platform/presentation/http/security/decorators/require-permission.decorator";
-import { ZodListQuery, ZodParams } from "../../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { WEBHOOKS_INBOUND_READ_OPERATION } from "../../application/ports/webhooks-inbound.tokens";
 import { ReceivedWebhookApplicationService } from "../../application/services/received-webhook.application-service";
 

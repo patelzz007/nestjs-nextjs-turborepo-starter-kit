@@ -1,4 +1,4 @@
-import { composeConfigs } from "./compose.js";
+import { composeConfigs } from "@kit/config/oxlint/compose";
 
 import { config as baseConfig } from "./base.js";
 

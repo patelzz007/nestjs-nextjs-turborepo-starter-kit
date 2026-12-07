@@ -6,9 +6,8 @@ import { FILE_CATEGORY_POLICIES, getFileCategoryPolicy, type FileCategoryPolicy,
 import { z } from "zod";
 
 import type { TypedConfigService } from "../../../../config/typed-config.service";
-import { LOCAL_UPLOAD_KEY_FIELD, LOCAL_UPLOAD_TOKEN_FIELD } from "../../../../platform/infrastructure/storage/adapters/local/local-object-storage.adapter";
-import type { LocalTransferTokenService, LocalUploadTokenPayload } from "../../../../platform/infrastructure/storage/adapters/local/local-transfer-token.service";
-import type { ObjectStorage } from "../../../../platform/infrastructure/storage/domain/object-storage.port";
+import { LOCAL_UPLOAD_KEY_FIELD, LOCAL_UPLOAD_TOKEN_FIELD, type LocalTransferTokenService, type LocalUploadTokenPayload } from "@kit/storage/local";
+import type { ObjectStorage } from "@kit/storage";
 import { uploadMimeRejection } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
 import { locatorFromFileVariant, locatorFromStoredFile } from "../../../../platform/infrastructure/storage/utils/storage-locator.util";
 import type { TenantTransactionService } from "../../../../prisma/tenant-transaction.service";

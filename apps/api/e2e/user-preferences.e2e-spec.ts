@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema, UserPreferenceSchema, UserPreferencesSchema } from "@workspace/shared";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -17,7 +18,7 @@ import { createE2eApp, grantSeedUsersFullSession, login, mutationHeaders, parseS
 
 const DATABASE_URL: string = getApiConfig().database.url;
 const PREFERENCES = `${API_VERSION_PREFIX}/auth/preferences`;
-const CONSUMER = { email: "user@example.com", password: "User@123" };
+const CONSUMER = { email: PLATFORM_ACCOUNTS.customer.email, password: PLATFORM_ACCOUNTS.customer.password };
 
 describe("User preferences (e2e, real Postgres)", () => {
 	let app: NestFastifyApplication;

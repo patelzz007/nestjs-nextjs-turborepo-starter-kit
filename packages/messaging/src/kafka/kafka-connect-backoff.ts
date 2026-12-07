@@ -12,7 +12,7 @@ export const KafkaConnectBackoffPolicySchema = z
 		/** ± share of the delay applied as random jitter, so many instances do not retry in lockstep. */
 		jitterRatio: z.number().min(0).max(1),
 	})
-	.refine((policy): boolean => policy.maxDelayMs >= policy.initialDelayMs, { message: "maxDelayMs must be ≥ initialDelayMs" });
+	.refine((policy): boolean => policy.maxDelayMs >= policy.initialDelayMs, { error: "maxDelayMs must be ≥ initialDelayMs" });
 
 export type KafkaConnectBackoffPolicy = z.output<typeof KafkaConnectBackoffPolicySchema>;
 
@@ -33,6 +33,10 @@ export const DEFAULT_KAFKA_CONNECT_BACKOFF: KafkaConnectBackoffPolicy = KafkaCon
  * `initial × multiplier^(failedAttempt-1)`, capped at `maxDelayMs`, then
  * ±`jitterRatio`. `random` returns a value in [0, 1). The result always lies
  * in `[capped × (1 − jitter), capped × (1 + jitter)]`.
+ *
+ * **How to use:** `await sleep(kafkaConnectRetryDelayMs(policy, failures, Math.random))`.
+ * **Where to use:** a connect loop's wait between attempts.
+ * **Design:** pure function; the random source is injected (deterministic tests).
  */
 export function kafkaConnectRetryDelayMs(policy: KafkaConnectBackoffPolicy, failedAttempt: number, random: () => number): number {
 	const exponential = policy.initialDelayMs * policy.multiplier ** Math.max(0, failedAttempt - 1);

@@ -85,6 +85,24 @@ public async publish(@Param('id') id: RewardId, @CurrentUser() user: AuthUser): 
 }
 ```
 
+### Field-level rules: split the route, never build a field engine (ADR 092)
+
+When different people may change different fields of the same record ("a cashier may change the note but not the
+total"), the answer is **a route per field group, each with its own verb**, never one route whose fields depend on
+who is calling. Today: a reward's text and audience go through `PATCH …/rewards/:id` (`reward.update`), publishing
+through `POST …/rewards/:id/publish` (`reward.publish`), its images through their own routes. Each route's Zod DTO
+names exactly the fields it may carry, so "who may change which field" is declared per route and checked on the
+server like every other permission.
+
+| ✅ Do | ❌ Don't |
+|---|---|
+| A separate route (and verb) for a field group that needs a different permission | One route that silently drops or rejects fields per role |
+| The DTO of each route lists only its fields (`.strict()`, so an extra field is a 400) | A shared "update everything" DTO with per-role field filtering |
+| Tell the UI what the reader may do with a **`viewerCapabilities`** object on the read (`RewardViewerCapabilitiesSchema`: `{ update, publish }`), computed by the same decider the routes use | Re-derive permissions in the browser, or treat `viewerCapabilities` as a check: it is a hint, every action is checked again |
+
+No field-permission engine (CASL `permittedFieldsOf` or similar) is built; revisit only when one record genuinely
+needs more field groups than routes can carry (tenant isolation plan, C.1.4).
+
 ## ReBAC
 
 Relationship-based rules apply when access depends on a relationship rather than a flat role:

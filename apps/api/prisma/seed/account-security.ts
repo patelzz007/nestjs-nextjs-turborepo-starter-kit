@@ -12,7 +12,7 @@ import { CryptoService } from "../../src/contexts/identity/infrastructure/securi
 import { SecretEncryptionService } from "../../src/contexts/identity/infrastructure/security/secret-encryption.service";
 import { revokedBySystem, revokedByUser, type SessionRevoker } from "../../src/contexts/identity/domain/value-objects/session-revoker.value-object";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { SEED_DEVICE_PROFILES, seedSessionRow, type SeedDeviceProfile, type SeedSession } from "./device-sessions";
 import { daysAgo } from "./helpers";
 import { entry, NO_MACHINE_PRINCIPAL } from "./http-audit";
@@ -181,11 +181,12 @@ export class AccountSecuritySeeder {
 		await this.seedLockedUser(now);
 		const passwordHistoryRows: number = await this.seedPasswordHistory();
 		const supportAccessGrants: number = await this.seedSupportAccess(now);
+		const openRecoveryRequests: number = await this.seedOpenRecoveryRequests(now);
 		return {
 			impersonationSessions: impersonation,
-			mfaRecoveryRequests: 1,
+			mfaRecoveryRequests: 1 + openRecoveryRequests,
 			backupCodes: BACKUP_CODE_COUNT * 2,
-			loginChallenges: 2,
+			loginChallenges: 3,
 			passkeys,
 			pendingSetups: 1,
 			passwordHistoryRows,
@@ -196,7 +197,7 @@ export class AccountSecuritySeeder {
 	}
 
 	private id(key: string): string {
-		return deterministicUuid(this.cast.namespace, key);
+		return uuid.uuidFor(this.cast.namespace, key);
 	}
 
 	/** Deterministic secret material for `purpose` — stable across re-seeds of the same cast. */
@@ -358,6 +359,95 @@ export class AccountSecuritySeeder {
 		return 1;
 	}
 
+	/**
+	 * Recovery requests still open or decided against (P-07: every request status): the MFA user's waiting for review,
+	 * an impostor's for the locked account turned down, and the enrolling user's approved and waiting out the delay.
+	 *
+	 * **How to use:** `await this.seedOpenRecoveryRequests(now)` from {@link seed}; returns how many it wrote.
+	 * **Where to use:** the account-security scenario only.
+	 * **Design:** a data table of requests and their audited transitions (OCP), written the way the aggregate records them.
+	 */
+	private async seedOpenRecoveryRequests(now: number): Promise<number> {
+		const { superAdmin, mfaUser, lockedUser, enrollingUser } = this.cast;
+		const requests: readonly {
+			readonly key: string;
+			readonly user: User;
+			readonly status: MfaRecoveryRequestStatus;
+			readonly requestedAt: number;
+			readonly reviewedAt: number | null;
+			readonly notes: string | null;
+		}[] = [
+			{ key: "mfa-recovery-pending", user: mfaUser, status: "PENDING", requestedAt: now - 3 * HOUR_MS, reviewedAt: null, notes: null },
+			{
+				key: "mfa-recovery-denied",
+				user: lockedUser,
+				status: "DENIED",
+				requestedAt: now - 4 * DAY_MS,
+				reviewedAt: now - 3 * DAY_MS,
+				notes: "Caller could not answer the account's security questions; the real owner confirmed they never asked.",
+			},
+			{
+				key: "mfa-recovery-approved",
+				user: enrollingUser,
+				status: "APPROVED",
+				requestedAt: now - DAY_MS,
+				reviewedAt: now - 20 * HOUR_MS,
+				notes: "Old phone stolen; identity verified by video call.",
+			},
+		];
+		for (const request of requests) {
+			const requestId = this.id(request.key);
+			const row: Omit<Prisma.MfaRecoveryRequestUncheckedCreateInput, "id"> = {
+				userId: request.user.id,
+				status: request.status,
+				requestedAt: request.requestedAt,
+				reviewedBy: request.reviewedAt === null ? null : superAdmin.id,
+				reviewedAt: request.reviewedAt,
+				scheduledUnlockAt: request.status === "APPROVED" && request.reviewedAt !== null ? request.reviewedAt + MFA_RECOVERY_DELAY_MS : null,
+				completedAt: null,
+				notes: request.notes,
+				createdAt: request.requestedAt,
+				updatedAt: request.reviewedAt ?? request.requestedAt,
+			};
+			await prisma.mfaRecoveryRequest.upsert({ where: { id: requestId }, create: { id: requestId, ...row }, update: row });
+			const requested: WithId<Prisma.MfaRecoveryAuditLogUncheckedCreateInput> = {
+				id: this.id(`${request.key}:requested`),
+				requestId,
+				subjectUserId: request.user.id,
+				actorUserId: request.user.id,
+				action: MfaRecoveryAuditAction.REQUESTED,
+				fromStatus: null,
+				toStatus: "PENDING",
+				correlationId: this.id(`${request.key}:requested:correlation`).replaceAll("-", "").slice(0, 21),
+				impersonatorId: null,
+				ipAddress: USER_IP,
+				userAgent: SUPPORT_USER_AGENT,
+				createdAt: request.requestedAt,
+			};
+			const decided: WithId<Prisma.MfaRecoveryAuditLogUncheckedCreateInput> | null =
+				request.reviewedAt === null
+					? null
+					: {
+							id: this.id(`${request.key}:decided`),
+							requestId,
+							subjectUserId: request.user.id,
+							actorUserId: superAdmin.id,
+							action: request.status === "DENIED" ? MfaRecoveryAuditAction.DENIED : MfaRecoveryAuditAction.APPROVED,
+							fromStatus: "PENDING",
+							toStatus: request.status,
+							correlationId: this.id(`${request.key}:decided:correlation`).replaceAll("-", "").slice(0, 21),
+							impersonatorId: null,
+							ipAddress: SUPPORT_IP,
+							userAgent: SUPPORT_USER_AGENT,
+							createdAt: request.reviewedAt,
+						};
+			for (const audit of decided === null ? [requested] : [requested, decided]) {
+				await prisma.mfaRecoveryAuditLog.upsert({ where: { id: audit.id }, create: audit, update: {} });
+			}
+		}
+		return requests.length;
+	}
+
 	/** A fully enrolled user: encrypted TOTP secret, backup codes (some used), login challenges, sessions. */
 	private async seedEnrolledMfaUser(now: number): Promise<{ readonly totpSecret: string; readonly unusedBackupCode: string }> {
 		const { mfaUser } = this.cast;
@@ -420,6 +510,19 @@ export class AccountSecuritySeeder {
 				consumedAt: null,
 				expiresAt: now + LOGIN_CHALLENGE_TTL_MS,
 				createdAt: now,
+			},
+			// Last month's authenticator change: the rotation asked for the current code before the new secret took over.
+			{
+				id: this.id("login-challenge-rotate"),
+				userId: mfaUser.id,
+				purpose: "ROTATE",
+				clientType: "web",
+				deviceInfo: "Safari on iOS",
+				ipAddress: USER_IP,
+				attemptCount: 1,
+				consumedAt: now - 30 * DAY_MS,
+				expiresAt: now - 30 * DAY_MS - MINUTE_MS + LOGIN_CHALLENGE_TTL_MS,
+				createdAt: now - 30 * DAY_MS - MINUTE_MS,
 			},
 		];
 		for (const challenge of challenges) {

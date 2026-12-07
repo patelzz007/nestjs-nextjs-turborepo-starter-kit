@@ -11,18 +11,12 @@ import {
 	type PaginatedServiceResult,
 } from "@workspace/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { inboundWebhookRequest } from "@kit/signature";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
 import { FixedClock } from "../../../../platform/application/__tests__/fixed-clock";
-import { AppError } from "../../../../platform/application/errors/app-error";
-import type { OperationalAlert, OperationalAlertPort } from "../../../../platform/application/ports/operational-alert.port";
-import {
-	inboundWebhookRequest,
-	type InboundWebhookHandling,
-	type InboundWebhookReceiverPort,
-	type ReceiveWebhookInput,
-	type WebhookReception,
-} from "../../../webhooks/inbound/public-api";
+import { AppError, type OperationalAlert, type OperationalAlertPort } from "@kit/core";
+import type { InboundWebhookHandling, InboundWebhookReceiverPort, ReceiveWebhookInput, WebhookReception } from "../../../webhooks/inbound/public-api";
 import { PruneDocsSyncRunsCommand } from "../commands/prune-docs-sync-runs/prune-docs-sync-runs.command";
 import { PruneDocsSyncRunsHandler } from "../commands/prune-docs-sync-runs/prune-docs-sync-runs.handler";
 import { ReceiveNotionWebhookCommand, type NotionWebhookOutcome } from "../commands/receive-notion-webhook/receive-notion-webhook.command";

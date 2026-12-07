@@ -29,6 +29,7 @@
 		".expo/",
 		"**/uniwind-types.d.ts",
 		"**/router-routes.d.ts",
-		"**/routeTree.gen.ts"
+		"**/routeTree.gen.ts",
+		"apps/api/prisma/rls/manifest.json"
 	]
 }

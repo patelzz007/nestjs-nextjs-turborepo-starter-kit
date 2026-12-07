@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema, EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, LIST_MAX_LIMIT } from "../../../schemas/api/list-query";
+import { defineListQuery, LIST_MAX_LIMIT } from "@kit/core/contracts";
 import { RewardBackupCodeSchema } from "../../claims/schemas/claim-enums";
 import { LocationFilterSchema } from "../../tenancy/schemas/location-filter";
 import { PosTerminalIdSchema } from "./redemption";

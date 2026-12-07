@@ -14,8 +14,7 @@ import {
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
 import { CurrentActor } from "../../../../platform/presentation/http/security/current-actor.decorator";
-import { ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodListQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { GetMySignupReferralDashboardQuery } from "../../application/queries/get-my-signup-referral-dashboard/get-my-signup-referral-dashboard.query";
 import { SignupRefereeApplicationService } from "../../application/services/signup-referee.application-service";
 

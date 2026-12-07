@@ -1,7 +1,7 @@
 import { ActorContextSchema, type ActorContext } from "../../../platform/application/actor-context";
-import type { Clock } from "../../../platform/application/clock.port";
+import { type Clock, NotFoundError } from "@kit/core";
 import { describe, expect, it } from "vitest";
-import { toPaginatedServiceResult } from "../../../platform/infrastructure/persistence/list-page";
+import { toPaginatedServiceResult } from "@kit/database";
 
 import {
 	epochMs,
@@ -12,8 +12,6 @@ import {
 	type PaymentProviderName,
 } from "@workspace/shared";
 
-import { NotFoundError } from "../../../platform/application/errors/app-error";
-
 import { FakeMerchantAccessPort } from "../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { InMemoryUnitOfWork } from "../../../platform/application/__tests__/fakes/in-memory-unit-of-work";
 import { PaymentStatusChanged } from "../domain/events/payment.events";
@@ -21,16 +19,19 @@ import { RecordingEventCollector } from "../../../platform/application/__tests__
 import { PaymentIntent } from "../domain/aggregates/payment-intent.aggregate";
 import { PaymentNotRefundableError } from "../domain/errors/payments.errors";
 import type { NewPaymentEvent, OpenPaymentRef, PaymentIntentRepository } from "../domain/repositories/payment-intent.repository";
-import { FakePaymentProvider } from "../infrastructure/providers/fake.provider";
+import { FakePaymentGateway } from "@kit/payment-gateway/testing";
+import { HITPAY_EVENT_OBJECT_HEADER, HITPAY_EVENT_TYPE_HEADER, HITPAY_SIGNATURE_SCHEME, HitpayPaymentGateway } from "@kit/hitpay";
+import { hmacSha256HeaderSignature } from "@kit/signature";
 import type { PaymentsScope } from "../application/payments-scope";
 import type {
 	CheckoutRequest,
 	CheckoutSession,
-	PaymentProviderPort,
-	ProviderCallback,
-	ProviderPaymentUpdate,
+	GatewayCallback,
+	GatewayCallbackEnvelope,
+	GatewayPaymentUpdate,
+	PaymentGatewayPort,
 	RefundOutcome,
-} from "../application/ports/payment-provider.port";
+} from "@kit/payment-gateway";
 import type { PaymentProvidersPort } from "../application/ports/payment-providers.port";
 import { paymentCallbackPath, PaymentsService, RECONCILE_AFTER_MS } from "../application/services/payments.service";
 
@@ -117,38 +118,47 @@ class InMemoryPayments implements PaymentIntentRepository {
 }
 
 /** A gateway that refuses to open a checkout, or can't refund. */
-class RefusingProvider implements PaymentProviderPort {
+class RefusingProvider implements PaymentGatewayPort {
 	public readonly name = "BILLPLZ";
 	public createCheckout(_request: CheckoutRequest): Promise<CheckoutSession> {
 		return Promise.reject(new Error("HTTP 422"));
 	}
-	public fetchStatus(_id: string): Promise<ProviderPaymentUpdate> {
+	public fetchStatus(_id: string): Promise<GatewayPaymentUpdate> {
 		return Promise.reject(new Error("HTTP 503"));
 	}
 	public refund(): Promise<RefundOutcome> {
 		return Promise.resolve({ kind: "unsupported" });
 	}
-	public readCallback(_callback: ProviderCallback): Promise<ProviderPaymentUpdate | null> {
+	public readCallback(_callback: GatewayCallback): Promise<GatewayPaymentUpdate | null> {
 		return Promise.resolve(null);
+	}
+	public verifyCallback(_callback: GatewayCallback): boolean {
+		return false;
+	}
+	public concernsPayment(_callback: GatewayCallback): boolean {
+		return true;
+	}
+	public callbackEnvelope(_callback: GatewayCallback): GatewayCallbackEnvelope {
+		return { deliveryId: null, eventType: null };
 	}
 }
 
 interface Harness {
 	readonly service: PaymentsService;
 	readonly payments: InMemoryPayments;
-	readonly fake: FakePaymentProvider;
+	readonly fake: FakePaymentGateway;
 	readonly access: FakeMerchantAccessPort;
 	readonly events: RecordingEventCollector;
 }
 
-function harness(extra: Partial<Record<PaymentProviderName, PaymentProviderPort>> = {}): Harness {
+function harness(extra: Partial<Record<PaymentProviderName, PaymentGatewayPort>> = {}): Harness {
 	const payments = new InMemoryPayments();
-	const fake = new FakePaymentProvider("fake-secret");
+	const fake = new FakePaymentGateway("fake-secret");
 	const access = new FakeMerchantAccessPort();
 	const clock: Clock = { now: () => epochMs(NOW) };
 	let sequence = 0;
 	const providers: PaymentProvidersPort = {
-		get: (name: PaymentProviderName): PaymentProviderPort | null => (name === "FAKE" ? fake : (extra[name] ?? null)),
+		get: (name: PaymentProviderName): PaymentGatewayPort | null => (name === "FAKE" ? fake : (extra[name] ?? null)),
 		configured: (): readonly PaymentProviderName[] =>
 			PaymentProviderNameSchema.options.filter((name: PaymentProviderName): boolean => name === "FAKE" || extra[name] !== undefined),
 	};
@@ -218,6 +228,25 @@ describe("PaymentsService.applyCallback", () => {
 		await service.applyCallback(GATEWAY, "FAKE", callback);
 		expect((await service.get(OWNER, TENANT, created.id)).status).toBe("PAID");
 		expect(payments.events.filter((event) => event.source === "CALLBACK").map((event) => event.effect)).toStrictEqual(["APPLIED", "UNCHANGED"]);
+	});
+
+	it("acknowledges a genuine HitPay event that is not about a payment (a payout) without reading it or changing anything", async () => {
+		const hitpay = new HitpayPaymentGateway({ apiKey: "api-key", salt: "endpoint-salt", sandbox: true });
+		const { service, payments } = harness({ HITPAY: hitpay });
+		const rawBody = Buffer.from(JSON.stringify({ id: "payout-1", status: "succeeded" }));
+		const payout = {
+			rawBody,
+			headers: {
+				[HITPAY_SIGNATURE_SCHEME.header]: hmacSha256HeaderSignature(HITPAY_SIGNATURE_SCHEME, "endpoint-salt", rawBody),
+				[HITPAY_EVENT_OBJECT_HEADER]: "payout",
+				[HITPAY_EVENT_TYPE_HEADER]: "created",
+			},
+		};
+
+		await expect(service.applyCallback(GATEWAY, "HITPAY", payout)).resolves.toBe("ignored");
+		// The same body unsigned is still refused: only a genuine event is acknowledged.
+		await expect(service.applyCallback(GATEWAY, "HITPAY", { rawBody, headers: { [HITPAY_EVENT_OBJECT_HEADER]: "payout" } })).resolves.toBe("rejected");
+		expect(payments.events).toStrictEqual([]);
 	});
 
 	it("rejects an unsigned callback, or one for a gateway that isn't configured, without changing anything", async () => {
@@ -304,20 +333,20 @@ describe("PaymentsService.reconcile", () => {
 });
 
 /** A gateway that refunds only in its dashboard, and one whose refunds settle later by callback. */
-class DashboardRefunds extends FakePaymentProvider {
+class DashboardRefunds extends FakePaymentGateway {
 	public override refund(): Promise<RefundOutcome> {
 		return Promise.resolve({ kind: "unsupported" });
 	}
 }
 
-class LaterRefunds extends FakePaymentProvider {
+class LaterRefunds extends FakePaymentGateway {
 	public override refund(): Promise<RefundOutcome> {
 		return Promise.resolve({ kind: "pending" });
 	}
 }
 
 /** Marks the stored payment paid by a verified callback of the gateway that took it. */
-async function paid(service: PaymentsService, provider: PaymentProviderName, gateway: FakePaymentProvider, providerPaymentId: string | null): Promise<void> {
+async function paid(service: PaymentsService, provider: PaymentProviderName, gateway: FakePaymentGateway, providerPaymentId: string | null): Promise<void> {
 	await service.applyCallback(GATEWAY, provider, gateway.signedCallback(providerPaymentId ?? "", "PAID"));
 }
 

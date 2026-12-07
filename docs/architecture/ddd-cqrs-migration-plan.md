@@ -805,7 +805,7 @@ export class SubmitRewardForReviewCommand extends Command<SubmitRewardForReviewR
 
   1. Record `startedAt` from `Clock`.
   2. Run `commandBus.execute(command)`.
-  3. Write one audit entry through the audit port (`platform/application/ports/command-audit.port.ts`, implemented in `platform/infrastructure/audit/` with the existing `AuditTrailService`). Read that service. If it has no method suited to a non-HTTP command, add `recordSystemCommand(entry)` next to the existing methods, reusing the redaction in `audit-data-policy.ts`.
+  3. Write one audit entry through the audit port (`CommandAuditPort` in `@kit/core`, `packages/core/src/application/ports/command-audit.port.ts`, implemented in `platform/infrastructure/audit/` with the existing `AuditTrailService`). Read that service. If it has no method suited to a non-HTTP command, add `recordSystemCommand(entry)` next to the existing methods, reusing the redaction in `audit-data-policy.ts`.
   4. The audit entry contains:
 
      - origin kind and name

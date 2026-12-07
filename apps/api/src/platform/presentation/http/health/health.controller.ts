@@ -15,14 +15,16 @@ import {
 	type ReadinessResponse,
 } from "@workspace/shared";
 
-import { ZodResponse } from "../validation/decorators/zod-response.decorators";
-import { ApiErrorResponseDto } from "../dto/api-response.dto";
+import { ZodResponse, ApiErrorResponseDto } from "@kit/http";
 import { HEALTH_PROBE_PATHS } from "../../../infrastructure/http/probe-routes";
 // @Public() is metadata-only (no DI) — HealthModule must NOT import AuthModule.
 // The global AuthGuard reads the public marker via Reflector and skips these
 // routes. Do not "fix" this into a module import.
 import { Public } from "../security/decorators/public.decorator";
-import { HealthService } from "./health.service";
+import { HealthService } from "@kit/health";
+
+/** The body of `GET /` (the API's own greeting; the health kit answers only the probes). */
+export const API_WELCOME_MESSAGE = "Hello from the API!";
 
 /**
  * App-level endpoints: `GET /` welcome message and the health probes.
@@ -54,7 +56,7 @@ export class HealthController {
 	@ApiOperation({ summary: "Welcome message" })
 	@ZodResponse(StringValueSchema, { description: "Welcome message" })
 	public getHello(): string {
-		return this.healthService.getHello();
+		return API_WELCOME_MESSAGE;
 	}
 
 	@Public()

@@ -17,7 +17,7 @@ import { NodeEnvSchema } from "@workspace/shared";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-import { isAllowedMerchantPostLoginRedirect, isMerchantAuthPath, isMerchantProtectedPath, isMerchantTokenAuthPath } from "@/contexts/identity/lib/routes";
+import { isMerchantAuthPath, isMerchantProtectedPath, isMerchantTokenAuthPath, resolveMerchantPostLoginRedirect } from "@/contexts/identity/lib/routes";
 import { clientEnv } from "@/lib/env/env.client";
 import { serverEnv } from "@/lib/env/env.server";
 import { isCanonicalTenantSlug } from "@/contexts/tenancy/lib/tenant/resolve-slug";
@@ -144,8 +144,7 @@ async function routeRequest(request: NextRequest, next: () => NextResponse): Pro
 	}
 
 	if (isAuthRoute && isAuthenticated && !isTokenAuthRoute) {
-		const redirect = request.nextUrl.searchParams.get("redirect");
-		const target = redirect !== null && isAllowedMerchantPostLoginRedirect(redirect) ? redirect : ROUTES.home;
+		const target = resolveMerchantPostLoginRedirect(request.nextUrl.searchParams.get("redirect"), ROUTES.home);
 		return applyRotatedCookies(NextResponse.redirect(new URL(target, request.url)), rotatedCookies);
 	}
 

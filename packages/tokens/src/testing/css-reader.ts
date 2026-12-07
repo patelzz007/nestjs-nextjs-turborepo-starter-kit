@@ -6,7 +6,14 @@
 
 const DECLARATION_PATTERN = /^\t*--(?<name>[\w-]+): (?<value>.+);$/u;
 
-/** The custom properties declared directly inside the first `<selector> {` block (nested blocks excluded), in order. */
+/**
+ * The custom properties declared directly inside the first `<selector> {` block (nested blocks excluded), in order.
+ * Throws when the block is missing or never closed.
+ *
+ * **How to use:** `readDeclarations(webCss, ".dark").get("primary")`.
+ * **Where to use:** the tokens package's tests only.
+ * **Design:** a test helper that relies on the printer's fixed layout (no CSS parser dependency).
+ */
 export function readDeclarations(css: string, selector: string): ReadonlyMap<string, string> {
 	const lines = css.split("\n");
 	const openIndex = lines.findIndex((line) => line.trim() === `${selector} {`);

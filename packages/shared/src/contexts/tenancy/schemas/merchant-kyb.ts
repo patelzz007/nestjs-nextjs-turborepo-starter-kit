@@ -5,7 +5,7 @@ import { EpochMsSchema } from "../../../schemas/api/common";
 import { CanonicalEmailSchema } from "../../../schemas/api/email-address";
 import { CreateFileUploadUrlResponseSchema, DocumentMimeTypeSchema, MERCHANT_KYB_UPLOAD_POLICY } from "../../files/schemas/storage";
 import { strongPassword } from "../../identity/schemas/password";
-import { JsonObjectSchema } from "../../../schemas/runtime/json";
+import { JsonObjectSchema } from "@kit/core/contracts";
 import {
 	KybDocumentScanStatusSchema,
 	KybStatusSchema,

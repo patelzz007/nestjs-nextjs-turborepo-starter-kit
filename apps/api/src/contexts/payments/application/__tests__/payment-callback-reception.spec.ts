@@ -1,25 +1,19 @@
+import type { GatewayCallback } from "@kit/payment-gateway";
+import type { SignatureCheck, WebhookSignatureVerifier } from "@kit/signature";
 import { UnauthorizedException } from "@nestjs/common";
 import type { PaymentProviderName } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import type {
-	InboundWebhookHandling,
-	InboundWebhookReceiverPort,
-	ReceiveWebhookInput,
-	SignatureCheck,
-	WebhookReception,
-	WebhookSignatureVerifier,
-} from "../../../webhooks/inbound/public-api";
+import type { InboundWebhookHandling, InboundWebhookReceiverPort, ReceiveWebhookInput, WebhookReception } from "../../../webhooks/inbound/public-api";
 import { ReconcilePaymentsCommand } from "../commands/reconcile-payments/reconcile-payments.command";
 import { ReconcilePaymentsHandler } from "../commands/reconcile-payments/reconcile-payments.handler";
 import type { PaymentCallbackVerifiersPort } from "../ports/payment-callback-verifiers.port";
-import type { ProviderCallback } from "../ports/payment-provider.port";
 import { callbackSignatureRejected, PaymentCallbackReception } from "../services/payment-callback-reception";
 import type { PaymentsService, ReconciliationRun } from "../services/payments.service";
 
 const ACTOR: ActorContext = systemActor("payments.callback.apply", "job", null, "gateway callback", null);
-const CALLBACK: ProviderCallback = { rawBody: Buffer.from("{}"), headers: {} };
+const CALLBACK: GatewayCallback = { rawBody: Buffer.from("{}"), headers: {} };
 
 const ACCEPTING: WebhookSignatureVerifier = { verify: (): SignatureCheck => ({ verdict: "VALID" }) };
 
@@ -36,6 +30,7 @@ class ScriptedVerifiers implements PaymentCallbackVerifiersPort {
 class TurnTakingReceiver implements InboundWebhookReceiverPort {
 	public signatureValid = true;
 	public readonly handled: string[] = [];
+	public readonly outcomes: string[] = [];
 
 	public async receive<TResult>(input: ReceiveWebhookInput<TResult>): Promise<WebhookReception<TResult>> {
 		if (input.verifier === null) {
@@ -46,11 +41,16 @@ class TurnTakingReceiver implements InboundWebhookReceiverPort {
 		}
 		const handling: InboundWebhookHandling<TResult> = await input.handle({ deliveryId: "delivery-1", eventType: null });
 		this.handled.push(input.profile.provider);
+		this.outcomes.push(handling.outcome);
 		return { kind: "handled", ...handling };
 	}
 }
 
-function reception(applied: "applied" | "rejected", receiver: TurnTakingReceiver, configured: readonly PaymentProviderName[] = ["FAKE"]): PaymentCallbackReception {
+function reception(
+	applied: "applied" | "ignored" | "rejected",
+	receiver: TurnTakingReceiver,
+	configured: readonly PaymentProviderName[] = ["FAKE"],
+): PaymentCallbackReception {
 	const payments: Pick<PaymentsService, "applyCallback"> = { applyCallback: () => Promise.resolve(applied) };
 	return new PaymentCallbackReception(new ScriptedVerifiers(new Set(configured)), payments, receiver);
 }
@@ -61,6 +61,14 @@ describe("PaymentCallbackReception", () => {
 
 		await expect(reception("applied", receiver).receive(ACTOR, "FAKE", CALLBACK)).resolves.toBeUndefined();
 		expect(receiver.handled).toStrictEqual(["FAKE_PAYMENTS"]);
+		expect(receiver.outcomes).toStrictEqual(["RECORDED"]);
+	});
+
+	it("records a genuine event that is not about a payment as IGNORED and answers it, so the gateway does not retry", async () => {
+		const receiver = new TurnTakingReceiver();
+
+		await expect(reception("ignored", receiver).receive(ACTOR, "FAKE", CALLBACK)).resolves.toBeUndefined();
+		expect(receiver.outcomes).toStrictEqual(["IGNORED"]);
 	});
 
 	it("answers 401 for a gateway with no key here, a bad signature, and a signed body the gateway's reader refuses", async () => {

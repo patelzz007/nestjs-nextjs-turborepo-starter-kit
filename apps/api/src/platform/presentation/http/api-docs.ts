@@ -20,7 +20,7 @@ import { cleanupOpenApiDoc } from "nestjs-zod";
 import { z } from "zod";
 
 import { IS_PUBLIC_KEY } from "./security/decorators/public.decorator";
-import { zodStandardSchemaConverter } from "./openapi/zod-openapi-schema";
+import { zodStandardSchemaConverter } from "@kit/http";
 
 /** Name of the bearer security scheme (`DocumentBuilder.addBearerAuth()` default). */
 export const BEARER_SECURITY_SCHEME = "bearer";

@@ -5,7 +5,7 @@
 // version encrypts; every version still decrypts, so a rotation never strands a device. The device id is
 // the additional authenticated data: a token copied to another row does not decrypt.
 
-import { formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "../../../../platform/infrastructure/encryption/aes-256-gcm";
+import { formatGcmEnvelope, gcmDecrypt, gcmEncrypt, parseGcmEnvelope } from "@kit/encryption";
 import type { PushTokenCipher } from "../../application/ports/push-token-cipher.port";
 
 const VERSIONED_PATTERN = /^v(?<version>\d+):(?<envelope>.+)$/;

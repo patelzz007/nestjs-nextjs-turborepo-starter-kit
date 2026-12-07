@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { EpochMsSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 
 /**
  * Email template system — shared contract.
@@ -23,6 +23,7 @@ import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/
 export const EmailTemplateKeySchema = z.enum([
 	"verification",
 	"password-reset",
+	"magic-link",
 	"password-changed",
 	"account-locked",
 	"welcome",
@@ -120,67 +121,17 @@ export const EmailSendResultSchema = z.discriminatedUnion("ok", [
 
 export type EmailSendResult = z.output<typeof EmailSendResultSchema>;
 
-/** Resend SDK `emails.send()` response shape (parsed at the network boundary). */
-export const ResendSendErrorSchema = z
-	.object({
-		/** Resend's machine-readable error code (`validation_error`, `rate_limit_exceeded`, …). */
-		name: z.string(),
-		message: z.string(),
-		statusCode: z.number().int().nullable(),
-	})
-	.strict();
-
-/**
- * Resend SDK `emails.send()` response shape (parsed at the network boundary).
- *
- * `.loose()` — the Resend SDK includes extra fields (e.g. `headers`) that
- * are not part of our contract but must not cause a parse failure.
- */
-export const ResendSendResponseSchema = z
-	.object({
-		data: z.object({ id: z.string() }).nullable(),
-		error: ResendSendErrorSchema.nullable(),
-	})
-	.loose();
-
-export type ResendSendResponse = z.output<typeof ResendSendResponseSchema>;
-
-export const MailpitAddressSchema = z.object({ Email: z.email() });
-
-export type MailpitAddress = z.output<typeof MailpitAddressSchema>;
-
-/**
- * Body of a local Mailpit's `POST /api/v1/send` (local development only —
- * `EMAIL_PROVIDER=mailpit`). Mailpit takes To/Cc/ReplyTo as address objects
- * but Bcc as plain strings; keys are Mailpit's own (PascalCase).
- */
-export const MailpitSendRequestSchema = z.object({
-	From: MailpitAddressSchema,
-	To: z.array(MailpitAddressSchema).min(1),
-	Cc: z.array(MailpitAddressSchema),
-	Bcc: z.array(z.email()),
-	ReplyTo: z.array(MailpitAddressSchema),
-	Subject: z.string(),
-	Text: z.string(),
-	HTML: z.string(),
-	Tags: z.array(z.string().min(1)),
-	Headers: z.record(z.string(), z.string()),
-	/** Files sent inside the message, each base64-encoded. */
-	Attachments: z.array(z.object({ Filename: z.string().min(1), ContentType: z.string().min(1), Content: z.string().min(1) })),
-});
-
-export type MailpitSendRequest = z.output<typeof MailpitSendRequestSchema>;
-
-/**
- * Successful reply of a local Mailpit's `POST /api/v1/send` (local development
- * only — `EMAIL_PROVIDER=mailpit`). `ID` is Mailpit's own message id.
- */
-export const MailpitSendResponseSchema = z.object({ ID: z.string().min(1) }).loose();
-
-export type MailpitSendResponse = z.output<typeof MailpitSendResponseSchema>;
-
-/** Error reply of Mailpit's HTTP API (`{ "Error": "…" }`); anything else is reported by its HTTP status. */
-export const MailpitErrorResponseSchema = z.object({ Error: z.string() }).loose();
+// A local Mailpit's send API (local development only — `EMAIL_PROVIDER=mailpit`): owned by `@kit/email`, whose
+// `MailpitEmailTransport` sends with it.
+export {
+	MailpitAddressSchema,
+	MailpitErrorResponseSchema,
+	MailpitSendRequestSchema,
+	MailpitSendResponseSchema,
+	type MailpitAddress,
+	type MailpitSendRequest,
+	type MailpitSendResponse,
+} from "@kit/email/contracts";
 
 // ── Email log status (webhook updates) ────────────────────────────────────
 
@@ -204,85 +155,17 @@ export const DeliveryEventOutcomeSchema = z.enum(["applied", "stale", "unmatched
 export type DeliveryEventOutcome = z.output<typeof DeliveryEventOutcomeSchema>;
 
 // ── Resend webhook event (inbound delivery payload) ───────────────────────
-
-/**
- * Event types Resend can POST to the delivery webhook.
- *
- * Delivery events map to an `EmailLogStatus` (see `webhookStatusFor` in the
- * API controller). The tracking events (`email.opened` / `email.clicked`) and
- * `email.forwarded` / `email.delivery_delayed` are acknowledged and ignored
- * — open/click tracking was deliberately removed from the system, so only
- * delivery outcomes update the log.
- */
-export const ResendWebhookEventTypeSchema = z.enum([
-	"email.sent",
-	"email.delivered",
-	"email.bounced",
-	"email.complained",
-	"email.failed",
-	"email.delivery_delayed",
-	"email.opened",
-	"email.clicked",
-	"email.forwarded",
-]);
-
-export type ResendWebhookEventType = z.output<typeof ResendWebhookEventTypeSchema>;
-
-// ── Bounce / complaint detail (extracted from webhook data) ────────────────
-
-/**
- * The `bounce` or `complaint` sub-object inside a Resend delivery webhook.
- * Resend's wire format uses `bounce_type` / `complaint_type`; the SDK's
- * typed models use `type` / `subType` / `message`. This schema covers both
- * naming conventions with `.loose()` so unknown future fields don't break.
- */
-export const ResendDeliveryDetailSchema = z
-	.object({
-		/** `bounce_type` or `complaint_type` or `type` — the human-readable category. */
-		bounce_type: z.string().optional(),
-		complaint_type: z.string().optional(),
-		type: z.string().optional(),
-		/** `message` or `reason` — the human-readable detail. */
-		message: z.string().optional(),
-		reason: z.string().optional(),
-		subType: z.string().optional(),
-	})
-	.loose();
-
-export type ResendDeliveryDetail = z.output<typeof ResendDeliveryDetailSchema>;
-
-// ── Webhook event ─────────────────────────────────────────────────────────
-
-/**
- * One delivery event as POSTed by Resend to `/notifications/email-webhook`.
- *
- * IMPORTANT: this schema is for Swagger documentation only. The endpoint
- * verifies the payload via `resend.webhooks.verify()` over the RAW body, so
- * this shape is never used as a validation pipe — the signature check is the
- * gate. `data` is intentionally loose: Resend includes many more fields than
- * we consume (`from`, `subject`, `to`, …) and they change over time.
- */
-export const ResendWebhookEventSchema = z
-	.object({
-		type: ResendWebhookEventTypeSchema,
-		/** When Resend observed the event (ISO-8601) — orders events that arrive out of order. */
-		created_at: z.iso.datetime({ offset: true }),
-		data: z
-			.object({
-				/** The Resend id of the outbound email this event is about. */
-				email_id: z.string().min(1),
-				/** Tags set at send time — the API tags every email with its `email_log_id`. */
-				tags: z.record(z.string(), z.string()).optional(),
-				/** Present on `email.bounced` events. */
-				bounce: ResendDeliveryDetailSchema.optional(),
-				/** Present on `email.complained` events. */
-				complaint: ResendDeliveryDetailSchema.optional(),
-			})
-			.loose(),
-	})
-	.loose();
-
-export type ResendWebhookEvent = z.output<typeof ResendWebhookEventSchema>;
+// Owned by `@kit/resend` (its browser-safe `/contracts` entry). The API verifies the Standard Webhooks signature over
+// the raw body first, then parses with `ResendWebhookEventSchema`; delivery events map to an `EmailLogStatus` through
+// the kit's `resendDeliveryStatusOf`, and tracking / forwarding / delay events are acknowledged and ignored.
+export {
+	ResendDeliveryDetailSchema,
+	ResendWebhookEventSchema,
+	ResendWebhookEventTypeSchema,
+	type ResendDeliveryDetail,
+	type ResendWebhookEvent,
+	type ResendWebhookEventType,
+} from "@kit/resend/contracts";
 
 // ── Email log entry (admin audit list) ────────────────────────────────────
 

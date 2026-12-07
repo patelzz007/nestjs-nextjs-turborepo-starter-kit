@@ -59,6 +59,15 @@ export type ClientRouterTree<R extends object> = {
 	[K in keyof R]: ClientRouterTreeBranch<R[K]>;
 };
 
+/**
+ * A GET procedure bound to TanStack Query: `useQuery` and `usePrefetch` share one key (`def.queryKey(input)`) and
+ * one fetcher, plus the plain `fetch` / `fetchOrThrow`.
+ *
+ * **How to use:** built for you by {@link buildClientRouter}; call `api.users.list.useQuery(input)`.
+ * **Where to use:** this module (the router builder); tests of one procedure.
+ * **Design:** Adapter — the framework-free caller behind React hooks; a prefetch failure is swallowed (best effort),
+ * so `useQuery` reports it.
+ */
 export function createQueryProcedure<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: QueryDef<Input, Resp>,
@@ -95,6 +104,14 @@ export function createQueryProcedure<Input extends SerializableInput, Resp exten
 	};
 }
 
+/**
+ * A mutation procedure bound to TanStack Query: `useMutation`, `useIdempotentMutation` (sends the call's key as
+ * `Idempotency-Key`) and the plain `mutate`.
+ *
+ * **How to use:** built by {@link buildClientRouter}; call `api.rewards.create.useIdempotentMutation()`.
+ * **Where to use:** this module; tests.
+ * **Design:** Adapter over the mutation caller; idempotency is opt-in per endpoint, carried as data by the caller.
+ */
 export function createMutationProcedure<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: MutationDef<Input, Resp>,
@@ -116,6 +133,13 @@ export function createMutationProcedure<Input extends SerializableInput, Resp ex
 	};
 }
 
+/**
+ * The query or mutation binding of `def`, by its kind.
+ *
+ * **How to use:** `createProcedureForDef(context, def)`.
+ * **Where to use:** {@link buildClientRouter}'s leaf mapper.
+ * **Design:** a Factory that dispatches on the def's discriminator (one place decides).
+ */
 export function createProcedureForDef<Input extends SerializableInput, Resp extends DataValue>(
 	context: ApiRequestContext,
 	def: ProcedureDef<Input, Resp>,
@@ -143,6 +167,11 @@ type ClientRouterTreeBranch<V> =
 /**
  * Walks an endpoint router tree and binds every leaf to a React procedure.
  * Transport is delegated to the tRPC-style caller in `request.ts`.
+ *
+ * **How to use:** `const api = buildClientRouter(apiRouter, createApiClientContext(config))`.
+ * **Where to use:** each app's API provider, once.
+ * **Design:** Composite walk over the router tree (`mapRouterTree`), checked complete afterwards, so a typed client
+ * can never miss a leaf.
  */
 export function buildClientRouter<R extends object>(router: R, context: ApiRequestContext): ClientRouterTree<R> {
 	const { nodes, settledKeys } = mapRouterTree<R, ClientRouterTreeBranch<RouterTreeValue>>(router, {

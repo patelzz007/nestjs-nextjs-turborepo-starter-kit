@@ -1,6 +1,6 @@
 import type { EpochMs, RedemptionCode } from "@workspace/shared";
 
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { RewardRedemptionFactsPort } from "../../../rewards/public-api";
 import { ClaimNoLongerRedeemableError } from "../../domain/errors/claims.errors";
 import type { RewardClaimRepository } from "../../domain/repositories/claims.repositories";

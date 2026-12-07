@@ -36,17 +36,31 @@ export const SHAPE_ROLES: Readonly<Record<string, DiagramRole>> = {
 	"pele-shape-dbl": "person",
 };
 
-/** The role of every flowchart node (`flowchartRoles`, shared with Notion), with each shape read from the drawing. */
+/**
+ * The role of every flowchart node (`flowchartRoles`, shared with Notion), with each shape read from the drawing.
+ *
+ * **How to use:** `drawnFlowchartRoles(model, (id) => shapeOf(id))`.
+ * **Where to use:** diagram decoration; tests.
+ * **Design:** one colouring rule shared with the Notion export (DRY).
+ */
 export function drawnFlowchartRoles(model: FlowchartModel, shapeOf: (id: string) => string | undefined): Map<string, DiagramRole> {
 	return flowchartRoles({ nodes: model.nodes.values(), edges: model.edges }, (id) => SHAPE_ROLES[shapeOf(id) ?? ""]);
 }
 
-/** The `pele-shape-*` class of a rendered node. */
+/**
+ * The `pele-shape-*` class of a rendered node.
+ *
+ * **Design:** pure DOM read.
+ */
 function shapeClass(node: Element): string | undefined {
 	return [...node.classList].find((name) => name.startsWith("pele-shape-"));
 }
 
-/** The drawn elements matching `classNames` that carry a `data-id`, grouped by it. */
+/**
+ * The drawn elements matching `classNames` that carry a `data-id`, grouped by it.
+ *
+ * **Design:** one DOM query per render.
+ */
 function nodesById(canvas: HTMLElement, classNames: readonly string[]): Map<string, Element[]> {
 	const byId = new Map<string, Element[]>();
 	// Only elements with the attribute are selected, so `String` never meets a missing one.
@@ -57,7 +71,11 @@ function nodesById(canvas: HTMLElement, classNames: readonly string[]): Map<stri
 	return byId;
 }
 
-/** Tags the freshly drawn SVG with roles and hues (Pele redraws on resize, so this runs after every render). */
+/**
+ * Tags the freshly drawn SVG with roles and hues (Pele redraws on resize, so this runs after every render).
+ *
+ * **Design:** attributes only; CSS owns the colours (tokens, both themes).
+ */
 function decorate(canvas: HTMLElement, result: RenderResult, flowchart: FlowchartModel | undefined): void {
 	if (result.type === "flowchart" && flowchart !== undefined) {
 		const nodes = nodesById(canvas, [".pele-node"]);
@@ -90,6 +108,8 @@ function decorate(canvas: HTMLElement, result: RenderResult, flowchart: Flowchar
  * type is loaded and the source parsed first (a syntax error lands in `catch`),
  * then the diagram is mounted into a canvas that is already in the page, so the
  * first render is laid out for the real column width.
+ *
+ * **Design:** lazy-loads the diagram type; a failure marks the figure and keeps the source readable.
  */
 async function renderFigure(figure: HTMLElement, source: string): Promise<Mounted | undefined> {
 	const { detectType, load, mount, parse } = await import("pele/lazy");
@@ -129,6 +149,10 @@ async function renderFigure(figure: HTMLElement, source: string): Promise<Mounte
 /**
  * Draws every diagram inside `root` (the article). Returns a cleanup that destroys the mounted diagrams —
  * Pele keeps a resize observer per diagram — for when the page's content is replaced (client navigation).
+ *
+ * **How to use:** `useEffect(() => initDiagrams(articleElement), [html])`.
+ * **Where to use:** the article page.
+ * **Design:** returns its cleanup (no leaked observers); progressive enhancement over the source text.
  */
 export function initDiagrams(root: ParentNode = document): () => void {
 	const pending = [...root.querySelectorAll<HTMLElement>("figure.diagram")].map((figure): Promise<Mounted | undefined> => {

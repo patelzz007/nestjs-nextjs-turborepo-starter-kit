@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { FilesScope } from "../../application/files-scope";
 import type { FileReferenceGuardRegistry, FileReferenceSubject } from "../../application/ports/file-reference.port";
 import { PrismaStoredFileRepository } from "./prisma-stored-file.repository";

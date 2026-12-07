@@ -1,12 +1,12 @@
 import { Module, type OnModuleInit } from "@nestjs/common";
-import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "@kit/messaging/nest";
 import type Redis from "ioredis";
 
 import { TypedConfigService } from "../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { PersonalDataErasureRegistry } from "../../platform/application/personal-data/personal-data-erasure.registry";
 import { PersonalDataExportRegistry } from "../../platform/application/personal-data/personal-data-export.registry";
-import { APP_CACHE, type AppCache } from "../../platform/application/ports/app-cache.port";
+import { APP_CACHE, type AppCache } from "@kit/cache";
 import { OutboxModule } from "../../platform/infrastructure/outbox/outbox.module";
 import { PlatformOutboxService } from "../../platform/infrastructure/outbox/platform-outbox.service";
 import { PrismaModule } from "../../prisma/prisma.module";

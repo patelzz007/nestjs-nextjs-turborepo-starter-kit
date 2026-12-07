@@ -1,7 +1,7 @@
 import type { EpochMs } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
-import type { DomainEvent } from "../../../../platform/domain/domain-event";
+import { AggregateRoot } from "@kit/core";
+import type { DomainEvent } from "@kit/core";
 import { LegalVersionBlankError } from "../errors/reward.errors";
 
 /** What one acceptance records. */

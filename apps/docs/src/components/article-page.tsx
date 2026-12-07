@@ -32,11 +32,20 @@ interface ArticleFacts {
 	readonly tags: readonly string[];
 }
 
+/**
+ * The link, icon and tags of a guide or a post.
+ *
+ * **Design:** one switch on the page kind, so the layout below has none.
+ */
 function facts(page: GuideMeta | PostMeta): ArticleFacts {
 	return page.kind === "guide" ? { href: docHref(page.id), icon: page.icon, tags: page.tags } : { href: postHref(page.id), icon: "newspaper", tags: [] };
 }
 
-/** A page's three dates, in the order a reader asks about them. */
+/**
+ * A page's three dates, in the order a reader asks about them.
+ *
+ * **Design:** data the meta line maps over.
+ */
 function datesOf(page: GuideMeta | PostMeta): readonly { readonly label: string; readonly at: number }[] {
 	return [
 		{ label: "Published", at: page.date },
@@ -50,6 +59,10 @@ function datesOf(page: GuideMeta | PostMeta): readonly { readonly label: string;
  * with its page icon over the edge; then the file it comes from, the title, the summary and the facts
  * (author, date, reading time, the edit link); then the body, feedback and previous / next. The reading
  * rail is on the right from 1280px up and a bar under the header below that.
+ *
+ * **How to use:** `<ArticlePage page={meta} sidebar={<NavTree … />} />`.
+ * **Where to use:** the guide and post routes.
+ * **Design:** one layout for both kinds (DRY); composed from small presentational parts.
  */
 export function ArticlePage({ page, sidebar }: ArticlePageProps): ReactElement {
 	const articleRef = useRef<HTMLElement>(null);

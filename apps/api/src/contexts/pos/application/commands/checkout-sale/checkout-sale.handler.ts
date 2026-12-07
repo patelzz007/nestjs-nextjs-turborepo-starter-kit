@@ -3,7 +3,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema, caughtValueError, type CustomerTier, type EpochMs, type RedemptionCheckoutInput, type RedemptionCheckoutResponse } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { ClaimNoLongerRedeemableError } from "../../../../claims/public-api";
 import { RewardSale, type CheckoutPoint, type PresentedClaim, type SaleLine } from "../../../domain/aggregates/reward-sale.aggregate";

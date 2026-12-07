@@ -145,7 +145,7 @@ If one of these is wrong, stop and report (§0.2).
 | Tenant from request | `apps/api/src/contexts/authorization/infrastructure/kernel/authorization-context.resolver.ts` | Reads the `x-organization-id` header, `params.organizationId`/`orgId`, query or body, and `params.orgSlug` through `TenantMembershipService.organizationIdForRouteKey` (slug, slug history or uuid). It then verifies membership. |
 | Guard | `apps/api/src/platform/presentation/http/security/guards/authorization.guard.ts` | Also references the header. |
 | RLS context | `apps/api/src/platform/infrastructure/unit-of-work/actor-to-rls-context.ts` | `TENANT_DATA_SCOPE` and `USER_OWNED_DATA_SCOPE`. |
-| Pool | `apps/api/src/prisma/rls-pool.ts` | Stamps a **session-level** `set_config(…, false)` from `rlsStorage` at checkout. |
+| Pool | `packages/database/src/rls/rls-pool.ts` (`@kit/database`) | Stamps a **session-level** `set_config(…, false)` from `rlsStorage` at checkout. |
 | Transactions | `apps/api/src/prisma/tenant-transaction.service.ts` | Stamps transaction-locally (`checkedOutAs`). |
 | Interceptor | `apps/api/src/platform/presentation/http/interceptors/rls.interceptor.ts` | Opens the request's `rlsStorage` context. |
 | Bypass decorator | `apps/api/src/platform/presentation/http/security/decorators/rls-bypass.decorator.ts` | `@RlsBypass()` sets boolean metadata. It is used in **26** files. |

@@ -671,7 +671,7 @@ Layer 2 lives in:
 packages/client/src/lib/features/auth/facade.tsx   (AuthProvider — re-exported by @workspace/client/lib/contexts/identity)
 packages/client/src/lib/api/use-api.ts             (the cookie-transport client: createApiClientContext + ./react hooks)
 packages/api-client/src/request.ts                 (the 401 pipeline shared with the mobile app: withSessionRefresh)
-packages/api-client/src/refresh.ts                 (createRefreshCooldown)
+packages/api-client-kit/src/refresh-policy.ts     (createRefreshCooldown, from @kit/api-client)
 ```
 
 The refresh entry point is:
@@ -1646,7 +1646,8 @@ shows its blocking update screen.
 | --- | --- | --- |
 | Config and validation | `packages/api-client/src/config.ts` | `config.test.ts` |
 | Transport, session end | `packages/api-client/src/transport.ts` | `transport.test.ts`, `token-transport.test.ts` |
-| Body-token refresh, single flight, cooldown | `packages/api-client/src/refresh.ts` | `refresh.test.ts`, `refresh-cooldown.test.ts` |
+| Body-token refresh | `packages/api-client/src/refresh.ts` | `refresh.test.ts` |
+| Single flight, cooldown, breaker (`@kit/api-client`) | `packages/api-client-kit/src/refresh-policy.ts`, `transient-failure-breaker.ts` | `refresh-policy.test.ts`, `transient-failure-breaker.test.ts` |
 | Wire shapes of the body transport | `packages/api-client/src/body-token-contract.ts` | `token-transport.test.ts` |
 | 426 mapping | `packages/api-client/src/errors.ts` | `upgrade-required.test.ts` |
 | Static headers, lifecycle calls (sign out / everywhere) | `config.ts`, `request.ts` (`fetchBodyTokenLifecycleMutation`) | `static-headers-and-lifecycle.test.ts` |

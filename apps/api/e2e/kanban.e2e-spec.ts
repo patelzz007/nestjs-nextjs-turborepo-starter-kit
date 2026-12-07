@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import {
@@ -59,13 +60,13 @@ import { countStatements } from "./support/sql-statement-counter";
 const DATABASE_URL: string = getApiConfig().database.url;
 const KANBAN = `${API_VERSION_PREFIX}/admin/kanban`;
 const FILES = `${API_VERSION_PREFIX}/files`;
-const ADMIN = { email: "admin@example.com", password: "Admin@123" };
+const ADMIN = { email: PLATFORM_ACCOUNTS.admin.email, password: PLATFORM_ACCOUNTS.admin.password };
 /**
  * Board staff with every board action except deleting tasks and rearranging columns: a seeded
  * customer given, for this spec only, a platform role holding exactly those permissions (plus the
  * admin panel). Proves the board checks each action's own permission, not a role name.
  */
-const WORKER = { email: "jack.anderson@example.com", password: "Jack@123" };
+const WORKER = { email: DEMO_CUSTOMERS.jack.email, password: DEMO_CUSTOMERS.jack.password };
 const WORKER_PERMISSIONS: TestPermissionPairs = [
 	["READ", "ADMIN_DASHBOARD"],
 	["LIST", "KANBAN_TASK"],
@@ -73,7 +74,7 @@ const WORKER_PERMISSIONS: TestPermissionPairs = [
 	["CREATE", "KANBAN_TASK"],
 	["UPDATE", "KANBAN_TASK"],
 ];
-const CONSUMER = { email: "user@example.com", password: "User@123" };
+const CONSUMER = { email: PLATFORM_ACCOUNTS.customer.email, password: PLATFORM_ACCOUNTS.customer.password };
 /** Far past any seeded column, so the fixtures sit at the right end of the board. */
 const FIXTURE_COLUMN_POSITION = 100;
 const VERDICT_POLL_ATTEMPTS = 100;

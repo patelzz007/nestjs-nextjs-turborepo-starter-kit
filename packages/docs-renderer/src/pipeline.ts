@@ -45,6 +45,10 @@ export type MarkdownRenderer = (markdown: string, filePath: string) => Promise<R
  *
  * The code-block highlighter is loaded up front: it lazy-imports Shiki and each grammar, and a block whose
  * grammar failed to load would otherwise ship uncoloured (`rehypeCodeBlock` throws instead).
+ *
+ * **How to use:** `const render = await createMarkdownRenderer(roots); const html = await render(markdown, filePath);`.
+ * **Where to use:** the docs site build and docs-sync (one renderer for both).
+ * **Design:** Pipeline + Factory; each plugin has one job (SRP) and new behaviour is a new plugin (OCP).
  */
 export async function createMarkdownRenderer(roots: ContentRoots): Promise<MarkdownRenderer> {
 	await preloadCodeBlockHighlighter({ themes: DOCS_CODE_BLOCK_THEMES });

@@ -171,6 +171,7 @@ The blog has no folders: a post's Slug is its whole address under `/blog/`.
 | Table | A Markdown table |
 | Image | Uploaded images are downloaded into the repository. External images must be HTTPS |
 | Bookmark, link to page | A link. A link to another published page becomes a site link |
+| Any link in text, and a bookmark | Only `https`, `http` and `mailto` addresses are published, with the characters that would end a Markdown link percent-encoded. Any other address (`javascript:`, `data:`, a relative path) **holds the page back**: change it to an https address. The site renders raw HTML, so an address must never be able to start markup |
 | Columns, synced blocks, child pages and databases, embeds, video, audio, file, PDF, equations, breadcrumbs, table of contents | **Held back**, with what to do instead: for example, "Stack the columns one after another." |
 
 Files are downloaded only from Notion's own file hosts (`prod-files-secure.s3.us-west-2.amazonaws.com`,\
@@ -505,6 +506,7 @@ between the tools are in `packages/docs-sync/README.md`.
 | Some pages never fire events | Notion only sends events for pages the integration can see | Share the databases with the integration that owns the subscription |
 | Events arrive but no sync starts | `DOCS_SYNC_GITHUB_*` is not set | Set all three, or run `pnpm docs:sync` by hand |
 | The import fails with "archived ancestor" | Two imports ran at once, or a parent was trashed | Run one import at a time, then `pnpm docs:import --fresh` |
+| The import stops with "saved import progress … cannot be read" | `.artifacts/docs-sync/import-state.json` is corrupt or half-written | Fix or remove the file, or run `pnpm docs:import --fresh`. The import refuses to guess: starting from nothing would create every imported page a second time |
 | A page is held back | See the console: each page lists what to change | Fix it in Notion, and the next sync retries |
 | Runs do not appear in the console | `DOCS_SYNC_REPORT_TOKEN` differs, or `DOCS_SYNC_API_URL` is wrong | Make them match and restart the API |
 

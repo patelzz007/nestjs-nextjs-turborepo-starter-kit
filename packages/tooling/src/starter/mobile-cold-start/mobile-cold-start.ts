@@ -68,7 +68,7 @@ const BudgetsSchema = z
 				measuredAt: z.iso.date(),
 			})
 			.strict()
-			.refine((budget) => budget.coldStartMs >= budget.measuredMedianMs, { message: "the budget is below the median it was set from" }),
+			.refine((budget) => budget.coldStartMs >= budget.measuredMedianMs, { error: "the budget is below the median it was set from" }),
 	})
 	.strict();
 

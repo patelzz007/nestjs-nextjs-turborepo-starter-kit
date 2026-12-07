@@ -45,6 +45,17 @@ function short(label: string): string {
 	return label.slice(0, 3);
 }
 
+type RenderedElement = ReturnType<typeof screen.getByRole>;
+
+/** The view that holds `element`; a rendered element always has one inside the test root. */
+function parentOf(element: RenderedElement): RenderedElement {
+	const { parent } = element;
+	if (parent === null) {
+		throw new Error("The element has no parent view.");
+	}
+	return parent;
+}
+
 /** Gives the chart's plot a size, as layout would on a device. */
 async function layOut(testID = "chart"): Promise<void> {
 	await fireEvent(screen.getByTestId(`${testID}-plot`), "layout", PLOT);
@@ -119,6 +130,14 @@ describe("BarChart", () => {
 		}
 		await render(<BarChart data={DATA} series={[DESKTOP]} accessibilityLabel="Across" orientation="horizontal" grid="none" radius="none" testID="chart" />);
 		await layOut();
+		expect(screen.getByRole("button", { name: "January: Desktop 300" })).toBeOnTheScreen();
+	});
+
+	it("keeps its targets but draws no bars in a plot too short for its axis", async () => {
+		await render(<BarChart data={DATA} series={[DESKTOP]} accessibilityLabel="Squeezed" testID="chart" />);
+		await fireEvent(screen.getByTestId("chart-plot"), "layout", { nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 10 } } });
+
+		expect(screen.getByRole("image", { name: "Squeezed" })).toBeOnTheScreen();
 		expect(screen.getByRole("button", { name: "January: Desktop 300" })).toBeOnTheScreen();
 	});
 
@@ -199,6 +218,15 @@ describe("PieChart", () => {
 
 		await rerender(<PieChart slices={SLICES} accessibilityLabel="Bugs" hole="none" padded={false} legend={false} testID="chart" />);
 		expect(screen.queryByRole("button")).toBeNull();
+	});
+
+	it("draws its slices without test ids when it has none of its own", async () => {
+		await render(<PieChart slices={SLICES} accessibilityLabel="Untagged" />);
+		// The plot has no test id to find it by: it is the view that holds the chart's image.
+		await fireEvent(parentOf(screen.getByRole("image", { name: /^Untagged/u })), "layout", PLOT);
+
+		expect(screen.getByRole("button", { name: "Direct 40" })).toBeOnTheScreen();
+		expect(screen.queryByTestId("chart-slice-direct")).toBeNull();
 	});
 });
 

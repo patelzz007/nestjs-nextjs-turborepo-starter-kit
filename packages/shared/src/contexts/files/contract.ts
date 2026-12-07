@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { defineContract } from "../../contracts/define-contract";
 import { singleResponse } from "../../contracts/response";
-import { DeleteSuccessDataSchema } from "../../schemas/api/api-response";
+import { DeleteSuccessDataSchema } from "@kit/core/contracts";
 import { UuidParamSchema } from "../../schemas/domain/platform/param-schemas";
 import { TenantSlugParamSchema } from "../tenancy/schemas/tenant";
 import { filesRoutes } from "./routes";

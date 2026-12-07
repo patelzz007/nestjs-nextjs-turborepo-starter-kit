@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import type { Prisma, TenantEncryptionKey } from "@prisma/client";
 
-import type { WrappedDataKey } from "./kms/tenant-key-management.port";
+import type { WrappedDataKey } from "@kit/encryption";
 
 /** Delegates tenant key access runs through (always the caller's transaction). */
 export type TenantEncryptionKeyDbClient = Pick<Prisma.TransactionClient, "tenantEncryptionKey" | "user">;

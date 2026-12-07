@@ -11,7 +11,7 @@ import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { API_VERSION_PREFIX, LOAD_TEST_READ_ENDPOINTS, type LoadTestCaps, type LoadTestPurgeResult, type LoadTestRun, type StartLoadTestInput } from "@workspace/shared";
 
 import { TypedConfigService } from "../../../../../config/typed-config.service";
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { MAX_ACTIVE_SESSIONS_PER_USER } from "../../../../identity/public-api";
 import {

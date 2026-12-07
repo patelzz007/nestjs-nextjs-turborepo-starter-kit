@@ -1,13 +1,12 @@
-import { createHash } from "node:crypto";
-
-import type { Prisma, ReceivedWebhookOutcome, ReceivedWebhookProvider, ReceivedWebhookVerification, WebhookDeliveryStatus } from "@prisma/client";
+import { receivedWebhookSeedRow, webhookDeliverySeedRow, type ReceivedWebhookSeed } from "@kit/webhook";
+import type { Prisma, ReceivedWebhookProvider, WebhookDeliveryStatus } from "@prisma/client";
 import { DAY_MS, WEBHOOK_API_VERSION, WebhookEventDraftSchema, type WebhookEventDraft } from "@workspace/shared";
 
 import { getApiConfig } from "../../src/config/api-config";
 import { TypedConfigService } from "../../src/config/typed-config.service";
 import { WebhookSecretCipher } from "../../src/contexts/webhooks/outbound/infrastructure/adapters/webhook-secret.cipher";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { REWARD_SEED_IDS } from "./rewards";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
 
@@ -31,29 +30,11 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** How much longer the rotating endpoint's previous secret still signs. */
 const ROTATION_GRACE_LEFT_MS = 6 * HOUR_MS;
-/** When the open deliveries come due again: the retrying one in an hour, the queued test in five minutes. */
-const RETRY_DUE_IN_MS = HOUR_MS;
-const QUEUED_DUE_IN_MS = 5 * MINUTE_MS;
-/** How long each seeded attempt took. */
-const ATTEMPT_DURATION_MS = 180;
 /** Endpoint versions: every change bumps it, and the rotating one was changed a few times. */
 const ROTATED_ENDPOINT_VERSION = 3;
 const CHANGED_ONCE_VERSION = 1;
 
-interface SeedReceived {
-	readonly key: string;
-	readonly provider: ReceivedWebhookProvider;
-	readonly providerDeliveryId: string | null;
-	readonly eventType: string | null;
-	readonly verification: ReceivedWebhookVerification;
-	readonly outcome: ReceivedWebhookOutcome;
-	readonly httpStatus: number | null;
-	readonly minutesAgo: number;
-	readonly errorSummary: string | null;
-	readonly duplicates: number;
-}
-
-const RECEIVED: readonly SeedReceived[] = [
+const RECEIVED: readonly ReceivedWebhookSeed<ReceivedWebhookProvider>[] = [
 	{
 		key: "billplz-paid",
 		provider: "BILLPLZ",
@@ -65,6 +46,18 @@ const RECEIVED: readonly SeedReceived[] = [
 		minutesAgo: 90,
 		errorSummary: null,
 		duplicates: 0,
+	},
+	{
+		key: "hitpay-completed",
+		provider: "HITPAY",
+		providerDeliveryId: "9e9be41b-2866-4307-8621-e35c633c431f:completed:2026-12-03T16:58:02",
+		eventType: "completed",
+		verification: "VALID",
+		outcome: "RECORDED",
+		httpStatus: 200,
+		minutesAgo: 40,
+		errorSummary: null,
+		duplicates: 1,
 	},
 	{
 		key: "notion-page-edit",
@@ -166,34 +159,9 @@ const RECEIVED: readonly SeedReceived[] = [
 
 async function seedReceivedWebhooks(now: number): Promise<number> {
 	for (const delivery of RECEIVED) {
-		const id = deterministicUuid(NAMESPACE, `received:${delivery.key}`);
-		const receivedAt = now - delivery.minutesAgo * MINUTE_MS;
-		const body = JSON.stringify({ seed: delivery.key });
-		const settled = delivery.outcome !== "PROCESSING";
-		const claimed = delivery.verification === "VALID";
-		const row = {
-			provider: delivery.provider,
-			providerDeliveryId: delivery.providerDeliveryId,
-			eventType: delivery.eventType,
-			verification: delivery.verification,
-			outcome: delivery.outcome,
-			httpStatus: delivery.httpStatus,
-			payloadSha256: createHash("sha256").update(body).digest("hex"),
-			payloadBytes: Buffer.byteLength(body),
-			headers: { "content-type": "application/json", "user-agent": `${delivery.provider.toLowerCase()}-webhooks/1` },
-			correlationId: `seed-${delivery.key}`,
-			errorSummary: delivery.errorSummary,
-			receivedAt: BigInt(receivedAt),
-			lastReceivedAt: BigInt(receivedAt + delivery.duplicates * MINUTE_MS),
-			claimedAt: claimed ? BigInt(receivedAt) : null,
-			completedAt: claimed && settled ? BigInt(receivedAt + 1) : null,
-			attempts: 1 + delivery.duplicates,
-			duplicateCount: delivery.duplicates,
-			createdAt: BigInt(receivedAt),
-			createdBy: `system:webhooks.inbound.${delivery.provider.toLowerCase()}`,
-			updatedAt: BigInt(receivedAt + delivery.duplicates * MINUTE_MS),
-			updatedBy: delivery.duplicates > 0 || settled ? `system:webhooks.inbound.${delivery.provider.toLowerCase()}` : null,
-		};
+		const id = uuid.uuidFor(NAMESPACE, `received:${delivery.key}`);
+		// Every column filled the way the receiver would have (@kit/webhook's seed builder, packages plan R10).
+		const row = receivedWebhookSeedRow(delivery, now);
 		await prisma.receivedWebhook.upsert({ where: { id }, create: { id, ...row }, update: row });
 	}
 	return RECEIVED.length;
@@ -275,7 +243,7 @@ function seedEvents(endpointId: string): readonly SeedEvent[] {
 			draft: {
 				type: "sale.completed",
 				data: {
-					saleId: deterministicUuid(NAMESPACE, "sale"),
+					saleId: uuid.uuidFor(NAMESPACE, "sale"),
 					locationId: TENANT_SEED_IDS.klLocation,
 					terminalId: "FRONT-COUNTER-01",
 					billTotalMinor: 2_850,
@@ -290,7 +258,7 @@ function seedEvents(endpointId: string): readonly SeedEvent[] {
 			key: "payment-succeeded",
 			draft: {
 				type: "payment.succeeded",
-				data: { paymentId: deterministicUuid(NAMESPACE, "payment"), provider: "CHIP", amountMinor: 4_500, currency: "MYR", providerPaymentId: "chip_seed_01", paidAt: null },
+				data: { paymentId: uuid.uuidFor(NAMESPACE, "payment"), provider: "CHIP", amountMinor: 4_500, currency: "MYR", providerPaymentId: "chip_seed_01", paidAt: null },
 			},
 			hoursAgo: 6,
 			fannedOut: true,
@@ -357,7 +325,7 @@ export async function seedWebhooks(now: number): Promise<WebhooksSeedSummary> {
 	const endpointIds = new Map<string, string>();
 
 	for (const endpoint of ENDPOINTS) {
-		const id = deterministicUuid(NAMESPACE, `endpoint:${endpoint.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `endpoint:${endpoint.key}`);
 		endpointIds.set(endpoint.key, id);
 		const createdAt = now - endpoint.daysAgo * DAY_MS;
 		const current = cipher.create(id);
@@ -394,7 +362,7 @@ export async function seedWebhooks(now: number): Promise<WebhooksSeedSummary> {
 	const eventIds = new Map<string, string>();
 	const events = seedEvents(endpointIds.get("orders") ?? "");
 	for (const event of events) {
-		const id = deterministicUuid(NAMESPACE, `event:${event.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `event:${event.key}`);
 		eventIds.set(event.key, id);
 		const occurredAt = BigInt(now - event.hoursAgo * HOUR_MS);
 		const draft = WebhookEventDraftSchema.parse(event.draft);
@@ -414,31 +382,25 @@ export async function seedWebhooks(now: number): Promise<WebhooksSeedSummary> {
 	}
 
 	for (const delivery of DELIVERIES) {
-		const id = deterministicUuid(NAMESPACE, `delivery:${delivery.key}`);
+		const id = uuid.uuidFor(NAMESPACE, `delivery:${delivery.key}`);
 		const endpointId = endpointIds.get(delivery.endpoint) ?? "";
 		const eventId = eventIds.get(delivery.event) ?? "";
 		const event = events.find((candidate) => candidate.key === delivery.event);
-		const createdAt = now - (event?.hoursAgo ?? 0) * HOUR_MS;
-		const attempted = delivery.attempts > 0;
-		const row = {
-			tenantId,
-			endpointId,
-			eventId,
-			eventType: event?.draft.type ?? "webhook.test",
-			status: delivery.status,
-			attempts: delivery.attempts,
-			// An open delivery is due again later (the retry back-off); a settled one is not due at all.
-			nextAttemptAt: delivery.status === "FAILED" ? BigInt(now + RETRY_DUE_IN_MS) : delivery.status === "PENDING" ? BigInt(now + QUEUED_DUE_IN_MS) : null,
-			lastAttemptAt: attempted ? BigInt(createdAt + delivery.attempts * MINUTE_MS) : null,
-			lastStatusCode: delivery.lastStatusCode,
-			lastError: delivery.lastError,
-			lastDurationMs: attempted ? ATTEMPT_DURATION_MS : null,
-			deliveredAt: delivery.status === "SUCCEEDED" ? BigInt(createdAt + MINUTE_MS) : null,
-			createdAt: BigInt(createdAt),
-			createdBy: "system:webhooks.outbound.sweep",
-			updatedAt: BigInt(createdAt + Math.max(1, delivery.attempts) * MINUTE_MS),
-			updatedBy: attempted ? "system:webhooks.outbound.deliver" : null,
-		};
+		// An open delivery is due again later (the retry back-off); a settled one is not due at all (@kit/webhook's builder).
+		const row = webhookDeliverySeedRow(
+			{
+				tenantId,
+				endpointId,
+				eventId,
+				eventType: event?.draft.type ?? "webhook.test",
+				status: delivery.status,
+				attempts: delivery.attempts,
+				lastStatusCode: delivery.lastStatusCode,
+				lastError: delivery.lastError,
+				createdAt: now - (event?.hoursAgo ?? 0) * HOUR_MS,
+			},
+			now,
+		);
 		await prisma.webhookDelivery.upsert({ where: { id }, create: { id, ...row }, update: row });
 	}
 

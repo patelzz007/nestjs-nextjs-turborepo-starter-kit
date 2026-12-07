@@ -1,5 +1,6 @@
 import type { Permission, PermissionAction, PermissionResource, Role, User } from "@prisma/client";
 import type { AppLanguage } from "@workspace/shared";
+import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS, type SeedAccount } from "@workspace/demo-accounts";
 import * as bcrypt from "bcrypt";
 
 import { prisma } from "./client";
@@ -11,165 +12,115 @@ import { upsertLiveUserByEmail } from "./live-user";
 /** Grace period before MFA enrollment is required for existing seed users. */
 const MFA_ENROLLMENT_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** bcrypt cost the seed hashes demo passwords with (the API's default cost). */
+const SEED_BCRYPT_ROUNDS = 10;
+
+/**
+ * How one fixed account is seeded: which login (from `@workspace/shared/demo-accounts`) and its account flags.
+ *
+ * **Design:** a value object pairing identity (the shared login) with seed-only state (ISP: the shared module
+ * carries no seed flags; this file carries no credentials).
+ */
+interface FixedUserSeed {
+	/** The fixed login (email, password, name). */
+	readonly account: SeedAccount;
+	/** Whether the account may sign in; `false` models a deactivated customer. */
+	readonly isActive: boolean;
+	/** Platform operator flag; only the superadmin carries it. */
+	readonly isSuperAdmin: boolean;
+	/** Marks the email verified so admin-panel operations pass `EmailVerifiedGuard`. */
+	readonly emailVerified: boolean;
+	/** The language the person chose (5.2); unset means English. */
+	readonly locale?: AppLanguage;
+}
+
+/**
+ * Every fixed platform account in seed order. The values come from the shared module (P-04); only the flags live
+ * here.
+ *
+ * **Design:** a data table (OCP: a new fixed account is a new row, `createUsers` is unchanged).
+ */
+const FIXED_USERS: readonly FixedUserSeed[] = [
+	// System accounts — verified so admin-panel ops pass EmailVerifiedGuard.
+	{ account: PLATFORM_ACCOUNTS.superAdmin, isActive: true, isSuperAdmin: true, emailVerified: true },
+	{ account: PLATFORM_ACCOUNTS.admin, isActive: true, isSuperAdmin: false, emailVerified: true },
+	{ account: PLATFORM_ACCOUNTS.manager, isActive: true, isSuperAdmin: false, emailVerified: false },
+	// The operations console's developer (ADR 068): Platform Developer role, nothing else of the admin panel.
+	{ account: PLATFORM_ACCOUNTS.developer, isActive: true, isSuperAdmin: false, emailVerified: true },
+	{ account: PLATFORM_ACCOUNTS.customer, isActive: true, isSuperAdmin: false, emailVerified: false },
+	// Named demo customers.
+	{ account: DEMO_CUSTOMERS.bishen, isActive: true, isSuperAdmin: false, emailVerified: true },
+	{ account: DEMO_CUSTOMERS.alice, isActive: true, isSuperAdmin: false, emailVerified: false },
+	{ account: DEMO_CUSTOMERS.bob, isActive: true, isSuperAdmin: false, emailVerified: false },
+	// Reads the apps in Malay (enhancement 5.2).
+	{ account: DEMO_CUSTOMERS.carol, isActive: true, isSuperAdmin: false, emailVerified: false, locale: "ms" },
+	{ account: DEMO_CUSTOMERS.david, isActive: true, isSuperAdmin: false, emailVerified: false, locale: "zh-Hans" },
+	// Deactivated.
+	{ account: DEMO_CUSTOMERS.eve, isActive: false, isSuperAdmin: false, emailVerified: false },
+	{ account: DEMO_CUSTOMERS.frank, isActive: true, isSuperAdmin: false, emailVerified: true },
+	{ account: DEMO_CUSTOMERS.grace, isActive: true, isSuperAdmin: false, emailVerified: false, locale: "ta" },
+	{ account: DEMO_CUSTOMERS.henry, isActive: true, isSuperAdmin: false, emailVerified: false },
+	{ account: DEMO_CUSTOMERS.isla, isActive: true, isSuperAdmin: false, emailVerified: false },
+	{ account: DEMO_CUSTOMERS.jack, isActive: true, isSuperAdmin: false, emailVerified: false },
+];
+
+/**
+ * Which role each fixed account holds, by login.
+ *
+ * **Design:** a data table (OCP); the platform Manager role was retired (ADR 067), so its holder is an Admin.
+ */
+const FIXED_ROLE_ASSIGNMENTS: readonly { readonly account: SeedAccount; readonly role: string }[] = [
+	{ account: PLATFORM_ACCOUNTS.superAdmin, role: "SuperAdmin" },
+	{ account: PLATFORM_ACCOUNTS.admin, role: "Admin" },
+	{ account: PLATFORM_ACCOUNTS.manager, role: "Admin" },
+	{ account: PLATFORM_ACCOUNTS.developer, role: "Platform Developer" },
+	{ account: PLATFORM_ACCOUNTS.customer, role: "User" },
+	{ account: DEMO_CUSTOMERS.bishen, role: "User" },
+	{ account: DEMO_CUSTOMERS.alice, role: "User" },
+	{ account: DEMO_CUSTOMERS.bob, role: "User" },
+	{ account: DEMO_CUSTOMERS.carol, role: "User" },
+	{ account: DEMO_CUSTOMERS.david, role: "Admin" },
+	{ account: DEMO_CUSTOMERS.eve, role: "User" },
+	{ account: DEMO_CUSTOMERS.frank, role: "Admin" },
+	{ account: DEMO_CUSTOMERS.grace, role: "User" },
+	{ account: DEMO_CUSTOMERS.henry, role: "User" },
+	{ account: DEMO_CUSTOMERS.isla, role: "User" },
+	{ account: DEMO_CUSTOMERS.jack, role: "User" },
+];
+
+/**
+ * Creates (or converges) every fixed platform account with a bcrypt-hashed password.
+ *
+ * Idempotent: an existing live row with the same email is updated in place, never duplicated. The superadmin's
+ * GitHub link is not part of the written data, so a developer's real token survives every reseed.
+ *
+ * **How to use:** `const users = await createUsers();` once per seed run, before roles are assigned.
+ * **Where to use:** the `development` and `platform-accounts` seed scenarios only.
+ * **Design:** SRP — writes users only (roles: {@link assignRolesToUsers}); DIP — reads logins from the shared
+ * module instead of owning them; OCP — driven by the `FIXED_USERS` table.
+ *
+ * @returns the upserted users, in `FIXED_USERS` order.
+ */
 export async function createUsers(): Promise<User[]> {
-	const mfaEnrollmentDeadline: number = Date.now() + MFA_ENROLLMENT_GRACE_MS;
-	const hash = (pw: string): Promise<string> => bcrypt.hash(pw, 10);
-
-	const usersData: {
-		email: string;
-		passwordHash: string;
-		fullName: string;
-		isActive: boolean;
-		isSuperAdmin: boolean;
-		failedLoginAttempts?: number;
-		lockedUntil?: number | null;
-		emailVerifiedAt?: number | null;
-		mfaEnrollmentDeadline?: number;
-		/** The language the person chose (5.2); unset, English. */
-		locale?: AppLanguage;
-	}[] = [
-		// System accounts — verified so admin-panel ops pass EmailVerifiedGuard.
-		{
-			email: "superadmin@example.com",
-			passwordHash: await hash("SuperAdmin@123"),
-			fullName: "Super Admin",
-			isActive: true,
-			isSuperAdmin: true,
-			emailVerifiedAt: Date.now(),
-		},
-		{
-			email: "admin@example.com",
-			passwordHash: await hash("Admin@123"),
-			fullName: "Admin User",
-			isActive: true,
-			isSuperAdmin: false,
-			emailVerifiedAt: Date.now(),
-		},
-		{
-			email: "manager@example.com",
-			passwordHash: await hash("Manager@123"),
-			fullName: "Manager User",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		// The operations console's developer (ADR 068): Platform Developer role, nothing else of the admin panel.
-		{
-			email: "developer@example.com",
-			passwordHash: await hash("Developer@123"),
-			fullName: "Platform Developer",
-			isActive: true,
-			isSuperAdmin: false,
-			emailVerifiedAt: Date.now(),
-		},
-		{
-			email: "user@example.com",
-			passwordHash: await hash("User@123"),
-			fullName: "Regular User",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-
-		// Dummy users
-		{
-			email: "bishenpatel123@gmail.com",
-			passwordHash: await hash("HelloWorld_123"),
-			fullName: "Bishen Patel",
-			isActive: true,
-			isSuperAdmin: false,
-			emailVerifiedAt: Date.now(),
-		},
-		{
-			email: "alice.johnson@example.com",
-			passwordHash: await hash("Alice@123"),
-			fullName: "Alice Johnson",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "bob.smith@example.com",
-			passwordHash: await hash("Bob@123"),
-			fullName: "Bob Smith",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "carol.white@example.com",
-			passwordHash: await hash("Carol@123"),
-			fullName: "Carol White",
-			// Reads the apps in Malay (enhancement 5.2).
-			locale: "ms",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "david.lee@example.com",
-			passwordHash: await hash("David@123"),
-			fullName: "David Lee",
-			locale: "zh-Hans",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "eve.davis@example.com",
-			passwordHash: await hash("Eve@123"),
-			fullName: "Eve Davis",
-			isActive: false,
-			isSuperAdmin: false, // deactivated
-		},
-		{
-			email: "frank.miller@example.com",
-			passwordHash: await hash("Frank@123"),
-			fullName: "Frank Miller",
-			isActive: true,
-			isSuperAdmin: false,
-			emailVerifiedAt: Date.now(),
-		},
-		{
-			email: "grace.wilson@example.com",
-			passwordHash: await hash("Grace@123"),
-			fullName: "Grace Wilson",
-			locale: "ta",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "henry.moore@example.com",
-			passwordHash: await hash("Henry@123"),
-			fullName: "Henry Moore",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "isla.taylor@example.com",
-			passwordHash: await hash("Isla@123"),
-			fullName: "Isla Taylor",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-		{
-			email: "jack.anderson@example.com",
-			passwordHash: await hash("Jack@123"),
-			fullName: "Jack Anderson",
-			isActive: true,
-			isSuperAdmin: false,
-		},
-	];
-
+	const now: number = Date.now();
+	const mfaEnrollmentDeadline: number = now + MFA_ENROLLMENT_GRACE_MS;
 	const users: User[] = [];
-	for (const u of usersData) {
+	for (const seed of FIXED_USERS) {
+		const emailVerifiedAt: number | null = seed.emailVerified ? now : null;
+		const locale: AppLanguage = seed.locale ?? "en";
+		const passwordHash: string = await bcrypt.hash(seed.account.password, SEED_BCRYPT_ROUNDS);
 		const user = await upsertLiveUserByEmail(
-			u.email,
+			seed.account.email,
+			{ fullName: seed.account.fullName, isActive: seed.isActive, isSuperAdmin: seed.isSuperAdmin, emailVerifiedAt, mfaEnrollmentDeadline, locale },
 			{
-				fullName: u.fullName,
-				isActive: u.isActive,
-				isSuperAdmin: u.isSuperAdmin,
-				emailVerifiedAt: u.emailVerifiedAt ?? null,
-				mfaEnrollmentDeadline: u.mfaEnrollmentDeadline ?? mfaEnrollmentDeadline,
-				locale: u.locale ?? "en",
-			},
-			{
-				...u,
-				mfaEnrollmentDeadline: u.mfaEnrollmentDeadline ?? mfaEnrollmentDeadline,
+				email: seed.account.email,
+				passwordHash,
+				fullName: seed.account.fullName,
+				isActive: seed.isActive,
+				isSuperAdmin: seed.isSuperAdmin,
+				emailVerifiedAt,
+				mfaEnrollmentDeadline,
+				locale,
 			},
 		);
 		users.push(user);
@@ -177,51 +128,58 @@ export async function createUsers(): Promise<User[]> {
 	return users;
 }
 
+/**
+ * Finds a seeded user by login, failing loudly when the seed order is wrong.
+ *
+ * **Design:** SRP — one lookup rule shared by both assignment steps (DRY).
+ *
+ * @throws when no user in `users` has the account's email.
+ */
+function userOf(users: readonly User[], account: SeedAccount): User {
+	return requireRow(
+		users.find((user) => user.email === account.email),
+		`user ${account.email}`,
+	);
+}
+
+/**
+ * Assigns every fixed account its role, audited as the superadmin like the admin API does.
+ *
+ * **How to use:** `await assignRolesToUsers(await createUsers(), roles);`
+ * **Where to use:** the seed scenarios, after roles exist.
+ * **Design:** SRP — roles only; OCP — driven by `FIXED_ROLE_ASSIGNMENTS`.
+ *
+ * @throws when a listed user or role is missing.
+ */
 export async function assignRolesToUsers(users: User[], roles: Role[]): Promise<void> {
-	const get = (email: string): User =>
+	const roleNamed = (name: string): Role =>
 		requireRow(
-			users.find((u) => u.email === email),
-			`user ${email}`,
-		);
-	const role = (name: string): Role =>
-		requireRow(
-			roles.find((r) => r.name === name),
+			roles.find((role) => role.name === name),
 			`role ${name}`,
 		);
-
-	const assignments = [
-		{ user: get("superadmin@example.com"), role: role("SuperAdmin") },
-		{ user: get("admin@example.com"), role: role("Admin") },
-		// The platform Manager role was retired (ADR 067): its holders are Admins.
-		{ user: get("manager@example.com"), role: role("Admin") },
-		{ user: get("developer@example.com"), role: role("Platform Developer") },
-		{ user: get("user@example.com"), role: role("User") },
-		{ user: get("bishenpatel123@gmail.com"), role: role("User") },
-		{ user: get("alice.johnson@example.com"), role: role("User") },
-		{ user: get("bob.smith@example.com"), role: role("User") },
-		{ user: get("carol.white@example.com"), role: role("User") },
-		{ user: get("david.lee@example.com"), role: role("Admin") },
-		{ user: get("eve.davis@example.com"), role: role("User") },
-		{ user: get("frank.miller@example.com"), role: role("Admin") },
-		{ user: get("grace.wilson@example.com"), role: role("User") },
-		{ user: get("henry.moore@example.com"), role: role("User") },
-		{ user: get("isla.taylor@example.com"), role: role("User") },
-		{ user: get("jack.anderson@example.com"), role: role("User") },
-	];
-
 	// Staff and customer roles are assigned by the platform operator (the SuperAdmin), audited like the admin API does.
-	const operator: User = get("superadmin@example.com");
-	for (const a of assignments) {
-		await assignSeedRole({ userId: a.user.id, roleId: a.role.id, actorId: operator.id, action: "ROLE_ASSIGNED", scenario: "platform-accounts" });
+	const operator: User = userOf(users, PLATFORM_ACCOUNTS.superAdmin);
+	for (const assignment of FIXED_ROLE_ASSIGNMENTS) {
+		await assignSeedRole({
+			userId: userOf(users, assignment.account).id,
+			roleId: roleNamed(assignment.role).id,
+			actorId: operator.id,
+			action: "ROLE_ASSIGNED",
+			scenario: "platform-accounts",
+		});
 	}
 }
 
+/**
+ * Grants the two direct permissions the demo shows off (a grant beyond the holder's role).
+ *
+ * **How to use:** `await assignAdditionalPermissions(users, permissions);`
+ * **Where to use:** the seed scenarios, after permissions exist.
+ * **Design:** SRP — direct grants only; data-driven list (OCP).
+ *
+ * @throws when a listed user or GLOBAL permission row is missing.
+ */
 export async function assignAdditionalPermissions(users: User[], permissions: Permission[]): Promise<void> {
-	const get = (email: string): User =>
-		requireRow(
-			users.find((u) => u.email === email),
-			`user ${email}`,
-		);
 	// Permissions exist once per scope; direct grants target the GLOBAL row.
 	const perm = (action: PermissionAction, resource: PermissionResource): Permission =>
 		requireRow(
@@ -231,9 +189,9 @@ export async function assignAdditionalPermissions(users: User[], permissions: Pe
 
 	const overrides = [
 		// admin@ — role lacks DELETE:USER; demonstrates a direct permission grant.
-		{ user: get("admin@example.com"), permission: perm("DELETE", "USER") },
+		{ user: userOf(users, PLATFORM_ACCOUNTS.admin), permission: perm("DELETE", "USER") },
 		// frank.miller@ — role lacks UPDATE:PROFILE (editing anyone's profile); demonstrates an elevated direct grant.
-		{ user: get("frank.miller@example.com"), permission: perm("UPDATE", "PROFILE") },
+		{ user: userOf(users, DEMO_CUSTOMERS.frank), permission: perm("UPDATE", "PROFILE") },
 	];
 
 	for (const o of overrides) {

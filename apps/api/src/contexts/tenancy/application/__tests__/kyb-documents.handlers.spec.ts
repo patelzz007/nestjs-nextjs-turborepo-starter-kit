@@ -10,7 +10,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
+import { NotFoundError } from "@kit/core";
 import type { AccountProvisioningPort, OnboardingAccountPlan } from "../../../../platform/application/ports/account-provisioning.port";
 import { FakeMerchantAccessPort } from "../../../../platform/application/__tests__/fakes/fake-merchant-access.port";
 import { FileVerdictReached } from "../../../files/public-api";

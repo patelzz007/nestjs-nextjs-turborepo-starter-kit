@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 
@@ -54,7 +55,7 @@ export function accessToken(overrides: Partial<AccessTokenPayload> = {}): Access
 		sub: "user-1",
 		sid: "session-1",
 		id: "user-1",
-		email: "user@example.com",
+		email: PLATFORM_ACCOUNTS.customer.email,
 		fullName: "Test User",
 		isActive: true,
 		isSuperAdmin: false,
@@ -69,7 +70,7 @@ export function accessToken(overrides: Partial<AccessTokenPayload> = {}): Access
 export function refreshToken(overrides: Partial<RefreshTokenPayload> = {}): RefreshTokenPayload {
 	return {
 		sub: "user-1",
-		email: "user@example.com",
+		email: PLATFORM_ACCOUNTS.customer.email,
 		jti: "jti-1",
 		tokenType: "refresh",
 		iat: 1_700_000_000,

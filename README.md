@@ -588,7 +588,8 @@ Shared packages keep every surface consistent:
 | `@workspace/ui` | Presentational, data-agnostic web components (shadcn and ReUI based, TanStack Table and Virtual). |
 | `@workspace/ui-native` | The same idea for React Native: the mobile UI kit. |
 | `@workspace/tokens` | Design tokens (colour, type, radius, motion) generated into CSS for the web and the phone, plus the brand mark. |
-| `@workspace/messaging` | Reusable Redis, BullMQ, Kafka and RabbitMQ wiring. |
+| `@kit/messaging` | Reusable Redis, BullMQ, Kafka and RabbitMQ wiring (public kit package). |
+| `@workspace/analytics-inbox` | The analytics warehouse's Kafka inbox (claims, dead letters, retention, flag projections). |
 | `@workspace/tooling` | Repository scripts: `ci:local`, secret scan, migration-history check, dependency policy. |
 
 ## Tech stack

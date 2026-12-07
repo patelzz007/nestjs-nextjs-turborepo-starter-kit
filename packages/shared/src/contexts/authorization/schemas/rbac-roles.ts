@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 import { PermissionDetailsSchema } from "../../identity/schemas/user";
 import { RoleKindSchema } from "./permission-enums";
 

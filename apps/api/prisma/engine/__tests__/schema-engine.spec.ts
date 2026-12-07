@@ -2,7 +2,17 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { applyBaseModel, BASE_BLOCK_END, BASE_BLOCK_START, MANAGED_BLOCK_END, MANAGED_BLOCK_START, SchemaEngineError } from "../schema-engine";
+import {
+	applyBaseModel,
+	applyFragments,
+	BASE_BLOCK_END,
+	BASE_BLOCK_START,
+	fragmentEnd,
+	fragmentStart,
+	MANAGED_BLOCK_END,
+	MANAGED_BLOCK_START,
+	SchemaEngineError,
+} from "../schema-engine";
 
 const BASE = `${BASE_BLOCK_START}
 //   id        String  @id @default(uuid(7))
@@ -89,6 +99,68 @@ describe("applyBaseModel", () => {
 		expect((): string => applyBaseModel("/// @extends BaseModel\nmodel T {\n}")).toThrow(/@base-model/);
 		expect((): string => applyBaseModel(`${BASE}\n\n/// @extends BaseModel\nmodel T {\n  ${MANAGED_BLOCK_START}\n  name String\n}`)).toThrow(/never closed/);
 		expect((): string => applyBaseModel(`${BASE_BLOCK_START}\n//   @@index([id])\n${BASE_BLOCK_END}`)).toThrow(/only declare fields/);
+	});
+});
+
+describe("applyFragments (packages plan R4)", () => {
+	const WEBHOOK = "@kit/webhook";
+	const WEBHOOK_FRAGMENT = "/// @extends BaseModel\nmodel WebhookEndpoint {\n  url String\n}\n\nenum WebhookStatus {\n  ACTIVE\n  PAUSED\n}\n";
+	const read =
+		(fragments: Readonly<Record<string, string>>) =>
+		(name: string): string =>
+			fragments[name] ?? "";
+	const withDirective = `${BASE}\n\n// @fragment ${WEBHOOK}\n\n/// @extends BaseModel\nmodel Thing {\n  name String\n}`;
+
+	it("writes a package's models and enums below its directive, fenced, and the base model reaches them", () => {
+		const schema = applyBaseModel(applyFragments(withDirective, read({ [WEBHOOK]: WEBHOOK_FRAGMENT })));
+
+		expect(schema).toContain(`// @fragment ${WEBHOOK}\n${fragmentStart(WEBHOOK)}\n/// @extends BaseModel\nmodel WebhookEndpoint {`);
+		expect(schema).toContain(`enum WebhookStatus {\n  ACTIVE\n  PAUSED\n}\n${fragmentEnd(WEBHOOK)}`);
+		expect(modelLines(schema, "WebhookEndpoint")).toEqual([
+			MANAGED_BLOCK_START,
+			"id String @id @default(uuid(7))",
+			"createdAt BigInt",
+			"isDeleted Boolean @default(false)",
+			MANAGED_BLOCK_END,
+			"url String",
+		]);
+		expect(modelLines(schema, "Thing")).toContain("name String");
+	});
+
+	it("round-trips: running again changes nothing", () => {
+		const reader = read({ [WEBHOOK]: WEBHOOK_FRAGMENT });
+		const once = applyBaseModel(applyFragments(withDirective, reader));
+
+		expect(applyBaseModel(applyFragments(once, reader))).toBe(once);
+	});
+
+	it("overwrites a hand edit inside the fence and takes a changed fragment, so `db:schema --check` sees the drift", () => {
+		const reader = read({ [WEBHOOK]: WEBHOOK_FRAGMENT });
+		const once = applyBaseModel(applyFragments(withDirective, reader));
+		const handEdited = once.replace("  url String", "  url String\n  secret String");
+		const changedFragment = read({ [WEBHOOK]: WEBHOOK_FRAGMENT.replace("  PAUSED\n", "  PAUSED\n  DISABLED\n") });
+
+		expect(handEdited).not.toBe(once);
+		expect(applyBaseModel(applyFragments(handEdited, reader))).toBe(once);
+		expect(applyBaseModel(applyFragments(once, changedFragment))).toContain("  DISABLED\n");
+	});
+
+	it("leaves a schema without fragments as it was, and accepts a directive on the last line", () => {
+		expect(applyFragments(BASE, read({}))).toBe(BASE);
+		expect(applyFragments(`// @fragment ${WEBHOOK}`, read({ [WEBHOOK]: "enum A {\n  B\n}" }))).toBe(
+			`// @fragment ${WEBHOOK}\n${fragmentStart(WEBHOOK)}\nenum A {\n  B\n}\n${fragmentEnd(WEBHOOK)}`,
+		);
+	});
+
+	it("refuses an unclosed fence, a fence without its directive, a package included twice, an app-only block and a nested fragment", () => {
+		expect((): string => applyFragments(`// @fragment ${WEBHOOK}\n${fragmentStart(WEBHOOK)}\nenum A {\n  B\n}`, read({ [WEBHOOK]: "" }))).toThrow(/never closed/);
+		expect((): string => applyFragments(`${fragmentStart(WEBHOOK)}\n${fragmentEnd(WEBHOOK)}`, read({}))).toThrow(/no `\/\/ @fragment` directive/);
+		expect((): string => applyFragments(`// @fragment ${WEBHOOK}\n// @fragment ${WEBHOOK}`, read({ [WEBHOOK]: "" }))).toThrow(/included twice/);
+		expect((): string => applyFragments(`// @fragment ${WEBHOOK}`, read({ [WEBHOOK]: 'datasource db {\n  provider = "postgresql"\n}' }))).toThrow(
+			/owns the generator and datasource/,
+		);
+		expect((): string => applyFragments(`// @fragment ${WEBHOOK}`, read({ [WEBHOOK]: "// @fragment @kit/other" }))).toThrow(/another fragment/);
+		expect((): string => applyFragments(`// @fragment ${WEBHOOK}`, read({ [WEBHOOK]: fragmentEnd("@kit/other") }))).toThrow(/another fragment/);
 	});
 });
 

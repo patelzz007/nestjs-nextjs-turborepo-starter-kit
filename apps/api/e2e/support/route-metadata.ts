@@ -5,7 +5,7 @@ import { DECORATORS } from "@nestjs/swagger";
 import { API_VERSION, API_VERSION_PREFIX, ApiVersionSchema } from "@workspace/shared";
 import { z } from "zod";
 
-import { getResponseContract, type RouteResponseContract } from "../../src/platform/presentation/http/validation/decorators/zod-response.decorators";
+import { getResponseContract, type RouteResponseContract } from "@kit/http";
 
 const reflector = new Reflector();
 

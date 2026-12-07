@@ -120,7 +120,9 @@ reply — today `EmailLogController.stream`, `AuditTrailController.stream` (the 
 signal), `GithubLiveUpdatesController.stream` (a repository's live pull-request changes),\
 `NotificationsController.stream` (a person's inbox on one app changed — ADR 070),\
 `FeatureFlagsClientController.stream` (the feature flag catalogue's version — ADR 087),\
-`GithubAssetsController.asset` (a repository picture behind a signed link, raw bytes) and the\
+`GithubAssetsController.asset` (a repository picture behind a signed link, raw bytes),\
+`SocialSignInController.returnByQuery` and `returnByFormPost` (the social sign-in redirect URI: a\
+303 back to the app, no body) and the\
 three local-storage transfer routes (the\
 signed private download, a public asset, and a public image's rendition) — plus the\
 declared file downloads (`@ZodFileResponse`: the analytics exports). The e2e test pins both\
@@ -146,7 +148,7 @@ test per variant.
 ## 5. The client side
 
 `defineQuery` / `defineMutation` (`packages/api-client/src/router.ts`) take\
-`contract.response.envelope`; `parseResponseContract` (`response-contract.ts`) is the only place a\
+`contract.response.envelope`; `parseResponseContract` (`@kit/api-client`, `packages/api-client-kit/src/response-contract.ts`) is the only place a\
 response body is parsed — for the browser transport (`api-request.ts`) and the SSR pipeline\
 (`server-request.ts`). On a mismatch:
 

@@ -2,8 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 
 import { PublicUrlResolver } from "../../../../config/public-url.resolver";
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import { createFilesTransactionalPorts } from "../../../files/public-api";
 import { createTenantsTransactionalPorts } from "../../../tenancy/public-api";
 import type { RewardsScope } from "../../application/rewards-scope";

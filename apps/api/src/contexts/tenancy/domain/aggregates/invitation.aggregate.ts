@@ -9,7 +9,7 @@ import {
 	type MembershipRole,
 } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { AlreadyMemberError, InviteEmailMismatchError, InviteNoLongerPendingError, InvitePendingError, MerchantInviteUnavailableError } from "../errors/tenants.errors";
 import { InvitationStatusChanged, type TenantsDomainEvent } from "../events/tenants.events";
 import {

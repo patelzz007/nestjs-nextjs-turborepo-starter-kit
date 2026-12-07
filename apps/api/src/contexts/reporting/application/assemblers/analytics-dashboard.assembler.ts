@@ -23,7 +23,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { CLOCK, type Clock } from "../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { compare, conversionRate, seriesFor } from "../../domain/policies/analytics-math.policy";
 import type { AnalyticsLocationScope, AnalyticsScope, AnalyticsTimeRange, AnalyticsWindow } from "../../domain/value-objects/analytics-scope.value-object";
 import type { AnalyticsBreakdownReadPort, MerchantBucketSalesRow } from "../ports/analytics-breakdown.port";

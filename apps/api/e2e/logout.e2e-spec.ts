@@ -1,4 +1,5 @@
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 import { API_VERSION_PREFIX, isArrayValue } from "@workspace/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -12,8 +13,8 @@ import { createE2eApp, extractCookie, login, mutationHeaders, uniqueClientIp } f
  * then stayed, and every guest 401 logged "Session clear request failed: 401".
  */
 
-const SUPER_ADMIN_EMAIL = "superadmin@example.com";
-const SUPER_ADMIN_PASSWORD = "SuperAdmin@123";
+const SUPER_ADMIN_EMAIL = PLATFORM_ACCOUNTS.superAdmin.email;
+const SUPER_ADMIN_PASSWORD = PLATFORM_ACCOUNTS.superAdmin.password;
 
 /** A Set-Cookie header that deletes `name` (empty value, already expired). */
 function clearsCookie(setCookie: string | string[] | undefined, name: string): boolean {

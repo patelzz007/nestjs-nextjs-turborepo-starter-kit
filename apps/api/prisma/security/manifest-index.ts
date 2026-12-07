@@ -1,3 +1,5 @@
+import type { PrismaTableModel } from "@kit/rls";
+
 /**
  * RLS manifest index — single source for drift checks and contributor docs.
  * Every Prisma model (its table is named exactly like the model) appears in exactly one profile below.
@@ -21,6 +23,8 @@ export const RLS_MANIFEST_PROFILES: Readonly<Record<RlsManifestProfile, readonly
 	ownership: [
 		"RefreshToken",
 		"PasswordResetToken",
+		"MagicLinkToken",
+		"SocialIdentity",
 		"PasswordHistory",
 		"BackupCode",
 		"TwoFactorPendingSetup",
@@ -101,6 +105,7 @@ export const RLS_MANIFEST_PROFILES: Readonly<Record<RlsManifestProfile, readonly
 		"OpsDependencySample",
 		"OpsAlert",
 		"OpsSettings",
+		"SocialSignInAttempt",
 		"OpsBackup",
 		"OpsRestoreDrill",
 		"StatusIncident",
@@ -162,13 +167,6 @@ export const RLS_MANIFEST_PROFILES: Readonly<Record<RlsManifestProfile, readonly
 	],
 };
 
-export interface PrismaTableModel {
-	readonly tableName: string;
-	readonly hasTenantId: boolean;
-	readonly hasRequiredLocationId: boolean;
-	readonly hasOptionalLocationId: boolean;
-}
-
 export interface RlsManifestDriftReport {
 	readonly missingFromManifest: readonly string[];
 	readonly unknownManifestTables: readonly string[];
@@ -200,76 +198,6 @@ export function buildManifestTableToProfileMap(): Map<string, RlsManifestProfile
 		}
 	}
 	return map;
-}
-
-export function parsePrismaSchemaModels(schemaContent: string): PrismaTableModel[] {
-	const models: PrismaTableModel[] = [];
-	const modelBlocks = schemaContent.split(/\nmodel\s+/).slice(1);
-
-	for (const block of modelBlocks) {
-		const nameMatch = /^(\w+)\s*\{/.exec(block);
-		if (nameMatch === null) {
-			continue;
-		}
-
-		const bodyEnd = block.indexOf("\n}");
-		const body = bodyEnd === -1 ? block : block.slice(0, bodyEnd);
-
-		// Tables are named exactly like their models (no @@map — prisma/schema.prisma).
-		const [, tableName] = nameMatch;
-		if (tableName === undefined) {
-			continue;
-		}
-
-		const hasTenantId = /\n\s*tenantId\s+String/.test(body);
-		const hasRequiredLocationId = /\n\s*locationId\s+String(?!\?)\b/.test(body);
-		const hasOptionalLocationId = /\n\s*locationId\s+String\?/.test(body);
-
-		models.push({
-			tableName,
-			hasTenantId,
-			hasRequiredLocationId,
-			hasOptionalLocationId,
-		});
-	}
-
-	return models;
-}
-
-export function collectRlsEnabledTableNames(rlsSqlContent: string): Set<string> {
-	const tables = new Set<string>();
-
-	const arrayPattern = /FOREACH\s+\w+\s+IN\s+ARRAY\s+ARRAY\[(?<inner>[\s\S]*?)\]/g;
-	for (const match of rlsSqlContent.matchAll(arrayPattern)) {
-		const inner = match.groups?.inner;
-		if (inner === undefined) {
-			continue;
-		}
-		const quoted = inner.match(/'([^']+)'/g);
-		if (quoted !== null) {
-			for (const item of quoted) {
-				tables.add(item.slice(1, -1));
-			}
-		}
-	}
-
-	const alterPattern = /ALTER TABLE(?: IF EXISTS)? public\."?(?<tableName>\w+)"? ENABLE ROW LEVEL SECURITY/g;
-	for (const match of rlsSqlContent.matchAll(alterPattern)) {
-		const tableName = match.groups?.tableName;
-		if (tableName !== undefined) {
-			tables.add(tableName);
-		}
-	}
-
-	const alterUnqualified = /ALTER TABLE "?(?<tableName>\w+)"? ENABLE ROW LEVEL SECURITY/g;
-	for (const match of rlsSqlContent.matchAll(alterUnqualified)) {
-		const tableName = match.groups?.tableName;
-		if (tableName !== undefined) {
-			tables.add(tableName);
-		}
-	}
-
-	return tables;
 }
 
 export function computeRlsManifestDrift(input: {

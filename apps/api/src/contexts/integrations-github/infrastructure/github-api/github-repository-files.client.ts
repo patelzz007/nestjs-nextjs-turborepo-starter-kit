@@ -11,9 +11,17 @@
 // own signed link to it (`readSignedUpload`).
 
 import { Inject, Injectable } from "@nestjs/common";
+import {
+	GITHUB_BRANCH_HEAD_QUERY,
+	GITHUB_FILE_EXISTS_QUERY,
+	GITHUB_REST_API_URL,
+	GithubBranchHeadResponseWireSchema,
+	GithubCommittedFileWireSchema,
+	GithubFileExistsResponseWireSchema,
+	GithubGitObjectWireSchema,
+} from "@kit/github";
 import { GITHUB_COMMENT_ASSETS_BRANCH, type DocumentMimeType, type GithubRepositoryParams } from "@workspace/shared";
 
-import { GITHUB_REST_API_URL } from "./github.constants";
 import {
 	GithubContentNotFoundError,
 	GithubRepositoryFileNotFoundError,
@@ -24,13 +32,6 @@ import {
 } from "../../application/errors/github.errors";
 import { GithubHttpTransport, type GithubCredential } from "./github-http.transport";
 import { detectMimeFromMagicBytes, MAGIC_BYTES_PREFIX_LENGTH } from "../../../../platform/infrastructure/storage/utils/magic-bytes.util";
-import { GITHUB_BRANCH_HEAD_QUERY, GITHUB_FILE_EXISTS_QUERY } from "./github-pull-requests.queries";
-import {
-	GithubBranchHeadResponseWireSchema,
-	GithubCommittedFileWireSchema,
-	GithubFileExistsResponseWireSchema,
-	GithubGitObjectWireSchema,
-} from "./github-pull-requests.wire-schemas";
 
 /** A regular, non-executable file in a Git tree. */
 const GIT_FILE_MODE = "100644";

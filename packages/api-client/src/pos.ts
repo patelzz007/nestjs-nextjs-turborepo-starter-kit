@@ -54,7 +54,13 @@ export const posRouter = {
 	},
 };
 
-/** The headers a paired till sends with every redemption call. */
+/**
+ * The headers a paired till sends with every redemption call: API key, terminal id, tenant and store.
+ *
+ * **How to use:** `posCredentialHeaders(credentials)`.
+ * **Where to use:** {@link createPosRequestContext}; tests.
+ * **Design:** one mapping from credentials to headers (DRY).
+ */
 export function posCredentialHeaders(credentials: PosTerminalCredentials): Readonly<Record<string, string>> {
 	return {
 		[POS_API_KEY_HEADER]: credentials.apiKey,
@@ -69,6 +75,10 @@ export function posCredentialHeaders(credentials: PosTerminalCredentials): Reado
  * (same API address, client type, app version and static headers) but with no
  * session: `credentials` add the terminal's API key and id; `null` is for the
  * one call made before the till has a key (pairing).
+ *
+ * **How to use:** `createPosRequestContext(appContext, credentials)`.
+ * **Where to use:** {@link createPosCaller}.
+ * **Design:** security — an anonymous transport, so a person's session can never ride on a terminal call.
  */
 export function createPosRequestContext(context: ApiRequestContext, credentials: PosTerminalCredentials | null): ApiRequestContext {
 	return {
@@ -90,7 +100,13 @@ export interface PosCaller {
 	readonly checkout: MutationCaller<RedemptionCheckoutInput, Envelope<RedemptionCheckoutResponse>>;
 }
 
-/** The till's callers over the app's context, with the terminal's credentials (`null` before pairing). */
+/**
+ * The till's callers over the app's context, with the terminal's credentials (`null` before pairing).
+ *
+ * **How to use:** `const pos = createPosCaller(context, credentials); await pos.validate.mutate(input)`.
+ * **Where to use:** the till screens (mobile POS mode).
+ * **Design:** Facade over three mutation callers bound to the session-free POS context.
+ */
 export function createPosCaller(context: ApiRequestContext, credentials: PosTerminalCredentials | null): PosCaller {
 	const posContext = createPosRequestContext(context, credentials);
 	return {

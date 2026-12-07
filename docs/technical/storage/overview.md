@@ -136,7 +136,7 @@ capability in the merchant's tenant.
 streams every live image of the reward as one ZIP (`<reward-title>-photos.zip`) of the original\
 uploads, in display order, as entries `1-<original name>`, `2-…` (names through\
 `sanitizeFileName`, so no entry carries a path). `FileService.createZipArchive` builds it with\
-`zipArchiveStream` (`apps/api/src/platform/infrastructure/storage/utils/zip-archive.util.ts`, fflate): entries are\
+`zipArchiveStream` (`@kit/storage`, `packages/storage/src/utils/zip-archive.util.ts`, fflate): entries are\
 stored, not recompressed (WebP, JPEG and PDF are compressed already), and each object is opened\
 only when the archive reaches it, so memory stays at a chunk or two whatever the photos weigh. A\
 reward that does not exist or has no image is a JSON `404 REWARD_IMAGE_NOT_FOUND` before any\
@@ -207,7 +207,7 @@ The CDK stack's earlier scanning Lambdas were removed. The planned scanner is **
 Protection for S3**: an asynchronous scanner returns `PENDING_EXTERNAL` and its verdict arrives at\
 `POST /files/processing-callback` (authenticated by `x-storage-callback-secret` =\
 `STORAGE_PROCESSING_CALLBACK_SECRET`; unset = every callback rejected). Adding it is one adapter for\
-the `MalwareScanner` port (`apps/api/src/platform/infrastructure/storage/domain/malware-scanner.port.ts`) plus one\
+the `MalwareScanner` port (`@kit/storage`, `packages/storage/src/ports/malware-scanner.port.ts`) plus one\
 `MALWARE_SCANNER` value.
 
 Feature modules react to verdicts through `FileLifecycleListener` providers (for example the KYB\
@@ -223,7 +223,7 @@ verdict after 30 minutes and performs delayed physical deletes.
 ## How the adapters work
 
 Feature code never imports a cloud SDK. `FileService` / `FileFinalizationService` depend on three\
-ports (`apps/api/src/platform/infrastructure/storage/domain/`); `StorageModule` binds them once at boot from\
+ports (`@kit/storage`, `packages/storage/src/ports/`); `StorageModule` binds them once at boot from\
 `STORAGE_PROVIDER`, and everything else injects the token:
 
 | Port (token) | Responsibility | local | s3 | firebase |
@@ -319,9 +319,11 @@ and absolute keys are refused, and the resolved path is re-checked against the r
 | HTTP API | `apps/api/src/contexts/files/presentation/http/` |
 | Upload policy, finalize, scan, delete | `apps/api/src/contexts/files/application/` (one command handler per operation) |
 | Background work (scan, delayed delete, CDN purge) | `apps/api/src/contexts/files/infrastructure/adapters/queued-storage-task-dispatcher.ts`, `apps/api/src/contexts/files/presentation/jobs/storage-queue.processors.ts` |
-| Ports and DI tokens | `apps/api/src/platform/infrastructure/storage/domain/` |
+| Ports | `packages/storage/src/ports/` (`@kit/storage`) |
+| DI tokens | `apps/api/src/platform/infrastructure/storage/domain/storage.tokens.ts` |
 | Provider wiring | `apps/api/src/platform/infrastructure/storage/storage.module.ts`, `factory/` |
-| Provider adapters | `apps/api/src/platform/infrastructure/storage/adapters/{local,s3,firebase,cdn,scanners}/` |
+| Provider adapters | `packages/storage/src/{s3,firebase,sharp,local,null}/` (`@kit/storage/s3`, `/firebase`, `/sharp`, `/local`); the API's answers to the local driver (its root folder, transfer-endpoint URLs and admitted document types) are `apps/api/src/platform/infrastructure/storage/factory/local-storage-binding.ts` |
+| Stream, checksum and ZIP helpers | `packages/storage/src/utils/` |
 | Locators and keys | `apps/api/src/platform/infrastructure/storage/utils/storage-locator.util.ts`, `file-path.util.ts` |
 | Categories, sizes, types | `packages/shared/src/schemas/domain/platform/storage.ts` |
 | Browser upload helper | `packages/client/src/lib/storage/direct-upload.ts` |

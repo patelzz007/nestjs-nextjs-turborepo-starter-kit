@@ -2,10 +2,9 @@ import { epochMs, type EpochMs, type PlatformEventId, type PlatformEventInput } 
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../application/actor-context";
-import { InTransactionEventRegistry } from "../../../application/events/in-transaction-event-registry";
+import { InTransactionEventRegistry, DomainEvent } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../../application/events/integration-event-mapper";
-import type { TransactionalEventCollector } from "../../../application/events/transactional-event-collector";
-import { DomainEvent } from "../../../domain/domain-event";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { OutboxTransaction } from "../../outbox/platform-outbox.service";
 import type { AfterCommitPublisher } from "../after-commit-publisher";
 import type { RlsTransactionScope } from "../actor-to-rls-context";

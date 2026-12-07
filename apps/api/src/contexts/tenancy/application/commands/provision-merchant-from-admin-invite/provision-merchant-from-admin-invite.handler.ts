@@ -1,8 +1,9 @@
 import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
-import { TENANT_PROVISIONING_GATE, type TenantProvisioningGate } from "../../../../../platform/application/tenancy/tenant-provisioning.port";
+import { CLOCK, type Clock } from "@kit/core";
+import type { TenantProvisioningGate } from "@kit/tenancy";
+import { TENANT_PROVISIONING_GATE } from "../../../../../platform/application/tenancy/tenant-provisioning.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { Invitation } from "../../../domain/aggregates/invitation.aggregate";
 import { Tenant } from "../../../domain/aggregates/tenant.aggregate";

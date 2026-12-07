@@ -5,10 +5,10 @@
 // (oxlint.config.ts) and asserts the boundary rules fire. If a config change
 // silently drops a boundary, this test fails (rules/13-ci-cd-and-quality-gates.md,
 // "lint canary"). The snippets are linted in a temp directory at the same
-// relative paths (@workspace/oxlint-config/testing); only the boundary rules
+// relative paths (@kit/config/oxlint/testing); only the boundary rules
 // are compared, and type-aware rules are off, so the canary needs no program.
 
-import { ruleIdsFor } from "@workspace/oxlint-config/testing";
+import { ruleIdsFor } from "@kit/config/oxlint/testing";
 import { describe, expect, it } from "vitest";
 
 import config from "../../oxlint.config";
@@ -26,7 +26,7 @@ describe("import boundaries (packages/client effective lint config)", () => {
 		expect(boundaryViolations(code, "src/lib/probe.ts")).toEqual([]);
 	});
 
-	it.each([["@workspace/web"], ["@workspace/ui/src/lib/core/utils"], ["@workspace/shared/schemas/index"], ["@prisma/client"], ["@workspace/messaging/nest"], ["ioredis"]])(
+	it.each([["@workspace/web"], ["@workspace/ui/src/lib/core/utils"], ["@workspace/shared/schemas/index"], ["@prisma/client"], ["@kit/messaging/nest"], ["ioredis"]])(
 		'rejects importing "%s"',
 		(specifier: string) => {
 			const code = `import * as forbidden from "${specifier}";\nexport const probe = forbidden;\n`;

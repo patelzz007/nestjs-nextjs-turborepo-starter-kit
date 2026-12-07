@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EmptyQueuePayloadSchema } from "../../core/bullmq";
 import { createBullMqConnection, createRedisClientOptions } from "../../core/redis";
-import { DeadLetterReasonSchema } from "../../inbox/inbox";
 import { KAFKA_PLAINTEXT_SECURITY } from "../../kafka/kafka-security";
 import { BullMqHealthIndicator, BullMqInfrastructureModule, registerBullMqInfrastructureModule } from "../bullmq/bullmq-infrastructure.module";
 import { MONITORED_WORKER_OPTIONS } from "../bullmq/monitored-worker-options";
@@ -193,11 +192,6 @@ describe("small schemas and options", () => {
 	it("accepts only an empty payload for a scheduler tick", () => {
 		expect(EmptyQueuePayloadSchema.safeParse({}).success).toBe(true);
 		expect(EmptyQueuePayloadSchema.safeParse({ extra: 1 }).success).toBe(false);
-	});
-
-	it("knows every reason a message is parked, and nothing else", () => {
-		expect(DeadLetterReasonSchema.options).toEqual(["EMPTY_MESSAGE", "MALFORMED_JSON", "SCHEMA_VIOLATION", "PERMANENT_PROCESSING_ERROR", "RETRIES_EXHAUSTED"]);
-		expect(DeadLetterReasonSchema.safeParse("TIMEOUT").success).toBe(false);
 	});
 
 	it("records an hour of per-minute metrics for every worker", () => {

@@ -51,7 +51,11 @@ const FrontMatterSchema = z.object({
 });
 type FrontMatter = z.output<typeof FrontMatterSchema>;
 
-/** An epoch-ms front matter date as Notion's date property takes it. */
+/**
+ * An epoch-ms front matter date as Notion's date property takes it (`YYYY-MM-DD`).
+ *
+ * **Design:** pure; UTC, so the date never shifts with the machine's time zone.
+ */
 function isoDate(epochMs: number | undefined): string | null {
 	return epochMs === undefined ? null : new Date(epochMs).toISOString().slice(0, MS_PER_ISO_DATE);
 }
@@ -102,16 +106,30 @@ interface RepoPage {
 	readonly order: number | null;
 }
 
+/**
+ * Whether a repository file is a blog post or a guide.
+ *
+ * **Design:** pure; the folder decides.
+ */
 function collectionOf(file: string): DocsCollection {
 	return file.startsWith("docs/blog/") ? "blog" : "docs";
 }
 
+/**
+ * A file's slug: its path under its collection's folder, without `.md`.
+ *
+ * **Design:** pure; the inverse of `filePathFor`.
+ */
 function slugOf(file: string, collection: DocsCollection): string {
 	const prefix = collection === "blog" ? "docs/blog/" : "docs/";
 	return file.slice(prefix.length, -MARKDOWN_EXTENSION.length);
 }
 
-/** Each listed guide's section and position in the sidebar. */
+/**
+ * Each listed guide's section and position in the sidebar.
+ *
+ * **Design:** pure; section markers in the sidebar list start a new section.
+ */
 function navigationPlaces(sidebar: string): ReadonlyMap<string, { readonly section: string; readonly order: number }> {
 	const places = new Map<string, { readonly section: string; readonly order: number }>();
 	let section = DEFAULT_SECTION;
@@ -128,6 +146,12 @@ function navigationPlaces(sidebar: string): ReadonlyMap<string, { readonly secti
 	return places;
 }
 
+/**
+ * A repository page with its front matter, body and sidebar place; `null` (skipped) when the front matter is
+ * invalid or the slug unsafe.
+ *
+ * **Design:** pure; front matter validated with Zod.
+ */
 function parsePage(file: string, text: string, places: ReadonlyMap<string, { readonly section: string; readonly order: number }>, unlistedOrder: number): RepoPage | null {
 	const groups = FRONT_MATTER_PATTERN.exec(text)?.groups;
 	const parsed = FrontMatterSchema.safeParse(parseYaml(groups?.yaml ?? ""));
@@ -152,18 +176,34 @@ function parsePage(file: string, text: string, places: ReadonlyMap<string, { rea
 	};
 }
 
-/** The folder a docs slug sits in (`technical/api` for `technical/api/rest`); null at the top. */
+/**
+ * The folder a docs slug sits in (`technical/api` for `technical/api/rest`); null at the top.
+ *
+ * **How to use:** `folderOf("technical/api/rest")` → `"technical/api"`.
+ * **Where to use:** building the folder tree; tests.
+ * **Design:** pure.
+ */
 export function folderOf(slug: string): string | null {
 	const end = slug.lastIndexOf(SLUG_SEPARATOR);
 	return end === -1 ? null : slug.slice(0, end);
 }
 
-/** A slug's own last part: what a docs row's Slug holds, because its folders give the rest. */
+/**
+ * A slug's own last part: what a docs row's Slug holds, because its folders give the rest.
+ *
+ * **Design:** pure.
+ */
 function ownSlugOf(slug: string): string {
 	return slug.slice(slug.lastIndexOf(SLUG_SEPARATOR) + 1);
 }
 
-/** Every folder the pages need, each after the folders above it. */
+/**
+ * Every folder the pages need, each after the folders above it.
+ *
+ * **How to use:** `foldersFor(guides.map((page) => page.slug))`.
+ * **Where to use:** the import, before creating pages; tests.
+ * **Design:** pure; sorted by depth so parents always exist first.
+ */
 export function foldersFor(slugs: readonly string[]): readonly string[] {
 	const folders = new Set<string>();
 	for (const slug of slugs) {
@@ -175,11 +215,20 @@ export function foldersFor(slugs: readonly string[]): readonly string[] {
 	return [...folders].sort((left, right) => depth(left) - depth(right) || left.localeCompare(right));
 }
 
-/** The import state's key for a folder: its repository directory, which no Markdown file can be. */
+/**
+ * The import state's key for a folder: its repository directory, which no Markdown file can be.
+ *
+ * **Design:** pure; keys never collide with page keys.
+ */
 function folderKey(folder: string): string {
 	return `${DOCS_FOLDER_PREFIX}${folder}/`;
 }
 
+/**
+ * A page's Notion properties from its front matter and place.
+ *
+ * **Design:** pure mapping; a docs page's Slug is only its own part.
+ */
 function propertiesOf(page: RepoPage, folderId: string | null | undefined): PageProperties {
 	const { frontMatter } = page;
 	return {
@@ -197,6 +246,11 @@ function propertiesOf(page: RepoPage, folderId: string | null | undefined): Page
 	};
 }
 
+/**
+ * A folder row's Notion properties.
+ *
+ * **Design:** pure mapping; folders carry only a title, slug and parent.
+ */
 function folderProperties(folder: string, parentId: string | null | undefined): PageProperties {
 	return {
 		title: ownSlugOf(folder),
@@ -213,7 +267,12 @@ function folderProperties(folder: string, parentId: string | null | undefined): 
 	};
 }
 
-/** Uploads a repository image to Notion and returns the upload's id, for a block or a page cover. Null when Notion does not take the file's type. */
+/**
+ * Uploads a repository image to Notion and returns the upload's id, for a block or a page cover. Null when Notion
+ * does not take the file's type.
+ *
+ * **Design:** one upload path for covers and inline images (DRY).
+ */
 async function uploadRepositoryImage(writer: NotionWriter, repository: Pick<ImportRepository, "readBytes">, file: string): Promise<string | null> {
 	const contentType = IMAGE_CONTENT_TYPES[path.extname(file).toLowerCase()];
 	if (contentType === undefined) {
@@ -222,11 +281,22 @@ async function uploadRepositoryImage(writer: NotionWriter, repository: Pick<Impo
 	return writer.uploadImage(path.basename(file), await repository.readBytes(file), contentType);
 }
 
+/**
+ * A Notion page's web address.
+ *
+ * **Design:** pure.
+ */
 function notionUrl(pageId: string): string {
 	return `${NOTION_PAGE_URL}${pageId.replaceAll("-", "")}`;
 }
 
-/** The repository file a link points at, from the page it is on. */
+/**
+ * The repository file a link points at, from the page it is on (a `/docs/…` or `/blog/…` route, or a relative `.md`).
+ *
+ * **How to use:** `linkedFile("docs/a/b.md", "../c.md#x")` → `"docs/c.md"`.
+ * **Where to use:** link mapping during the import; tests.
+ * **Design:** pure.
+ */
 export function linkedFile(fromFile: string, url: string): string | null {
 	const [target = ""] = url.split("#");
 	if (target.startsWith(DOCS_ROUTE_PREFIX)) {
@@ -238,7 +308,11 @@ export function linkedFile(fromFile: string, url: string): string | null {
 	return target.endsWith(MARKDOWN_EXTENSION) ? path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), target)) : null;
 }
 
-/** Where a link goes in Notion: another imported page, or the same web address. */
+/**
+ * Where a link goes in Notion: another imported page, or the same web address.
+ *
+ * **Design:** a closure over the page and the created pages, injected into the converter (DIP).
+ */
 function linkTargetFor(page: RepoPage, pages: Readonly<Record<string, string>>): (url: string) => string | null {
 	return (url: string): string | null => {
 		if (url.startsWith(HTTPS_PREFIX)) {
@@ -250,11 +324,20 @@ function linkTargetFor(page: RepoPage, pages: Readonly<Record<string, string>>):
 	};
 }
 
-/** The repository file an image path means. */
+/**
+ * The repository file an image path means.
+ *
+ * **Design:** pure; leading `./`, `../` and `/` are dropped (images live under `docs/`).
+ */
 function imageFile(url: string): string {
 	return `docs/${url.replace(/^(?:\.{1,2}\/)+/u, "").replace(/^\//u, "")}`;
 }
 
+/**
+ * One import run: create folders, then pages, then fill each page, saving progress after every step.
+ *
+ * **Design:** Method Object with resumable state; collaborators injected (DIP).
+ */
 class Import {
 	private readonly _writer: NotionWriter;
 	private readonly _repository: ImportRepository;
@@ -266,6 +349,15 @@ class Import {
 	private _created = 0;
 	private _filledNow = 0;
 
+	/**
+	 * @param writer the Notion writer
+	 * @param repository the repository reader
+	 * @param targets the Published data sources
+	 * @param state the progress so far (copied, never mutated)
+	 * @param options pilot slugs, progress saver and output
+	 *
+	 * **Design:** constructor injection.
+	 */
 	public constructor(writer: NotionWriter, repository: ImportRepository, targets: ImportTargets, state: ImportState, options: ImportOptions) {
 		this._writer = writer;
 		this._repository = repository;
@@ -274,6 +366,11 @@ class Import {
 		this._state = { pages: { ...state.pages }, filled: [...state.filled] };
 	}
 
+	/**
+	 * Runs the import in its three passes (pages must all exist before links between them can be filled in).
+	 *
+	 * **Design:** create-then-fill, so every link has a target.
+	 */
 	public async run(): Promise<ImportOutcome> {
 		const pages = await this.readPages();
 		const guides = pages.filter((page) => page.collection === "docs");
@@ -300,6 +397,11 @@ class Import {
 		return { created: this._created, filled: this._filledNow, skipped: this._skipped, reviews: this._reviews };
 	}
 
+	/**
+	 * The repository's pages (only the pilot slugs when given); unreadable ones are recorded as skipped.
+	 *
+	 * **Design:** unlisted guides are ordered after every listed one.
+	 */
 	private async readPages(): Promise<readonly RepoPage[]> {
 		const places = navigationPlaces(await this._repository.read("docs/meta.json"));
 		const files = await this._repository.listMarkdown();
@@ -315,11 +417,20 @@ class Import {
 		return pages;
 	}
 
-	/** The folder row a folder already has (folders are created parents first), or null at the top. */
+	/**
+	 * The folder row a folder already has (folders are created parents first), or null at the top.
+	 *
+	 * **Design:** reads the progress state only.
+	 */
 	private folderId(folder: string | null): string | null | undefined {
 		return folder === null ? null : this._state.pages[folderKey(folder)];
 	}
 
+	/**
+	 * Creates a folder row unless it exists, then saves progress.
+	 *
+	 * **Design:** idempotent step; progress saved straight after.
+	 */
 	private async createFolder(folder: string): Promise<void> {
 		const key = folderKey(folder);
 		if (this._state.pages[key] !== undefined) {
@@ -331,6 +442,11 @@ class Import {
 		this._options.say(`Created folder ${folder}`);
 	}
 
+	/**
+	 * Creates a page (empty, with its properties and cover) unless it exists, then saves progress.
+	 *
+	 * **Design:** idempotent step; progress saved straight after.
+	 */
 	private async create(page: RepoPage): Promise<void> {
 		if (this._state.pages[page.file] !== undefined) {
 			return;
@@ -346,6 +462,8 @@ class Import {
 	/**
 	 * The page's cover as Notion takes it at creation: a web address as it is, a repository image (the docs' own
 	 * covers, `docs/images/covers/`) uploaded. One Notion does not take is reported to add by hand.
+	 *
+	 * **Design:** never fails the page over a cover; it is listed for review instead.
 	 */
 	private async coverOf(page: RepoPage): Promise<object | null> {
 		const { coverImage } = page.frontMatter;
@@ -363,6 +481,11 @@ class Import {
 		return { type: "file_upload", file_upload: { id: uploadId } };
 	}
 
+	/**
+	 * Writes a created page's body unless it is already filled, then saves progress.
+	 *
+	 * **Design:** idempotent step; conversion reviews are collected per file.
+	 */
 	private async fill(page: RepoPage): Promise<void> {
 		const pageId = this._state.pages[page.file];
 		if (pageId === undefined || this._state.filled.includes(page.file)) {
@@ -377,7 +500,11 @@ class Import {
 		this._options.say(`Filled ${page.file}`);
 	}
 
-	/** Uploads the repository images a page uses. One that cannot be read is dropped and reported. */
+	/**
+	 * Uploads the repository images a page uses. One Notion does not take is dropped and reported.
+	 *
+	 * **Design:** recursive over nested blocks; reports rather than fails.
+	 */
 	private async withUploads(page: RepoPage, blocks: readonly NotionBlockInput[]): Promise<readonly NotionBlockInput[]> {
 		const uploaded: NotionBlockInput[] = [];
 		for (const block of blocks) {
@@ -397,7 +524,13 @@ class Import {
 	}
 }
 
-/** Imports the repository's pages. Safe to run again: what is done stays done. */
+/**
+ * Imports the repository's pages. Safe to run again: what is done stays done.
+ *
+ * **How to use:** `await importRepoDocs(writer, repository, targets, state, { only, saveState, say })`.
+ * **Where to use:** the import command.
+ * **Design:** Facade over the {@link Import} method object.
+ */
 export function importRepoDocs(
 	writer: NotionWriter,
 	repository: ImportRepository,
@@ -415,6 +548,10 @@ export const EMPTY_IMPORT_STATE: ImportState = { pages: {}, filled: [] };
  * Empties both Published databases for an import from scratch (`pnpm docs:import --fresh`): every page in them goes
  * to Notion's trash, including any a writer made there, and the saved progress is cleared to match. Only the import
  * targets are touched; the Drafts databases are not.
+ *
+ * **How to use:** `const state = await clearImportTargets(writer, targets, { saveState, say })`.
+ * **Where to use:** `import --fresh` and `drop` only.
+ * **Design:** restorable (Notion's trash), never a hard delete; progress cleared in the same step.
  */
 export async function clearImportTargets(writer: NotionWriter, targets: ImportTargets, options: Pick<ImportOptions, "saveState" | "say">): Promise<ImportState> {
 	const databases: readonly { readonly name: string; readonly dataSourceId: string }[] = [

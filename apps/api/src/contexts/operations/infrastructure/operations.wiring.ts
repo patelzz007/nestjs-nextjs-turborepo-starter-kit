@@ -20,7 +20,7 @@ import type { Redis } from "ioredis";
 
 import type { TypedConfigService } from "../../../config/typed-config.service";
 import { systemActor } from "../../../platform/application/actor-context";
-import type { Clock } from "../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { UnitOfWork } from "../../../platform/application/unit-of-work.port";
 import { HEALTH_PROBE_PATHS } from "../../../platform/infrastructure/http/probe-routes";
 import type { TenantTransactionService } from "../../../prisma/tenant-transaction.service";

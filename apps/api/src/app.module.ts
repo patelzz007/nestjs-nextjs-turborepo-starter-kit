@@ -5,9 +5,7 @@ import { ScheduleModule } from "@nestjs/schedule";
 
 import { GlobalExceptionFilter } from "./platform/presentation/http/errors/global-exception.filter";
 import { ResponseInterceptor } from "./platform/presentation/http/interceptors/response.interceptor";
-import { PerformanceInterceptor } from "./platform/presentation/http/interceptors/performance.interceptor";
-import { EventStreamShutdownInterceptor } from "./platform/presentation/http/interceptors/event-stream-shutdown.interceptor";
-import { HttpServerClosing } from "./platform/presentation/http/lifecycle/http-server-closing";
+import { PerformanceInterceptor, EventStreamShutdownInterceptor, HttpServerClosingModule } from "@kit/http";
 import { RequestContextModule } from "./platform/infrastructure/context/request-context.module";
 import { ActorContextSecurityModule } from "./platform/presentation/http/security/actor-context-security.module";
 import { HttpSecurityModule } from "./platform/presentation/http/security/http-security.module";
@@ -17,7 +15,8 @@ import { getApiConfig } from "./config/api-config";
 import { featureFlagsQueueImports, observeWiring, type ObserveWiring } from "./app-module.wiring";
 import { ConfigModule } from "./config/config.module";
 import { JobsModule } from "./platform/infrastructure/jobs/jobs.module";
-import { MaintenanceSchedulerModule } from "./platform/infrastructure/jobs/maintenance-scheduler.module";
+import { MaintenanceSchedulerModule } from "@kit/jobs";
+import { QUEUE_JOB_OPTIONS } from "@workspace/shared";
 import { OutboxModule } from "./platform/infrastructure/outbox/outbox.module";
 import { AppMessagingModule } from "./platform/infrastructure/messaging/app-messaging.module";
 import { AuthorizationHttpModule } from "./contexts/authorization/presentation/http/authorization-http.module";
@@ -45,7 +44,7 @@ import { FeatureFlagsModule } from "./contexts/feature-flags/public-api";
 import { PersonalDataModule } from "./platform/infrastructure/personal-data/personal-data.module";
 import { AuditLogInterceptor } from "./platform/infrastructure/audit/audit-log.interceptor";
 import { AuditLogModule } from "./platform/infrastructure/audit/audit-log.module";
-import { IdempotencyInterceptor } from "./platform/infrastructure/idempotency/idempotency.interceptor";
+import { IdempotencyInterceptor } from "@kit/idempotency/nest";
 import { IdempotencyModule } from "./platform/infrastructure/idempotency/idempotency.module";
 import { FilesModule } from "./contexts/files/public-api";
 import { StorageModule } from "./platform/infrastructure/storage/storage.module";
@@ -74,6 +73,8 @@ export const ObserveInstrument: NestApplicationOptions["instrument"] | undefined
 	imports: [
 		CqrsModule.forRoot(),
 		ConfigModule,
+		// The HTTP server's "closing" signal: `registerHttpShutdown` fires it, event streams end on it (ADR 095).
+		HttpServerClosingModule,
 		RequestContextModule,
 		ActorContextSecurityModule,
 		HttpSecurityModule,
@@ -82,7 +83,8 @@ export const ObserveInstrument: NestApplicationOptions["instrument"] | undefined
 		PrismaModule,
 		TenancyModule,
 		JobsModule,
-		MaintenanceSchedulerModule,
+		// The one global registry every queue module adds its periodic jobs to (`@kit/jobs`), with the API's maintenance preset.
+		MaintenanceSchedulerModule.forRoot({ jobOptions: QUEUE_JOB_OPTIONS.maintenance }),
 		OutboxModule,
 		AuthorizationModule,
 		AuthorizationHttpModule,
@@ -133,8 +135,6 @@ export const ObserveInstrument: NestApplicationOptions["instrument"] | undefined
 			provide: APP_FILTER,
 			useClass: GlobalExceptionFilter,
 		},
-		// The HTTP server's "closing" signal: `registerHttpShutdown` fires it, event streams end on it (ADR 095).
-		HttpServerClosing,
 		// Global interceptors run in this order (outermost first):
 		//   RLS scope → audit trail → Idempotency-Key → response contract/envelope → timing → event-stream shutdown.
 		// The audit and idempotency interceptors sit OUTSIDE the response

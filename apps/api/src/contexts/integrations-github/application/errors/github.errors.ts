@@ -2,7 +2,7 @@ import { GITHUB_PULL_REQUEST_ERROR_CODES, toGithubFullName, type GithubCommitPar
 
 import { ForbiddenException, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 
-import { ConflictError, DependencyUnavailableError, ExternalServiceError, NotFoundError, ValidationError } from "../../../../platform/application/errors/app-error";
+import { ConflictError, DependencyUnavailableError, ExternalServiceError, NotFoundError, ValidationError } from "@kit/core";
 
 /**
  * What one GitHub request is about: one repository, one commit of it, the

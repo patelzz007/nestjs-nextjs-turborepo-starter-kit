@@ -1,7 +1,7 @@
 import { startOfWeekInTimeZone, type EpochMs, type RewardClaimStatus, type RewardReferralStatus } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../../platform/application/actor-context";
-import type { Clock } from "../../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { MerchantAccessGrant, MerchantAccessPort, MerchantAccessRequest } from "../../../../../platform/application/ports/authorization.port";
 import type {
 	AnalyticsLocationScope,

@@ -2,7 +2,7 @@ import type { StorageObjectLocator } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
 import { FakeImageProcessor, FILE_ID, InMemoryObjectStorage, ORG_ID, imageRenditionsFor, storedFile } from "../../../../../../e2e/support/file-lifecycle-fakes";
-import { UnreadableImageError, type RenderedImage } from "../../../../../platform/infrastructure/storage/domain/image-processor.port";
+import { UnreadableImageError, type RenderedImage } from "@kit/storage";
 import { ImageObjectMissingError, ImageRulesViolationError } from "../image-rendition.service";
 
 const SOURCE: StorageObjectLocator = { provider: "local", container: "private", path: `stores/${ORG_ID}/reward-images/${FILE_ID}.webp` };

@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { epochMs, nowEpochMs, type EpochMs } from "@workspace/shared";
 
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import { SignupReferralCodeError } from "../../application/errors/signup-referral.errors";
 import type { ReferralBonusStockPort, ReferralCreditPort } from "../../application/ports/referral-credit.port";
 import type { ReferrerCreditCursor, ReferrerCreditNoticesPort, UnnotifiedReferrerCredit } from "../../application/ports/referrer-credit-notices.port";

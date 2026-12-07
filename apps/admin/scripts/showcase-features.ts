@@ -21,6 +21,8 @@
 
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+
+import { pascalCaseOf, uniqueAnchors as uniqueAnchorsWith } from "@workspace/tooling/showcase-core";
 import { z } from "zod";
 
 import { anchorOf } from "../components/component-showcase/showcase-anchor.ts";
@@ -69,7 +71,7 @@ const FeatureManifestSchema = z
 	)
 	.min(1)
 	.refine((entries) => entries.every((entry) => entry.group !== undefined) || entries.every((entry) => entry.group === undefined), {
-		message: "either every feature names its group or none does",
+		error: "either every feature names its group or none does",
 	});
 
 export type FeatureManifest = z.output<typeof FeatureManifestSchema>;
@@ -139,25 +141,11 @@ export interface ComponentFeatures {
 	readonly guidelines: readonly GeneratedGuideline[];
 }
 
-/** `data-grid` → `DataGrid`. */
-export function pascalCaseOf(kebab: string): string {
-	return kebab
-		.split("-")
-		.map((part: string): string => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-		.join("");
-}
+export { anchorOf, pascalCaseOf };
 
-export { anchorOf };
-
-/** Anchors for `labels`, made unique within one component (`basic`, `basic-2`). */
+/** Anchors for `labels`, made unique within one component (`basic`, `basic-2`): the shared rule with the web's `anchorOf`. */
 export function uniqueAnchors(labels: readonly string[]): string[] {
-	const seen = new Map<string, number>();
-	return labels.map((label: string): string => {
-		const base = anchorOf(label);
-		const count = (seen.get(base) ?? 0) + 1;
-		seen.set(base, count);
-		return count === 1 ? base : `${base}-${String(count)}`;
-	});
+	return uniqueAnchorsWith(labels, anchorOf);
 }
 
 /** Parses a folder's manifest: a malformed one fails the build with the folder named. */

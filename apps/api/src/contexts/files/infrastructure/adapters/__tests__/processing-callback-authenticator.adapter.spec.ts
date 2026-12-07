@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AuthenticationError } from "../../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { SharedSecretCallbackAuthenticator } from "../processing-callback-authenticator.adapter";
 
 /** TEST-ONLY processing-callback secret (≥ 32 characters). */

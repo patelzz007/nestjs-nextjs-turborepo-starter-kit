@@ -1,7 +1,7 @@
 import { epochMs } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { actingUserIdOf, agentInstallCommand, toServerDetail, toServerSummary } from "../services/ops-server-view";
 import { anonymousActor, serverRecord, superAdminActor } from "./fakes/operations.fakes";
 

@@ -20,16 +20,17 @@
 // rows are deleted with the demo tenants' other reward rows and re-created;
 // audit rows are never deleted and are inserted with skipDuplicates).
 
-import { DAY_MS, DEFAULT_SALE_CURRENCY } from "@workspace/shared";
+import { DAY_MS, DEFAULT_SALE_CURRENCY, itemAt } from "@workspace/shared";
 import type { Prisma, RewardClaimStatus, RewardRedemptionMethod, RewardStatus, RewardType } from "@prisma/client";
 import { linkRewardImages, type RewardImageSetSlug } from "./reward-images";
 
 import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
-import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/public-api";
+import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/domain/value-objects/api-key-format.value-object";
 import { prisma } from "./client";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { TENANT_SEED_IDS } from "./tenant-seed-ids";
-import type { SeededRandom } from "./prng";
+import type { Faker } from "@faker-js/faker";
+import { SEED_VOLUME } from "./volume";
 import { seedCodeHash } from "./reward-code-hashing";
 
 /** Days of history before today (today itself is left to the live demo rows). */
@@ -116,7 +117,7 @@ export const HISTORY_STORES: readonly HistoryStore[] = [
 		tenantId: TENANT_SEED_IDS.klTenant,
 		locationId: TENANT_SEED_IDS.klLocation,
 		terminalId: "KL-REGISTER-01",
-		apiKeyId: deterministicUuid("reward-seed-api-key", "kl-pos-simulator"),
+		apiKeyId: uuid.uuidFor("reward-seed-api-key", "kl-pos-simulator"),
 		billsPerDay: 3,
 		minBillMinor: 900,
 		maxBillMinor: 4_800,
@@ -126,7 +127,7 @@ export const HISTORY_STORES: readonly HistoryStore[] = [
 		tenantId: TENANT_SEED_IDS.mlkTenant,
 		locationId: TENANT_SEED_IDS.mlkLocationKatil,
 		terminalId: "MLK-KATIL-01",
-		apiKeyId: deterministicUuid("reward-seed-api-key", "mlk-katil-pos"),
+		apiKeyId: uuid.uuidFor("reward-seed-api-key", "mlk-katil-pos"),
 		billsPerDay: 2.2,
 		minBillMinor: 3_600,
 		maxBillMinor: 14_500,
@@ -136,7 +137,7 @@ export const HISTORY_STORES: readonly HistoryStore[] = [
 		tenantId: TENANT_SEED_IDS.mlkTenant,
 		locationId: TENANT_SEED_IDS.mlkLocationBeruang,
 		terminalId: "MLK-BERUANG-01",
-		apiKeyId: deterministicUuid("reward-seed-api-key", "mlk-beruang-pos"),
+		apiKeyId: uuid.uuidFor("reward-seed-api-key", "mlk-beruang-pos"),
 		billsPerDay: 1.5,
 		minBillMinor: 3_600,
 		maxBillMinor: 11_800,
@@ -271,24 +272,38 @@ export interface AnalyticsHistoryPlan {
 export interface TierCast {
 	readonly lapsingUserId: string;
 	readonly lapsedUserId: string;
+	/** P-07: about to lose Gold, so the tiers show a pending warning down to Silver. */
+	readonly lapsingGoldUserId: string;
 }
 
-/** The scripted cast's daily bills at Brew & Bean KL, by days ago (one bill a day, the morning-brew refill). */
-const TIER_CAST_DAYS: Readonly<Record<keyof TierCast, { readonly firstDaysAgo: number; readonly lastDaysAgo: number }>> = {
+/** Where a cast member's bill is paid, and the reward claimed for it. */
+interface TierCastStop {
+	readonly storeKey: string;
+	readonly rewardKey: string;
+}
+
+const KL_MORNING_BREW: TierCastStop = { storeKey: "kl", rewardKey: "kl-morning-brew" };
+const MLK_HERITAGE_SET: TierCastStop = { storeKey: "mlk-katil", rewardKey: "mlk-heritage-set" };
+
+/**
+ * The scripted cast's daily bills, by days ago (one bill a day), taking turns between the listed stops. Gold needs
+ * 25 counted redemptions and one merchant counts at most 20, so the Gold cast alternates between two merchants.
+ */
+const TIER_CAST_DAYS: Readonly<Record<keyof TierCast, { readonly firstDaysAgo: number; readonly lastDaysAgo: number; readonly stops: readonly TierCastStop[] }>> = {
 	// 12 bills, 356 → 345 days ago: Silver at the 10th; the first three leave the window in 9–11 days.
-	lapsingUserId: { firstDaysAgo: 356, lastDaysAgo: 345 },
+	lapsingUserId: { firstDaysAgo: 356, lastDaysAgo: 345, stops: [KL_MORNING_BREW] },
 	// 11 bills, 375 → 365 days ago: Silver at the 10th; warned when they began to leave, demoted a week or so ago.
-	lapsedUserId: { firstDaysAgo: 375, lastDaysAgo: 365 },
+	lapsedUserId: { firstDaysAgo: 375, lastDaysAgo: 365, stops: [KL_MORNING_BREW] },
+	// 26 bills, 356 → 331 days ago, 13 at each merchant: Gold at the 25th; the second bill leaves the window in 10 days.
+	lapsingGoldUserId: { firstDaysAgo: 356, lastDaysAgo: 331, stops: [KL_MORNING_BREW, MLK_HERITAGE_SET] },
 };
-const TIER_CAST_STORE_KEY = "kl";
-const TIER_CAST_REWARD_KEY = "kl-morning-brew";
 /** The cast's bill: a coffee and a pastry. */
 const TIER_CAST_BILL_MINOR = 1_850;
 /** The cast claims each refill the hour before paying, at 09:00 local. */
 const TIER_CAST_PAY_HOUR = 10;
 
 export interface AnalyticsHistoryPlanInput {
-	readonly random: SeededRandom;
+	readonly random: Faker;
 	readonly nowMs: number;
 	/** Consumer user ids; each "joins" on a different day, so new and returning customers both show. */
 	readonly customerIds: readonly string[];
@@ -299,19 +314,21 @@ export interface AnalyticsHistoryPlanInput {
 /** The scripted tier cast's claims and bills (see {@link TierCast}). */
 function tierCastClaims(tierCast: TierCast, nowMs: number): PlannedClaim[] {
 	const claims: PlannedClaim[] = [];
-	for (const role of ["lapsingUserId", "lapsedUserId"] satisfies readonly (keyof TierCast)[]) {
-		const { firstDaysAgo, lastDaysAgo } = TIER_CAST_DAYS[role];
+	for (const role of ["lapsingUserId", "lapsedUserId", "lapsingGoldUserId"] satisfies readonly (keyof TierCast)[]) {
+		const { firstDaysAgo, lastDaysAgo, stops } = TIER_CAST_DAYS[role];
 		for (let daysAgo = firstDaysAgo; daysAgo >= lastDaysAgo; daysAgo -= 1) {
 			const paidAt = localMidnight(nowMs, daysAgo) + TIER_CAST_PAY_HOUR * MINUTES_PER_HOUR * MINUTE_MS;
 			const claimedAt = paidAt - MINUTES_PER_HOUR * MINUTE_MS;
+			// Bills take turns between the stops (the first bill at the first stop).
+			const stop = itemAt(stops, (firstDaysAgo - daysAgo) % stops.length, KL_MORNING_BREW);
 			claims.push({
 				key: `tier-cast:${role}:${String(daysAgo)}`,
-				rewardKey: TIER_CAST_REWARD_KEY,
+				rewardKey: stop.rewardKey,
 				userId: tierCast[role],
 				status: "REDEEMED",
 				claimedAt,
 				claimExpiresAt: claimedAt + CLAIM_WINDOW_MS,
-				checkout: { storeKey: TIER_CAST_STORE_KEY, paidAt, billTotalMinor: TIER_CAST_BILL_MINOR, redemptionMethod: "SCAN" },
+				checkout: { storeKey: stop.storeKey, paidAt, billTotalMinor: TIER_CAST_BILL_MINOR, redemptionMethod: "SCAN" },
 			});
 		}
 	}
@@ -334,8 +351,8 @@ export function localMidnight(nowMs: number, daysAgo: number): number {
 }
 
 /** A random instant inside opening hours of the local day starting at `midnightMs`. */
-export function duringOpeningHours(random: SeededRandom, midnightMs: number): number {
-	return midnightMs + random.int(OPENING_HOUR * MINUTES_PER_HOUR, CLOSING_HOUR * MINUTES_PER_HOUR - 1) * MINUTE_MS;
+export function duringOpeningHours(random: Faker, midnightMs: number): number {
+	return midnightMs + random.number.int({ min: OPENING_HOUR * MINUTES_PER_HOUR, max: CLOSING_HOUR * MINUTES_PER_HOUR - 1 }) * MINUTE_MS;
 }
 
 /** Expected bills of `store` on the day `daysAgo` days back: growth over the year, weekends and December busier. */
@@ -345,13 +362,13 @@ function expectedBills(store: HistoryStore, midnightMs: number, daysAgo: number)
 	const growth = GROWTH_START_SHARE + (1 - GROWTH_START_SHARE) * (1 - daysAgo / ANALYTICS_HISTORY_DAYS);
 	const weekend = weekday === SATURDAY || weekday === SUNDAY ? WEEKEND_BOOST : 1;
 	const season = localDay.getUTCMonth() === DECEMBER ? DECEMBER_BOOST : 1;
-	return store.billsPerDay * growth * weekend * season;
+	return store.billsPerDay * SEED_VOLUME.historyBillsPerDayScale * growth * weekend * season;
 }
 
 /** A whole number of bills with mean `expected` (the integer part, plus one more with the fractional probability). */
-function billCount(random: SeededRandom, expected: number): number {
+function billCount(random: Faker, expected: number): number {
 	const whole = Math.floor(expected);
-	return whole + (random.chance(expected - whole) ? 1 : 0);
+	return whole + (random.datatype.boolean(expected - whole) ? 1 : 0);
 }
 
 /**
@@ -361,7 +378,7 @@ function billCount(random: SeededRandom, expected: number): number {
  */
 export function buildAnalyticsHistoryPlan(input: AnalyticsHistoryPlanInput): AnalyticsHistoryPlan {
 	const { random, nowMs, tierCast } = input;
-	const cast = tierCast === null ? [] : [tierCast.lapsingUserId, tierCast.lapsedUserId];
+	const cast = tierCast === null ? [] : [tierCast.lapsingUserId, tierCast.lapsedUserId, tierCast.lapsingGoldUserId];
 	const customerIds = input.customerIds.filter((userId) => !cast.includes(userId));
 	const joinDayAgo = new Map(
 		customerIds.map((userId, index) => [userId, Math.round(ANALYTICS_HISTORY_DAYS - (index * ANALYTICS_HISTORY_DAYS) / Math.max(1, customerIds.length))]),
@@ -379,7 +396,10 @@ export function buildAnalyticsHistoryPlan(input: AnalyticsHistoryPlanInput): Ana
 			for (let index = 0; index < bills; index += 1) {
 				const paidAt = duringOpeningHours(random, midnight);
 				// Claimed up to a few days before the bill, always inside the claim window and before paying.
-				const leadClaimAt = Math.max(duringOpeningHours(random, midnight - random.int(0, MAX_CLAIM_LEAD_DAYS) * DAY_MS), paidAt - CLAIM_WINDOW_MS + MINUTE_MS);
+				const leadClaimAt = Math.max(
+					duringOpeningHours(random, midnight - random.number.int({ min: 0, max: MAX_CLAIM_LEAD_DAYS }) * DAY_MS),
+					paidAt - CLAIM_WINDOW_MS + MINUTE_MS,
+				);
 				const firstClaimAt = Math.min(leadClaimAt, paidAt - MINUTE_MS);
 				const running = HISTORY_REWARDS.filter((reward) => {
 					const window = rewardWindow(reward, nowMs);
@@ -388,31 +408,31 @@ export function buildAnalyticsHistoryPlan(input: AnalyticsHistoryPlanInput): Ana
 				if (running.length === 0) {
 					continue;
 				}
-				const reward = random.pick(running);
+				const reward = random.helpers.arrayElement(running);
 				const key = `${store.key}:${String(daysAgo)}:${String(index)}`;
 				const minBill = Math.max(store.minBillMinor, reward.minSpendMinor);
 				claims.push({
 					key,
 					rewardKey: reward.key,
-					userId: random.pick(customers),
+					userId: random.helpers.arrayElement(customers),
 					status: "REDEEMED",
 					claimedAt: firstClaimAt,
 					claimExpiresAt: Math.min(firstClaimAt + CLAIM_WINDOW_MS, rewardWindow(reward, nowMs).endMs),
 					checkout: {
 						storeKey: store.key,
 						paidAt,
-						billTotalMinor: random.int(minBill, Math.max(minBill, store.maxBillMinor)),
-						redemptionMethod: random.chance(MANUAL_REDEMPTION_SHARE) ? "MANUAL" : "SCAN",
+						billTotalMinor: random.number.int({ min: minBill, max: Math.max(minBill, store.maxBillMinor) }),
+						redemptionMethod: random.datatype.boolean(MANUAL_REDEMPTION_SHARE) ? "MANUAL" : "SCAN",
 					},
 				});
 				// Some claims of the same campaign are never redeemed: their window passed before today.
-				if (random.chance(EXPIRED_CLAIM_SHARE) && daysAgo * DAY_MS > CLAIM_WINDOW_MS) {
+				if (random.datatype.boolean(EXPIRED_CLAIM_SHARE) && daysAgo * DAY_MS > CLAIM_WINDOW_MS) {
 					const expiredAt = duringOpeningHours(random, midnight);
 					if (expiredAt >= rewardWindow(reward, nowMs).startMs) {
 						claims.push({
 							key: `${key}:expired`,
 							rewardKey: reward.key,
-							userId: random.pick(customers),
+							userId: random.helpers.arrayElement(customers),
 							status: "EXPIRED",
 							claimedAt: expiredAt,
 							claimExpiresAt: Math.min(expiredAt + CLAIM_WINDOW_MS, rewardWindow(reward, nowMs).endMs),
@@ -463,7 +483,7 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 	const { nowMs } = input;
 	const plan = buildAnalyticsHistoryPlan(input);
 	const storeByKey = new Map(HISTORY_STORES.map((store) => [store.key, store]));
-	const rewardId = (key: string): string => deterministicUuid("reward-seed-history-reward", key);
+	const rewardId = (key: string): string => uuid.uuidFor("reward-seed-history-reward", key);
 	const requireStore = (key: string): HistoryStore => {
 		const store = storeByKey.get(key);
 		if (store === undefined) throw new UnknownHistoryEntryError("store", key);
@@ -472,7 +492,7 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 
 	await prisma.tenantApiKey.create({
 		data: {
-			id: deterministicUuid("reward-seed-api-key", "mlk-beruang-pos"),
+			id: uuid.uuidFor("reward-seed-api-key", "mlk-beruang-pos"),
 			tenantId: TENANT_SEED_IDS.mlkTenant,
 			locationId: TENANT_SEED_IDS.mlkLocationBeruang,
 			name: "Melaka Bukit Beruang POS",
@@ -525,7 +545,7 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 	}
 
 	const claimRows: Prisma.RewardClaimCreateManyInput[] = plan.claims.map((claim) => ({
-		id: deterministicUuid("reward-seed-history-claim", claim.key),
+		id: uuid.uuidFor("reward-seed-history-claim", claim.key),
 		userId: claim.userId,
 		rewardId: rewardId(claim.rewardKey),
 		redemptionTokenHash: seedCodeHash(`seed_history_qr_${claim.key}`),
@@ -539,7 +559,7 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 	}));
 	const redeemed = plan.claims.flatMap((claim) => (claim.checkout === null ? [] : [{ claim, checkout: claim.checkout, store: requireStore(claim.checkout.storeKey) }]));
 	const saleRows: Prisma.RewardSaleCreateManyInput[] = redeemed.map(({ claim, checkout, store }) => ({
-		id: deterministicUuid("reward-seed-history-sale", claim.key),
+		id: uuid.uuidFor("reward-seed-history-sale", claim.key),
 		tenantId: store.tenantId,
 		locationId: store.locationId,
 		userId: claim.userId,
@@ -547,21 +567,21 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 		apiKeyId: store.apiKeyId,
 		billTotalMinor: checkout.billTotalMinor,
 		currency: DEFAULT_SALE_CURRENCY,
-		idempotencyKey: deterministicUuid("reward-seed-history-checkout-key", claim.key),
+		idempotencyKey: uuid.uuidFor("reward-seed-history-checkout-key", claim.key),
 		requestHash: sha256Hex(`seed-history-checkout:${claim.key}`),
 		paidAt: checkout.paidAt,
 		createdAt: checkout.paidAt,
 		updatedAt: checkout.paidAt,
 	}));
 	const redemptionRows: Prisma.RewardRedemptionCreateManyInput[] = redeemed.map(({ claim, checkout, store }) => ({
-		id: deterministicUuid("reward-seed-history-redemption", claim.key),
-		claimId: deterministicUuid("reward-seed-history-claim", claim.key),
+		id: uuid.uuidFor("reward-seed-history-redemption", claim.key),
+		claimId: uuid.uuidFor("reward-seed-history-claim", claim.key),
 		tenantId: store.tenantId,
 		locationId: store.locationId,
 		userId: claim.userId,
 		terminalId: store.terminalId,
 		redemptionMethod: checkout.redemptionMethod,
-		saleId: deterministicUuid("reward-seed-history-sale", claim.key),
+		saleId: uuid.uuidFor("reward-seed-history-sale", claim.key),
 		redeemedAt: checkout.paidAt,
 		// Bronze until customer-tiers.ts replays every customer's history and records the tier each redemption had.
 		customerTier: "BRONZE",
@@ -569,12 +589,12 @@ export async function seedAnalyticsHistory(input: AnalyticsHistoryPlanInput & { 
 		updatedAt: checkout.paidAt,
 	}));
 	const auditRows: Prisma.RewardAuditLogCreateManyInput[] = redeemed.map(({ claim, checkout, store }) => ({
-		id: deterministicUuid("reward-seed-history-audit-checkout", claim.key),
+		id: uuid.uuidFor("reward-seed-history-audit-checkout", claim.key),
 		tenantId: store.tenantId,
 		action: "merchant.checkout",
 		metadata: {
-			saleId: deterministicUuid("reward-seed-history-sale", claim.key),
-			claimIds: [deterministicUuid("reward-seed-history-claim", claim.key)],
+			saleId: uuid.uuidFor("reward-seed-history-sale", claim.key),
+			claimIds: [uuid.uuidFor("reward-seed-history-claim", claim.key)],
 			terminalId: store.terminalId,
 			apiKeyId: store.apiKeyId,
 			locationId: store.locationId,

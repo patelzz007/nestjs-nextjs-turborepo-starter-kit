@@ -3,15 +3,14 @@ import { APP_GUARD } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { ThrottlerStorage } from "@nestjs/throttler";
-import { REDIS_PUBLISHER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER } from "@kit/messaging/nest";
 import { describe, expect, it } from "vitest";
 
 import { RecordingRateLimiter } from "../../../../../../../e2e/support/recording-rate-limiter";
 import { ConfigModule } from "../../../../../../config/config.module";
-import { RATE_LIMITER } from "../../../../../application/ports/rate-limiter.port";
-import { FailoverRateLimiter } from "../../../../../infrastructure/rate-limiting/failover-rate-limiter";
+import { RATE_LIMITER, FailoverRateLimiter } from "@kit/rate-limit";
 import { RateLimitingModule } from "../../../../../infrastructure/rate-limiting/rate-limiting.module";
-import { RateLimiterThrottlerStorage } from "../../../../../infrastructure/throttling/rate-limiter-throttler.storage";
+import { RateLimiterThrottlerStorage } from "@kit/rate-limit/nest";
 import { PreAuthThrottlerGuard, PrincipalThrottlerGuard } from "../scoped-throttler.guards";
 import { ThrottlingModule } from "../throttling.module";
 

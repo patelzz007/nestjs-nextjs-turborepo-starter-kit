@@ -1,6 +1,6 @@
 import { PasskeyNameSchema, type EpochMs, type PasskeyDeviceType, type PasskeyTransport } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";
 import { PasskeyNameInvalidError, PasskeyVerificationFailedError } from "../errors/identity.errors";
 import type { IdentityEvent } from "../events/identity.events";

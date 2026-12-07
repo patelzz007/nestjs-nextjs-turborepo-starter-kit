@@ -2,13 +2,13 @@ import { Logger } from "@nestjs/common";
 import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import type { SystemOperationName } from "../../../../platform/application/system-operation-names";
 import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
 import { SIGNUP_REFERRAL_SUCCESS_NOTIFICATION } from "../../../notifications/public-api";
 import type { OwedSignupSuccessNotice } from "../../../referrals/public-api";
 import type { ClaimsScope } from "../claims-scope";
-import { caughtErrorLogFields } from "../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 
 /**
  * The system operation every delivery runs under: it reads the referee's name and writes the referrer's

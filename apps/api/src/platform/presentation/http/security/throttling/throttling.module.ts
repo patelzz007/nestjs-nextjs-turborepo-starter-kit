@@ -1,14 +1,20 @@
+import { RateLimiterThrottlerStorage, ThrottlerStorageModule } from "@kit/rate-limit/nest";
 import { type DynamicModule, Inject, Module, type OnModuleInit } from "@nestjs/common";
 import { ThrottlerModule } from "@nestjs/throttler";
 
 import { ConfigModule } from "../../../../../config/config.module";
 import { TypedConfigService } from "../../../../../config/typed-config.service";
 import { describeSlidingWindow, describeWindow, RateLimitPolicyRegistry } from "../../../../application/rate-limiting/rate-limit-policy-registry";
-import { RateLimiterThrottlerStorage, throttlerPolicyName } from "../../../../infrastructure/throttling/rate-limiter-throttler.storage";
-import { ThrottlerStorageModule } from "../../../../infrastructure/throttling/throttler-storage.module";
+import { API_THROTTLERS } from "../../../../infrastructure/throttling/api-throttlers";
 import { PreAuthThrottlerGuard, PrincipalThrottlerGuard } from "./scoped-throttler.guards";
 import { PRE_AUTH_LIMIT_MULTIPLIER, PRE_AUTH_THROTTLER, RATE_LIMIT_POLICY, type RateLimitPolicy } from "./rate-limit-policy";
 import { throttlerOptionsFactory } from "./throttler-options.factory";
+
+/**
+ * The one throttler storage (`@kit/rate-limit/nest`), bound to the API's throttler table so the storage and the
+ * guards read the same policy names. Design: Dependency Inversion — the kit owns the storage, the app supplies the table.
+ */
+const throttlerStorage: DynamicModule = ThrottlerStorageModule.forPolicies(API_THROTTLERS);
 
 /**
  * The only `ThrottlerModule` registration in the app (named `strict`, `default`
@@ -17,16 +23,16 @@ import { throttlerOptionsFactory } from "./throttler-options.factory";
  * `ThrottlerGuard` could pick up the wrong one (review finding 1).
  */
 const throttlerRegistration: DynamicModule = ThrottlerModule.forRootAsync({
-	imports: [ConfigModule, ThrottlerStorageModule],
+	imports: [ConfigModule, throttlerStorage],
 	inject: [TypedConfigService, RateLimiterThrottlerStorage],
 	useFactory: throttlerOptionsFactory,
 });
 
 /** Imported once from `AppModule`. The two scoped guards run as `APP_GUARD`s (`APP_GUARD_ORDER`). */
 @Module({
-	imports: [throttlerRegistration, ThrottlerStorageModule],
+	imports: [throttlerRegistration, throttlerStorage],
 	providers: [PreAuthThrottlerGuard, PrincipalThrottlerGuard],
-	exports: [throttlerRegistration, ThrottlerStorageModule, PreAuthThrottlerGuard, PrincipalThrottlerGuard],
+	exports: [throttlerRegistration, throttlerStorage, PreAuthThrottlerGuard, PrincipalThrottlerGuard],
 })
 export class ThrottlingModule implements OnModuleInit {
 	public constructor(
@@ -42,7 +48,7 @@ export class ThrottlingModule implements OnModuleInit {
 		const webhook = RATE_LIMIT_POLICY.webhook;
 		this.registry.register(
 			{
-				name: throttlerPolicyName(PRE_AUTH_THROTTLER),
+				name: API_THROTTLERS.policyNameOf(PRE_AUTH_THROTTLER),
 				algorithm: "sliding-window",
 				subject: "ip",
 				limit: describeSlidingWindow(throttleDefaultLimit * PRE_AUTH_LIMIT_MULTIPLIER, throttleTtlMs),
@@ -50,7 +56,7 @@ export class ThrottlingModule implements OnModuleInit {
 				penalty: true,
 			},
 			{
-				name: throttlerPolicyName("strict"),
+				name: API_THROTTLERS.policyNameOf("strict"),
 				algorithm: "sliding-window",
 				subject: "ip",
 				limit: `${String(Math.min(...strictLimits))}–${String(Math.max(...strictLimits))} per ${describeWindow(throttleTtlMs)}, by route`,
@@ -58,7 +64,7 @@ export class ThrottlingModule implements OnModuleInit {
 				penalty: true,
 			},
 			{
-				name: throttlerPolicyName("default"),
+				name: API_THROTTLERS.policyNameOf("default"),
 				algorithm: "sliding-window",
 				subject: "principal",
 				limit: describeSlidingWindow(throttleDefaultLimit, throttleTtlMs),
@@ -66,7 +72,7 @@ export class ThrottlingModule implements OnModuleInit {
 				penalty: false,
 			},
 			{
-				name: throttlerPolicyName("webhook"),
+				name: API_THROTTLERS.policyNameOf("webhook"),
 				algorithm: "sliding-window",
 				subject: "ip",
 				limit: describeSlidingWindow(webhook.limit, webhook.ttlMs),

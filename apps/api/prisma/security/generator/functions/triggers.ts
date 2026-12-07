@@ -1,4 +1,4 @@
-import { sql } from "../../sql";
+import { sql } from "@kit/rls";
 import type { SecurityFunction } from "../security-function";
 
 /** The functions the triggers in `triggers.ts` execute. */

@@ -2,7 +2,7 @@ import type { FileProcessingResult, StorageCdnInvalidationJob } from "@workspace
 import { describe, expect, it } from "vitest";
 
 import { systemActor, type ActorContext } from "../../../../platform/application/actor-context";
-import { AuthenticationError } from "../../../../platform/application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { ApplyFileProcessingResultCommand } from "../commands/apply-file-processing-result/apply-file-processing-result.command";
 import { ApplyFileProcessingResultHandler } from "../commands/apply-file-processing-result/apply-file-processing-result.handler";
 import { InvalidateFileCdnCommand } from "../commands/invalidate-file-cdn/invalidate-file-cdn.command";

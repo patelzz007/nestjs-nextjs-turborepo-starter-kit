@@ -11,12 +11,23 @@ import {
 } from "@workspace/shared";
 import { z } from "zod";
 
-import { PrismaBaseRepository } from "../../../../platform/infrastructure/persistence/prisma-base.repository";
-import { type RepositoryDb } from "../../../../platform/infrastructure/persistence/types";
-import { defineKeyset, type ListKeyset } from "../../../../platform/infrastructure/persistence/list-query/keyset-cursor";
-import { buildListOrder, type ListOrder, type SortColumns } from "../../../../platform/infrastructure/persistence/list-query/list-order";
-import { fieldWhere, toPrismaComparableFilter, toPrismaNullableBooleanFilter } from "../../../../platform/infrastructure/persistence/list-query/prisma-filter";
-import type { CascadeSoftDeleteMutationArgs, CascadeRestoreParentArgs } from "../../../../platform/infrastructure/persistence/cascade-soft-delete";
+import { PrismaBaseRepository, type RepositoryDb } from "../../../../platform/infrastructure/persistence/prisma-repository";
+import {
+	defineKeyset,
+	type ListKeyset,
+	buildListOrder,
+	type ListOrder,
+	type SortColumns,
+	fieldWhere,
+	toPrismaComparableFilter,
+	toPrismaNullableBooleanFilter,
+	type CascadeSoftDeleteMutationArgs as KitCascadeSoftDeleteMutationArgs,
+	type CascadeRestoreParentArgs as KitCascadeRestoreParentArgs,
+} from "@kit/database";
+
+/** The cascade's arguments on this product's Prisma transaction client. */
+type CascadeSoftDeleteMutationArgs = KitCascadeSoftDeleteMutationArgs<Prisma.TransactionClient>;
+type CascadeRestoreParentArgs = KitCascadeRestoreParentArgs<Prisma.TransactionClient>;
 type SampleCategoryRow = Prisma.SampleCategoryGetPayload<Prisma.SampleCategoryDefaultArgs>;
 
 function toDomain(row: SampleCategoryRow): SampleCategoryEntity {

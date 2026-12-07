@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { BaseResponseSchema } from "../../../schemas/api/common";
-import { defineListQuery, listFilter } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter } from "@kit/core/contracts";
 
 /** `GET /admin/audit` list query (newest first) — see docs/technical/api/list-queries.md. */
 export const auditLogListQuery = defineListQuery({

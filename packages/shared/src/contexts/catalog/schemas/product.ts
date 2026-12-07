@@ -1,6 +1,6 @@
 import { BULK_MUTATION_MAX_ITEMS } from "../../../schemas/api/bulk-mutation";
 import { z } from "zod";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema, type PaginatedServiceResult } from "@kit/core/contracts";
 import {
 	CatalogDescriptionSchema,
 	CatalogNameSchema,
@@ -12,8 +12,6 @@ import {
 	ProductShortDescriptionSchema,
 	ProductSkuSchema,
 } from "./catalog-fields";
-
-import type { PaginatedServiceResult } from "../../../schemas/api/api-response";
 
 /** Zod contracts for Product. */
 export const CreateProductSchema = z

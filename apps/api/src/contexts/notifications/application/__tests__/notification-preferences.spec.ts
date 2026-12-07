@@ -2,7 +2,7 @@ import { epochMs, type EpochMs, type InAppNotificationSignal, type NotificationC
 import { describe, expect, it } from "vitest";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import { ValidationError } from "../../../../platform/application/errors/app-error";
+import { ValidationError } from "@kit/core";
 import type { ChannelSendResult, PushSender } from "../ports/channel-senders.port";
 import type { InAppSignalPort } from "../ports/in-app-signal.port";
 import type { PushTokenCipher } from "../ports/push-token-cipher.port";

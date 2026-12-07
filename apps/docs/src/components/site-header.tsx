@@ -23,6 +23,10 @@ export interface SiteHeaderProps {
 /**
  * The sticky header on a drafting-grid band: the brand, the site's tabs (internal first, then the apps),
  * search (⌘K), the theme, GitHub, and the guide tree in a drawer on phones.
+ *
+ * **How to use:** `<SiteHeader sections={sidebar} activeGuideId={id} />`.
+ * **Where to use:** the root layout.
+ * **Design:** composes the tabs, search, theme toggle and drawer; tab data lives in `site.ts`.
  */
 export function SiteHeader({ sections, activeGuideId }: SiteHeaderProps): ReactElement {
 	const pathname = useRouterState({ select: (state) => state.location.pathname });

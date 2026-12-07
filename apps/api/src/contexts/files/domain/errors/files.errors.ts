@@ -1,7 +1,11 @@
 import { DomainError } from "../../../../platform/domain/errors/domain-error";
+import { domainError } from "../../../../platform/domain/errors/domain-error-factory";
 import type { DomainErrorCode } from "../../../../platform/domain/errors/error-codes";
 
 /*
+ * Design (plan item A-10): fixed-message errors are one line, `class X extends domainError(code, message) {}`
+ * (Factory Method; each stays its own named class). Errors that carry values stay hand-written.
+ *
  * Files-context rule violations. Messages and codes are the ones the HTTP API
  * has always returned for these cases (clients match on the codes). No details
  * are attached, so the error envelope is byte-identical to the previous one.
@@ -17,22 +21,10 @@ export class FileUploadForbiddenError extends DomainError {
 }
 
 /** The upload already left PENDING (completed, or lost a race with a concurrent completion). */
-export class FileUploadAlreadyCompletedError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_UPLOAD_ALREADY_COMPLETED";
-
-	public constructor() {
-		super("Upload already completed");
-	}
-}
+export class FileUploadAlreadyCompletedError extends domainError("FILE_UPLOAD_ALREADY_COMPLETED", "Upload already completed") {}
 
 /** The checksum presented at completion is not the one the ticket was issued for. */
-export class FileChecksumMismatchError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_CHECKSUM_MISMATCH";
-
-	public constructor() {
-		super("Checksum mismatch");
-	}
-}
+export class FileChecksumMismatchError extends domainError("FILE_CHECKSUM_MISMATCH", "Checksum mismatch") {}
 
 /** A verdict arrived for a file that is no longer awaiting one. */
 export class FileStateConflictError extends DomainError {
@@ -44,22 +36,10 @@ export class FileStateConflictError extends DomainError {
 }
 
 /** The upload request breaks its category's size limit. */
-export class FileTooLargeError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_TOO_LARGE";
-
-	public constructor() {
-		super("File exceeds maximum allowed size");
-	}
-}
+export class FileTooLargeError extends domainError("FILE_TOO_LARGE", "File exceeds maximum allowed size") {}
 
 /** The upload request names a MIME type its category does not accept. */
-export class FileMimeTypeNotAllowedError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_INVALID_MIME";
-
-	public constructor() {
-		super("Disallowed MIME type");
-	}
-}
+export class FileMimeTypeNotAllowedError extends domainError("FILE_INVALID_MIME", "Disallowed MIME type") {}
 
 /** The resource an upload's object keys are namespaced under (product, tenant, user) is missing. */
 export class FileOwnerUnresolvedError extends DomainError {
@@ -70,32 +50,14 @@ export class FileOwnerUnresolvedError extends DomainError {
 	}
 }
 
-/** A live reward still shows this image. */
 /** A picture a broadcast still shows (enhancement 5.4) isn't deleted: the broadcast would lose it. */
-export class FileInUseAsBroadcastImageError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_IN_USE_AS_BROADCAST_IMAGE";
+export class FileInUseAsBroadcastImageError extends domainError("FILE_IN_USE_AS_BROADCAST_IMAGE", "This picture is in a broadcast. Remove it from the broadcast first.") {}
 
-	public constructor() {
-		super("This picture is in a broadcast. Remove it from the broadcast first.");
-	}
-}
-
-export class FileInUseAsRewardImageError extends DomainError {
-	public readonly code: DomainErrorCode = "FILE_IN_USE_AS_REWARD_IMAGE";
-
-	public constructor() {
-		super("This image is shown on a reward. Remove it from the reward first.");
-	}
-}
+/** A live reward still shows this image. */
+export class FileInUseAsRewardImageError extends domainError("FILE_IN_USE_AS_REWARD_IMAGE", "This image is shown on a reward. Remove it from the reward first.") {}
 
 /** The file was submitted as KYB evidence, which is retained for the review history. */
-export class KybEvidenceRetainedError extends DomainError {
-	public readonly code: DomainErrorCode = "KYB_EVIDENCE_RETAINED";
-
-	public constructor() {
-		super("Submitted verification evidence is retained and cannot be deleted");
-	}
-}
+export class KybEvidenceRetainedError extends domainError("KYB_EVIDENCE_RETAINED", "Submitted verification evidence is retained and cannot be deleted") {}
 
 /**
  * Thrown by an owner's in-transaction handler when the resource a READY file is

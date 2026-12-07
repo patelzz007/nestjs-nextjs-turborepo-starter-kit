@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import type { CreateFileUploadUrlResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { resolveDocumentsWindowInvite } from "../../onboarding-documents";
 import type { InviteTokenPort } from "../../ports/invite-tokens.port";
 import type { KybFileAccessPort } from "../../ports/kyb-files.port";

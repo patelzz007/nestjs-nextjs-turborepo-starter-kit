@@ -650,7 +650,7 @@ Filter by provider, outcome or verification; search the delivery id, event or co
 | `data[].id` | string (uuid) | yes |  |
 | `data[].lastReceivedAt` | integer | yes |  |
 | `data[].outcome` | "PROCESSING" \| "RECORDED" \| "DUPLICATE" \| "IGNORED" \| "REJECTED" \| "FAILED" | yes |  |
-| `data[].provider` | "GITHUB" \| "RESEND" \| "BILLPLZ" \| "CHIP" \| "FAKE_PAYMENTS" \| "TWILIO" \| "NOTION" | yes |  |
+| `data[].provider` | "GITHUB" \| "RESEND" \| "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE_PAYMENTS" \| "TWILIO" \| "NOTION" | yes |  |
 | `data[].providerDeliveryId` | string \| null | yes | length 1–255 |
 | `data[].receivedAt` | integer | yes |  |
 | `data[].verification` | "VALID" \| "INVALID" \| "MISSING" \| "NOT_CONFIGURED" | yes |  |
@@ -711,7 +711,7 @@ Includes the payload's SHA-256 and size, the kept headers and why it was refused
 | `data.outcome` | "PROCESSING" \| "RECORDED" \| "DUPLICATE" \| "IGNORED" \| "REJECTED" \| "FAILED" | yes |  |
 | `data.payloadBytes` | integer | yes |  |
 | `data.payloadSha256` | string | yes | exactly 64 characters |
-| `data.provider` | "GITHUB" \| "RESEND" \| "BILLPLZ" \| "CHIP" \| "FAKE_PAYMENTS" \| "TWILIO" \| "NOTION" | yes |  |
+| `data.provider` | "GITHUB" \| "RESEND" \| "BILLPLZ" \| "CHIP" \| "HITPAY" \| "FAKE_PAYMENTS" \| "TWILIO" \| "NOTION" | yes |  |
 | `data.providerDeliveryId` | string \| null | yes | length 1–255 |
 | `data.receivedAt` | integer | yes |  |
 | `data.verification` | "VALID" \| "INVALID" \| "MISSING" \| "NOT_CONFIGURED" | yes |  |

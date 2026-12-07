@@ -1,16 +1,17 @@
 import type { RewardClaimStatus, RewardType, User } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 
+import { DEMO_CUSTOMERS, MERCHANT_ACCOUNTS, PLATFORM_ACCOUNTS, SEED_MERCHANTS, type SeedMerchantAccount } from "@workspace/demo-accounts";
 import { POS_PAIRING_CODE_TTL_MS } from "@workspace/shared";
 
 import { sha256Hex } from "../../src/platform/infrastructure/crypto/sha256";
-import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/public-api";
+import { API_KEY_PREFIX_LENGTH } from "../../src/contexts/pos/domain/value-objects/api-key-format.value-object";
 
 import { cleanupTenantSeedData, TENANT_SEED_IDS, SEED_TENANT_IDS, SEED_TEAM_INVITE_TOKEN_KL_ALICE, seedTenantsAndMerchants } from "./tenants";
 import { prisma } from "./client";
 import { cleanupSeedInboxNotifications } from "./inbox-notifications";
 import { seedCodeHash } from "./reward-code-hashing";
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { daysAgo, daysFromNow } from "./helpers";
 import { seedCheckout, type SeedCheckoutInput } from "./reward-checkout";
 import { linkRewardImages, seedReplacedRewardImage, seedRewardImageFiles, type RewardImageLink, type RewardImageSetSlug } from "./reward-images";
@@ -31,8 +32,8 @@ export const REWARD_SEED_IDS = Object.freeze({
 	klRewardDraft: "019b76da-a800-7c1a-9c16-496d40d882fc",
 	klRewardExpired: "019b76da-a800-7cfe-8283-cc50e36361cc",
 	mlkRewardPublished: "019b76da-a800-7e7f-be77-2319ca85798d",
-	mlkRewardKatilOnly: deterministicUuid("reward-seed", "mlk-katil-only"),
-	mlkRewardBeruangOnly: deterministicUuid("reward-seed", "mlk-beruang-only"),
+	mlkRewardKatilOnly: uuid.uuidFor("reward-seed", "mlk-katil-only"),
+	mlkRewardBeruangOnly: uuid.uuidFor("reward-seed", "mlk-beruang-only"),
 	mlkRewardReferrer: "019b76da-a800-71dd-95b6-2370ec136267",
 	mlkRewardDisabled: "019b76da-a800-7f17-a7a6-7084c29068ac",
 	claimPendingKl: "019b76da-a800-7c1a-9069-f2e16d4af0a3",
@@ -104,8 +105,15 @@ async function hashPassword(password: string): Promise<string> {
 	return bcrypt.hash(password, 10);
 }
 
-async function upsertMerchantUser(id: string, email: string, fullName: string, password: string, phone: string | null, phoneVerifiedAt: number | null): Promise<User> {
-	const passwordHash = await hashPassword(password);
+/**
+ * Creates or converges one fixed merchant staff member under its fixed id; an owner's phone is marked verified
+ * at `phoneVerifiedAt`.
+ *
+ * **Design:** SRP — one user row; DIP — the login comes from `@workspace/demo-accounts` (P-04), not from here.
+ */
+async function upsertMerchantUser(id: string, account: SeedMerchantAccount, phoneVerifiedAt: number | null): Promise<User> {
+	const { email, fullName, phone } = account;
+	const passwordHash = await hashPassword(account.password);
 	return prisma.user.upsert({
 		where: { id },
 		create: {
@@ -164,7 +172,7 @@ async function ensureSeedConsumerRole(userId: string): Promise<void> {
 }
 
 /** Consumer accounts whose reward rows (notifications, legal acceptances, OTP challenges) the seed owns. */
-const SEED_CONSUMER_EMAILS: readonly string[] = ["alice.johnson@example.com", "bob.smith@example.com", "carol.white@example.com", "user@example.com"];
+const SEED_CONSUMER_EMAILS: readonly string[] = [DEMO_CUSTOMERS.alice.email, DEMO_CUSTOMERS.bob.email, DEMO_CUSTOMERS.carol.email, PLATFORM_ACCOUNTS.customer.email];
 
 /**
  * Removes the re-creatable reward rows of the SEED tenants (and the seed
@@ -242,26 +250,27 @@ async function seedClaim({ qrToken, backupCode, checkout, ...claim }: SeedClaim)
 
 export async function seedRewards(adminUser: User, consumerUsers: User[]): Promise<RewardSeedSummary> {
 	const now = Date.now();
-	const alice = consumerUsers.find((u) => u.email === "alice.johnson@example.com");
-	const bob = consumerUsers.find((u) => u.email === "bob.smith@example.com");
-	const carol = consumerUsers.find((u) => u.email === "carol.white@example.com");
-	const user = consumerUsers.find((u) => u.email === "user@example.com");
+	const alice = consumerUsers.find((u) => u.email === DEMO_CUSTOMERS.alice.email);
+	const bob = consumerUsers.find((u) => u.email === DEMO_CUSTOMERS.bob.email);
+	const carol = consumerUsers.find((u) => u.email === DEMO_CUSTOMERS.carol.email);
+	const user = consumerUsers.find((u) => u.email === PLATFORM_ACCOUNTS.customer.email);
 
 	if (!alice || !bob || !carol || !user) {
-		throw new Error("seedRewards requires alice, bob, carol, and user@example.com from base seed");
+		throw new Error(`seedRewards requires alice, bob, carol, and ${PLATFORM_ACCOUNTS.customer.email} from base seed`);
 	}
 
-	const klOwner = await upsertMerchantUser(REWARD_SEED_IDS.klOwnerUser, "brew.owner@kl-rewards.demo", "Ahmad Brew", "BrewOwner@123", "+60123456701", now);
-	const mlkOwner = await upsertMerchantUser(REWARD_SEED_IDS.mlkOwnerUser, "jonker.owner@melaka-rewards.demo", "Siti Jonker", "JonkerOwner@123", "+60123456702", now);
-	const klCashier = await upsertMerchantUser(REWARD_SEED_IDS.klCashierUser, "brew.cashier@kl-rewards.demo", "Lee Cashier", "BrewCashier@123", null, null);
-	const klPendingCashier = await upsertMerchantUser(REWARD_SEED_IDS.klPendingCashierUser, "alice.kl@kl-rewards.demo", "Alice Tan", "AliceKl@123", null, null);
-	const mlkCashier = await upsertMerchantUser(REWARD_SEED_IDS.mlkCashierUser, "jonker.cashier@melaka-rewards.demo", "Mira Cashier", "JonkerCashier@123", null, null);
+	const klOwner = await upsertMerchantUser(REWARD_SEED_IDS.klOwnerUser, MERCHANT_ACCOUNTS.klOwner, now);
+	const mlkOwner = await upsertMerchantUser(REWARD_SEED_IDS.mlkOwnerUser, MERCHANT_ACCOUNTS.mlkOwner, now);
+	const klCashier = await upsertMerchantUser(REWARD_SEED_IDS.klCashierUser, MERCHANT_ACCOUNTS.klCashier, null);
+	const klPendingCashier = await upsertMerchantUser(REWARD_SEED_IDS.klPendingCashierUser, MERCHANT_ACCOUNTS.klPendingCashier, null);
+	const mlkCashier = await upsertMerchantUser(REWARD_SEED_IDS.mlkCashierUser, MERCHANT_ACCOUNTS.mlkCashier, null);
+	const mlkManager = await upsertMerchantUser(uuid.uuidFor("reward-seed", "mlk-manager-user"), MERCHANT_ACCOUNTS.mlkManager, null);
 
-	for (const merchantUser of [klOwner, mlkOwner, klCashier, klPendingCashier, mlkCashier]) {
+	for (const merchantUser of [klOwner, mlkOwner, klCashier, klPendingCashier, mlkCashier, mlkManager]) {
 		await ensureSeedConsumerRole(merchantUser.id);
 	}
 
-	const { klTenant, mlkTenant } = await seedTenantsAndMerchants(adminUser, klOwner, mlkOwner, klCashier, mlkCashier, user, klPendingCashier);
+	const { klTenant, mlkTenant } = await seedTenantsAndMerchants(adminUser, klOwner, mlkOwner, klCashier, mlkCashier, user, klPendingCashier, mlkManager);
 
 	// Every reward shows images, so the photos are uploaded (and rendered) before any reward is linked to them.
 	const imageCount = await seedRewardImageFiles({
@@ -285,9 +294,9 @@ export async function seedRewards(adminUser: User, consumerUsers: User[]): Promi
 		{ rewardId: REWARD_SEED_IDS.mlkRewardDisabled, tenantId: mlkTenant.id, slug: "cendol" },
 	];
 
-	const klKeyId = deterministicUuid("reward-seed-api-key", "kl-pos-simulator");
-	const mlkKeyId = deterministicUuid("reward-seed-api-key", "mlk-katil-pos");
-	const klIntegrationKeyId = deterministicUuid("reward-seed-api-key", "kl-integration");
+	const klKeyId = uuid.uuidFor("reward-seed-api-key", "kl-pos-simulator");
+	const mlkKeyId = uuid.uuidFor("reward-seed-api-key", "mlk-katil-pos");
+	const klIntegrationKeyId = uuid.uuidFor("reward-seed-api-key", "kl-integration");
 
 	// The two simulator keys only call /redemptions/* — POS scope. The Melaka key carries a few
 	// recent unknown backup codes (below the lockout limit) so the lockout columns hold real data.
@@ -945,7 +954,7 @@ export async function seedRewards(adminUser: User, consumerUsers: User[]): Promi
 		skipDuplicates: true,
 		data: [
 			{
-				id: deterministicUuid("reward-seed-audit", "kl-cashier-scan-qr"),
+				id: uuid.uuidFor("reward-seed-audit", "kl-cashier-scan-qr"),
 				actorUserId: klCashier.id,
 				tenantId: klTenant.id,
 				action: "merchant.scan_qr",
@@ -953,7 +962,7 @@ export async function seedRewards(adminUser: User, consumerUsers: User[]): Promi
 				createdAt: daysAgo(1),
 			},
 			{
-				id: deterministicUuid("reward-seed-audit", "kl-redeem-reward"),
+				id: uuid.uuidFor("reward-seed-audit", "kl-redeem-reward"),
 				actorUserId: null,
 				tenantId: klTenant.id,
 				action: "merchant.redeem_reward",
@@ -961,7 +970,7 @@ export async function seedRewards(adminUser: User, consumerUsers: User[]): Promi
 				createdAt: daysAgo(4),
 			},
 			{
-				id: deterministicUuid("reward-seed-audit", "kl-owner-self-redeem"),
+				id: uuid.uuidFor("reward-seed-audit", "kl-owner-self-redeem"),
 				actorUserId: klOwner.id,
 				tenantId: klTenant.id,
 				action: "self_redeem_audit",
@@ -969,7 +978,7 @@ export async function seedRewards(adminUser: User, consumerUsers: User[]): Promi
 				createdAt: daysAgo(6),
 			},
 			{
-				id: deterministicUuid("reward-seed-audit", "mlk-redeem-reward"),
+				id: uuid.uuidFor("reward-seed-audit", "mlk-redeem-reward"),
 				actorUserId: null,
 				tenantId: mlkTenant.id,
 				action: "merchant.redeem_reward",
@@ -1059,15 +1068,18 @@ export function printRewardSeedCredentials(): void {
 🎁 Rewards platform seed credentials
 ──────────────────────────────────────────────
 Merchant owners
-  brew.owner@kl-rewards.demo     / BrewOwner@123     (KL Brew & Bean)
-  jonker.owner@melaka-rewards.demo / JonkerOwner@123 (Melaka Jonker Kitchen)
+  ${MERCHANT_ACCOUNTS.klOwner.email} / ${MERCHANT_ACCOUNTS.klOwner.password} (${SEED_MERCHANTS.kl.displayName})
+  ${MERCHANT_ACCOUNTS.mlkOwner.email} / ${MERCHANT_ACCOUNTS.mlkOwner.password} (${SEED_MERCHANTS.mlk.displayName})
+
+Managers
+  ${MERCHANT_ACCOUNTS.mlkManager.email} / ${MERCHANT_ACCOUNTS.mlkManager.password} (${SEED_MERCHANTS.mlk.displayName}, every branch)
 
 Cashiers
-  brew.cashier@kl-rewards.demo   / BrewCashier@123
-  jonker.cashier@melaka-rewards.demo / JonkerCashier@123
+  ${MERCHANT_ACCOUNTS.klCashier.email} / ${MERCHANT_ACCOUNTS.klCashier.password}
+  ${MERCHANT_ACCOUNTS.mlkCashier.email} / ${MERCHANT_ACCOUNTS.mlkCashier.password}
 
 Pending team invite (sign in as invitee, then open accept URL)
-  alice.kl@kl-rewards.demo       / AliceKl@123
+  ${MERCHANT_ACCOUNTS.klPendingCashier.email} / ${MERCHANT_ACCOUNTS.klPendingCashier.password}
   Token:  ${SEED_TEAM_INVITE_TOKEN_KL_ALICE}
   URL:    /team-invite?token=${SEED_TEAM_INVITE_TOKEN_KL_ALICE}
 

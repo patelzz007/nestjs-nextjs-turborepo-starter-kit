@@ -1,0 +1,15 @@
+{
+	"extends": "@kit/config/tsconfig/base.json",
+	"compilerOptions": {
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"lib": ["es2022"],
+		"types": ["node"],
+		"stripInternal": true,
+		"noEmit": true,
+		// Resolve workspace packages through their `development` export (src/), never a stale dist/.
+		"customConditions": ["development"]
+	},
+	"include": ["src"],
+	"exclude": ["node_modules", "dist"]
+}

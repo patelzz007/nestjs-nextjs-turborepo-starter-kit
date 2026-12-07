@@ -1,5 +1,4 @@
 import { DEFAULT_KAFKA_CONNECT_BACKOFF, KafkaConnectBackoffPolicySchema, type KafkaConnectBackoffPolicy } from "../kafka/kafka-connect-backoff";
-import { LIST_SLOT_INDEX } from "@workspace/shared";
 import type { KafkaSecurityOptions } from "../kafka/kafka-security";
 
 /**
@@ -54,7 +53,23 @@ export interface ResolvedMessagingOptions {
 
 const DEFAULT_BULL_PREFIX = "bull";
 
-/** Applies defaults and normalizes "configured but empty" to disabled. */
+/**
+ * The first queue: the health check's queue when none is named (none when there are no queues).
+ *
+ * **Design:** destructuring helper (rules/27).
+ */
+function firstQueueOf(queueNames: readonly string[]): string | undefined {
+	const [first] = queueNames;
+	return first;
+}
+
+/**
+ * Applies defaults and normalizes "configured but empty" to disabled.
+ *
+ * **How to use:** `const resolved = resolveMessagingOptions(options)`, then pass `resolved` to every register function.
+ * **Where to use:** the service's root module, once.
+ * **Design:** pure function (defaults in one place; the backoff policy validated with zod).
+ */
 export function resolveMessagingOptions(options: MessagingModuleOptions): ResolvedMessagingOptions {
 	return {
 		clientId: options.clientId,
@@ -67,6 +82,6 @@ export function resolveMessagingOptions(options: MessagingModuleOptions): Resolv
 		kafkaDeliveryTimeoutMs: options.kafkaDeliveryTimeoutMs,
 		kafkaConnectBackoff: KafkaConnectBackoffPolicySchema.parse(options.kafkaConnectBackoff ?? DEFAULT_KAFKA_CONNECT_BACKOFF),
 		rabbitmqUrl: options.rabbitmqUrl !== undefined && options.rabbitmqUrl.length > 0 ? options.rabbitmqUrl : undefined,
-		healthQueueName: options.healthQueueName ?? options.queueNames[LIST_SLOT_INDEX.first],
+		healthQueueName: options.healthQueueName ?? firstQueueOf(options.queueNames),
 	};
 }

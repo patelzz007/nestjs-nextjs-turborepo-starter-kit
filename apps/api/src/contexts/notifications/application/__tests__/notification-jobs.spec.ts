@@ -3,7 +3,7 @@ import { Observable } from "rxjs";
 import { describe, expect, it } from "vitest";
 
 import { systemActor } from "../../../../platform/application/actor-context";
-import { AuthorizationError } from "../../../../platform/application/errors/app-error";
+import { AuthorizationError } from "@kit/core";
 import type { FileAccessSubject, FileActor, FileReferenceSubject } from "../../../files/public-api";
 import { EmailAttemptFinalized, EmailDeliveryStatusChanged } from "../../domain/events/email-log-updated.event";
 import { EmailRequested } from "../../domain/events/email-requested.event";

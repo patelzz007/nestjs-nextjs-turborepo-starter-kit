@@ -1,6 +1,6 @@
 import { TenantAppealStatusSchema, type EpochMs, type TenantAppealStatus } from "@workspace/shared";
 
-import { AggregateRoot } from "../../../../platform/domain/aggregate-root";
+import { AggregateRoot } from "@kit/core";
 import { TenantAppealNotPendingError } from "../errors/tenants.errors";
 import type { TenantsDomainEvent } from "../events/tenants.events";
 import { CorruptAggregateStateError } from "../../../../platform/domain/errors/corrupt-aggregate-state.error";

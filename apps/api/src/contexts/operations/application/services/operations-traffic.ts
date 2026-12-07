@@ -18,11 +18,10 @@ import {
 	type TenantRateLimitOverride,
 } from "@workspace/shared";
 
-import type { Clock } from "../../../../platform/application/clock.port";
-import { NotFoundError } from "../../../../platform/application/errors/app-error";
-import { REQUIRED_REDIS_MEMORY_POLICY, type AppCache, type CacheNamespaceStats } from "../../../../platform/application/ports/app-cache.port";
+import { type Clock, NotFoundError } from "@kit/core";
+import { REQUIRED_REDIS_MEMORY_POLICY, type AppCache, type CacheNamespaceStats } from "@kit/cache";
 import type { RateLimitExemptionListPort, RateLimitRefusalsPort, RecordedRateLimitRefusal } from "../../../../platform/application/ports/rate-limit-insights.port";
-import type { RateLimiter } from "../../../../platform/application/ports/rate-limiter.port";
+import type { RateLimiter } from "@kit/rate-limit";
 import type { TenantRateLimitOverridesPort } from "../../../../platform/application/ports/tenant-rate-limit-overrides.port";
 import type { RateLimitPolicyDescriptor, RateLimitPolicyRegistry } from "../../../../platform/application/rate-limiting/rate-limit-policy-registry";
 

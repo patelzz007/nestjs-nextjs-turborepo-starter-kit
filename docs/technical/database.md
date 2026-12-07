@@ -46,7 +46,7 @@ Run from the repo root (`pnpm db:*` forwards to `apps/api`).
 | Command | Does | Destructive |
 | --- | --- | --- |
 | `pnpm setup:db` | Build shared → `turbo run db:seed` (generate + deploy → seed) | Rewrites demo rows |
-| `pnpm --filter @workspace/api db:schema` | Write the base model's fields into every model's managed block of `schema.prisma` (`--check`: fail when a block is missing or stale). Every `db:*` script below that reads the schema runs it first | No |
+| `pnpm --filter @workspace/api db:schema` | Merge each `// @fragment <package>` region from that kit package's `prisma/<package>.prisma`, then write the base model's fields into every model's managed block of `schema.prisma` (`--check`: fail when a block or fragment is missing or stale). Every `db:*` script below that reads the schema runs it first | No |
 | `pnpm db:migrate` | `prisma migrate dev` then RLS — create + apply a migration for a schema change | Dev only |
 | `pnpm db:migrate:create --name <change>` | Generate a migration without applying it (review the SQL first) | No |
 | `pnpm tools db:deploy` | `prisma migrate deploy` then RLS — the only command for shared/deployed databases | No |
@@ -139,7 +139,7 @@ idempotently by `db:apply-security` (and every `db:migrate`, `db:deploy`, `db:re
 | `prisma/security/table-policies.ts` → `prisma/rls/04-policies.sql` | Row-level security policies for every table | Prisma has no RLS syntax |
 | `prisma/security/generator/functions/` → `prisma/rls/02-functions.sql` | The `app_*` helper and trigger functions | Prisma has no function syntax |
 | `prisma/security/roles.ts` → `prisma/rls/01-roles.sql`, `05-grants.sql` | The database roles and their grants | Prisma has no role or grant syntax |
-| `prisma/security/system-operation-scopes.ts` → `prisma/rls/02-functions.sql` | Which system operation may touch which table | Policies, as above |
+| `src/prisma/system-operation.registry.ts` (rendered by `@kit/rls`'s `buildSystemOperationScopesSql`) → `prisma/rls/02-functions.sql` | Which system operation may touch which table | Policies, as above |
 | `prisma/security/triggers.ts` → `prisma/rls/03-triggers.sql` | The hand-picked triggers (authorization-change stamp, audit-trail notify) | Triggers |
 | `prisma/security/data-change-capture.ts` | The row-change capture and audit-trail group triggers (ADR 051) | Triggers |
 | `prisma/security/generator/functions/audit-retention.ts` | `app_purge_audit_batch`; the `app_retention` role is in `roles.ts`, its delete-only policies in `table-policies.ts` (ADR 078) | Roles, `SECURITY DEFINER` functions, role-specific policies |
@@ -168,7 +168,7 @@ migrations**. The procedure is in [CI → Migration baseline](operations/ci.md).
 | `development` (default) | Reference data (126 permissions, 6 roles), platform accounts, demo customers, two demo merchants (Brew & Bean KL, Jonker Street Kitchen) with stores, staff, invites, rewards in every lifecycle state, claims, referrals, POS keys and terminals, sales plus a year of POS history for the analytics dashboards and exports (`prisma/seed/analytics-history.ts`: \~2,000 bills across the three stores, six campaign rewards, QR and backup-code redemptions, expired claims, customers joining month by month, campaign titles in Chinese, Tamil, Hindi and Malay — through the same invariants as checkout), KYB files, geography, sample catalog, email log, audit trail, account-security history, merchants in each lifecycle state (pending deletion, deleted, suspended with appeals, banned — `prisma/seed/tenant-review-states.ts`) and Brew & Bean's customer bans (one active, one lifted — `prisma/seed/customer-bans.ts`) |
 | `minimal` | Reference data and **one** verified super admin (`superadmin@example.com` / `SuperAdmin@123`, local only), nothing else: what a new product starts from (enhancement 2.4). `e2e/minimal-seed.e2e-spec.ts` runs it on a brand-new database in every API e2e run |
 | `empty` | Reference data only (permissions and roles); no users or tenants. Deployments use `db:sync-reference-data` instead (same loader, no seed guard needed) |
-| `enterprise --seed <n>` | One large tenant, **Northwind Retail Group** (`/tenants/northwind-enterprise/dashboard`): 25 stores, 250 members, 500 products; deterministic for a given seed and additive (other tenants are left alone) |
+| `enterprise [--seed <n>]` | One large tenant, **Northwind Retail Group** (`/tenants/northwind-enterprise/dashboard`): 25 stores, 250 members, 500 products; the same for a given seed (random when none is given) and additive (other tenants are left alone) |
 
 Enterprise accounts (in addition to the development platform accounts):
 
@@ -177,10 +177,38 @@ Enterprise accounts (in addition to the development platform accounts):
 | `owner@enterprise.example.com` | `EnterpriseOwner@123` | OWNER (all locations) |
 | `member.0001@enterprise.example.com` … `member.0249@enterprise.example.com` | `EnterpriseMember@123` | `0001` and every 25th MANAGER (all locations); the rest CASHIER at one location |
 
-- **Deterministic:** demo data comes from a seeded PRNG (`--seed`), and fixed ids live in\
-`apps/api/prisma/seed/tenant-seed-ids.ts` (the commented `DEFAULT_TENANT_ID` in `.env.example`, for single-tenant mode, is\
-Brew & Bean KL). A few values are random per run (for example the MFA demo user's TOTP secret);\
-the seed prints them.
+- **Generated with `@faker-js/faker`:** generated names, addresses, phone numbers, amounts and dates come from\
+[`@faker-js/faker`](https://fakerjs.dev) over the seed's own `en_MY` locale (`prisma/seed/seed-locale.ts`: Malaysian\
+names, street, phone and company formats; faker-js has no Malaysian locale, so anything else falls back to `en`).\
+Real Kuala Lumpur and Melaka postcodes (GeoNames) live in `prisma/seed/seed-places.ts`. Each dataset section has its\
+own faker (`prisma/seed/seed-faker.ts`) seeded by `--seed` and the section's name, so one section's draws never shift\
+another's. Row ids never come from a faker: `prisma/seed/seed-uuid.ts` derives each one from a fixed name, so an id\
+stays the same on every reseed.
+- **Launching seed scripts:** every `tsx` launch passes `--tsconfig=tsconfig.tsx.json --conditions=development`\
+(`scripts/lib/tsx-workspace-source.ts`). The condition loads the `@kit/*` and `@workspace/*` packages from their\
+`src/`. The tsconfig covers that source too, because tsx applies compiler options only to files its `include` lists,\
+and the kits' Nest decorators need `experimentalDecorators`.
+- **Fixed vs generated data:** two kinds of rows, kept apart on purpose.
+
+  | Kind | What | Where it is defined | Changes between seeds? |
+  | --- | --- | --- | --- |
+  | Fixed | Demo logins, the Brew & Bean KL and Jonker Street Kitchen (Melaka) merchants, their stores, staff, curated rewards, the kanban board, every scripted lifecycle state | `@workspace/demo-accounts`, `prisma/seed/tenant-seed-ids.ts`, the per-domain seed modules | Never — ids, names and passwords are constants, so docs, e2e tests and the owner can rely on them |
+  | Generated | Extra users, products, sample categories, the merchant network's rewards and visits, POS history, names, addresses, amounts, dates | `@faker-js/faker` in each seed module, counts in `prisma/seed/volume.ts` | Yes — different on every seed |
+
+  The commented `DEFAULT_TENANT_ID` in `.env.example`, for single-tenant mode, is Brew & Bean KL. Tests read **fixed**\
+  rows only (plan items P-08 / P-09: API and browser e2e pass on any seed); a test that needs generated-style data\
+  creates it itself through the API.
+- **Volume:** every generated table is written at **10×** its pre-December-2026 size (`SEED_VOLUME_MULTIPLIER`\
+in `prisma/seed/volume.ts`, owner decision Q-4) so lists, pagination and analytics look like production; fixed rows\
+are never multiplied. `SEED_MINIMUM_ROWS` makes the coverage check fail if a volume table comes up short. The seed\
+times itself and fails if it takes more than **3×** the pre-volume baseline (`prisma/seed/seed-timing.ts`, Q-5) —\
+an over-budget seed is reported, never fixed by lowering the volume.
+- **Random by default, replayable:** each run draws a fresh seed unless one is given, and prints it on its first\
+line: `🌱 Starting seed (scenario: development, seed: 2718281828; replay with --seed 2718281828 or FAKER_SEED=2718281828)`.\
+To rebuild exactly the same generated data, pass it back: `pnpm db:seed -- --seed 2718281828` or\
+`FAKER_SEED=2718281828 pnpm db:seed` (`--seed` wins when both are set). CI seeds randomly too and the number is in\
+the job log, so a CI failure is replayed locally with the same seed (plan item P-10, owner decision Q-7). A few values\
+are random even for a given seed (for example the MFA demo user's TOTP secret); the seed prints them.
 - **Converges:** re-running upserts reference data and replaces only the demo tenants'\
 re-creatable rows; other tenants and audit tables are never touched.
 - **Credentials:** every login, POS key, invite token and demo QR / backup code is printed at the\
@@ -208,17 +236,18 @@ in a pure builder with unit tests (see `enterprise-dataset.ts`).
 > push devices) are seeded only when that key ring is set, so a key ring the seed needs belongs in CI's\
 > env generator (`packages/tooling/src/api-ci-env/api-ci-env.ts`) too. `AnalyticsEvent` and `InboxProcessedEvent` are seeded by replaying the\
 > PUBLISHED outbox events through the analytics consumer's own handler and SQL\
-> (`packages/messaging/src/inbox`, `prisma/seed/analytics-ingest.ts`), so they match what the consumer writes.
+> (`packages/analytics-inbox`, `prisma/seed/analytics-ingest.ts`), so they match what the consumer writes.
 
 `db:check-seed-coverage` audits a freshly seeded database in a read-only transaction and fails when\
-any table has no rows or any nullable column is `NULL` in every row, unless\
+any table has no rows, any nullable column is `NULL` in every row, any enum value appears in no row of its\
+column, or a volume table holds fewer rows than its minimum, unless\
 `apps/api/prisma/seed/coverage-exemptions.ts` lists the gap with a written reason. CI runs it right\
 after the `development` seed, so a new table or column must ship with seed data in the same change.\
 That includes soft-delete fields (seed at least one soft-deleted row), optional columns,\
 audit/context columns (IP, user agent, correlation id, impersonator) and short-lived tables (a live\
 2FA challenge, a pending setup, …).
 
-How it works (`apps/api/scripts/lib/seed-coverage.ts`, `scripts/lib/seed-coverage-catalog.ts`, and the `check-seed-coverage` command of `scripts/db.ts`):
+How it works (the checker is `@kit/seed-coverage` — `packages/seed-coverage/src/seed-coverage.ts` and its Postgres reader `src/pg/` — run by the `check-seed-coverage` command of `apps/api/scripts/db.ts` with the API's exemptions, soft-delete pair and minimum rows):
 
 - The table/column list comes from **both** the generated client's DMMF (cross-checked against the\
 `model` declarations in `schema.prisma`, so a stale client fails) and the live Postgres catalog. A\
@@ -226,7 +255,13 @@ table or column present on only one side fails the check; `_prisma_migrations` i
 - It connects with `DATABASE_URL` in a `READ ONLY` transaction with `row_security = off`: it never\
 writes, and if RLS would filter a table Postgres raises an error instead of returning a partial view.
 - One `count(*)` + `count(column)` scan per table; NOT NULL columns are guaranteed by the database.
-- **Exemptions** name an `empty-table`, a `null-column`, or a `never-soft-deleted` table with a\
+- **Every enum value** (plan item P-07): each value of each enum column must be held by at least one row of\
+that column, so every status and lifecycle state has a row to look at. The values are read from Postgres\
+(`pg_enum`), not the DMMF (Prisma 7's runtime DMMF lists no enums); a list column (`Role[]`) counts each element.\
+A value no correct database can hold gets an `enum-value` exemption (below), never a fake row.
+- **Volume minimums**: every table in `SEED_MINIMUM_ROWS` (`prisma/seed/volume.ts`) must hold at least that\
+many rows (the generated part alone), so a volume regression fails CI; a minimum naming no table fails too.
+- **Exemptions** name an `empty-table`, a `null-column`, an `enum-value` (table, column, value), or a `never-soft-deleted` table with a\
 written `reason` of at least 40 characters that states a structural cause ("no correct database\
 holds this value"). "We did not seed it" is never a reason. `never-soft-deleted` covers the base\
 model's `deletedAt` / `deletedBy` of a table no write path ever soft-deletes (an append-only log,\
@@ -245,7 +280,7 @@ access token's `sid`.
 | --- | --- | --- |
 | `token`, `previousTokenHash`, `rotationVersion` | sign-in, every refresh | SHA-256 digests, never a token; `rotationVersion` also moves on a revoke |
 | `clientType` (`SessionClientType`) | sign-in | the validated `X-Client-Type` |
-| `browserName`, `browserVersion`, `osName`, `osVersion`, `deviceType` | sign-in | parsed from the User-Agent (`common/http/user-agent.ts`) |
+| `browserName`, `browserVersion`, `osName`, `osVersion`, `deviceType` | sign-in | parsed from the User-Agent (`@kit/http/request-info`'s `parseUserAgent`) |
 | `deviceModel` | sign-in | `X-Device-Model` for client type `mobile`, else the User-Agent's model |
 | `deviceName`, `appVersion` | sign-in | `X-Device-Name` / `X-App-Version`, client type `mobile` only |
 | `signInMethod` (`SessionSignInMethod`) | sign-in | the proofs the login flow required (password, TOTP, backup code, team-invite registration — each with or without the emailed new-device code) |

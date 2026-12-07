@@ -6,7 +6,7 @@
 // exact bytes received, in constant time, before anything in the body is read); this file only says where
 // GitHub puts it.
 
-import { HmacSha256HeaderVerifier, hmacSha256HeaderSignature, type HmacSha256HeaderScheme, type WebhookSignatureVerifier } from "../../../webhooks/inbound/public-api";
+import { HmacSha256HeaderVerifier, hmacSha256HeaderSignature, type HmacSha256HeaderScheme, type WebhookSignatureVerifier } from "@kit/signature";
 
 export const GITHUB_SIGNATURE_SCHEME: HmacSha256HeaderScheme = { header: "x-hub-signature-256", prefix: "sha256=" };
 

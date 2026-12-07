@@ -144,6 +144,23 @@ signed in with a tenant role is staff and is not asked.
 - **`merchant`** **and** **`admin`** are staff tools and record without a banner. Telling staff is a matter for\
 the staff policy, outside this repository.
 
+### The tenant in observability (amended 2026-12-03, tenant isolation plan D.3)
+
+The owner decided (Q4) that the tenant is a first-class dimension of every signal. The rules:
+
+| Rule | Why |
+|---|---|
+| `tenantId` is a **typed column** on every metric point, trace, log line and job record, not a free-form label | It is filtered and grouped on constantly; a column is indexed and cannot be misspelt |
+| The **id**, never the name or the slug | The id never changes and identifies no person; a slug can be renamed and a name can be personal |
+| The tenant column is **indexed first** on every telemetry table | Every per-tenant query (and every RLS check) filters by it |
+| The **series limit is counted per tenant** | One noisy tenant must not exhaust another's telemetry budget |
+| **No person as a dimension** | A user id is in a log line or trace for debugging, never a metric label (cardinality and privacy) |
+| Per-tenant views are **platform-only** until a merchant-facing chart is decided | Merchants do not see telemetry today; a later merchant view reads through RLS like every tenant table |
+| Filled **from context, never from the caller**: the request's verified tenant, a job's verified `TenantJobContext` (`TenantJobContextService.runVerified`), or the event's own tenant in the inbox | A tenant the code was told, rather than one it proved, could put one tenant's activity under another's name |
+
+Built so far: request log lines (`RequestContextService.logFields`), verified jobs, and the inbox's event lines carry
+`tenantId`; redaction never removes it (`nest-logging/__tests__/redaction.spec.ts`).
+
 ### The collector
 
 `apps/api/src/contexts/observability` owns ingest, storage, queries, objectives and alerts.

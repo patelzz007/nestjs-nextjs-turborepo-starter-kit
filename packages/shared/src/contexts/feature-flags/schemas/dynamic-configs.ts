@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { JsonObject } from "../../../schemas/runtime/json";
+import type { JsonObject } from "@kit/core/contracts";
 import type { FlagApp, RolloutUnit } from "./registry";
 
 // ── Declared dynamic configs (GLOSSARY: dynamic config) ──────────────────────────────────────────

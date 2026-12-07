@@ -1,15 +1,17 @@
 import { Get, Post } from "@nestjs/common";
 import { CommandBus } from "@nestjs/cqrs";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import type {
-	AdminMfaRecoveryListQuery,
-	AdminMfaRecoveryRequest,
-	AdminReviewMfaRecoveryInput,
-	InitiateMfaRecoveryInput,
-	MfaRecoveryStatusResponse,
-	PaginatedServiceResult,
+import {
+	type AdminMfaRecoveryListQuery,
+	type AdminMfaRecoveryRequest,
+	type AdminReviewMfaRecoveryInput,
+	type InitiateMfaRecoveryInput,
+	type MfaRecoveryStatusResponse,
+	type PaginatedServiceResult,
+	AdminMfaRecoveryRequestSchema,
+	apiContract,
+	MfaRecoveryStatusResponseSchema,
 } from "@workspace/shared";
-import { AdminMfaRecoveryRequestSchema, apiContract, MfaRecoveryStatusResponseSchema } from "@workspace/shared";
 
 import { ApiController } from "../../../../platform/presentation/http/versioning/api-controller.decorator";
 import type { ActorContext } from "../../../../platform/application/actor-context";
@@ -20,8 +22,7 @@ import { GetUser } from "../../../../platform/presentation/http/security/decorat
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { SuperAdminOnly } from "../../../../platform/presentation/http/security/decorators/super-admin.decorator";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
-import { ZodBody, ZodListQuery } from "../../../../platform/presentation/http/validation/decorators/zod-request.decorators";
-import { ZodPaginatedResponse, ZodResponse } from "../../../../platform/presentation/http/validation/decorators/zod-response.decorators";
+import { ZodBody, ZodListQuery, ZodPaginatedResponse, ZodResponse } from "@kit/http";
 import { MFA_RECOVERY_LIST_OPERATION, MFA_RECOVERY_REVIEW_OPERATION } from "../../application/ports/identity.tokens";
 import { RequestMfaRecoveryCommand } from "../../application/commands/request-mfa-recovery/request-mfa-recovery.command";
 import { ReviewMfaRecoveryCommand } from "../../application/commands/review-mfa-recovery/review-mfa-recovery.command";

@@ -335,9 +335,12 @@ Until `DEPLOY_ENABLED` is `true` the Deploy workflow skips itself, so forks neve
 ## Step 16 — The first deploy
 
 Actions → **Deploy** → Run workflow → action `deploy`, commit empty (latest `main`). Watch the log: the\
-Droplet fetches the commit, unpacks it into `releases/<sha>`, installs, builds, migrates with the\
-migration login, loads the reference data, switches `current`, starts the four processes and checks each\
-one's health.
+Droplet fetches the commit, unpacks it into `releases/<sha>`, installs, builds (the four apps and the\
+security doctor), migrates with the migration login, loads the reference data, runs the **security doctor**\
+as the runtime login, switches `current`, starts the four processes and checks each one's health. A doctor\
+finding stops the release before the switch, so the old release keeps serving: see\
+[the security doctor](security-doctor.md) for each finding's fix. The server also runs the doctor daily\
+(`systemctl list-timers '*-security-doctor*'`; a finding shows in `systemctl --failed`).
 
 Then, once:
 

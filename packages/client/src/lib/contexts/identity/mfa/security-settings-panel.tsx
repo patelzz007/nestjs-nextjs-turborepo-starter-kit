@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type JSX, type ReactNode } from "reac
 import { MfaRecoveryRequestPanel } from "./recovery-request-panel";
 import { PasskeysSection } from "../passkeys/passkeys-section";
 import { PASSKEYS_LABELS } from "../passkeys/passkeys-labels";
+import { LinkedAccountsSection } from "../social/linked-accounts-section";
 import { SignedInDevicesSection } from "../sessions/signed-in-devices-section";
 import { SIGNED_IN_DEVICES_LABELS } from "../sessions/signed-in-devices-labels";
 import { useEmailVerifiedToast } from "../email/use-verified-toast";
@@ -361,6 +362,7 @@ export function SecuritySettingsPanel({ children }: SecuritySettingsPanelProps):
 				</div>
 				<PasskeysSection />
 			</section>
+			<LinkedAccountsSection />
 			<section className="space-y-4 rounded-xl border bg-card p-6 lg:col-span-2" aria-labelledby="signed-in-devices-heading">
 				<div>
 					<h2 id="signed-in-devices-heading" className="text-lg font-semibold">

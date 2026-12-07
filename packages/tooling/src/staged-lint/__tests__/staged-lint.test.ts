@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { LINTED_GLOB, owningWorkspace, stagedLintCommands } from "../staged-lint.ts";
+import { GO_GLOB, LINTED_GLOB, owningWorkspace, stagedGoCommands, stagedLintCommands } from "../staged-lint.ts";
 
 const ROOT = "/repo";
 
@@ -62,6 +62,29 @@ describe("stagedLintCommands", () => {
 			'node packages/tooling/src/run-in-workspace/cli.ts "apps/api" oxlint --no-error-on-unmatched-pattern "src/my \\"file\\".ts"',
 		]);
 		expect(stagedLintCommands(ROOT, [`${ROOT}/lint-staged.config.mjs`], workspaceOf)).toStrictEqual([]);
+	});
+});
+
+describe("stagedGoCommands", () => {
+	const workspaceOf = (file: string): string | undefined => (file.startsWith(`${ROOT}/apps/security-doctor/`) ? `${ROOT}/apps/security-doctor` : undefined);
+
+	it("formats the staged Go files, then lints the workspace's whole module, once per workspace", () => {
+		const commands = stagedGoCommands(ROOT, [`${ROOT}/apps/security-doctor/main.go`, `${ROOT}/apps/security-doctor/internal/x/y.go`, `${ROOT}/elsewhere.go`], workspaceOf);
+
+		expect(commands).toStrictEqual([
+			'node packages/tooling/src/run-in-workspace/cli.ts "apps/security-doctor" gofmt -w "main.go" "internal/x/y.go"',
+			'node packages/tooling/src/run-in-workspace/cli.ts "apps/security-doctor" golangci-lint run ./...',
+		]);
+	});
+
+	it("does nothing for Go files no workspace lints", () => {
+		expect(stagedGoCommands(ROOT, [`${ROOT}/elsewhere.go`], workspaceOf)).toStrictEqual([]);
+		expect(GO_GLOB).toBe("*.go");
+	});
+
+	it("finds the real doctor workspace by default", () => {
+		const repoRoot = path.resolve(import.meta.dirname, "../../../../..");
+		expect(stagedGoCommands(repoRoot, [path.join(repoRoot, "apps/security-doctor/main.go")])).toHaveLength(2);
 	});
 });
 

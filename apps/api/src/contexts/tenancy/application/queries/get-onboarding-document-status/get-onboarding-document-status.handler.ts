@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { MerchantKybDocumentRecord, MerchantOnboardingDocumentStatusResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { isOwnKybUpload, toKybDocumentRecord } from "../../kyb-documents";
 import { resolveDocumentsWindowInvite } from "../../onboarding-documents";
 import type { InviteTokenPort } from "../../ports/invite-tokens.port";

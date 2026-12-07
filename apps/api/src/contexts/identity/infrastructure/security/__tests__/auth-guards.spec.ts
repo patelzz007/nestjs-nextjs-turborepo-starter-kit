@@ -1,13 +1,13 @@
 import { HttpStatus, UnauthorizedException } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { JwtService } from "@nestjs/jwt";
+import jsonwebtoken from "jsonwebtoken";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AccessTokenPayload } from "@workspace/shared";
 
 import { accessToken, createHttpContext, testRequest, type TestHttpRequest } from "../../../../../../e2e/support/http-execution-context";
 import { createTestTypedConfig } from "../../../../../../e2e/support/test-api-env";
-import { DependencyUnavailableError, ValidationError } from "../../../../../platform/application/errors/app-error";
+import { DependencyUnavailableError, ValidationError } from "@kit/core";
 import type { AccessTokenStatePort, ImpersonationTokenCheckPort } from "../../../../../platform/application/ports/access-token.port";
 import type { MerchantApiKeyAuthContext } from "../../../../../platform/application/ports/api-key-verification.port";
 import { API_KEY_AUTH_CONTEXT_KEY } from "../../../../../platform/presentation/http/security/api-keys/api-key-request";
@@ -48,8 +48,12 @@ const API_KEY: MerchantApiKeyAuthContext = {
 const config = createTestTypedConfig();
 /** The refresh payload schema requires `exp`, so test tokens carry a short lifetime. */
 const REFRESH_TOKEN_TTL_SECONDS = 60;
-const jwt = new JwtService();
-const tokens = new TokenService(jwt, config);
+/** Signs a token as the service does (jsonwebtoken, HS256), with any claims the case needs. */
+const jwt = {
+	signAsync: (payload: object, options: { readonly secret: string; readonly expiresIn?: number }): Promise<string> =>
+		Promise.resolve(jsonwebtoken.sign(payload, options.secret, options.expiresIn === undefined ? {} : { expiresIn: options.expiresIn })),
+};
+const tokens = new TokenService(config);
 const requestContext = new RequestContextService();
 
 interface CookieRequest extends TestHttpRequest {

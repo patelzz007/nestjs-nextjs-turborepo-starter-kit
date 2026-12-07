@@ -1,7 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
-import type { ScopeFactory } from "../../../../platform/application/events/in-transaction-event-handler";
-import type { TransactionalEventCollector } from "../../../../platform/application/events/transactional-event-collector";
+import type { ScopeFactory, TransactionalEventCollector } from "@kit/core";
 import type { IdentitySessionsPortFactory } from "../../../../platform/application/ports/identity-sessions.port";
 import type { RequestContextService } from "../../../../platform/infrastructure/context/request-context";
 import type { AuthorizationScope } from "../../application/authorization-scope";

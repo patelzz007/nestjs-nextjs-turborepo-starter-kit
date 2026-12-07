@@ -559,54 +559,36 @@ export function resolveTableEnginePasteSize(blockRows: number, blockColumns: num
 }
 
 /**
- * Resolves a parsed clipboard block into a paste batch, Excel semantics: a
- * 1×1 block fills the whole selected region; a block tiles when the region is
- * an exact multiple of it; otherwise it pastes once from the region's
- * top-left, clamped at the grid edges (rows are never grown).
+ * The columns a paste writes, from the region's left edge in display order, and how many of them are inside the
+ * region. Copy COMPACTS opt-out columns away, so paste maps block columns over the same compacted space, running past
+ * the region for a wider block.
  */
-export function buildTableEnginePasteDetails<TData extends RowData>(
-	table: TableEngineCoreTable<TData>,
-	block: readonly (readonly string[])[],
-	viewport?: HTMLElement | null,
-): TableEnginePasteResult<TData> | null {
-	if (block.length === 0) {
-		return null;
-	}
-	const bound = getTableEngineActiveBound(table);
-	if (bound === null) {
-		return null;
-	}
-	const rows = table.getRowsInDisplayOrder();
-	const columns = getTableEngineDisplayOrderedColumns(table);
-	const rendered = getTableEngineRenderedRowIds(table, viewport);
-
-	// Copy COMPACTS opt-out columns away, so paste maps block columns over the
-	// same compacted space, running past the region for a wider block.
+function pasteTargetColumns<TData extends RowData>(
+	columns: readonly TableEngineColumn<TData>[],
+	minColumnIndex: number,
+	maxColumnIndex: number,
+): { readonly targetColumns: TableEngineIndexedColumn<TData>[]; readonly regionColumns: number } {
 	const targetColumns: TableEngineIndexedColumn<TData>[] = [];
 	let regionColumns = 0;
 	columns.forEach((column, displayIndex): void => {
-		if (displayIndex < bound.minColumnIndex || !isSelectableColumn(column)) {
+		if (displayIndex < minColumnIndex || !isSelectableColumn(column)) {
 			return;
 		}
 		targetColumns.push({ column, displayIndex });
-		if (displayIndex <= bound.maxColumnIndex) {
+		if (displayIndex <= maxColumnIndex) {
 			regionColumns += 1;
 		}
 	});
-	// The target columns run in display order from the region's left edge, so the first one is inside the region
-	// unless the region holds no selectable column at all.
-	const firstColumn = targetColumns.at(LIST_SLOT_INDEX.first);
-	if (firstColumn === undefined || firstColumn.displayIndex > bound.maxColumnIndex) {
-		return null;
-	}
+	return { targetColumns, regionColumns };
+}
 
-	const blockColumns = block.reduce((max, line) => Math.max(max, line.length), 1);
-	const regionRows = bound.maxRowIndex - bound.minRowIndex + 1;
-	const [rowCount, columnCount] = resolveTableEnginePasteSize(block.length, blockColumns, regionRows, regionColumns);
-	const tiled = tileTableEngineClipboardBlock(block, rowCount, columnCount);
-	const startRowIndex = bound.minRowIndex;
-
-	// The next rowCount rows the view can show, from the region's top.
+/** The next `rowCount` rows the view can show, from `startRowIndex`. */
+function pasteTargetRows<TData extends RowData>(
+	rows: readonly Row<TableEngineFeatures, TData>[],
+	rendered: Set<string> | null,
+	startRowIndex: number,
+	rowCount: number,
+): TableEngineIndexedRow<TData>[] {
 	const targetRows: TableEngineIndexedRow<TData>[] = [];
 	for (let rowIndex = startRowIndex; rowIndex < rows.length && targetRows.length < rowCount; rowIndex++) {
 		const row = rows.at(rowIndex);
@@ -614,11 +596,17 @@ export function buildTableEnginePasteDetails<TData extends RowData>(
 			targetRows.push({ row, displayIndex: rowIndex });
 		}
 	}
+	return targetRows;
+}
 
+/** Each target cell's change, or its rejection (read-only column, or text its parser refuses). */
+function pasteCellChanges<TData extends RowData>(
+	targetRows: readonly TableEngineIndexedRow<TData>[],
+	writtenColumns: readonly TableEngineIndexedColumn<TData>[],
+	tiled: readonly (readonly string[])[],
+): { readonly changes: TableEngineCellChange<TData>[]; readonly rejected: TableEngineCellRejection[] } {
 	const changes: TableEngineCellChange<TData>[] = [];
 	const rejected: TableEngineCellRejection[] = [];
-	const writtenColumns = targetColumns.slice(0, columnCount);
-
 	targetRows.forEach(({ row }, rowOffset): void => {
 		const cells = row.getAllCellsByColumnId();
 		writtenColumns.forEach(({ column }, columnOffset): void => {
@@ -637,6 +625,41 @@ export function buildTableEnginePasteDetails<TData extends RowData>(
 			changes.push({ rowId: row.id, columnId: column.id, row: row.original, previousValue: cells[column.id]?.getValue(), value });
 		});
 	});
+	return { changes, rejected };
+}
+
+/**
+ * Resolves a parsed clipboard block into a paste batch, Excel semantics: a
+ * 1×1 block fills the whole selected region; a block tiles when the region is
+ * an exact multiple of it; otherwise it pastes once from the region's
+ * top-left, clamped at the grid edges (rows are never grown).
+ */
+export function buildTableEnginePasteDetails<TData extends RowData>(
+	table: TableEngineCoreTable<TData>,
+	block: readonly (readonly string[])[],
+	viewport?: HTMLElement | null,
+): TableEnginePasteResult<TData> | null {
+	if (block.length === 0) {
+		return null;
+	}
+	const bound = getTableEngineActiveBound(table);
+	if (bound === null) {
+		return null;
+	}
+	const { targetColumns, regionColumns } = pasteTargetColumns(getTableEngineDisplayOrderedColumns(table), bound.minColumnIndex, bound.maxColumnIndex);
+	// The target columns run in display order from the region's left edge, so the first one is inside the region
+	// unless the region holds no selectable column at all.
+	const firstColumn = targetColumns.at(LIST_SLOT_INDEX.first);
+	if (firstColumn === undefined || firstColumn.displayIndex > bound.maxColumnIndex) {
+		return null;
+	}
+	const blockColumns = block.reduce((max, line) => Math.max(max, line.length), 1);
+	const regionRows = bound.maxRowIndex - bound.minRowIndex + 1;
+	const [rowCount, columnCount] = resolveTableEnginePasteSize(block.length, blockColumns, regionRows, regionColumns);
+	const startRowIndex = bound.minRowIndex;
+	const targetRows = pasteTargetRows(table.getRowsInDisplayOrder(), getTableEngineRenderedRowIds(table, viewport), startRowIndex, rowCount);
+	const writtenColumns = targetColumns.slice(0, columnCount);
+	const { changes, rejected } = pasteCellChanges(targetRows, writtenColumns, tileTableEngineClipboardBlock(block, rowCount, columnCount));
 
 	// Every target row × written column lands in `changes` or `rejected`, so the batch is empty exactly when no row
 	// of the region can be shown. The written columns start at `firstColumn` and hold at least one column.

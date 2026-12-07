@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { CommandHandler, type ICommandHandler } from "@nestjs/cqrs";
 import { buildMerchantSubmittedKybFields, type EpochMs, type MerchantOnboardingCompleteFieldsInput, type MerchantOnboardingCompleteResponse } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { ACCOUNT_PROVISIONING, type AccountProvisioningPort, type OnboardingAccountPlan } from "../../../../../platform/application/ports/account-provisioning.port";
 import type { UnitOfWork } from "../../../../../platform/application/unit-of-work.port";
 import { Location } from "../../../domain/aggregates/location.aggregate";

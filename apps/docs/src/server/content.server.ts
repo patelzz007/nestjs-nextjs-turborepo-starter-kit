@@ -44,7 +44,13 @@ const RATE_LIMIT_POLICY_FILES: Readonly<Record<string, string>> = import.meta.gl
 /** Relative links resolve by path arithmetic only, so any root works; this one names no machine. */
 const VIRTUAL_REPO_ROOT = "/repo";
 
-/** `files` re-keyed by their path below `marker` (`../../../../docs/x.md` → `x.md`). */
+/**
+ * `files` re-keyed by their path below `marker` (`../../../../docs/x.md` → `x.md`); files outside it are dropped.
+ *
+ * **How to use:** `relativeTo("/docs/", DOCS_FILES)`.
+ * **Where to use:** turning Vite globs into content files.
+ * **Design:** pure.
+ */
 export function relativeTo(marker: string, files: Readonly<Record<string, string>>): ContentFiles {
 	return Object.fromEntries(
 		Object.entries(files).flatMap(([key, value]): [string, string][] => {
@@ -56,7 +62,13 @@ export function relativeTo(marker: string, files: Readonly<Record<string, string
 
 let storePromise: Promise<ContentStore> | undefined;
 
-/** The content store, built once per server process. */
+/**
+ * The content store, built once per server process.
+ *
+ * **How to use:** `const store = await contentStore()`.
+ * **Where to use:** server functions and server routes only.
+ * **Design:** lazy Singleton per process (the renderer is expensive to start).
+ */
 export function contentStore(): Promise<ContentStore> {
 	storePromise ??= createMarkdownRenderer({ repoRoot: VIRTUAL_REPO_ROOT, githubBlobBase: `${GITHUB_URL}/blob/${GITHUB_BRANCH}` }).then((render) =>
 		createContentStore({
@@ -71,13 +83,25 @@ export function contentStore(): Promise<ContentStore> {
 	return storePromise;
 }
 
-/** The data URL of `/images/<path>`, or `null` when there is no such image. */
+/**
+ * The data URL of `/images/<path>`, or `null` when there is no such image.
+ *
+ * **How to use:** `imageDataUrl(params._splat)`.
+ * **Where to use:** the images route.
+ * **Design:** only files in the glob can be served (no path traversal).
+ */
 export function imageDataUrl(imagePath: string): string | null {
 	const [, dataUrl = null] = Object.entries(IMAGE_FILES).find(([key]) => imageRouteParam(key) === imagePath) ?? [];
 	return dataUrl;
 }
 
-/** The one file a glob was meant to match; a missing or extra one is a build setup error. */
+/**
+ * The one file a glob was meant to match; a missing or extra one is a build setup error.
+ *
+ * **How to use:** `onlyFile(OPENAPI_FILES, "OpenAPI export")`.
+ * **Where to use:** single-file globs.
+ * **Design:** fail fast at build time.
+ */
 export function onlyFile(files: Readonly<Record<string, string>>, what: string): string {
 	const [content, ...others] = Object.values(files);
 	if (content === undefined || others.length > 0) {
@@ -88,7 +112,13 @@ export function onlyFile(files: Readonly<Record<string, string>>, what: string):
 
 let endpoints: readonly EndpointRow[] | undefined;
 
-/** Every API operation for the endpoint explorer, from the OpenAPI export and the controllers' decorators. */
+/**
+ * Every API operation for the endpoint explorer, from the OpenAPI export and the controllers' decorators.
+ *
+ * **How to use:** `endpointIndex()`.
+ * **Where to use:** the `/endpoints.json` route.
+ * **Design:** computed once (memoised); the access rules come from the code itself, so docs never drift.
+ */
 export function endpointIndex(): readonly EndpointRow[] {
 	if (endpoints === undefined) {
 		const document = OpenApiDocumentSchema.parse(JSON.parse(onlyFile(OPENAPI_FILES, "OpenAPI export (docs/generated/openapi.json)")));

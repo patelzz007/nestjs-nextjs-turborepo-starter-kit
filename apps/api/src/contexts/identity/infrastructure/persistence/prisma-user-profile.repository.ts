@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { nowEpochMs, type OwnProfile } from "@workspace/shared";
 
 import type { PublicUrlResolve } from "../../../../config/public-url.resolver";
-import { ConcurrentModificationError } from "../../../../platform/infrastructure/persistence/persistence.errors";
+import { ConcurrentModificationError } from "@kit/database";
 import { UserProfile } from "../../domain/aggregates/user-profile.aggregate";
 import { ProfileNotFoundError } from "../../domain/errors/identity.errors";
 import type { UserProfileRepository } from "../../domain/repositories/user-profile.repository";

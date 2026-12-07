@@ -23,7 +23,7 @@ import {
 } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { FlagOverrideNotFoundError, FlagSubjectNotFoundError } from "../../domain/errors/feature-flag.errors";
 import { assertValidFlagRules } from "../../domain/policies/flag-rules.policy";
 import { readyToRemove } from "../../domain/policies/ready-to-remove.policy";

@@ -1,4 +1,4 @@
-import type { TransactionalEventCollector } from "../../../platform/application/events/transactional-event-collector";
+import type { TransactionalEventCollector } from "@kit/core";
 import type { TenantCustomerLinksPort } from "../../tenancy/public-api";
 import type { LegalAcceptanceRepository } from "../domain/repositories/legal-acceptance.repository";
 import type { RewardRepository } from "../domain/repositories/reward.repository";

@@ -2,7 +2,7 @@ import { Inject } from "@nestjs/common";
 import { QueryHandler, type IQueryHandler } from "@nestjs/cqrs";
 import type { AdminUserDetail, EpochMs, PaginatedServiceResult } from "@workspace/shared";
 
-import { CLOCK, type Clock } from "../../../../../platform/application/clock.port";
+import { CLOCK, type Clock } from "@kit/core";
 import { USER_GRANTS_READ, type SlimRole, type UserGrantsReadPort } from "../../../../../platform/application/ports/authorization.port";
 import { SIGNUP_REFERRALS, type SignupReferralPort } from "../../../../referrals/public-api";
 import type { AdminAccountView, IdentityReadPort } from "../../ports/identity-read.port";

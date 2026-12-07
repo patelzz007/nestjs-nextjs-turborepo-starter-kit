@@ -1,40 +1,19 @@
+import type { CeremonyVerification, ChallengeCheck, PasskeyAccountRef, PasskeyCredentialRef, StoredPasskeyKey } from "@kit/passkeys";
 import type {
 	PasskeyAppAssociations,
 	PasskeyAuthenticationOptions,
 	PasskeyAuthenticationResponse,
 	PasskeyRegistrationOptions,
 	PasskeyRegistrationResponse,
-	PasskeyTransport,
 } from "@workspace/shared";
 
 import type { PasskeyAssertion, VerifiedPasskeyCredential } from "../../domain/aggregates/passkey.aggregate";
 
-/** A credential named in a ceremony's `excludeCredentials` / `allowCredentials`. */
-export interface PasskeyCredentialRef {
-	readonly credentialId: string;
-	readonly transports: readonly PasskeyTransport[];
-}
-
-/** The account a passkey is created for, as the authenticator shows it in its account picker. */
-export interface PasskeyAccountRef {
-	readonly userId: string;
-	/** The sign-in name (the email address). */
-	readonly userName: string;
-	readonly displayName: string;
-}
-
-/** The stored key an assertion is verified against. */
-export interface StoredPasskeyKey extends PasskeyCredentialRef {
-	/** The COSE public key, base64url. */
-	readonly publicKey: string;
-	readonly counter: number;
-}
-
-/** Whether `challenge` (base64url, as the browser signed it) is the one the ceremony stored. */
-export type ChallengeCheck = (challenge: string) => boolean;
-
-/** A verification outcome: the verified value, or why it failed (for the log only — never sent to the client). */
-export type CeremonyVerification<TVerified> = { readonly verified: true; readonly value: TVerified } | { readonly verified: false; readonly reason: string };
+// The ceremony value types are the kit's own (plan item A-21): one definition in `@kit/passkeys`, re-exported here so
+// the identity context keeps importing them from its port. Before, this file repeated all five, free to drift from the
+// relying party that actually implements the port. Design: DRY + DIP — the port names the kit's contract types; the
+// adapter (`WebAuthnRelyingParty`) is the kit itself.
+export type { CeremonyVerification, ChallengeCheck, PasskeyAccountRef, PasskeyCredentialRef, StoredPasskeyKey };
 
 /**
  * The WebAuthn relying party (ADR 080): builds ceremony options and verifies the browser's responses for

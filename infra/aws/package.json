@@ -20,14 +20,14 @@
 		"constructs": "^10.8.1"
 	},
 	"devDependencies": {
+		"@kit/config": "workspace:*",
 		"@types/node": "^26.6.11",
 		"@workspace/oxlint-config": "workspace:*",
-		"@workspace/typescript-config": "workspace:*",
 		"aws-cdk": "^2.1149.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"oxlint-tsgolint": "7.0.2009",
-		"tsrs": "7.1.0-beta.tsrs7",
+		"tsrs": "7.1.0-beta.tsrs8",
 		"tsx": "^4.23.15",
 		"typescript": "7.0.2",
 		"vitest": "^5.1.2",

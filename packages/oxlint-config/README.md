@@ -1,12 +1,11 @@
 # `@workspace/oxlint-config`
 
-The shared Oxlint configuration for the workspace, and the repository's own lint rules.
+This repository's Oxlint configuration: the kit's shared rules ([`@kit/config`](../config/README.md)) plus everything that names this repository's own layout.
 
-- **Entry points** (see `package.json#exports`, each with a `.d.ts`): `base`, `react-internal`, `next-js`, `react-native`, `nestjs`, `import-boundaries`, `plugin`, `compose`, `testing`.
-- **Compose, never extend.** A workspace's `oxlint.config.ts` is `composeConfigs(sharedConfig, { …its own blocks })`. Oxlint's `extends` drops `env`, `globals`, `settings` and `ignorePatterns`; `compose.js` merges them explicitly and rejects `extends`.
-- **The rule set** is the explicit lists in `rules/*.js` (every category is off, every rule an `error`). `restricted-syntax-rules.js` holds the esquery bans (casts, `unknown` / `never`, runtime `typeof`, `[0]`, tenancy naming); `import-boundaries.js` the import and global boundaries.
-- **`plugin/`** is the `workspace` JS plugin: `restricted-imports`, `restricted-syntax`, `naming-convention`, `ssr-false-allowlist`, `no-server-import-in-client-component`. `js-plugins.js` says where every ESLint-API plugin is loaded from and under which name.
-- **`testing.js`** (`lintAsIf`, `ruleIdsFor`, `ruleMessagesFor`, `isolatedConfig`) lints snippets with the real `oxlint` binary in a temp directory — the workspaces' lint canaries use it.
-- **Tests** in `__tests__/`: a `RuleTester` suite per repository rule, the compose rules, the presets and the declarations.
+- **Entry points** (see `package.json#exports`, each with a `.d.ts`): `base`, `react-internal`, `next-js`, `react-native`, `nestjs`, `import-boundaries`.
+- **Built on `@kit/config`.** The type-safety and naming rules, the `workspace` JS plugin, `composeConfigs` and the lint test helpers (`@kit/config/oxlint/testing`) live there; this package adds the import boundaries (which name this repository's apps, packages and DDD contexts) and the React, Next.js and React Native presets.
+- **Compose, never extend.** A workspace's `oxlint.config.ts` is `composeConfigs(sharedConfig, { …its own blocks })`, with `composeConfigs` from `@kit/config/oxlint/compose`. Oxlint's `extends` drops `env`, `globals`, `settings` and `ignorePatterns`.
+- **The rule set** is the explicit lists in `rules/*.js` here (React, Next.js, React Native, accessibility) and in `@kit/config` (JavaScript, TypeScript, NestJS); every category is off, every rule an `error`. `import-boundaries.js` holds the import and global boundaries. `js-plugins.js` says where the React, Next.js and React Native ESLint-API plugins are loaded from.
+- **Tests** in `__tests__/`: the presets, the import boundaries, the client-only widget allowlist, the React version and the declarations.
 
 Full documentation: [`docs/technical/tooling/oxlint.md`](../../docs/technical/tooling/oxlint.md), including section 3.1 "Import boundaries"; the decision: [ADR 063](../../docs/adr/063-oxlint-oxfmt-typescript-7-and-tsrs.md).

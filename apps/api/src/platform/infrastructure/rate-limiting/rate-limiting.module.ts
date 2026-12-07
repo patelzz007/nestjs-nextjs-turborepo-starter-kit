@@ -1,16 +1,13 @@
 import { Global, Logger, Module, type OnModuleInit } from "@nestjs/common";
-import { REDIS_PUBLISHER } from "@workspace/messaging/nest";
+import { REDIS_PUBLISHER } from "@kit/messaging/nest";
 import type Redis from "ioredis";
 
 import { TypedConfigService } from "../../../config/typed-config.service";
 import { describeTokenBucket, RateLimitPolicyRegistry } from "../../application/rate-limiting/rate-limit-policy-registry";
-import { RATE_LIMITER, type RateLimiter } from "../../application/ports/rate-limiter.port";
+import { RATE_LIMITER, type RateLimiter, FailoverRateLimiter, MemoryRateLimiter, ioredisScriptClient, RedisRateLimiter } from "@kit/rate-limit";
 import { RATE_LIMIT_EXEMPTION_LIST, RATE_LIMIT_REFUSALS } from "../../application/ports/rate-limit-insights.port";
-import { FailoverRateLimiter } from "./failover-rate-limiter";
-import { MemoryRateLimiter } from "./memory-rate-limiter";
 import { RateLimitExemptions } from "./rate-limit-exemptions";
 import { RateLimitRefusalLog } from "./rate-limit-refusal-log";
-import { ioredisScriptClient, RedisRateLimiter } from "./redis-rate-limiter";
 import { LoadTestTrafficKeys } from "../throttling/load-test-traffic-keys";
 
 /** The shared limiter (Redis, atomic scripts) with its local fallback; local only without Redis. */

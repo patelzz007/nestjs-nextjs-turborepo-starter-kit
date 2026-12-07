@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { InFlightWork } from "../in-flight-work";
+import { InFlightWork } from "@kit/core";
 
 /** A run the test finishes by hand. */
 function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void; readonly reject: (error: Error) => void } {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { CapabilitySlugSchema } from "../../authorization/schemas/capabilities";
-import { defineListQuery, listFilter, ListSearchSchema } from "../../../schemas/api/list-query";
+import { defineListQuery, listFilter, ListSearchSchema } from "@kit/core/contracts";
 
 import { EpochMsSchema, BaseResponseSchema } from "../../../schemas/api/common";
 import { AdminSignupReferralStatusFilterSchema, AdminSignupReferrerSummarySchema, SignupReferralStatusSchema } from "../../referrals/schemas/signup-referrals";

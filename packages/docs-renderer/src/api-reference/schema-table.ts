@@ -26,6 +26,13 @@ const MAX_ENUM_MEMBERS = 10;
 const MAX_PATTERN_LENGTH = 60;
 const REF_PREFIX = "#/components/schemas/";
 
+/**
+ * `schema` with its `$ref` chain followed into the registry (an unknown ref resolves to the schema itself).
+ *
+ * **How to use:** `resolveSchema(parameter.schema, document.components.schemas)`.
+ * **Where to use:** every reader of a schema in the reference renderer.
+ * **Design:** pure, recursive lookup.
+ */
 export function resolveSchema(schema: JsonSchema, registry: SchemaRegistry): JsonSchema {
 	if (schema.$ref === undefined) {
 		return schema;
@@ -37,12 +44,23 @@ export function resolveSchema(schema: JsonSchema, registry: SchemaRegistry): Jso
 /** An enum member that renders quoted (strings) rather than as JSON. */
 const STRING_MEMBER_SCHEMA = z.string();
 
+/**
+ * An enum member as written in a label: strings quoted, anything else as JSON.
+ *
+ * **Design:** schema-checked narrowing (no `typeof`).
+ */
 function formatValue(value: JsonValue): string {
 	const asString = STRING_MEMBER_SCHEMA.safeParse(value);
 	return asString.success ? `"${asString.data}"` : JSON.stringify(value);
 }
 
-/** A short, human type label: `string (uuid)`, `"A" \| "B"`, `object[]`, `integer \| null`. */
+/**
+ * A short, human type label: `string (uuid)`, `"A" \| "B"`, `object[]`, `integer \| null`.
+ *
+ * **How to use:** `typeLabel(child, registry)`.
+ * **Where to use:** field and parameter tables.
+ * **Design:** recursive over unions and arrays; long enums are truncated with a count.
+ */
 export function typeLabel(schema: JsonSchema, registry: SchemaRegistry): string {
 	const resolved = resolveSchema(schema, registry);
 	const variants = resolved.anyOf ?? resolved.oneOf;
@@ -66,7 +84,13 @@ export function typeLabel(schema: JsonSchema, registry: SchemaRegistry): string 
 	return resolved.nullable === true ? `${label} | null` : label;
 }
 
-/** Description plus the constraints a client must respect. */
+/**
+ * Description plus the constraints a client must respect (lengths, ranges, item counts, short patterns, default).
+ *
+ * **How to use:** `constraintNotes(child, registry)`.
+ * **Where to use:** the Notes column of field tables.
+ * **Design:** derived from the schema (the zod contract is the source of truth).
+ */
 export function constraintNotes(schema: JsonSchema, registry: SchemaRegistry): string {
 	const resolved = resolveSchema(schema, registry);
 	const notes: string[] = [];
@@ -98,7 +122,11 @@ export function constraintNotes(schema: JsonSchema, registry: SchemaRegistry): s
 	return notes.join("; ");
 }
 
-/** The object shapes a schema can take (itself, or each object variant of an anyOf/oneOf). */
+/**
+ * The object shapes a schema can take (itself, each object variant of an anyOf/oneOf, or an allOf merged into one).
+ *
+ * **Design:** recursive normalisation, so the row collector handles one shape kind.
+ */
 function objectShapes(schema: JsonSchema, registry: SchemaRegistry): readonly JsonSchema[] {
 	const resolved = resolveSchema(schema, registry);
 	if (resolved.properties !== undefined) return [resolved];
@@ -118,6 +146,12 @@ function objectShapes(schema: JsonSchema, registry: SchemaRegistry): readonly Js
 	return [];
 }
 
+/**
+ * Appends one row per field of `schema` (dotted names, `[].` for array items, `⟨shape n⟩` for variants), descending
+ * up to `MAX_DEPTH`.
+ *
+ * **Design:** recursive collector with a depth bound (deep schemas stay readable).
+ */
 function collectRows(schema: JsonSchema, registry: SchemaRegistry, prefix: string, depth: number, rows: FieldRow[]): void {
 	const shapes = objectShapes(schema, registry);
 	shapes.forEach((shape, shapeIndex) => {
@@ -138,7 +172,13 @@ function collectRows(schema: JsonSchema, registry: SchemaRegistry, prefix: strin
 	});
 }
 
-/** Field rows of an object schema (an array schema lists its items' fields as `[].field`). */
+/**
+ * Field rows of an object schema (an array schema lists its items' fields as `[].field`).
+ *
+ * **How to use:** `fieldTable(schemaRows(requestSchema, registry))`.
+ * **Where to use:** request and response tables.
+ * **Design:** the public entry of the collector.
+ */
 export function schemaRows(schema: JsonSchema, registry: SchemaRegistry): readonly FieldRow[] {
 	const rows: FieldRow[] = [];
 	const resolved = resolveSchema(schema, registry);

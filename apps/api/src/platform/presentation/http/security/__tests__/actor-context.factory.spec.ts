@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fastify, type FastifyRequest } from "fastify";
 import type { AccessTokenPayload } from "@workspace/shared";
-import { AuthenticationError } from "../../../../application/errors/app-error";
+import { AuthenticationError } from "@kit/core";
 import { RequestContextService, type RequestContextSeed } from "../../../../infrastructure/context/request-context";
 import { ActorContextFactory, actorFromResolution } from "../actor-context.factory";
 

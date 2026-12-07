@@ -31,6 +31,7 @@ table** in TypeScript, and a generator writes the SQL (ADR 089). `apps/api/prism
 | 1 | Add the model (it extends `BaseModel`) | `apps/api/prisma/schema.prisma` |
 | 2 | Create the migration | `pnpm db:migrate:create --name <change>` |
 | 3 | List the table and pick its rules (below) | `apps/api/prisma/security/table-policies.ts` |
+| 3b | A table with a `tenantId` column: add one line, `<Table>: "derived"` (ADR 098). The generator picks the boundary mode from the rules of step 3; an override or exemption needs a written reason | `apps/api/prisma/security/tenant-boundaries.ts` |
 | 4 | Put it in a manifest profile | `apps/api/prisma/security/manifest-index.ts` |
 | 5 | Give the roles that need it the permission (tenant data) | the role seed / Owner, Manager, Cashier templates |
 | 6 | Protect the route with the verb of what it does (read, create, update, delete, publish — ADR 092) | `@RequirePermission(...)`, or a merchant capability |
@@ -38,7 +39,7 @@ table** in TypeScript, and a generator writes the SQL (ADR 089). `apps/api/prism
 | 8 | Generate and apply | `pnpm --filter @workspace/api db:security` |
 | 9 | Commit the TypeScript **and** the regenerated `prisma/rls/*.sql` (the pre-commit hook checks it) |  |
 
-Forget step 3 and `pnpm typecheck` fails, naming the table. Forget step 7 and `capability-access.spec.ts` fails: either a\
+Forget step 3 or 3b and `pnpm typecheck` fails, naming the table. Forget step 7 and `capability-access.spec.ts` fails: either a\
 route's verb has no policy, or a policy has no route. Forget step 8 and the pre-commit hook and CI fail: the committed\
 SQL is stale.
 

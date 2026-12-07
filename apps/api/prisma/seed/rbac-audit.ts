@@ -1,6 +1,6 @@
 import type { PermissionAuditActorKind, Prisma } from "@prisma/client";
 
-import { deterministicUuid } from "./deterministic-uuid";
+import { uuid } from "./seed-uuid";
 import { prisma } from "./client";
 
 /** Namespace for deterministic RBAC audit-row ids and correlation ids (stable across re-seeds). */
@@ -41,7 +41,7 @@ export interface SeedAuditEntry {
 
 /** Append (idempotently) the audit row for a seeded RBAC change, on the change's own transaction. */
 export async function recordSeedAudit(tx: Prisma.TransactionClient, entry: SeedAuditEntry): Promise<void> {
-	const id: string = deterministicUuid(RBAC_AUDIT_NAMESPACE, entry.key);
+	const id: string = uuid.uuidFor(RBAC_AUDIT_NAMESPACE, entry.key);
 	await tx.permissionAuditLog.upsert({
 		where: { id },
 		create: {
@@ -53,7 +53,7 @@ export async function recordSeedAudit(tx: Prisma.TransactionClient, entry: SeedA
 			permissionId: entry.permissionId ?? null,
 			action: entry.action,
 			detail: entry.detail ?? null,
-			correlationId: `seed-${deterministicUuid(`${RBAC_AUDIT_NAMESPACE}.correlation`, entry.key)}`,
+			correlationId: `seed-${uuid.uuidFor(`${RBAC_AUDIT_NAMESPACE}.correlation`, entry.key)}`,
 			impersonatorId: entry.impersonatorId ?? null,
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt, updatedAt: entry.retiredAt ?? entry.createdAt }),
 			...(entry.retiredAt === undefined ? {} : { isDeleted: true, deletedAt: entry.retiredAt }),

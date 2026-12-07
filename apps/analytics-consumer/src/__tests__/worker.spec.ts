@@ -1,4 +1,4 @@
-import type { ConsumerLogEntry, ConsumerLogger, HandleOutcome } from "@workspace/messaging/inbox";
+import type { ConsumerLogEntry, ConsumerLogger, HandleOutcome } from "@workspace/analytics-inbox";
 import { describe, expect, it } from "vitest";
 
 import type { KafkaConsumedRecord, PlatformEventRecord } from "../infrastructure/kafka";

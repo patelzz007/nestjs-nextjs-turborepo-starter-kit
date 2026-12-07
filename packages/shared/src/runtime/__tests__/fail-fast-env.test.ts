@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LIST_SLOT_INDEX } from "../../lib/named-list-index";
+import { LIST_SLOT_INDEX } from "@kit/core/contracts";
 
 import { EnvValidationError, NextAppServerEnvSchema, parseEnvOrThrow } from "../app-env";
 import { INVALID_ENV_EXIT_CODE, loadEnvOrExit, type ExitProcess, type LoadEnvOrExitOptions } from "../fail-fast-env";

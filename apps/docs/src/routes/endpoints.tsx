@@ -11,6 +11,11 @@ export const Route = createFileRoute("/endpoints")({
 	component: EndpointsPage,
 });
 
+/**
+ * `/endpoints`: every API operation in one table.
+ *
+ * **Design:** a thin route view; the explorer loads its own data.
+ */
 function EndpointsPage(): ReactElement {
 	return (
 		<main id="main-content" className="mx-auto max-w-10xl px-4 pt-10 pb-20 md:px-6">

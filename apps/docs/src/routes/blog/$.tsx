@@ -32,6 +32,11 @@ export const Route = createFileRoute("/blog/$")({
 	component: PostRoute,
 });
 
+/**
+ * One blog post (keyed by id, so moving between posts starts fresh).
+ *
+ * **Design:** a thin route view over loader data.
+ */
 function PostRoute(): ReactElement {
 	const page = Route.useLoaderData();
 	return <ArticlePage key={page.id} page={page} />;

@@ -67,7 +67,7 @@ describe("LogInHandler", () => {
 	});
 
 	function logIn(password: string, email: string = EMAIL, clientType: string | undefined = "web"): ReturnType<LogInHandler["execute"]> {
-		const handler = new LogInHandler(store.uow, harness.crypto, harness.tokens, harness.grants, new SequentialIds("challenge"), flow, clock, harness.gate);
+		const handler = new LogInHandler(store.uow, harness.crypto, harness.grants, flow, clock, harness.gate, harness.secondFactor);
 		return handler.execute(
 			new LogInCommand(anonymousActor(), { body: { email, password }, clientType, device: { device: TEST_DEVICE, ipAddress: "198.51.100.7", userAgent: "Firefox" } }),
 		);
@@ -129,7 +129,7 @@ describe("LogInHandler", () => {
 
 	it("signs in, or asks for the second factor, when the request named no app", async () => {
 		function logInWithoutApp(): ReturnType<LogInHandler["execute"]> {
-			return new LogInHandler(store.uow, harness.crypto, harness.tokens, harness.grants, new SequentialIds("challenge"), flow, clock, harness.gate).execute(
+			return new LogInHandler(store.uow, harness.crypto, harness.grants, flow, clock, harness.gate, harness.secondFactor).execute(
 				new LogInCommand(anonymousActor(), {
 					body: { email: EMAIL, password: PASSWORD },
 					clientType: undefined,
@@ -147,7 +147,7 @@ describe("LogInHandler", () => {
 
 	it("lets a staff member with dashboard access into the admin panel", async () => {
 		const staff = new FixedGrants({ roles: [], permissions: [{ id: "p-1", action: "READ", resource: "ADMIN_DASHBOARD", description: null, group: null }] });
-		const handler = new LogInHandler(store.uow, harness.crypto, harness.tokens, staff, new SequentialIds("challenge"), flow, clock, harness.gate);
+		const handler = new LogInHandler(store.uow, harness.crypto, staff, flow, clock, harness.gate, harness.secondFactor);
 
 		await expect(
 			handler.execute(

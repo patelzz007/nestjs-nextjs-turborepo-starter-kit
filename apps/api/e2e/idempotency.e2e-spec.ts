@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
 
 import { type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { API_VERSION_PREFIX, ApiErrorResponseSchema } from "@workspace/shared";
@@ -27,7 +28,7 @@ describe("Idempotency-Key on product create (e2e)", () => {
 	beforeAll(async () => {
 		app = await createE2eApp();
 		pool = new Pool({ connectionString: DATABASE_URL });
-		session = await login(app, "superadmin@example.com", "SuperAdmin@123");
+		session = await login(app, PLATFORM_ACCOUNTS.superAdmin.email, PLATFORM_ACCOUNTS.superAdmin.password);
 		const category = await pool.query<{ id: string }>('SELECT id FROM public."SampleCategory" WHERE "deletedAt" IS NULL LIMIT 1');
 		const id = category.rows.at(0)?.id;
 		if (id === undefined) {

@@ -3,7 +3,8 @@ import type { AppVersion, DeploymentEnvironment, GithubRepositoryParams, NodeEnv
 // config/api-config/api-config.types.ts — The grouped, typed configuration the API reads (`ApiConfig`).
 // Part of the API environment contract; `../api-config.schema.ts` is its public entry.
 
-import type { KafkaSecurityOptions } from "@workspace/messaging/kafka";
+import type { KafkaSecurityOptions } from "@kit/messaging/kafka";
+import type { SocialSignInClientOptions } from "@kit/social-sign-in";
 
 import type {
 	EmailMode,
@@ -53,7 +54,7 @@ export interface HttpConfig {
 	 * public images) — never a listen wildcard (`resolveApiPublicUrl`).
 	 */
 	readonly publicUrl: string;
-	/** Proxies whose `X-Forwarded-For` is trusted (IPs, CIDRs, presets); empty = trust none (platform/infrastructure/http/client-ip.ts). */
+	/** Proxies whose `X-Forwarded-For` is trusted (IPs, CIDRs, presets); empty = trust none (`@kit/http/request-info`'s `TrustProxyEnvSchema`). */
 	readonly trustedProxies: readonly string[];
 	readonly corsOrigins: readonly string[];
 	readonly cookieDomain: string | undefined;
@@ -107,6 +108,14 @@ export interface PasskeysConfig {
 	readonly androidApp: { readonly packageName: string; readonly certFingerprints: readonly string[] } | null;
 	/** `TEAMID.bundle.id` of each iOS app (`/.well-known/apple-app-site-association`); empty when none. */
 	readonly appleAppIds: readonly string[];
+}
+
+/** Social sign-in (@kit/social-sign-in): the configured providers, and the app schemes a phone sign-in may return to. */
+export interface SocialSignInConfig {
+	/** One entry per configured provider (all of its `SOCIAL_*` variables set); none configured turns the feature off. */
+	readonly providers: SocialSignInClientOptions;
+	/** `SOCIAL_SIGN_IN_MOBILE_SCHEMES`, else `starter` (plus Expo Go's `exp` outside production). */
+	readonly mobileReturnSchemes: readonly string[];
 }
 
 export interface MfaConfig {
@@ -358,6 +367,7 @@ export interface ApiConfig {
 	readonly auth: AuthConfig;
 	readonly mfa: MfaConfig;
 	readonly passkeys: PasskeysConfig;
+	readonly socialSignIn: SocialSignInConfig;
 	readonly mobile: MobileConfig;
 	readonly sessions: SessionsConfig;
 	readonly github: GithubConfig;
@@ -414,6 +424,7 @@ export interface WebhooksConfig {
 export interface PaymentsConfig {
 	readonly billplz: { readonly apiKey: string; readonly collectionId: string; readonly xSignatureKey: string; readonly sandbox: boolean } | null;
 	readonly chip: { readonly secretKey: string; readonly brandId: string; readonly publicKeyPem: string } | null;
+	readonly hitpay: { readonly apiKey: string; readonly salt: string; readonly sandbox: boolean } | null;
 	/** The fake gateway's signing secret (never in production). */
 	readonly fakeSecret: string | null;
 }

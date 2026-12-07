@@ -2,7 +2,7 @@ import { Inject, Logger } from "@nestjs/common";
 import { EventsHandler, type IEventHandler } from "@nestjs/cqrs";
 import { CaughtValueSchema } from "@workspace/shared";
 
-import { caughtErrorLogFields } from "../../../../../../platform/application/errors/caught-error-log";
+import { caughtErrorLogFields } from "@kit/core";
 import { WebhookDeliveryQueued, WebhookEventRecorded } from "../../../domain/events/webhook.events";
 import { WEBHOOK_DELIVERY_ENGINE } from "../../ports/webhook-delivery-engine.token";
 import type { WebhookDeliveryEngine } from "../../services/webhook-delivery-engine";

@@ -47,6 +47,11 @@ interface PendingIsland {
 	readonly payload: string;
 }
 
+/**
+ * The islands of `kind` in `root` not yet hydrated, each with its payload.
+ *
+ * **Design:** an island is hydrated once (`data-hydrated`).
+ */
 function pendingIslands(root: ParentNode, kind: IslandKind): readonly PendingIsland[] {
 	return [...root.querySelectorAll<HTMLElement>(`[${kind.rootAttribute}]`)].flatMap((container): PendingIsland[] => {
 		const payload = container.parentElement?.querySelector(`script[${kind.payloadAttribute}]`)?.textContent;
@@ -65,6 +70,10 @@ export interface MountedIsland {
  * holding its build-time markup is hydrated; one that was emptied (its island unmounted earlier) is rendered
  * fresh. Once `signal` aborts, nothing more is mounted — the component that asked has already gone, and a
  * late mount would fight the next one over the same containers.
+ *
+ * **How to use:** `await hydrateIslands(article, undefined, controller.signal)`.
+ * **Where to use:** {@link mountIslands}; tests.
+ * **Design:** each island kind is a small descriptor (OCP: a new kind is a new descriptor); code is loaded lazily.
  */
 export async function hydrateIslands(
 	root: ParentNode,
@@ -100,6 +109,10 @@ export async function hydrateIslands(
  * Mounts the islands in `root` and returns the cleanup, which cancels a mount still loading and unmounts the
  * islands already live. Safe when React runs an effect twice (development) or the reader navigates away
  * before the islands load. A failure leaves the server-rendered markup readable.
+ *
+ * **How to use:** `useEffect(() => mountIslands(articleElement), [html])`.
+ * **Where to use:** the article page.
+ * **Design:** abortable and idempotent cleanup.
  */
 export function mountIslands(root: ParentNode): () => void {
 	const controller = new AbortController();

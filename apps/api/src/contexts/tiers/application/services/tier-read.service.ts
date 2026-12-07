@@ -17,7 +17,7 @@ import {
 } from "@workspace/shared";
 
 import { actingUserId, type ActorContext } from "../../../../platform/application/actor-context";
-import type { Clock } from "../../../../platform/application/clock.port";
+import type { Clock } from "@kit/core";
 import { TiersDisabledError } from "../../domain/errors/tier.errors";
 import { countedAt, dropOffsAfter, merchantCountsAt, windowMs, type CountedRedemption, type DropOff } from "../../domain/policies/tier-window.policy";
 import type { StoredTierStanding, TierReadPort } from "../ports/tier-reads.port";

@@ -3,9 +3,9 @@
 // of k6's output, the abort key in Redis and the job's progress. It stops the worker and Redis on SIGINT / SIGTERM.
 // The clients and k6 are replaced here; the temp files and the output reader use the real file system.
 import { EventEmitter } from "node:events";
-import { appendFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { QUEUE_NAMES, type LoadTestJob, type LoadTestOutcome, type LoadTestProgress } from "@workspace/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,7 +85,7 @@ vi.mock("ioredis", () => ({
 	},
 }));
 
-vi.mock("@workspace/messaging", () => ({ createBullMqConnection: (url: string): { readonly url: string } => ({ url }) }));
+vi.mock("@kit/messaging", () => ({ createBullMqConnection: (url: string): { readonly url: string } => ({ url }) }));
 
 vi.mock("node:child_process", () => ({
 	spawn: (command: string, args: readonly string[], options: { readonly stdio: string }): FakeChild => {
@@ -195,6 +195,24 @@ describe("the load runner's entry point", () => {
 		expect(files.outputPath.endsWith("results.jsonl")).toBe(true);
 		await files.cleanup();
 		await expect(stat(files.scriptPath)).rejects.toThrow();
+	});
+
+	it("forgets a finished run's read position, so a new file at the same path is read from its start", async () => {
+		await importMain();
+		const deps = await runJob();
+		const files = await deps.prepare("", "{}");
+		await writeFile(files.outputPath, "first\n");
+		expect(await deps.readNewLines(files.outputPath)).toEqual(["first"]);
+
+		await files.cleanup();
+		await mkdir(dirname(files.outputPath), { recursive: true });
+		try {
+			await writeFile(files.outputPath, "next\n");
+			// Without forgetting, the old offset (6 bytes) would skip this whole file.
+			expect(await deps.readNewLines(files.outputPath)).toEqual(["next"]);
+		} finally {
+			await rm(dirname(files.outputPath), { recursive: true, force: true });
+		}
 	});
 
 	it("starts k6 quietly with its JSON output and plan, and stops it with an interrupt", async () => {
