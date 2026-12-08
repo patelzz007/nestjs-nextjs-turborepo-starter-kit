@@ -15,5 +15,7 @@ export declare function lintAsIf(config: OxlintConfig, files: Readonly<Record<st
 export declare function ruleIdsFor(config: OxlintConfig, code: string, relativePath: string): string[];
 /** The messages one rule reports for one snippet. */
 export declare function ruleMessagesFor(config: OxlintConfig, code: string, relativePath: string, rule: string): string[];
+/** The environment a canary runs oxlint in: only the variables a Node process needs to start (see testing.js). */
+export declare function oxlintEnvironment(env: NodeJS.ProcessEnv): Record<string, string>;
 /** A config running ONLY what `extra` sets (every category off). */
 export declare function isolatedConfig(extra: OxlintConfig): OxlintConfig;

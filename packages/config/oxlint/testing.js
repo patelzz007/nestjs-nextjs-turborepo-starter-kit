@@ -133,13 +133,37 @@ export function ruleMessagesFor(config, code, relativePath, rule) {
 		.map((report) => report.message);
 }
 
+/**
+ * The only variables the oxlint process inherits: what any Node process needs to start (where programs, the home
+ * directory and the temp directory are; Windows' system directory). None of them changes what oxlint reports.
+ */
+const INHERITED_ENV_KEYS = ["PATH", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP", "SystemRoot", "windir"];
+
+/**
+ * The environment a canary runs oxlint in: {@link INHERITED_ENV_KEYS} from `env`, nothing else. A canary checks the
+ * lint CONFIG, so nothing ambient may change its report, and the report shares stdout with every JS plugin (oxlint has
+ * no output-file option). Inheriting everything broke CI: GitHub's "re-run with debug logging" sets `RUNNER_DEBUG`,
+ * eslint-plugin-turbo then `console.log`s its debug lines onto stdout ahead of the JSON, and every canary failed to
+ * parse the report. The same holds for `DEBUG`, `NODE_OPTIONS` (preloaded code) and `NODE_V8_COVERAGE`.
+ *
+ * @param {NodeJS.ProcessEnv} env the environment to take the inherited variables from
+ * @returns {Record<string, string>}
+ */
+export function oxlintEnvironment(env) {
+	return Object.fromEntries(INHERITED_ENV_KEYS.flatMap((key) => (env[key] === undefined ? [] : [[key, env[key]]])));
+}
+
 /** oxlint exits 1 when it reports errors; the JSON report on stdout is the result either way. */
 function runOxlint(directory, configPath, relativePaths) {
 	// One thread: a canary lints a few snippets (a batched run lints ~30 in under 2 s), and every extra thread loads its
 	// own copy of the JS plugins (React, Hooks, Compiler, accessibility). At oxlint's default (one per core), Vitest's
 	// parallel test files each started a process per core, which oversubscribed the machine whenever several
 	// workspaces tested at once (the gate runs them one at a time, `--concurrency=1`; a developer's `turbo` run may not).
-	const run = spawnSync(process.execPath, [OXLINT_BIN, "--threads=1", "-c", configPath, "-f", "json", ...relativePaths], { cwd: directory, encoding: "utf8" });
+	const run = spawnSync(process.execPath, [OXLINT_BIN, "--threads=1", "-c", configPath, "-f", "json", ...relativePaths], {
+		cwd: directory,
+		encoding: "utf8",
+		env: oxlintEnvironment(process.env),
+	});
 	// 0 (clean) or 1 (errors reported) with a report is a lint result; anything else (a crash, a bad config) throws here.
 	return CompletedRunSchema.parse(run).stdout;
 }
