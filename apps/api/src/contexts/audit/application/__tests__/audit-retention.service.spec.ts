@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 import { systemActor } from "../../../../platform/application/actor-context";
 import type { Clock } from "@kit/core";
 import { RECORD_RETENTION_MS } from "../../../../platform/domain/record-retention";
-import { PurgeExpiredAuditRecordsCommand } from "../commands/purge-expired-audit-records/purge-expired-audit-records.command";
-import { AUDIT_RETENTION_BATCH_SIZE, PurgeExpiredAuditRecordsHandler } from "../commands/purge-expired-audit-records/purge-expired-audit-records.handler";
+import { AUDIT_RETENTION_BATCH_SIZE, AuditRetentionService } from "../services/audit-retention.service";
 import type { AuditRetentionCount, AuditRetentionPort, AuditRetentionRunRecord, AuditRetentionTarget } from "../ports/audit-retention.port";
 
 const NOW = 1_793_664_000_000;
@@ -51,10 +50,10 @@ class ScriptedRetention implements AuditRetentionPort {
 
 const clock: Clock = { now: () => epochMs(NOW) };
 
-describe("PurgeExpiredAuditRecordsHandler", () => {
+describe("AuditRetentionService", () => {
 	it("deletes in batches until one comes back short, with the cutoff ten years back, and records each table's run", async () => {
 		const store = new ScriptedRetention({ AUDIT_LOG: AUDIT_RETENTION_BATCH_SIZE * 2 + 7, DATA_CHANGE_LOG: 0 }, 3);
-		const runs = await new PurgeExpiredAuditRecordsHandler(store, clock).execute(new PurgeExpiredAuditRecordsCommand(ACTOR, false));
+		const runs = await new AuditRetentionService(store, clock).purgeExpired(ACTOR, false);
 
 		expect(store.batches.filter((batch) => batch.target === "AUDIT_LOG")).toHaveLength(3);
 		expect(store.batches.every((batch) => batch.cutoff === NOW - RECORD_RETENTION_MS && batch.size === AUDIT_RETENTION_BATCH_SIZE)).toBe(true);
@@ -67,7 +66,7 @@ describe("PurgeExpiredAuditRecordsHandler", () => {
 
 	it("only counts on a dry run, and deletes nothing", async () => {
 		const store = new ScriptedRetention({ AUDIT_LOG: 12, DATA_CHANGE_LOG: 4 }, 1);
-		const runs = await new PurgeExpiredAuditRecordsHandler(store, clock).execute(new PurgeExpiredAuditRecordsCommand(ACTOR, true));
+		const runs = await new AuditRetentionService(store, clock).purgeExpired(ACTOR, true);
 
 		expect(store.batches).toStrictEqual([]);
 		expect(runs.map((run) => [run.target, run.deletedCount, run.heldBackCount, run.dryRun])).toStrictEqual([
@@ -78,7 +77,7 @@ describe("PurgeExpiredAuditRecordsHandler", () => {
 
 	it("records a failed table with its reason and still runs the next one", async () => {
 		const store = new ScriptedRetention({ AUDIT_LOG: 10, DATA_CHANGE_LOG: 2 }, 0, "AUDIT_LOG");
-		const runs = await new PurgeExpiredAuditRecordsHandler(store, clock).execute(new PurgeExpiredAuditRecordsCommand(ACTOR, false));
+		const runs = await new AuditRetentionService(store, clock).purgeExpired(ACTOR, false);
 
 		expect(runs.map((run) => [run.target, run.outcome, run.failureReason])).toStrictEqual([
 			["AUDIT_LOG", "FAILED", "canceling statement due to statement timeout"],

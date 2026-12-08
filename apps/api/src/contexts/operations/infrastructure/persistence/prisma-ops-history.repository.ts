@@ -255,13 +255,18 @@ export class PrismaOpsHistoryRepository implements OpsHistoryRepository {
 			select: INSTANCE_POINT_SELECT,
 			orderBy: { bucketStart: "asc" },
 		});
-		// Oldest first: each instance ends up named by its latest row (a restart can change its version).
-		const instances = new Map<string, { readonly identity: InstanceIdentity; readonly points: readonly OpsInstancePoint[] }>();
+		// Oldest first: each instance ends up named by its latest row (a restart can change its version). Each series
+		// is appended to in place, one linear pass, instead of being copied on every row.
+		const instances = new Map<string, { identity: InstanceIdentity; readonly points: OpsInstancePoint[] }>();
 		for (const row of rows) {
-			instances.set(row.instanceId, {
-				identity: { instanceId: row.instanceId, service: row.service, hostname: row.hostname, version: row.version },
-				points: [...(instances.get(row.instanceId)?.points ?? []), toInstancePoint(row)],
-			});
+			const identity: InstanceIdentity = { instanceId: row.instanceId, service: row.service, hostname: row.hostname, version: row.version };
+			const known = instances.get(row.instanceId);
+			if (known === undefined) {
+				instances.set(row.instanceId, { identity, points: [toInstancePoint(row)] });
+			} else {
+				known.identity = identity;
+				known.points.push(toInstancePoint(row));
+			}
 		}
 		return instances;
 	}

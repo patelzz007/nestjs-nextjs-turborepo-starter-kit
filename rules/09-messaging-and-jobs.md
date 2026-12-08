@@ -7,7 +7,7 @@ These systems are not interchangeable — picking the wrong one for the semantic
 | Technology | Primary role | Durable | Typical use |
 |---|---|---:|---|
 | Kafka | Event streaming/log | Yes | Domain/integration events, analytics pipelines, replayable streams |
-| RabbitMQ | Message broker | Yes | Work distribution, routing, commands, request/task messaging |
+| RabbitMQ | Message broker (not wired in this starter: the placeholder was removed on 2026-12-08; add it with its own ADR when a product needs work routing) | Yes | Work distribution, routing, commands, request/task messaging |
 | BullMQ | Job processing | Redis-backed | Delayed/retry/background jobs in Node |
 | Redis | Cache/coordination | Depends on config | Cache, rate limits, locks, ephemeral state |
 

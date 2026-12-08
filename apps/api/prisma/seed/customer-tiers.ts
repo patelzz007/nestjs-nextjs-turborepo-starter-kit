@@ -37,6 +37,7 @@ import { z } from "zod";
 import { CustomerTierStanding } from "../../src/contexts/tiers/domain/aggregates/customer-tier-standing.aggregate";
 import type { CountedRedemption } from "../../src/contexts/tiers/domain/policies/tier-window.policy";
 import { prisma } from "./client";
+import { appendTo } from "./helpers";
 import { uuid } from "./seed-uuid";
 
 /** The settings row's key (one row for the platform). */
@@ -58,9 +59,15 @@ const MINIMUM_TIER_REWARDS: readonly { readonly key: string; readonly minimumTie
 const RedemptionRowSchema = z.object({ id: z.string(), userId: z.string(), tenantId: z.string(), redeemedAt: z.bigint(), counted: z.boolean() });
 type RedemptionRow = z.output<typeof RedemptionRowSchema>;
 
+/**
+ * Formats an instant's UTC offset in the platform time zone. Built once: constructing an `Intl.DateTimeFormat`
+ * loads time-zone data and was done for every redemption replayed (tens of thousands per seed).
+ */
+const PLATFORM_OFFSET_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: PLATFORM_DISPLAY_REGION.timeZone, timeZoneName: "longOffset" });
+
 /** The platform time zone's offset from UTC at `at`, in ms (Malaysia: +8 h, no daylight saving). */
 function platformOffsetMs(at: number): number {
-	const parts = new Intl.DateTimeFormat("en-US", { timeZone: PLATFORM_DISPLAY_REGION.timeZone, timeZoneName: "longOffset" }).formatToParts(at);
+	const parts = PLATFORM_OFFSET_FORMAT.formatToParts(at);
 	const zone = parts.find((part) => part.type === "timeZoneName")?.value ?? "GMT";
 	const match = /GMT(?<sign>[+-])(?<hours>\d{2}):(?<minutes>\d{2})/.exec(zone);
 	if (match?.groups === undefined) {
@@ -163,9 +170,10 @@ export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSee
 			WHERE r."isDeleted" = false
 			ORDER BY r."userId", r."redeemedAt", r.id`,
 	);
+	// Grouped by appending in place: copying each customer's list on every row was quadratic in the redemptions.
 	const byCustomer = new Map<string, RedemptionRow[]>();
 	for (const row of redemptionRows) {
-		byCustomer.set(row.userId, [...(byCustomer.get(row.userId) ?? []), row]);
+		appendTo(byCustomer, row.userId, row);
 	}
 
 	await prisma.customerTierChange.deleteMany({});
@@ -178,7 +186,7 @@ export async function seedCustomerTiers(nowMs: number): Promise<CustomerTiersSee
 	for (const [userId, rows] of byCustomer) {
 		const { standing, snapshots } = replay(userId, rows, rules, nowMs);
 		for (const [redemptionId, tier] of snapshots) {
-			snapshotIdsByTier.set(tier, [...(snapshotIdsByTier.get(tier) ?? []), redemptionId]);
+			appendTo(snapshotIdsByTier, tier, redemptionId);
 		}
 		const state = standing.snapshot();
 		byTier[state.tier] += 1;

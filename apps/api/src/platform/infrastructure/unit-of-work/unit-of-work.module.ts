@@ -6,11 +6,11 @@ import { InTransactionEventRegistry } from "@kit/core";
 import { IntegrationEventMapperRegistry } from "../../application/events/integration-event-mapper";
 import { OutboxModule } from "../outbox/outbox.module";
 import { PlatformOutboxService } from "../outbox/platform-outbox.service";
-import type { AfterCommitPublisher } from "./after-commit-publisher";
+import { AFTER_COMMIT_PUBLISHER, type AfterCommitPublisher } from "./after-commit-publisher";
+import { PlatformTransactions } from "./platform-transactions";
 import { TransactionalEventDispatcher } from "./transactional-event-dispatcher";
 
-/** After-commit publisher token. The Nest `EventBus` is the adapter. */
-export const AFTER_COMMIT_PUBLISHER = Symbol("AFTER_COMMIT_PUBLISHER");
+export { AFTER_COMMIT_PUBLISHER } from "./after-commit-publisher";
 
 /** Publishes each committed event on Nest's `EventBus` (its handlers run after the commit, never inside it). */
 export function eventBusAfterCommitPublisher(eventBus: Pick<EventBus, "publish">): AfterCommitPublisher {
@@ -47,7 +47,8 @@ export function eventBusAfterCommitPublisher(eventBus: Pick<EventBus, "publish">
 			inject: [EventBus],
 			useFactory: eventBusAfterCommitPublisher,
 		},
+		PlatformTransactions,
 	],
-	exports: [InTransactionEventRegistry, IntegrationEventMapperRegistry, TransactionalEventDispatcher, AFTER_COMMIT_PUBLISHER],
+	exports: [InTransactionEventRegistry, IntegrationEventMapperRegistry, TransactionalEventDispatcher, AFTER_COMMIT_PUBLISHER, PlatformTransactions],
 })
 export class UnitOfWorkModule {}

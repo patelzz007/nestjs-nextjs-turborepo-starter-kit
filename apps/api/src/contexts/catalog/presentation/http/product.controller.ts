@@ -24,7 +24,7 @@ import { CurrentActor } from "../../../../platform/presentation/http/security/cu
 import { PlatformOperation } from "../../../../platform/presentation/http/security/decorators/platform-operation.decorator";
 import { RequirePermission } from "../../../../platform/presentation/http/security/decorators/require-permission.decorator";
 import { ZodBody, ZodListQuery, ZodParams, ZodPaginatedResponse, ZodResponse } from "@kit/http";
-import { CATALOG_READ_OPERATION, CATALOG_WRITE_OPERATION } from "../../application/catalog.tokens";
+import { CATALOG_READ_OPERATION, CATALOG_WRITE_OPERATION } from "../../application/catalog.operations";
 import { ProductApplicationService } from "../../application/services/product.application-service";
 import { RATE_LIMIT_POLICY, RateLimit } from "../../../../platform/presentation/http/security/throttling/rate-limit.decorator";
 

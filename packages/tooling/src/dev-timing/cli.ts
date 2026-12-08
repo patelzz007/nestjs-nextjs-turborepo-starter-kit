@@ -10,7 +10,7 @@
  * Metro's caches; `warm` deletes nothing. Prints a median table and writes
  * `.artifacts/dev-timing/latest.json` (gitignored) plus each run's dev log.
  *
- * Needs the usual local services (Postgres, Redis, Kafka, RabbitMQ, Mailpit)
+ * Needs the usual local services (Postgres, Redis, Kafka, Mailpit)
  * and a seeded database, and refuses to start while any dev port is taken.
  * Targets live in rules/19; there is deliberately no CI gate (decision #54).
  */

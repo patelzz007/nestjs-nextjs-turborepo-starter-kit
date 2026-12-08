@@ -12,13 +12,10 @@ import {
 	PersonalDataErasureRegistry,
 } from "../../../platform/application/personal-data/personal-data-erasure.registry";
 import { PersonalDataExportRegistry } from "../../../platform/application/personal-data/personal-data-export.registry";
-import { CompleteDueErasuresCommand } from "../application/commands/complete-due-erasures/complete-due-erasures.command";
-import { CompleteDueErasuresHandler } from "../application/commands/complete-due-erasures/complete-due-erasures.handler";
 import type { AccountErasureRecord, AccountErasureStore } from "../application/ports/account-erasure.store";
 import type { PersonalDataArchiveFile, PersonalDataArchivePort, PersonalDataExportAuditPort } from "../application/ports/personal-data-export.ports";
-import { ExportPersonalDataHandler } from "../application/queries/export-personal-data/export-personal-data.handler";
-import { ExportPersonalDataQuery } from "../application/queries/export-personal-data/export-personal-data.query";
 import { AccountErasureService } from "../application/services/account-erasure.service";
+import { PersonalDataExportService } from "../application/services/personal-data-export.service";
 
 const NOW = Date.UTC(2026, 10, 3, 10, 0);
 const CRON = systemActor(ACCOUNT_ERASE_OPERATION, "cron", null, "test", null);
@@ -56,11 +53,11 @@ describe("the privacy bindings to @kit/privacy", () => {
 		expect([ACCOUNT_ERASURE_REQUEST_OPERATION, ACCOUNT_ERASE_OPERATION]).toStrictEqual(["privacy.account.erasure.request", "privacy.account.erase"]);
 	});
 
-	it("runs due erasures through the command handler; a failure is counted (and logged by Nest), never thrown", async () => {
+	it("runs due erasures; a failure is counted (and logged by Nest), never thrown", async () => {
 		const registry = new PersonalDataErasureRegistry();
 		const service = new AccountErasureService({ store: rejectingStore(), registry, clock: CLOCK, ids: { next: (): string => "id" } });
 
-		await expect(new CompleteDueErasuresHandler(service).execute(new CompleteDueErasuresCommand(CRON))).resolves.toStrictEqual({ completed: 0, failed: 1, blocked: 0 });
+		await expect(service.completeDue(CRON)).resolves.toStrictEqual({ completed: 0, failed: 1, blocked: 0 });
 	});
 
 	it("assembles the export through the kit, auditing the request it was given", async () => {
@@ -84,7 +81,7 @@ describe("the privacy bindings to @kit/privacy", () => {
 		});
 		const request = await captureFastifyRequest({ headers: {} });
 
-		const result = await new ExportPersonalDataHandler(new PersonalDataExportRegistry(), archive, audit, CLOCK).execute(new ExportPersonalDataQuery(person, request));
+		const result = await new PersonalDataExportService(new PersonalDataExportRegistry(), archive, audit, CLOCK).exportFor(person, request);
 
 		expect(result).toMatchObject({ fileName: "personal-data-2026-11-03.zip", contentType: "application/zip" });
 		expect(audited).toStrictEqual([request]);

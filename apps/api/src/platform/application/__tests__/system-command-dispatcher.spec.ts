@@ -4,9 +4,9 @@ import { z } from "zod";
 import { describe, expect, it } from "vitest";
 
 import type { Clock, CommandAuditPort, CorrelationScopePort, OperationalAlert, OperationalAlertPort, SystemCommandAuditEntry } from "@kit/core";
-import { systemActor, type ActorContext } from "../actor-context";
+import { systemActor, type ActorContext, type SystemActorContext } from "../actor-context";
 import { AuthorizationDeniedError } from "../../domain/errors/authorization-denied.error";
-import { SystemCommandDispatcher } from "../system-command-dispatcher";
+import { SystemCommandDispatcher, type SystemCommand } from "../system-command-dispatcher";
 
 const AT: EpochMs = epochMs(1_700_000_000_000);
 const CORRELATION_ID = "dispatch-correlation";
@@ -61,6 +61,11 @@ class PublishRewardCommand extends Command<string> {
 	}
 }
 
+/** A plain system command: a value object, no `Command` base class and no handler. */
+class PurgeThingsCommand implements SystemCommand {
+	public constructor(public readonly actor: SystemActorContext) {}
+}
+
 function dispatcherWith(bus: RecordingBus, audit: RecordingAudit): SystemCommandDispatcher {
 	return new SystemCommandDispatcher(bus, new FixedClock(), audit, new FixedCorrelationScope(), new RecordingAlerts());
 }
@@ -75,6 +80,17 @@ describe("SystemCommandDispatcher", () => {
 
 		expect(bus.executed).toEqual([command]);
 		expect(audit.entries[LIST_SLOT_INDEX.first]).toMatchObject({ commandName: "PublishRewardCommand", operation: "outbox.enqueue", tenantId: "org-1", outcome: "success" });
+	});
+
+	it("runs a bus-free system command's work directly and audits it the same way", async () => {
+		const bus = new RecordingBus(null);
+		const audit = new RecordingAudit();
+		const command = new PurgeThingsCommand(systemActor("outbox.enqueue", "cron", "org-1", "Purge", null));
+
+		await expect(dispatcherWith(bus, audit).run(command, { kind: "cron", name: "things.purge" }, () => Promise.resolve(3))).resolves.toBe(3);
+
+		expect(bus.executed).toStrictEqual([]);
+		expect(audit.entries[LIST_SLOT_INDEX.first]).toMatchObject({ commandName: "PurgeThingsCommand", operation: "outbox.enqueue", tenantId: "org-1", outcome: "success" });
 	});
 
 	it("audits this product's domain error code and rethrows it", async () => {

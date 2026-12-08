@@ -2,8 +2,6 @@
 // operations (async-local, fail closed), the session variables the policies read, the pool that runs every
 // checkout as the restricted runtime role, and the transaction runner that stamps each transaction's session.
 // Node only (`node:async_hooks`, `pg`).
-export { BaseRepository } from "./persistence/base.repository";
-export type { CascadeRestoreParentArgs, CascadeSoftDeleteMutationArgs, CascadeSoftDeletePorts } from "./persistence/cascade-soft-delete";
 export {
 	boundedCount,
 	fetchListPage,
@@ -47,23 +45,8 @@ export {
 	type PrismaStringFilter,
 } from "./persistence/list-query/prisma-filter";
 export { MinorUnitsOverflowError, minorUnitsToNumber } from "./persistence/minor-units";
-export {
-	ConcurrentModificationError,
-	CursorPaginationUnsupportedError,
-	InvalidListCursorError,
-	RepositoryMisconfiguredError,
-	ResourceNotFoundError,
-} from "./persistence/persistence.errors";
-export {
-	runInRepositoryTransaction,
-	type BaseRepositoryOptions,
-	type PrismaModelDelegate,
-	type PrismaModelDelegateSelector,
-	type RepositoryDb,
-	type RepositoryListResult,
-	type RepositoryPorts,
-	type TransactionalClient,
-} from "./persistence/types";
+export { ConcurrentModificationError, CursorPaginationUnsupportedError, InvalidListCursorError, ResourceNotFoundError } from "./persistence/persistence.errors";
+export type { RepositoryListResult } from "./persistence/types";
 export { MissingTenantContextError } from "./rls/missing-tenant-context.error";
 export {
 	defineRlsContext,

@@ -1,6 +1,6 @@
 # `@kit/messaging`
 
-Portable **Redis, BullMQ, Kafka, and RabbitMQ (placeholder)** wiring for Node and NestJS: connection supervision, health, Kafka client configuration, TLS / SASL, topic provisioning and the outbox message envelope.
+Portable **Redis, BullMQ and Kafka** wiring for Node and NestJS: connection supervision, health, Kafka client configuration, TLS / SASL, topic provisioning and the outbox message envelope.
 
 **No domain logic lives here.** Queue names, event schemas, processors and inbox projections belong in your application (this repository's analytics inbox is [`@workspace/analytics-inbox`](../analytics-inbox/README.md)).
 
@@ -40,7 +40,6 @@ export function buildAppMessagingConfig(config: MyAppConfig["messaging"]): Messa
     kafkaBrokers: config.kafkaBrokers, // undefined → Kafka disabled (publish() rejects)
     kafkaSecurity: config.kafkaSecurity, // TLS / SASL — KAFKA_PLAINTEXT_SECURITY for a local broker
     kafkaDeliveryTimeoutMs: config.kafkaDeliveryTimeoutMs, // bound on one publish, retries included
-    rabbitmqUrl: config.rabbitmqUrl, // undefined → RabbitMQ placeholder disabled
   };
 }
 ```
@@ -86,14 +85,13 @@ export class EmailSendProcessor extends WorkerHost {
 - **Redis** — `REDIS_PUBLISHER`, `REDIS_SUBSCRIBER` (ioredis, or `null` if no URL)
 - **BullMQ** — registers all `queueNames`, exports `BullModule`
 - **Kafka** — `KafkaProducerService.publish(topic, envelope, partitionKey?)` on `@platformatic/kafka` (pure JavaScript, no native build; [ADR 088](../../docs/adr/088-platformatic-kafka-client.md)): idempotent producer, `acks = all`, no topic auto-creation. It resolves only once the broker acknowledged the record and rejects with `KafkaProducerDisabledError` (no brokers), `KafkaProducerNotConnectedError` (still connecting in the background — boot never waits for Kafka, retries use `kafkaConnectBackoff` — or after shutdown) or `KafkaPublishError` (not acknowledged within `kafkaDeliveryTimeoutMs`). Every message carries the envelope's stable `eventId` in the body and in the `event-id` header (`KAFKA_EVENT_ID_HEADER`), plus `event-type` (`KAFKA_EVENT_TYPE_HEADER`). `KafkaHealthIndicator` is unhealthy while the producer is not connected or a metadata request fails (report: `state`, `lastFailure`).
-- **RabbitMQ** — placeholder service + health (logs when URL set, no consumers)
 
 ---
 
 ## Configuration (explicit, no environment reads)
 
 This package **never reads `process.env`**. The app validates its own
-environment (apps/api: `REDIS_URL`, `KAFKA_BROKERS`, `RABBITMQ_URL`,
+environment (apps/api: `REDIS_URL`, `KAFKA_BROKERS`,
 `MESSAGING_CLIENT_ID`, `MESSAGING_CONNECTION_NAME` — see
 [API configuration](../../docs/technical/configuration/api.md)) and passes the values
 through `MessagingModuleOptions`:
@@ -104,7 +102,6 @@ through `MessagingModuleOptions`:
 | `kafkaBrokers` | Kafka bootstrap servers (`undefined` disables) |
 | `kafkaSecurity` | TLS (`caLocation`) / SASL (`plain` needs TLS, `scram-sha-256`, `scram-sha-512`) — build it with `toKafkaSecurityOptions(env)` |
 | `kafkaDeliveryTimeoutMs` | The publish budget, retries included (a deadline in `publish`; also caps one request's timeout) |
-| `rabbitmqUrl` | Placeholder health only (`undefined` disables) |
 
 ---
 

@@ -5,8 +5,8 @@
  * its throwaway databases and points the API at it (`DOTENV_PATH`), so a local
  * run never borrows a setting from the developer's own apps/api/.env.
  *
- * Signing secrets and encryption keys are random per run. Redis, Kafka and
- * RabbitMQ stay unset: the API falls back to in-memory caches and skips the
+ * Signing secrets and encryption keys are random per run. Redis and Kafka
+ * stay unset: the API falls back to in-memory caches and skips the
  * broker/queue integrations. Every encryption key ring the seed needs is set,
  * so `pnpm db:seed` seals its demo GitHub links and push devices and the seed
  * coverage check sees those tables populated. apps/api's ci-workflow-env.spec.ts

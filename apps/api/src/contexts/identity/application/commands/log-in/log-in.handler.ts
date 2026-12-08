@@ -25,13 +25,20 @@ import { LoginVerificationGate } from "../../services/login-verification.gate";
 import { SecondFactorChallenge } from "../../services/second-factor-challenge";
 import { LogInCommand } from "./log-in.command";
 
-/** Hashed for every login so an unknown email costs the same time as a wrong password (no account enumeration by timing). */
+/**
+ * Compared against when the email is unknown, so an unknown email costs the same single bcrypt `compare` as a wrong
+ * password (no account enumeration by timing). It is hashed once per process, not once per login: see
+ * {@link LogInHandler.equalizerHash}.
+ */
 const TIMING_EQUALIZER_PASSWORD = "dummy-password-to-prevent-timing-attack";
 
 type LoginResult = LoginServiceResponse | LoginRestrictedEnrollmentResponse | LoginTwoFactorPendingResponse | LoginVerificationPendingResponse;
 
 @CommandHandler(LogInCommand)
 export class LogInHandler implements ICommandHandler<LogInCommand, LoginResult> {
+	/** The hash of {@link TIMING_EQUALIZER_PASSWORD}: started on the first login, then shared by every later one. */
+	private timingHash: Promise<string> | null = null;
+
 	public constructor(
 		@Inject(IDENTITY_UNIT_OF_WORK) private readonly uow: UnitOfWork<IdentityScope>,
 		@Inject(CREDENTIAL_CRYPTO) private readonly crypto: CredentialCryptoPort,
@@ -50,8 +57,7 @@ export class LogInHandler implements ICommandHandler<LogInCommand, LoginResult> 
 			this.flowSubject.identify(account.id);
 		}
 
-		const timingHash: string = await this.crypto.hash(TIMING_EQUALIZER_PASSWORD);
-		const passwordMatches: boolean = await this.crypto.compare(input.body.password, account?.passwordHash ?? timingHash);
+		const passwordMatches: boolean = await this.crypto.compare(input.body.password, account?.passwordHash ?? (await this.equalizerHash()));
 		const now: EpochMs = this.clock.now();
 		if (account === null) {
 			throw new InvalidCredentialsError();
@@ -83,6 +89,24 @@ export class LogInHandler implements ICommandHandler<LogInCommand, LoginResult> 
 		}
 
 		return this.secondFactor.open(actor, account, { clientType: input.clientType ?? null, device: input.device, firstFactor: "PASSWORD" }, now);
+	}
+
+	/**
+	 * The stand-in hash an unknown email is compared against.
+	 *
+	 * What: hashes {@link TIMING_EQUALIZER_PASSWORD} on first need and keeps the promise, so concurrent first logins
+	 * share one hash and every later login reuses it.
+	 * Why: hashing it on every attempt doubled the bcrypt work of each login (audit finding F9) without adding any
+	 * timing protection; the protection comes from the one `compare`, which still runs for known and unknown emails.
+	 * Where: only {@link LogInHandler.execute}. The magic-link handler uses the same pattern for its code.
+	 * Principle: single responsibility (one private method owns the memoised secret) and encapsulation (the cache is
+	 * private state of this singleton handler).
+	 *
+	 * @returns The bcrypt hash of the equalizer password.
+	 */
+	private equalizerHash(): Promise<string> {
+		this.timingHash ??= this.crypto.hash(TIMING_EQUALIZER_PASSWORD);
+		return this.timingHash;
 	}
 
 	/** D19: one atomic statement counts the failure and takes the lock; the attempt that locked it sends the notice. */

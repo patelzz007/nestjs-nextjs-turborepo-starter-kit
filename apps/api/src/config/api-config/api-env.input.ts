@@ -27,7 +27,6 @@ import {
 	Aes256KeyEnvSchema,
 	CdnHostEnvSchema,
 	CloudFrontDistributionIdEnvSchema,
-	AmqpUrlEnvSchema,
 	CorsOriginsEnvSchema,
 	RateLimitExemptCidrsEnvSchema,
 	PushProviderSchema,
@@ -332,10 +331,9 @@ export const ApiEnvInputSchema = z.object({
 	CACHE_ENCRYPTION_KEYS: MfaEncryptionKeysEnvSchema.optional(),
 	CACHE_MEMORY_ALERT_PERCENT: integerEnvSchema({ min: 1, max: MAX_PERCENT, defaultValue: DEFAULT_CACHE_MEMORY_ALERT_PERCENT }),
 
-	// Redis / Kafka / RabbitMQ
+	// Redis / Kafka
 	REDIS_URL: RedisUrlEnvSchema.optional(),
 	KAFKA_BROKERS: KafkaBrokersEnvSchema.optional(),
-	RABBITMQ_URL: AmqpUrlEnvSchema.optional(),
 	MESSAGING_CLIENT_ID: NonEmptyEnvStringSchema.default(DEFAULT_MESSAGING_CLIENT_ID),
 	MESSAGING_CONNECTION_NAME: NonEmptyEnvStringSchema.default(DEFAULT_MESSAGING_CLIENT_ID),
 	BULLMQ_PREFIX: BullMqPrefixEnvSchema.default(DEFAULT_BULLMQ_PREFIX),

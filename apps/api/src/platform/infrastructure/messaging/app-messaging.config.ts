@@ -8,7 +8,7 @@ import type { MessagingConfig } from "../../../config/api-config.schema";
  * App-specific messaging wiring — copy this file to a new project and edit
  * queue names only. Connection settings come from the validated config
  * (`REDIS_URL`, `KAFKA_BROKERS`, `KAFKA_SSL*` / `KAFKA_SASL_*`,
- * `KAFKA_DELIVERY_TIMEOUT_MS`, `RABBITMQ_URL`, `MESSAGING_*`, `BULLMQ_PREFIX`).
+ * `KAFKA_DELIVERY_TIMEOUT_MS`, `MESSAGING_*`, `BULLMQ_PREFIX`).
  */
 export function buildAppMessagingConfig(config: MessagingConfig): MessagingModuleOptions {
 	return {
@@ -22,6 +22,5 @@ export function buildAppMessagingConfig(config: MessagingConfig): MessagingModul
 		kafkaBrokers: config.kafkaBrokers,
 		kafkaSecurity: config.kafkaSecurity,
 		kafkaDeliveryTimeoutMs: config.kafkaDeliveryTimeoutMs,
-		rabbitmqUrl: config.rabbitmqUrl,
 	};
 }

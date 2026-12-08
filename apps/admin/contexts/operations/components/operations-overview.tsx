@@ -120,8 +120,6 @@ export function dependencySummary(status: OpsDependencyStatus): string {
 		}
 		case "KAFKA":
 			return `${String(stats.brokers)} broker${stats.brokers === 1 ? "" : "s"} · lag ${stats.consumerLag === null ? "not measured" : String(stats.consumerLag)}`;
-		case "RABBITMQ":
-			return stats.connected ? "Accepting connections" : "Not accepting connections";
 		case "ENDPOINTS": {
 			const up = stats.endpoints.filter((endpoint) => endpoint.up).length;
 			return `${String(up)}/${String(stats.endpoints.length)} public addresses answering`;
@@ -135,7 +133,6 @@ export const DEPENDENCY_LABELS: Readonly<Record<OpsDependencyStatus["dependency"
 	REDIS: "Redis",
 	QUEUES: "Job queues",
 	KAFKA: "Kafka",
-	RABBITMQ: "RabbitMQ",
 	ENDPOINTS: "Public endpoints",
 };
 

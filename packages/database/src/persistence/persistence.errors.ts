@@ -56,30 +56,6 @@ export class ConcurrentModificationError extends ConflictError {
 }
 
 /**
- * A repository was called in a way its configuration forbids (e.g. `softDelete`
- * on a hard-delete repository, or cascade ports missing). This is a programming
- * error, not a client error — the global exception filter answers 500
- * INTERNAL_ERROR and logs the message server-side.
- *
- * **How to use:** thrown by the base repository; fix the wiring when you see it.
- * **Where to use:** base repository guards.
- * **Design:** a typed programming error (fail fast).
- */
-export class RepositoryMisconfiguredError extends Error {
-	/**
-	 * Says what is misconfigured.
-	 *
-	 * **How to use:** see the class.
-	 * **Where to use:** base repository guards.
-	 * **Design:** typed error constructor.
-	 */
-	public constructor(message: string) {
-		super(message);
-		this.name = "RepositoryMisconfiguredError";
-	}
-}
-
-/**
  * 400 — the list `cursor` is malformed, stale, or combined with a non-default sort.
  *
  * **How to use:** thrown by keyset decoding.

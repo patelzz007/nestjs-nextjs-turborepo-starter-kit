@@ -7,7 +7,7 @@ import { z } from "zod";
 import { listFilterKey, listUrlParams } from "../list-url-state";
 import { defineUrlState, optionalUrlParam } from "../url-state";
 import { UrlStateTestProvider } from "../url-state-test-provider";
-import { rawUrlParamsFromSearch, useUrlState } from "../use-url-state";
+import { rawParamsToAdoptAfterTraversal, rawUrlParamsFromSearch, useUrlState } from "../use-url-state";
 
 const PATH = "/users";
 /** Longer than nuqs's URL-write throttle (50 ms), so a write that was going to happen has happened. */
@@ -210,6 +210,13 @@ describe("useUrlState", () => {
 
 // The raw-param conversions shared with the mobile app are tested where they live (@workspace/shared, lib/url-state).
 describe("raw URL params", () => {
+	it("adopts nothing after a traversal when the keys already match the address bar, and the address bar otherwise", () => {
+		const addressBar = { page: "2", sort: null };
+
+		expect(rawParamsToAdoptAfterTraversal({ page: "2", sort: null }, addressBar)).toStrictEqual({});
+		expect(rawParamsToAdoptAfterTraversal({ page: "5", sort: null }, addressBar)).toStrictEqual(addressBar);
+	});
+
 	it("reads the given keys from a search string, null when absent", () => {
 		expect(rawUrlParamsFromSearch(["page", "sort"], "?page=3&other=x")).toEqual({ page: "3", sort: null });
 	});

@@ -6,7 +6,7 @@ import { AUDIT_READ_OPERATION, AUDIT_TRAIL_READ_OPERATION, DATA_CHANGE_READ_OPER
 import { AuditLogsController } from "../contexts/audit/presentation/http/audit-logs.controller";
 import { AuditTrailController } from "../contexts/audit/presentation/http/audit-trail.controller";
 import { DataChangesController } from "../contexts/audit/presentation/http/data-changes.controller";
-import { CATALOG_READ_OPERATION } from "../contexts/catalog/application/catalog.tokens";
+import { CATALOG_READ_OPERATION } from "../contexts/catalog/application/catalog.operations";
 import { KANBAN_READ_OPERATION } from "../contexts/kanban/application/ports/kanban.tokens";
 import { KanbanController } from "../contexts/kanban/presentation/http/kanban.controller";
 import { ProductController } from "../contexts/catalog/presentation/http/product.controller";

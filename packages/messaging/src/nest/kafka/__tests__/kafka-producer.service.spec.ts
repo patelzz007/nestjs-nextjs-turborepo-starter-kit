@@ -160,7 +160,6 @@ function options(kafkaBrokers: readonly string[] | undefined, kafkaDeliveryTimeo
 		kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 		kafkaDeliveryTimeoutMs,
 		kafkaConnectBackoff: DEFAULT_KAFKA_CONNECT_BACKOFF,
-		rabbitmqUrl: undefined,
 		healthQueueName: undefined,
 	};
 }

@@ -170,7 +170,7 @@ export class OperationsController {
 	@RequirePermission("LIST", "SERVER_METRIC")
 	@PlatformOperation(OPS_CONSOLE_READ_OPERATION)
 	@Get("dependencies")
-	@ApiOperation({ summary: "The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ, public endpoints)" })
+	@ApiOperation({ summary: "The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, public endpoints)" })
 	@ZodResponse(OpsDependencyListSchema, { description: "The dependencies" })
 	public dependencies(): Promise<OpsDependencyList> {
 		return this.reads.dependencies();

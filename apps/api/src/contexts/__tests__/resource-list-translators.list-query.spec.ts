@@ -32,7 +32,7 @@ import {
 	buildAdminMerchantListOrder,
 	buildAdminMerchantListWhere,
 } from "../tenancy/infrastructure/persistence/prisma-merchant-admin.read-repository";
-import { buildProductListOrder, buildProductListWhere } from "../catalog/infrastructure/persistence/prisma-product.repository";
+import { buildProductListOrder, buildProductListWhere } from "../catalog/infrastructure/persistence/product.prisma";
 import { buildRewardClaimListOrder, buildRewardClaimListWhere } from "../claims/infrastructure/persistence/claim-list-queries";
 import { buildInAppNotificationListWhere } from "../notifications/infrastructure/persistence/prisma-notification-account.store";
 import { buildRedemptionListOrder, buildRedemptionListWhere } from "../pos/infrastructure/persistence/pos-list-queries";
@@ -40,7 +40,7 @@ import { buildMarketplaceOrder, buildMarketplaceWhere, marketplaceTierSegments }
 import { MARKETPLACE_REWARD_SELECT } from "../rewards/infrastructure/persistence/reward-list-queries";
 import type { MerchantAccessGrant } from "../../platform/application/ports/authorization.port";
 import type { CustomerTierAccess } from "../../platform/domain/customer-tier-access";
-import { buildSampleCategoryListOrder } from "../catalog/infrastructure/persistence/prisma-sample-category.repository";
+import { buildSampleCategoryListOrder } from "../catalog/infrastructure/persistence/sample-category.prisma";
 
 const NOW = BigInt(1_790_812_800_000);
 /** Tiers off (ADR 085): the marketplace adds no tier condition. */

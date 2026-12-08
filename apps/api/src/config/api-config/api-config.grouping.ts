@@ -196,7 +196,6 @@ export function toApiConfig(env: ApiEnv): ApiConfig {
 			kafkaBrokers: env.KAFKA_BROKERS,
 			kafkaSecurity: toKafkaSecurityOptions(env),
 			kafkaDeliveryTimeoutMs: env.KAFKA_DELIVERY_TIMEOUT_MS,
-			rabbitmqUrl: env.RABBITMQ_URL,
 			clientId: env.MESSAGING_CLIENT_ID,
 			connectionName: env.MESSAGING_CONNECTION_NAME,
 			bullPrefix: env.BULLMQ_PREFIX,

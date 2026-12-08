@@ -593,7 +593,7 @@ describe("dependencyProbes", () => {
 
 		const probes = dependencyProbes(createTestTypedConfig(), store, prisma.transactions(), null, kafka, moduleRef, new FakeClock(NOW));
 
-		expect(probes.map((probe): string => probe.dependency)).toStrictEqual(["POSTGRES", "REDIS", "QUEUES", "KAFKA", "RABBITMQ", "ENDPOINTS"]);
+		expect(probes.map((probe): string => probe.dependency)).toStrictEqual(["POSTGRES", "REDIS", "QUEUES", "KAFKA", "ENDPOINTS"]);
 		const [postgres, , queues] = probes;
 		await expect(postgres?.probe()).resolves.toMatchObject({ up: true, stats: { sizeBytes: 5_000, growthBytesPerDay: 2_000 } });
 		await expect(queues?.probe()).resolves.toStrictEqual({ configured: false });

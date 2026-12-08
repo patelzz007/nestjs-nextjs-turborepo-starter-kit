@@ -588,7 +588,7 @@ Shared packages keep every surface consistent:
 | `@workspace/ui` | Presentational, data-agnostic web components (shadcn and ReUI based, TanStack Table and Virtual). |
 | `@workspace/ui-native` | The same idea for React Native: the mobile UI kit. |
 | `@workspace/tokens` | Design tokens (colour, type, radius, motion) generated into CSS for the web and the phone, plus the brand mark. |
-| `@kit/messaging` | Reusable Redis, BullMQ, Kafka and RabbitMQ wiring (public kit package). |
+| `@kit/messaging` | Reusable Redis, BullMQ and Kafka wiring (public kit package). |
 | `@workspace/analytics-inbox` | The analytics warehouse's Kafka inbox (claims, dead letters, retention, flag projections). |
 | `@workspace/tooling` | Repository scripts: `ci:local`, secret scan, migration-history check, dependency policy. |
 
@@ -603,7 +603,7 @@ Shared packages keep every surface consistent:
 | **Contracts and validation** | [Zod](https://zod.dev) 4, shared by the API, the browser and the phone |
 | **Data fetching and forms** | [TanStack](https://tanstack.com) Query, Form, Table and Virtual; Zustand; nuqs for URL state |
 | **Database** | [PostgreSQL](https://www.postgresql.org) 18 with row-level security, [Prisma](https://www.prisma.io) 7 |
-| **Messaging and jobs** | Transactional outbox, [Kafka](https://kafka.apache.org) 4, [BullMQ](https://bullmq.io) on [Redis](https://redis.io) 8, RabbitMQ |
+| **Messaging and jobs** | Transactional outbox, [Kafka](https://kafka.apache.org) 4, [BullMQ](https://bullmq.io) on [Redis](https://redis.io) 8 |
 | **Email** | React Email templates, [Resend](https://resend.com) in production, [Mailpit](https://mailpit.axllent.org) locally |
 | **Storage** | Local disk, AWS S3 + CloudFront or Firebase Storage, behind one port, with direct browser uploads |
 | **Language and tooling** | [TypeScript](https://www.typescriptlang.org) 7, [Oxlint](https://oxc.rs) and Oxfmt, Vitest, Jest, Playwright |
@@ -787,7 +787,7 @@ pnpm tools secrets:generate apps/api/.env    # fills in every secret in apps/api
 ### 5. Start the local services
 
 ```bash
-pnpm docker:up      # Redis, Kafka, RabbitMQ, Bull Board and the Mailpit inbox
+pnpm docker:up      # Redis, Kafka, Bull Board and the Mailpit inbox
 docker compose ps   # wait until they show as healthy
 ```
 
@@ -945,7 +945,6 @@ The example also connects the Docker services, which keeps queues and events wor
 ```bash
 REDIS_URL=redis://localhost:6379
 KAFKA_BROKERS=127.0.0.1:9092
-RABBITMQ_URL=amqp://rabbit:rabbit@localhost:5672
 ```
 
 ### `apps/web/.env`, `apps/admin/.env` and `apps/merchant/.env`
@@ -1244,7 +1243,7 @@ packages/
 ├── ui-native/            Mobile UI kit
 ├── tokens/               Design tokens and the brand mark
 ├── docs-renderer/        The docs' Markdown pipeline and API reference generator
-├── messaging/            Redis, BullMQ, Kafka, RabbitMQ wiring
+├── messaging/            Redis, BullMQ, Kafka wiring
 ├── tooling/              ci:local and repository checks
 ├── oxlint-config/        Lint presets and custom rules
 └── typescript-config/    Compiler presets

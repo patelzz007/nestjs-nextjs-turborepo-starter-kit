@@ -1,66 +1,40 @@
-import { Inject, Injectable } from "@nestjs/common";
 import type { BulkDeleteResult, CreateProductInput, PaginatedServiceResult, Product, ProductListQuery, UpdateProductInput } from "@workspace/shared";
 
 import type { ActorContext } from "../../../../platform/application/actor-context";
-import type { UnitOfWork } from "../../../../platform/application/unit-of-work.port";
-import { ProductEntity } from "../../domain/entities/product.entity";
-import { toBulkDeleteResult, toCatalogPage } from "../../domain/repositories/product.repository";
-import type { CatalogScope } from "../catalog-scope";
-import { CATALOG_READ_OPERATION, CATALOG_UNIT_OF_WORK, CATALOG_WRITE_OPERATION } from "../catalog.tokens";
-import { missingCatalogResource } from "./missing-catalog-resource";
 
-@Injectable()
-export class ProductApplicationService {
-	public constructor(@Inject(CATALOG_UNIT_OF_WORK) private readonly unitOfWork: UnitOfWork<CatalogScope>) {}
+/**
+ * The product use cases, as the port the controllers depend on.
+ *
+ * What: list, read, create, update (optimistically locked), soft delete, bulk create, bulk delete and restore.
+ * Why an abstract class: it is both the contract and the Nest injection token (one `useExisting` binding, no Symbol
+ * token or factory provider).
+ * How to use: inject it and call `this.products.create(actor, body)`.
+ * Where to use: `ProductController`; the implementation is `PrismaProductService` (infrastructure).
+ * Principles: dependency inversion, interface segregation and Liskov substitution, as for
+ * `SampleCategoryApplicationService`.
+ */
+export abstract class ProductApplicationService {
+	/** One page of live products (offset or keyset), filtered, searched and sorted by the whitelist. */
+	public abstract list(actor: ActorContext, query: ProductListQuery): Promise<PaginatedServiceResult<Product>>;
 
-	public async list(actor: ActorContext, query: ProductListQuery): Promise<PaginatedServiceResult<Product>> {
-		return this.unitOfWork.runSystemOperation(CATALOG_READ_OPERATION, actor, async (scope: CatalogScope): Promise<PaginatedServiceResult<Product>> => {
-			const result = await scope.products.list(query);
-			return toCatalogPage(result, query);
-		});
-	}
+	/** One live product; `NotFoundError` when there is none. */
+	public abstract getById(actor: ActorContext, id: string): Promise<Product>;
 
-	public async getById(actor: ActorContext, id: string): Promise<Product> {
-		return this.unitOfWork.runSystemOperation(CATALOG_READ_OPERATION, actor, async (scope: CatalogScope): Promise<Product> => {
-			const row = await scope.products.findById(id);
-			if (row === null) {
-				throw missingCatalogResource(id);
-			}
-			return ProductEntity.rehydrate(row).toRecord();
-		});
-	}
+	/** Creates one product in its category (duplicate sku / slug are refused by the database). */
+	public abstract create(actor: ActorContext, input: CreateProductInput): Promise<Product>;
 
-	public async create(actor: ActorContext, input: CreateProductInput): Promise<Product> {
-		return this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, (scope: CatalogScope): Promise<Product> => scope.products.create(input));
-	}
+	/** Updates one product at the version the client read: 404 when missing, 409 when another request changed it first. */
+	public abstract update(actor: ActorContext, id: string, input: UpdateProductInput): Promise<Product>;
 
-	public async update(actor: ActorContext, id: string, input: UpdateProductInput): Promise<Product> {
-		return this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, async (scope: CatalogScope): Promise<Product> => {
-			const current = await scope.products.findById(id);
-			if (current === null) {
-				throw missingCatalogResource(id);
-			}
-			const entity = ProductEntity.rehydrate(current);
-			return scope.products.update(entity.id, input);
-		});
-	}
+	/** Soft-deletes one live product; 404 when not live. */
+	public abstract delete(actor: ActorContext, id: string): Promise<void>;
 
-	public async delete(actor: ActorContext, id: string): Promise<void> {
-		await this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, (scope: CatalogScope): Promise<void> => scope.products.delete(id));
-	}
+	/** Creates every product in one transaction (all or nothing), in input order. */
+	public abstract createMany(actor: ActorContext, inputs: readonly CreateProductInput[]): Promise<readonly Product[]>;
 
-	public async createMany(actor: ActorContext, inputs: readonly CreateProductInput[]): Promise<readonly Product[]> {
-		return this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, (scope: CatalogScope): Promise<readonly Product[]> => scope.products.createMany(inputs));
-	}
+	/** Soft-deletes every distinct id in one transaction; one missing id fails the whole batch. */
+	public abstract deleteMany(actor: ActorContext, ids: readonly string[]): Promise<BulkDeleteResult>;
 
-	public async deleteMany(actor: ActorContext, ids: readonly string[]): Promise<BulkDeleteResult> {
-		return this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, async (scope: CatalogScope): Promise<BulkDeleteResult> => {
-			const deletedCount = await scope.products.deleteMany(ids);
-			return toBulkDeleteResult(deletedCount);
-		});
-	}
-
-	public async restore(actor: ActorContext, id: string): Promise<Product> {
-		return this.unitOfWork.runSystemOperation(CATALOG_WRITE_OPERATION, actor, (scope: CatalogScope): Promise<Product> => scope.products.restore(id));
-	}
+	/** Brings a soft-deleted product back. */
+	public abstract restore(actor: ActorContext, id: string): Promise<Product>;
 }

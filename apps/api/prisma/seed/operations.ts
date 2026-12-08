@@ -182,7 +182,7 @@ const MINUTE_BUCKETS = HOURS_PER_DAY * MINUTES_PER_HOUR;
 const SERVER_HOUR_BUCKETS = 365 * HOURS_PER_DAY;
 const OTHER_HOUR_BUCKETS = 30 * HOURS_PER_DAY;
 
-const DEPENDENCIES: readonly OpsDependency[] = ["POSTGRES", "REDIS", "QUEUES", "KAFKA", "RABBITMQ", "ENDPOINTS"];
+const DEPENDENCIES: readonly OpsDependency[] = ["POSTGRES", "REDIS", "QUEUES", "KAFKA", "ENDPOINTS"];
 
 /** The figure columns of one dependency's minute (the others stay null, as the API writes them). */
 function dependencyFigures(dependency: OpsDependency, index: number): Partial<Prisma.OpsDependencySampleUncheckedCreateInput> {
@@ -195,7 +195,6 @@ function dependencyFigures(dependency: OpsDependency, index: number): Partial<Pr
 			return { backlog: Math.round(wave(index, 0, 9, 7)), failed: 3 };
 		case "KAFKA":
 			return { backlog: Math.round(wave(index, 0, 40, 11)) };
-		case "RABBITMQ":
 		case "ENDPOINTS":
 			return {};
 	}

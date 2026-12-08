@@ -171,7 +171,7 @@ One running copy of a platform process (the API, a worker, the analytics consume
 _Avoid_: Server, container, pod, replica
 
 **Dependency** (operations):
-A service the instances need but do not run themselves: PostgreSQL, Redis, Kafka, RabbitMQ and the job queues.
+A service the instances need but do not run themselves: PostgreSQL, Redis, Kafka and the job queues.
 _Avoid_: Service, integration, backend
 
 **Alert** (operations):

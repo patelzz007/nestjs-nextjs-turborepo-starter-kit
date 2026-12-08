@@ -33,6 +33,7 @@ import { buildFinalStoragePath } from "../../src/platform/infrastructure/storage
 import { toStorageObjectLocator } from "../../src/platform/infrastructure/storage/utils/storage-locator.util";
 import { prisma } from "./client";
 import { sha256BytesHex } from "./helpers";
+import { sharedMemoizedImageProcessor } from "./memoized-image-processor";
 
 /** The categories seeds store bytes for. */
 export type SeedFileCategory = Extract<
@@ -132,8 +133,13 @@ export function createSeedFileWriter(): SeedFileWriter {
 	const storage = createStorageAdapter(config, new LocalTransferTokenService());
 	const scanner = createMalwareScanner(config.storage.malwareScanner);
 	const locatorFor = (path: string): ReturnType<typeof toStorageObjectLocator> => toStorageObjectLocator(provider, container, path);
-	// Images with pixel rules go through the API's own checks and renditions (sharp), exactly as uploads do.
-	const renditions = new ImageRenditionService(storage, storage, new SharpImageProcessor());
+	// Images with pixel rules go through the API's own checks and renditions (sharp), exactly as uploads do. The
+	// processor is memoised for the whole seed run: the same photo stored for several tenants is rendered once.
+	const renditions = new ImageRenditionService(
+		storage,
+		storage,
+		sharedMemoizedImageProcessor(() => new SharpImageProcessor()),
+	);
 
 	const uploadSeedObject = async (input: Parameters<StorageAdapter["upload"]>[0]): ReturnType<StorageAdapter["upload"]> => {
 		try {

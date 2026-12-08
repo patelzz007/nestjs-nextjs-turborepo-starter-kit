@@ -79,7 +79,7 @@ export class BullMqHealthIndicator implements MessagingHealthIndicator {
 /**
  * The BullMQ section of the deep health report. Never the Redis URL itself: it
  * can carry credentials and `/health/deep` is public — `configured` / `unset`
- * only, like the Kafka and RabbitMQ reports.
+ * only, like the Kafka report.
  *
  * **How to use:** `bullMqHealthReport(options)`.
  * **Where to use:** health reports (also without an indicator).

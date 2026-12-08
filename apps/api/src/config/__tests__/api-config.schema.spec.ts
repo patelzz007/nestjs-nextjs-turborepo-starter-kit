@@ -412,10 +412,10 @@ describe("API env schema", () => {
 			expect(captureEnvError({ [variable]: value }).variables).toEqual([variable]);
 		});
 
-		it("parses Kafka brokers, Redis and AMQP URLs", () => {
-			const config = parse({ KAFKA_BROKERS: "k1:9092, k2:9093", REDIS_URL: "rediss://cache:6380", RABBITMQ_URL: "amqp://mq:5672" });
+		it("parses Kafka brokers and Redis URLs", () => {
+			const config = parse({ KAFKA_BROKERS: "k1:9092, k2:9093", REDIS_URL: "rediss://cache:6380" });
 
-			expect(config.messaging).toMatchObject({ kafkaBrokers: ["k1:9092", "k2:9093"], redisUrl: "rediss://cache:6380", rabbitmqUrl: "amqp://mq:5672" });
+			expect(config.messaging).toMatchObject({ kafkaBrokers: ["k1:9092", "k2:9093"], redisUrl: "rediss://cache:6380" });
 			expect(captureEnvError({ KAFKA_BROKERS: "k1" }).variables).toEqual(["KAFKA_BROKERS.0"]);
 			expect(captureEnvError({ REDIS_URL: "http://cache:6379" }).variables).toEqual(["REDIS_URL"]);
 		});

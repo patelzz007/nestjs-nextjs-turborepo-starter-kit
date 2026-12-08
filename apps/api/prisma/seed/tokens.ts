@@ -1,6 +1,5 @@
 import type { User } from "@prisma/client";
 import * as crypto from "crypto";
-import * as bcrypt from "bcrypt";
 
 import { MAGIC_LINK_CODE_LENGTH, magicLinkSeedRow, type MagicLinkSeedOutcome } from "@kit/magic-link";
 import { DEMO_CUSTOMERS, PLATFORM_ACCOUNTS } from "@workspace/demo-accounts";
@@ -13,9 +12,6 @@ import { prisma } from "./client";
 import { SEED_BROWSER_PROFILES, SEED_DEVICE_PROFILES, SEED_MOBILE_PROFILES, SEED_SESSION_LOCATIONS, SEED_SIGN_IN_METHODS, seedSessionRow } from "./device-sessions";
 import { daysAgo, daysFromNow, randomIpv4, sectionFaker } from "./helpers";
 
-/** bcrypt cost for seeded secrets (matches the users seeder; the app's cost comes from BCRYPT_SALT_ROUNDS). */
-const SEED_BCRYPT_ROUNDS = 10;
-
 /** Bytes of entropy behind each seeded (never-issued) refresh token secret. */
 const SEED_REFRESH_SECRET_BYTES = 32;
 const MINUTE_MS = 60_000;
@@ -25,13 +21,20 @@ const MINUTE_MS = 60_000;
  * merchant or admin) and one in the mobile app (iOS or Android) — with every
  * device detail a real sign-in stores (`seedSessionRow`, through the API's own
  * User-Agent parser and header validation), the sign-in method, the sign-in
- * and last-refresh IPs, the last activity and a location. The `token` column
- * holds a bcrypt HASH of a random, discarded secret — never a usable token:
- * these rows populate the device lists, they cannot be used to refresh.
+ * and last-refresh IPs, the last activity and a location.
+ *
+ * The token column holds the API's own refresh-token digest (`CryptoService.hashRefreshToken`, the format every
+ * sign-in writes today) of a random, discarded secret — never a usable token: these rows populate the device
+ * lists, they cannot be used to refresh. Until 2026-12-08 they held bcrypt hashes, the legacy format the API no
+ * longer writes; 432 bcrypt runs made this step take 24 s of the CI seed budget (finding recorded in
+ * docs/history/PROGRESS-2026-12-08.md).
+ *
+ * Principle: single source of truth — the seed reuses the API's digest instead of re-implementing a format.
  */
 export async function createRefreshTokens(users: User[]): Promise<void> {
 	const activeUsers = users.filter((u) => u.isActive);
-	const hashedSecret = async (): Promise<string> => bcrypt.hash(crypto.randomBytes(SEED_REFRESH_SECRET_BYTES).toString("hex"), SEED_BCRYPT_ROUNDS);
+	const tokenCrypto = new CryptoService(new TypedConfigService(getApiConfig()));
+	const hashedSecret = (): string => tokenCrypto.hashRefreshToken(crypto.randomBytes(SEED_REFRESH_SECRET_BYTES).toString("hex"));
 	const faker = sectionFaker("refresh-token-sessions");
 	for (const u of activeUsers) {
 		const browserSignedInAt: number = daysAgo(faker.number.int({ min: 1, max: 6 }));
@@ -42,7 +45,7 @@ export async function createRefreshTokens(users: User[]): Promise<void> {
 			data: [
 				seedSessionRow({
 					userId: u.id,
-					tokenHash: await hashedSecret(),
+					tokenHash: hashedSecret(),
 					profile: faker.helpers.arrayElement(SEED_BROWSER_PROFILES),
 					signInMethod: faker.helpers.arrayElement(SEED_SIGN_IN_METHODS),
 					ipAddress: browserIp,
@@ -54,7 +57,7 @@ export async function createRefreshTokens(users: User[]): Promise<void> {
 				}),
 				seedSessionRow({
 					userId: u.id,
-					tokenHash: await hashedSecret(),
+					tokenHash: hashedSecret(),
 					profile: faker.helpers.arrayElement(SEED_MOBILE_PROFILES),
 					signInMethod: faker.helpers.arrayElement(SEED_SIGN_IN_METHODS),
 					ipAddress: mobileIp,
@@ -75,7 +78,7 @@ export async function createRefreshTokens(users: User[]): Promise<void> {
 			await prisma.refreshToken.create({
 				data: seedSessionRow({
 					userId: developer.id,
-					tokenHash: await hashedSecret(),
+					tokenHash: hashedSecret(),
 					profile,
 					signInMethod: "PASSWORD",
 					ipAddress: randomIpv4(faker),

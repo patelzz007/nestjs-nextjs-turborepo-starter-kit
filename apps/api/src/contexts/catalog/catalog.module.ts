@@ -1,38 +1,32 @@
 import { Module } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
 
-import type { UnitOfWork } from "../../platform/application/unit-of-work.port";
-import { AFTER_COMMIT_PUBLISHER, UnitOfWorkModule } from "../../platform/infrastructure/unit-of-work/unit-of-work.module";
-import type { AfterCommitPublisher } from "../../platform/infrastructure/unit-of-work/after-commit-publisher";
-import { PrismaUnitOfWork } from "../../platform/infrastructure/unit-of-work/prisma-unit-of-work";
-import { TransactionalEventDispatcher } from "../../platform/infrastructure/unit-of-work/transactional-event-dispatcher";
+import { UnitOfWorkModule } from "../../platform/infrastructure/unit-of-work/unit-of-work.module";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { FilesModule } from "../files/public-api";
-import { TenantTransactionService } from "../../prisma/tenant-transaction.service";
-import type { CatalogScope } from "./application/catalog-scope";
-import { CATALOG_UNIT_OF_WORK } from "./application/catalog.tokens";
 import { ProductApplicationService } from "./application/services/product.application-service";
 import { SampleCategoryApplicationService } from "./application/services/sample-category.application-service";
 import { CatalogFileRegistrations } from "./infrastructure/persistence/catalog-file-registrations";
-import { CatalogScopeFactory } from "./infrastructure/persistence/catalog-scope.factory";
+import { PrismaProductService } from "./infrastructure/persistence/prisma-product.service";
+import { PrismaSampleCategoryService } from "./infrastructure/persistence/prisma-sample-category.service";
 import { ProductController } from "./presentation/http/product.controller";
 import { SampleCategoryController } from "./presentation/http/sample-category.controller";
 
+/**
+ * The catalog: products and sample categories, the golden CRUD example (controller → use-case port → Prisma adapter
+ * in the RLS transaction). Each port is an abstract class bound to its Prisma adapter with `useExisting`; the adapters
+ * inject `PlatformTransactions` from `UnitOfWorkModule`, so no context-specific unit of work, scope, Symbol token or
+ * factory is wired here. `CatalogFileRegistrations` binds product images to the files context.
+ *
+ * Principle: a Nest module as the composition root of one bounded context (dependency inversion at the edge).
+ */
 @Module({
 	imports: [PrismaModule, UnitOfWorkModule, FilesModule],
 	controllers: [ProductController, SampleCategoryController],
 	providers: [
-		{
-			provide: CATALOG_UNIT_OF_WORK,
-			inject: [TenantTransactionService, TransactionalEventDispatcher, AFTER_COMMIT_PUBLISHER],
-			useFactory: (
-				transactions: TenantTransactionService,
-				dispatcher: TransactionalEventDispatcher<Prisma.TransactionClient>,
-				publisher: AfterCommitPublisher,
-			): UnitOfWork<CatalogScope> => new PrismaUnitOfWork(transactions, new CatalogScopeFactory(), dispatcher, publisher),
-		},
-		ProductApplicationService,
-		SampleCategoryApplicationService,
+		PrismaProductService,
+		PrismaSampleCategoryService,
+		{ provide: ProductApplicationService, useExisting: PrismaProductService },
+		{ provide: SampleCategoryApplicationService, useExisting: PrismaSampleCategoryService },
 		CatalogFileRegistrations,
 	],
 	exports: [ProductApplicationService, SampleCategoryApplicationService],

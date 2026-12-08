@@ -11,7 +11,6 @@
 # Service URLs (from the host machine):
 #   Redis       → localhost:6379
 #   Kafka       → 127.0.0.1:9092  (IPv4 literal on purpose — see the kafka service)
-#   RabbitMQ    → localhost:5672  (AMQP)  |  http://localhost:15672  (management UI, rabbit / rabbit)
 #   Bull Board  → http://localhost:3030  (BullMQ queue dashboard)
 #
 # Not started by this file:
@@ -30,10 +29,11 @@
 # Full reference: docs/technical/operations/local-infrastructure.md
 #
 # EVERY service binds to 127.0.0.1 only, so the default dev passwords are never
-# reachable from other machines on your network. Host ports and the RabbitMQ
-# credentials can be overridden (RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASS,
-# REDIS_PORT, REDIS_MAXMEMORY, KAFKA_PORT, RABBITMQ_AMQP_PORT, RABBITMQ_UI_PORT, BULL_BOARD_PORT,
-# MAILPIT_UI_PORT, MAILPIT_SMTP_PORT).
+# reachable from other machines on your network. Host ports can be overridden
+# (REDIS_PORT, REDIS_MAXMEMORY, KAFKA_PORT, BULL_BOARD_PORT, MAILPIT_UI_PORT, MAILPIT_SMTP_PORT).
+# RabbitMQ was removed on 2026-12-08 (it was a placeholder nothing used); an existing
+# `starter-kit-rabbitmq` container and its volume can be removed with
+# `docker rm -f starter-kit-rabbitmq && docker volume rm starter-kit_rabbitmq_data`.
 
 name: starter-kit
 
@@ -133,28 +133,6 @@ services:
     networks:
       - infra
 
-  rabbitmq:
-    image: rabbitmq:4.3.5
-    container_name: starter-kit-rabbitmq
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${RABBITMQ_AMQP_PORT:-5672}:5672"
-      - "127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672"
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-rabbit}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-rabbit}
-      RABBITMQ_DEFAULT_VHOST: /
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 10s
-      retries: 12
-      start_period: 20s
-    networks:
-      - infra
-
   # The local email inbox: every email the API sends with EMAIL_PROVIDER=mailpit lands here (nothing
   # leaves the machine). Messages live in memory, so a restart empties the inbox.
   # The load runner (ADR 068): takes load tests from the API's queue and drives them with k6 against
@@ -213,7 +191,6 @@ volumes:
   postgres_18_data:
   redis_data:
   kafka_data:
-  rabbitmq_data:
 
 networks:
   infra:

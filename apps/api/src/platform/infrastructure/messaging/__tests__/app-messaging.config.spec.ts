@@ -24,7 +24,6 @@ describe("buildAppMessagingConfig", () => {
 		const config = createTestApiConfig({
 			REDIS_URL: "redis://cache:6379",
 			KAFKA_BROKERS: "k1:9092,k2:9092",
-			RABBITMQ_URL: "amqp://mq:5672",
 			MESSAGING_CLIENT_ID: "api-test",
 			MESSAGING_CONNECTION_NAME: "api-test-conn",
 		});
@@ -39,7 +38,6 @@ describe("buildAppMessagingConfig", () => {
 			kafkaBrokers: ["k1:9092", "k2:9092"],
 			kafkaSecurity: { tls: null, sasl: null },
 			kafkaDeliveryTimeoutMs: DEFAULT_DELIVERY_TIMEOUT_MS,
-			rabbitmqUrl: "amqp://mq:5672",
 		});
 	});
 
@@ -93,7 +91,7 @@ describe("buildAppMessagingConfig", () => {
 	it("disables every broker when none is configured", () => {
 		const options = buildAppMessagingConfig(createTestApiConfig().messaging);
 
-		expect([options.redisUrl, options.kafkaBrokers, options.rabbitmqUrl]).toEqual([undefined, undefined, undefined]);
+		expect([options.redisUrl, options.kafkaBrokers]).toEqual([undefined, undefined]);
 		expect(options.clientId).toBe("api");
 	});
 });

@@ -71,6 +71,28 @@ export function randomIpv4(faker: Faker): string {
 export const daysAgo = (n: number): number => Date.now() - n * DAY_MS;
 export const daysFromNow = (n: number): number => Date.now() + n * DAY_MS;
 
+/**
+ * Appends `value` to the list `groups` holds for `key`, creating the list on first use.
+ *
+ * What: an in-place group-by step.
+ * Why: seed steps group tens of thousands of rows; appending in place is linear, where rebuilding the list with a
+ * spread on every row (`[...list, value]`) is quadratic. The customer-tier seed spent most of its time doing that.
+ * Where: any seed step that groups rows by a key (customer tiers today).
+ * Principle: single responsibility — one helper owns the group-by, every caller reuses it (DRY).
+ *
+ * @param groups - The lists, by key (changed in place).
+ * @param key - Which list to append to.
+ * @param value - The item to append.
+ */
+export function appendTo<TKey, TValue>(groups: Map<TKey, TValue[]>, key: TKey, value: TValue): void {
+	const list = groups.get(key);
+	if (list === undefined) {
+		groups.set(key, [value]);
+		return;
+	}
+	list.push(value);
+}
+
 /** Lowercase hex SHA-256 of raw bytes (file / message content hashes). */
 export function sha256BytesHex(bytes: Uint8Array): string {
 	return crypto.createHash("sha256").update(bytes).digest("hex");

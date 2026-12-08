@@ -2,7 +2,7 @@
 // application/ports/dependency-probe.port.ts — checking one dependency
 // ============================================
 // Design patterns:
-//   - STRATEGY: one probe per dependency (PostgreSQL, Redis, the queues, Kafka, RabbitMQ, the public
+//   - STRATEGY: one probe per dependency (PostgreSQL, Redis, the queues, Kafka, the public
 //     endpoints), each implementing this one interface; the collector runs them all the same way
 //     (Open/Closed: a new dependency is a new probe, the collector does not change).
 

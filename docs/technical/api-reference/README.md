@@ -543,7 +543,7 @@ Every endpoint of `apps/api` — 529 operations, 227 with a sample captured from
 | PUT | [`/api/v1/admin/operations/backups/schedule`](./platform-operations.md#put-apiv1adminoperationsbackupsschedule) | SuperAdmin: when the daily backup runs (platform time zone) and how long backups are kept |
 | GET | [`/api/v1/admin/operations/cache`](./platform-operations.md#get-apiv1adminoperationscache) | Every cache namespace with its counters (this instance), Redis memory and the circuit state |
 | POST | [`/api/v1/admin/operations/cache/flush`](./platform-operations.md#post-apiv1adminoperationscacheflush) | Drop one cache namespace, or one tenant's entries in every tenant cache, on every instance (with a reason) |
-| GET | [`/api/v1/admin/operations/dependencies`](./platform-operations.md#get-apiv1adminoperationsdependencies) | The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ, public endpoints) |
+| GET | [`/api/v1/admin/operations/dependencies`](./platform-operations.md#get-apiv1adminoperationsdependencies) | The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, public endpoints) |
 | GET | [`/api/v1/admin/operations/dependencies/{dependency}/history`](./platform-operations.md#get-apiv1adminoperationsdependenciesdependencyhistory) | One dependency's history over a range |
 | GET | [`/api/v1/admin/operations/instances`](./platform-operations.md#get-apiv1adminoperationsinstances) | Every instance's latest heartbeat (API and analytics-consumer processes) |
 | GET | [`/api/v1/admin/operations/instances/{instanceId}/history`](./platform-operations.md#get-apiv1adminoperationsinstancesinstanceidhistory) | One instance's history over a range |

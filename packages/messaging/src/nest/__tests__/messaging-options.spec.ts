@@ -14,7 +14,6 @@ const BASE_OPTIONS: MessagingModuleOptions = {
 	kafkaBrokers: ["localhost:9092"],
 	kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 	kafkaDeliveryTimeoutMs: DELIVERY_TIMEOUT_MS,
-	rabbitmqUrl: "amqp://localhost:5672",
 };
 
 describe("resolveMessagingOptions", () => {
@@ -29,7 +28,6 @@ describe("resolveMessagingOptions", () => {
 			kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 			kafkaDeliveryTimeoutMs: DELIVERY_TIMEOUT_MS,
 			kafkaConnectBackoff: DEFAULT_KAFKA_CONNECT_BACKOFF,
-			rabbitmqUrl: "amqp://localhost:5672",
 			healthQueueName: "email.send",
 		});
 	});
@@ -38,10 +36,9 @@ describe("resolveMessagingOptions", () => {
 		const previous: string | undefined = process.env.REDIS_URL;
 		process.env.REDIS_URL = "redis://should-not-be-read:6379";
 		try {
-			const resolved = resolveMessagingOptions({ ...BASE_OPTIONS, redisUrl: undefined, kafkaBrokers: [], rabbitmqUrl: "" });
+			const resolved = resolveMessagingOptions({ ...BASE_OPTIONS, redisUrl: undefined, kafkaBrokers: [] });
 			expect(resolved.redisUrl).toBeUndefined();
 			expect(resolved.kafkaBrokers).toBeUndefined();
-			expect(resolved.rabbitmqUrl).toBeUndefined();
 		} finally {
 			if (previous === undefined) {
 				delete process.env.REDIS_URL;

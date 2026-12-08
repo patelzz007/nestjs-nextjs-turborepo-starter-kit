@@ -75898,7 +75898,6 @@
                                   "REDIS",
                                   "QUEUES",
                                   "KAFKA",
-                                  "RABBITMQ",
                                   "ENDPOINTS"
                                 ],
                                 "type": "string"
@@ -76141,24 +76140,6 @@
                                   },
                                   {
                                     "properties": {
-                                      "connected": {
-                                        "type": "boolean"
-                                      },
-                                      "dependency": {
-                                        "enum": [
-                                          "RABBITMQ"
-                                        ],
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "dependency",
-                                      "connected"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  {
-                                    "properties": {
                                       "dependency": {
                                         "enum": [
                                           "ENDPOINTS"
@@ -76302,7 +76283,7 @@
             "clientType": []
           }
         ],
-        "summary": "The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ, public endpoints)",
+        "summary": "The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, public endpoints)",
         "tags": [
           "Operations"
         ]
@@ -76322,7 +76303,6 @@
                 "REDIS",
                 "QUEUES",
                 "KAFKA",
-                "RABBITMQ",
                 "ENDPOINTS"
               ],
               "type": "string"
@@ -78748,7 +78728,6 @@
                                   "REDIS",
                                   "QUEUES",
                                   "KAFKA",
-                                  "RABBITMQ",
                                   "ENDPOINTS"
                                 ],
                                 "type": "string"
@@ -78986,24 +78965,6 @@
                                       "dependency",
                                       "brokers",
                                       "consumerLag"
-                                    ],
-                                    "type": "object"
-                                  },
-                                  {
-                                    "properties": {
-                                      "connected": {
-                                        "type": "boolean"
-                                      },
-                                      "dependency": {
-                                        "enum": [
-                                          "RABBITMQ"
-                                        ],
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "dependency",
-                                      "connected"
                                     ],
                                     "type": "object"
                                   },

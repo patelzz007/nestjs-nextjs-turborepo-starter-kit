@@ -86,7 +86,6 @@ function figuresOf(status: OpsDependencyStatus): {
 			};
 		case "KAFKA":
 			return { ...empty, backlog: stats.consumerLag };
-		case "RABBITMQ":
 		case "ENDPOINTS":
 			return empty;
 	}

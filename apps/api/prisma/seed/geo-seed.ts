@@ -25,6 +25,8 @@ import { z } from "zod";
 
 import { isArrayValue, isJsonPrimitive } from "@workspace/shared";
 
+import { mapWithConcurrency } from "@kit/core";
+
 import { prisma } from "./client";
 import { loadGeoDatasetFile, nodeGeoDatasetIo, type GeoDatasetFileName } from "./geo-dataset";
 import { seedLog } from "./seed-log";
@@ -98,9 +100,20 @@ const cityKey = (stateId: number, name: string, latitude: number, longitude: num
 const GEO_SEED_CHUNK_SIZE = 1_000;
 
 /**
- * Insert the rows whose natural key is not present yet (chunked), and record
- * the new keys so duplicates inside the dataset are inserted once. Returns how
- * many rows were inserted.
+ * INSERT statements in flight at once. The 152k cities were 153 statements one after another (73 s of the
+ * CI seed's budget on 2026-12-07); most of each statement's time is PostgreSQL maintaining the indexes
+ * (the trigram name index above all), which several connections do in parallel. Four stays well inside the
+ * seed client's connection pool.
+ */
+const GEO_SEED_INSERT_CONCURRENCY = 4;
+
+/**
+ * Insert the rows whose natural key is not present yet (chunked, {@link GEO_SEED_INSERT_CONCURRENCY} chunks at
+ * a time), and record the new keys so duplicates inside the dataset are inserted once. Returns how many rows
+ * were inserted.
+ *
+ * The chunks are independent (each row's parent already exists), so their order does not matter; the ids the
+ * database gives them may differ between runs, and nothing in the seed looks a city up by id.
  */
 async function insertMissing<TRow>(
 	rows: readonly TRow[],
@@ -116,11 +129,12 @@ async function insertMissing<TRow>(
 			missing.push(row);
 		}
 	}
-	let inserted = 0;
+	const chunks: TRow[][] = [];
 	for (let start = 0; start < missing.length; start += GEO_SEED_CHUNK_SIZE) {
-		inserted += (await insert(missing.slice(start, start + GEO_SEED_CHUNK_SIZE))).count;
+		chunks.push(missing.slice(start, start + GEO_SEED_CHUNK_SIZE));
 	}
-	return inserted;
+	const counts = await mapWithConcurrency(chunks, GEO_SEED_INSERT_CONCURRENCY, async (chunk) => (await insert(chunk)).count);
+	return counts.reduce((total, count) => total + count, 0);
 }
 
 /** Upstream numeric id → our id, resolved through the natural key. */

@@ -94,7 +94,7 @@ export const OpsInstanceServiceSchema = z.enum(["api", "analytics-consumer"]);
 export type OpsInstanceService = z.output<typeof OpsInstanceServiceSchema>;
 
 /** The services the instances need but do not run. */
-export const OpsDependencySchema = z.enum(["POSTGRES", "REDIS", "QUEUES", "KAFKA", "RABBITMQ", "ENDPOINTS"]);
+export const OpsDependencySchema = z.enum(["POSTGRES", "REDIS", "QUEUES", "KAFKA", "ENDPOINTS"]);
 export type OpsDependency = z.output<typeof OpsDependencySchema>;
 
 /** What an alert is about. */
@@ -447,11 +447,6 @@ const KafkaStatsSchema = z.object({
 	consumerLag: CountSchema.nullable(),
 });
 
-const RabbitMqStatsSchema = z.object({
-	dependency: z.literal("RABBITMQ"),
-	connected: z.boolean(),
-});
-
 const EndpointsStatsSchema = z.object({
 	dependency: z.literal("ENDPOINTS"),
 	endpoints: z.array(
@@ -466,14 +461,7 @@ const EndpointsStatsSchema = z.object({
 });
 
 /** Each dependency's own statistics. */
-export const OpsDependencyStatsSchema = z.discriminatedUnion("dependency", [
-	PostgresStatsSchema,
-	RedisStatsSchema,
-	QueuesStatsSchema,
-	KafkaStatsSchema,
-	RabbitMqStatsSchema,
-	EndpointsStatsSchema,
-]);
+export const OpsDependencyStatsSchema = z.discriminatedUnion("dependency", [PostgresStatsSchema, RedisStatsSchema, QueuesStatsSchema, KafkaStatsSchema, EndpointsStatsSchema]);
 export type OpsDependencyStats = z.output<typeof OpsDependencyStatsSchema>;
 
 /** One dependency's latest check. `stats` is `null` while it is down or not configured. */

@@ -46,17 +46,16 @@ security declarations).
 | Export                                                                                                                                               | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `TenantTransactionRunner`                                                                                                                            | Every transaction under RLS: `withTenantTransaction` (a tenant user with a purpose), `withRlsContext` (any scope), `withBoundSession` (the scope bound to the call) and `withSystemOperation` (an allowlisted bypass, audited). All session variables are stamped transaction-locally in one statement (`applySessionVariables`). The client is typed structurally (`$transaction`, `$executeRaw`), so Prisma's client fits with no cast. The product subclasses it to inject its client, request context and logger. |
-| `BaseRepository`                                                                                                                                     | CRUD over one Prisma-shaped model delegate. Every write is one conditional statement (404 vs 409 told apart). Batches run in one transaction. Soft delete with an optional cascade. Generic over the product's root and transaction clients.                                                                                                                                                                                                                                                                          |
 | `fetchListPage`, `fetchOffsetListPage`, `fetchSegmentedPage`, `defineKeyset`, `timestampIdKeyset`, `buildListOrder`, `toPrisma…Filter`, `fieldWhere` | Offset and keyset paging, and translation of the `@kit/core/contracts` list-query grammar into Prisma filters                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ResourceNotFoundError`, `ConcurrentModificationError`, `InvalidListCursorError`, `CursorPaginationUnsupportedError`, `RepositoryMisconfiguredError` | The persistence failures, as `@kit/core` application errors                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ResourceNotFoundError`, `ConcurrentModificationError`, `InvalidListCursorError`, `CursorPaginationUnsupportedError`                                 | The persistence failures, as `@kit/core` application errors                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `minorUnitsToNumber`                                                                                                                                 | A `BIGINT` money amount as a JSON-safe number, refusing one that would round                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ## NestJS (`@kit/database/nest`)
 
-| Export | What it does |
-| --- | --- |
+| Export                          | What it does                                                                                                                                   |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RlsScopeInterceptor<TContext>` | Runs every handler (and its whole Observable) inside the RLS context the product's scope builds for the request, so no query escapes its scope |
-| `RequestRlsScope<TContext>` | The port the product implements: which RLS context a request runs under (user, API key, anonymous) |
+| `RequestRlsScope<TContext>`     | The port the product implements: which RLS context a request runs under (user, API key, anonymous)                                             |
 
 NestJS and `rxjs` are optional peers: only this entry needs them.
 
@@ -65,9 +64,11 @@ NestJS and `rxjs` are optional peers: only this entry needs them.
 - The system-operation registry, roles and policies.
 - `isUniqueViolationOf`, which reads Prisma's own error class.
 - The Prisma unit of work, which maps the product's actor onto the RLS context.
-- The schema-specific repositories.
+- The queries themselves: services call Prisma inside their RLS transaction and reuse this kit's list helpers.
+  The generic repository engine (`BaseRepository`) was removed on 2026-12-08: it had two subclasses, both in the
+  catalog, and a new resource had to supply about twenty callbacks to use it.
 
-The product binds the generics once (`RepositoryDb`, `PrismaBaseRepository`, `TenantTransactionService`).
+The product binds the generics once (`TenantTransactionService`).
 
 ## Tests
 

@@ -503,7 +503,7 @@ Drop one cache namespace, or one tenant's entries in every tenant cache, on ever
 
 ### GET /api/v1/admin/operations/dependencies
 
-The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ, public endpoints)
+The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, public endpoints)
 
 - **Signed-in session** — the httpOnly cookies from `POST /api/v1/auth/login` (send `X-Client-Type: web | admin | merchant`) or `Authorization: Bearer <access token>`.
 - **Admin-panel access** (SuperAdmin or the `ADMIN_DASHBOARD` permission).
@@ -518,7 +518,7 @@ The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ
 | `data.dependencies` | object[] | yes |  |
 | `data.dependencies[].checkedAt` | integer | yes |  |
 | `data.dependencies[].configured` | boolean | yes |  |
-| `data.dependencies[].dependency` | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "RABBITMQ" \| "ENDPOINTS" | yes |  |
+| `data.dependencies[].dependency` | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "ENDPOINTS" | yes |  |
 | `data.dependencies[].error` | string \| null | yes |  |
 | `data.dependencies[].health` | "UP" \| "DEGRADED" \| "DOWN" \| "UNKNOWN" | yes |  |
 | `data.dependencies[].latencyMs` | number \| null | yes | range 0–∞ |
@@ -552,15 +552,13 @@ The latest check of every dependency (PostgreSQL, Redis, queues, Kafka, RabbitMQ
 | `data.dependencies[].stats.⟨shape 4⟩ brokers` | integer | yes |  |
 | `data.dependencies[].stats.⟨shape 4⟩ consumerLag` | integer \| null | yes |  |
 | `data.dependencies[].stats.⟨shape 4⟩ dependency` | "KAFKA" | yes |  |
-| `data.dependencies[].stats.⟨shape 5⟩ connected` | boolean | yes |  |
-| `data.dependencies[].stats.⟨shape 5⟩ dependency` | "RABBITMQ" | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ dependency` | "ENDPOINTS" | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints` | object[] | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].latencyMs` | number \| null | yes | range 0–∞ |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].status` | integer \| null | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].tlsDaysLeft` | integer \| null | yes | min -9007199254740991 |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].up` | boolean | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].url` | string | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ dependency` | "ENDPOINTS" | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints` | object[] | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].latencyMs` | number \| null | yes | range 0–∞ |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].status` | integer \| null | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].tlsDaysLeft` | integer \| null | yes | min -9007199254740991 |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].up` | boolean | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].url` | string | yes |  |
 
 **Errors** (standard envelope, branch on `error.code`)
 
@@ -587,7 +585,7 @@ One dependency's history over a range
 
 | Name | In | Type | Required | Notes |
 | --- | --- | --- | --- | --- |
-| `dependency` | path | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "RABBITMQ" \| "ENDPOINTS" | yes |  |
+| `dependency` | path | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "ENDPOINTS" | yes |  |
 | `range` | query | "1h" \| "6h" \| "24h" \| "7d" \| "30d" \| "1y" | no |  |
 
 **Response 200 OK** (`application/json`) — The history
@@ -1092,7 +1090,7 @@ Every server, instance and dependency with its live numbers, and the open alerts
 | `data.dependencies` | object[] | yes |  |
 | `data.dependencies[].checkedAt` | integer | yes |  |
 | `data.dependencies[].configured` | boolean | yes |  |
-| `data.dependencies[].dependency` | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "RABBITMQ" \| "ENDPOINTS" | yes |  |
+| `data.dependencies[].dependency` | "POSTGRES" \| "REDIS" \| "QUEUES" \| "KAFKA" \| "ENDPOINTS" | yes |  |
 | `data.dependencies[].error` | string \| null | yes |  |
 | `data.dependencies[].health` | "UP" \| "DEGRADED" \| "DOWN" \| "UNKNOWN" | yes |  |
 | `data.dependencies[].latencyMs` | number \| null | yes | range 0–∞ |
@@ -1126,15 +1124,13 @@ Every server, instance and dependency with its live numbers, and the open alerts
 | `data.dependencies[].stats.⟨shape 4⟩ brokers` | integer | yes |  |
 | `data.dependencies[].stats.⟨shape 4⟩ consumerLag` | integer \| null | yes |  |
 | `data.dependencies[].stats.⟨shape 4⟩ dependency` | "KAFKA" | yes |  |
-| `data.dependencies[].stats.⟨shape 5⟩ connected` | boolean | yes |  |
-| `data.dependencies[].stats.⟨shape 5⟩ dependency` | "RABBITMQ" | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ dependency` | "ENDPOINTS" | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints` | object[] | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].latencyMs` | number \| null | yes | range 0–∞ |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].status` | integer \| null | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].tlsDaysLeft` | integer \| null | yes | min -9007199254740991 |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].up` | boolean | yes |  |
-| `data.dependencies[].stats.⟨shape 6⟩ endpoints[].url` | string | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ dependency` | "ENDPOINTS" | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints` | object[] | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].latencyMs` | number \| null | yes | range 0–∞ |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].status` | integer \| null | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].tlsDaysLeft` | integer \| null | yes | min -9007199254740991 |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].up` | boolean | yes |  |
+| `data.dependencies[].stats.⟨shape 5⟩ endpoints[].url` | string | yes |  |
 | `data.instances` | object[] | yes |  |
 | `data.instances[].activeHandles` | integer | yes |  |
 | `data.instances[].clientErrorsPerMinute` | integer | yes |  |

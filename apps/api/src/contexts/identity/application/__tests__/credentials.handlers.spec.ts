@@ -89,6 +89,26 @@ describe("LogInHandler", () => {
 		expect(store.sessions.rows.has("session-1")).toBe(false);
 	});
 
+	it("hashes the timing-equalizer password once, however many logins run (F9: one bcrypt operation per attempt)", async () => {
+		const handler = new LogInHandler(store.uow, harness.crypto, harness.grants, flow, clock, harness.gate, harness.secondFactor);
+		const attempt = (email: string): ReturnType<LogInHandler["execute"]> =>
+			handler.execute(
+				new LogInCommand(anonymousActor(), {
+					body: { email, password: "wrong" },
+					clientType: "web",
+					device: { device: TEST_DEVICE, ipAddress: "198.51.100.7", userAgent: "Firefox" },
+				}),
+			);
+
+		await Promise.all([
+			expect(attempt("nobody@example.com")).rejects.toBeInstanceOf(InvalidCredentialsError),
+			expect(attempt("nobody-else@example.com")).rejects.toBeInstanceOf(InvalidCredentialsError),
+		]);
+		await expect(attempt(EMAIL)).rejects.toBeInstanceOf(InvalidCredentialsError);
+
+		expect(harness.crypto.hashCalls).toBe(1);
+	});
+
 	it("locks the account on the last allowed failure, mails the notice once, and then refuses even the right password", async () => {
 		for (let attempt = 0; attempt < MAX_FAILED_SIGN_IN_ATTEMPTS + 1; attempt += 1) {
 			await expect(logIn("wrong")).rejects.toBeInstanceOf(InvalidCredentialsError);

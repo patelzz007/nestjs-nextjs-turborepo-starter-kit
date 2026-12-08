@@ -7,9 +7,10 @@ AI agents and juniors pattern-match on concrete code far more reliably than on p
 | What | Copy |
 |---|---|
 | Context layout | `apps/api/src/contexts/README.md` |
-| Simple CRUD (application service, actor first, one unit of work) | `apps/api/src/contexts/catalog/application/services/product.application-service.ts` and `sample-category.application-service.ts` |
+| Simple CRUD use-case port (abstract class = contract + injection token, actor first) | `apps/api/src/contexts/catalog/application/services/product.application-service.ts` and `sample-category.application-service.ts` |
 | Controller that keeps the existing route decorators and passes `@CurrentActor()` | `apps/api/src/contexts/catalog/presentation/http/product.controller.ts` |
-| Repository on `PrismaBaseRepository`, bound to the unit-of-work transaction by the scope factory | `apps/api/src/contexts/catalog/infrastructure/persistence/prisma-product.repository.ts` and `catalog-scope.factory.ts` |
+| Prisma adapter: plain Prisma calls in `PlatformTransactions` (404 vs 409, soft delete, all-or-nothing batches), bound with `useExisting` (no repository engine, scope factory or token; 2026-12-08) | `apps/api/src/contexts/catalog/infrastructure/persistence/prisma-product.service.ts`, `product.prisma.ts` (row mapper + list whitelist) and `catalog.module.ts` |
+| Cron → audited system command without a bus (`SystemCommandDispatcher.run`, 2026-12-08) | `apps/api/src/contexts/audit/presentation/jobs/audit-record-retention.cron.ts` and `audit/application/services/audit-retention.service.ts` |
 | Aggregate, status machine, concurrency token | `apps/api/src/contexts/rewards/domain/aggregates/reward.aggregate.ts` |
 | Job → command through `SystemCommandDispatcher` | `apps/api/src/contexts/rewards/application/commands/auto-publish-due-rewards/` and `RewardsAutoPublishProcessor` |
 

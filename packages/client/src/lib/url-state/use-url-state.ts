@@ -67,6 +67,26 @@ export {
 	type UrlStateUpdateOptions,
 } from "@workspace/shared";
 
+/**
+ * What a hook writes after a Back / Forward: nothing (`{}`) when its keys already match the address bar, otherwise
+ * the address bar's values.
+ *
+ * What: a pure decision over two raw-param maps.
+ * Why: nuqs calls the updater that makes this decision later (on its URL-write flush), and whether nuqs's own
+ * popstate sync got there first depends on timing. Keeping the decision in a pure function lets both outcomes be
+ * tested directly, so the result never depends on how fast the machine is (CI coverage once missed the `{}` arm).
+ * Where: the traversal effect in {@link useUrlState}.
+ * Principle: single responsibility (the hook schedules, this function decides) and a pure function (no React, no
+ * browser), which also makes it open to reuse by the mobile twin.
+ *
+ * @param current - The hook's keys as nuqs holds them now, queued updates included.
+ * @param addressBar - The same keys read from `window.location.search`.
+ * @returns The patch to hand nuqs: `{}` writes nothing.
+ */
+export function rawParamsToAdoptAfterTraversal(current: RawUrlParams, addressBar: RawUrlParams): RawUrlParams {
+	return isSameRawUrlParams(current, addressBar) ? {} : addressBar;
+}
+
 /** The raw value of each of `urlKeys` in `search` (a `location.search`), `null` when absent. */
 export function rawUrlParamsFromSearch(urlKeys: readonly string[], search: string): RawUrlParams {
 	const params = new URLSearchParams(search);
@@ -86,7 +106,7 @@ export function useUrlState<TShape extends UrlStateShape>(codec: UrlStateCodec<T
 		}
 		// After a Back / Forward the address bar is the truth (see the header).
 		const addressBar: RawUrlParams = rawUrlParamsFromSearch(codec.urlKeys, window.location.search);
-		void setRaw((current: RawUrlParams): RawUrlParams => (isSameRawUrlParams(current, addressBar) ? {} : addressBar), { history: "replace" });
+		void setRaw((current: RawUrlParams): RawUrlParams => rawParamsToAdoptAfterTraversal(current, addressBar), { history: "replace" });
 	}, [codec, setRaw, traversals]);
 	const update = useCallback(
 		(patch: Partial<UrlState<TShape>>, options?: UrlStateUpdateOptions): void => {

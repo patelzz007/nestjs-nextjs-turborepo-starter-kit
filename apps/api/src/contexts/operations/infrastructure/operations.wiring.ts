@@ -45,7 +45,7 @@ import type { ProcessSample } from "./instance/process-metrics.sampler";
 import type { RequestMetricsRecorder } from "./instance/request-metrics.recorder";
 import { InMemoryOpsLiveStore, RedisOpsLiveStore, type OpsLiveRedis } from "./live/redis-ops-live.store";
 import { BullLoadTestQueue, LoadTestEventsListener, UnavailableLoadTestQueue } from "./load-test/load-test-queue";
-import { EndpointsProbe, KafkaProbe, PostgresProbe, QueuesProbe, RabbitMqProbe, RedisProbe, type CountableQueue, type PingableProducer } from "./probes/dependency-probes";
+import { EndpointsProbe, KafkaProbe, PostgresProbe, QueuesProbe, RedisProbe, type CountableQueue, type PingableProducer } from "./probes/dependency-probes";
 import { BullMqQueueAdmin, UnavailableQueueAdmin, type AdministeredQueue } from "./queues/bullmq-queue-admin.adapter";
 
 const HOURS_PER_DAY = 24;
@@ -130,7 +130,6 @@ export function dependencyProbes(
 		new RedisProbe(redis),
 		new QueuesProbe(config.messaging.redisUrl === undefined ? null : registeredQueues(moduleRef)),
 		new KafkaProbe(kafka, config.messaging.kafkaBrokers?.length ?? 0),
-		new RabbitMqProbe(config.messaging.rabbitmqUrl),
 		new EndpointsProbe([`${config.http.publicUrl}/${HEALTH_PROBE_PATHS.liveness}`, config.clientApps.webUrl, config.clientApps.adminUrl, config.clientApps.merchantUrl]),
 	];
 }

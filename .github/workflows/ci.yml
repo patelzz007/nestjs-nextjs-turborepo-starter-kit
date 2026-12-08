@@ -116,10 +116,14 @@ jobs:
             filters: --filter=@workspace/api
           - shard: mobile
             filters: --filter=@workspace/mobile --filter=@workspace/ui-native
+          # Admin has its own shard: its suite alone took 937 s on a runner (2026-12-07), and with merchant,
+          # web and their dependency builds the old web-apps shard hit the 20-minute limit and was cancelled.
+          - shard: admin
+            filters: --filter=@workspace/admin
           - shard: web-apps
-            filters: --filter=@workspace/admin --filter=@workspace/merchant --filter=@workspace/web
+            filters: --filter=@workspace/merchant --filter=@workspace/web --filter=@workspace/client
           - shard: ui
-            filters: --filter=@workspace/ui --filter=@workspace/ui-kit-logic --filter=@workspace/tokens --filter=@workspace/client
+            filters: --filter=@workspace/ui --filter=@workspace/ui-kit-logic --filter=@workspace/tokens
           - shard: docs
             filters: --filter=@workspace/docs --filter=@workspace/docs-renderer --filter=@workspace/docs-content --filter=@workspace/docs-sync
           - shard: packages

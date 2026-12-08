@@ -261,7 +261,6 @@ export interface MessagingConfig {
 	readonly kafkaSecurity: KafkaSecurityOptions;
 	/** Upper bound on one Kafka publish, retries included (`KAFKA_DELIVERY_TIMEOUT_MS`). */
 	readonly kafkaDeliveryTimeoutMs: number;
-	readonly rabbitmqUrl: string | undefined;
 	readonly clientId: string;
 	readonly connectionName: string;
 	/** Key prefix of every BullMQ queue and worker (`BULLMQ_PREFIX`). */

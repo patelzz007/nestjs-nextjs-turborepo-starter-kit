@@ -285,13 +285,9 @@ export const MalwareScannerSettingSchema = z.enum(["none"]);
 export type MalwareScannerSetting = z.output<typeof MalwareScannerSettingSchema>;
 
 const REDIS_PROTOCOL_PATTERN = /^rediss?$/;
-const AMQP_PROTOCOL_PATTERN = /^amqps?$/;
 
 /** `redis://` / `rediss://` connection URL. */
 export const RedisUrlEnvSchema = z.url({ protocol: REDIS_PROTOCOL_PATTERN, error: "must be a redis:// or rediss:// URL" });
-
-/** `amqp://` / `amqps://` connection URL. */
-export const AmqpUrlEnvSchema = z.url({ protocol: AMQP_PROTOCOL_PATTERN, error: "must be an amqp:// or amqps:// URL" });
 
 /** A non-empty identifier such as a bucket name or a service id. */
 export const NonEmptyEnvStringSchema = z.string().trim().min(1, "must not be empty");

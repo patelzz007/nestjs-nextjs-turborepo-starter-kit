@@ -1,7 +1,7 @@
 import { DAY_MS } from "@workspace/shared";
 import { describe, expect, it } from "vitest";
 
-import { daysAgo, daysFromNow, randomIpv4, sectionFaker, sha256BytesHex, useSeedRandom } from "../helpers";
+import { appendTo, daysAgo, daysFromNow, randomIpv4, sectionFaker, sha256BytesHex, useSeedRandom } from "../helpers";
 import { DEFAULT_RANDOM_SEED } from "../seed-options";
 
 /** How many addresses the IPv4 property check draws. */
@@ -10,6 +10,20 @@ const ADDRESS_SAMPLE_SIZE = 500;
 const IPV4_PATTERN = /^(?<first>\d{1,3})\.(?<second>\d{1,3})\.(?<third>\d{1,3})\.(?<fourth>\d{1,3})$/u;
 
 describe("seed helpers", () => {
+	it("groups values by key in arrival order, appending to the same list in place", () => {
+		const groups = new Map<string, number[]>();
+		appendTo(groups, "a", 1);
+		const firstList = groups.get("a");
+		appendTo(groups, "b", 2);
+		appendTo(groups, "a", 3);
+
+		expect([...groups]).toStrictEqual([
+			["a", [1, 3]],
+			["b", [2]],
+		]);
+		expect(groups.get("a")).toBe(firstList);
+	});
+
 	it("draws public-looking IPv4 addresses: no 0. start, no .0 or .255 ending, every octet 0–255", () => {
 		const faker = sectionFaker("ipv4-property");
 		for (let drawn = 0; drawn < ADDRESS_SAMPLE_SIZE; drawn += 1) {

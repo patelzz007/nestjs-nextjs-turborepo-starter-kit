@@ -19,12 +19,11 @@ describe("registeredModuleHealthIndicators", () => {
 	});
 
 	it("adds every wired messaging indicator, never as critical", () => {
-		const registered = registeredModuleHealthIndicators(healthy(), healthy(), healthy(), healthy(), healthy(), healthy(), healthy());
+		const registered = registeredModuleHealthIndicators(healthy(), healthy(), healthy(), healthy(), healthy(), healthy());
 
-		expect(registered.slice(-3).map((entry) => [entry.name, entry.critical])).toEqual([
+		expect(registered.slice(-2).map((entry) => [entry.name, entry.critical])).toEqual([
 			["queue", false],
 			["kafka", false],
-			["rabbitmq", false],
 		]);
 	});
 });

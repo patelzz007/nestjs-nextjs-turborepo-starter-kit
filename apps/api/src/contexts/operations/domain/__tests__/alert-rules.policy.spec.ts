@@ -47,7 +47,7 @@ describe("findBreaches", () => {
 				instances: [instance({ id: "i1", lastSeenAt: epochMs(NOW - 4 * MINUTE) }), instance({ id: "i2", hostname: "web-02" })],
 				dependencies: [
 					{ dependency: "KAFKA", configured: true, down: true, error: "ECONNREFUSED" },
-					{ dependency: "RABBITMQ", configured: false, down: true, error: null },
+					{ dependency: "QUEUES", configured: false, down: true, error: null },
 				],
 				endpoints: [
 					{ url: "https://a.example", up: false, tlsDaysLeft: 100 },

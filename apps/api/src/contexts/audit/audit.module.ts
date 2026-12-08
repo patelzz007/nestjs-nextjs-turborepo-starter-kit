@@ -6,7 +6,7 @@ import type { OpenListenConnection } from "../../platform/infrastructure/databas
 import { SystemCommandModule } from "../../platform/infrastructure/system-command.module";
 import { PrismaModule } from "../../prisma/prisma.module";
 import { TenantTransactionService } from "../../prisma/tenant-transaction.service";
-import { PurgeExpiredAuditRecordsHandler } from "./application/commands/purge-expired-audit-records/purge-expired-audit-records.handler";
+import { AuditRetentionService } from "./application/services/audit-retention.service";
 import { AUDIT_READ_SESSION, type AuditReadSession } from "./application/ports/audit-read-session.port";
 import { AUDIT_RETENTION, type AuditRetentionPort } from "./application/ports/audit-retention.port";
 import { AUDIT_TRAIL_SIGNALS } from "./application/ports/audit-trail-signals.port";
@@ -48,7 +48,7 @@ import { DataChangesController } from "./presentation/http/data-changes.controll
 			inject: [TenantTransactionService],
 			useFactory: (transactions: TenantTransactionService): AuditRetentionPort => new PrismaAuditRetentionAdapter(transactions),
 		},
-		PurgeExpiredAuditRecordsHandler,
+		AuditRetentionService,
 		AuditRecordRetentionCron,
 		PgAuditTrailSignals,
 		{ provide: AUDIT_TRAIL_SIGNALS, useExisting: PgAuditTrailSignals },

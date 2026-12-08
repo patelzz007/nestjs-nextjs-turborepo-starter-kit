@@ -105,16 +105,9 @@ describe("dependencySummary", () => {
 			"64.0 MB used · 8 clients · 250 ops/s",
 			"1 queues · 3 waiting · 3 failed",
 			"1 broker · lag not measured",
-			"Not accepting connections",
 			"1/2 public addresses answering",
 		]);
-		expect(quietDependencies().map(dependencySummary)).toEqual([
-			"Not used by this deployment",
-			"connect ECONNREFUSED",
-			"No answer",
-			"3 brokers · lag 7",
-			"Accepting connections",
-		]);
+		expect(quietDependencies().map(dependencySummary)).toEqual(["Not used by this deployment", "connect ECONNREFUSED", "No answer", "3 brokers · lag 7"]);
 	});
 });
 
@@ -139,7 +132,7 @@ describe("OperationsOverview", () => {
 		expect(screen.getByText("Server details").closest("a")?.getAttribute("href")).toContain("/operations/servers/");
 		expect(screen.getByText("api")).toBeTruthy();
 		expect(screen.getByText("PostgreSQL")).toBeTruthy();
-		expect(screen.getAllByText("answered in 3 ms").length).toBe(5);
+		expect(screen.getAllByText("answered in 3 ms").length).toBe(4);
 		expect(screen.queryByRole("button", { name: "Register server" })).toBeNull();
 	});
 

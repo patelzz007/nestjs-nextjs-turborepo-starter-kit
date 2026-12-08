@@ -27,7 +27,13 @@ export function computeRollups(items: readonly KanbanRollupItem[]): ReadonlyMap<
 	const children = new Map<string, KanbanRollupItem[]>();
 	for (const item of items) {
 		if (item.parentId !== null) {
-			children.set(item.parentId, [...(children.get(item.parentId) ?? []), item]);
+			// Appended in place: copying the sibling list on every item is quadratic on a wide board.
+			const siblings = children.get(item.parentId);
+			if (siblings === undefined) {
+				children.set(item.parentId, [item]);
+			} else {
+				siblings.push(item);
+			}
 		}
 	}
 	const points = new Map<string, KanbanTally>();

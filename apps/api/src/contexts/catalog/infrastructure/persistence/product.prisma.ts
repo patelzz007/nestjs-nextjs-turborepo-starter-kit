@@ -1,33 +1,41 @@
-import type { Prisma } from "@prisma/client";
+// ============================================
+// catalog/infrastructure/persistence/product.prisma.ts — product rows ↔ the API contract
+// ============================================
+// Pure functions only: the row → `Product` mapping, create / update input → Prisma data, and the list whitelist
+// (filters, search, sort columns, keyset). The service runs the queries; these functions keep the column knowledge in
+// one place (Single Responsibility) and are unit-tested without a database.
 
-import {
-	nowEpochMs,
-	productListQuery,
-	type CreateProductInput,
-	type Product as ProductEntity,
-	type ProductListQuery,
-	type ProductListSortField,
-	type UpdateProductInput,
-} from "@workspace/shared";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-import { PrismaBaseRepository, type RepositoryDb } from "../../../../platform/infrastructure/persistence/prisma-repository";
+import { productListQuery, type CreateProductInput, type Product, type ProductListQuery, type ProductListSortField, type UpdateProductInput } from "@workspace/shared";
+
 import {
-	defineKeyset,
-	type ListKeyset,
 	buildListOrder,
-	type ListOrder,
-	type SortColumns,
+	defineKeyset,
 	fieldWhere,
 	toPrismaComparableFilter,
 	toPrismaEqualityFilter,
 	toPrismaNullableBooleanFilter,
 	toPrismaNullableComparableFilter,
 	toPrismaNullableStringFilter,
+	type ListKeyset,
+	type ListOrder,
+	type SortColumns,
 } from "@kit/database";
-type ProductRow = Prisma.ProductGetPayload<Prisma.ProductDefaultArgs>;
 
-function toDomain(row: ProductRow): ProductEntity {
+/** A full `Product` row as Prisma returns it. */
+export type ProductRow = Prisma.ProductGetPayload<Prisma.ProductDefaultArgs>;
+
+/**
+ * The API's `Product` for a row: numbers for the Decimal prices and BigInt timestamps, defaults for nullable flags.
+ *
+ * Where: every read and write of the product service. Principle: a pure mapper (no I/O).
+ *
+ * @param row - The database row.
+ * @returns The contract shape the controllers return.
+ */
+export function toProduct(row: ProductRow): Product {
 	return {
 		id: row.id,
 		brand: row.brand,
@@ -51,7 +59,14 @@ function toDomain(row: ProductRow): ProductEntity {
 	};
 }
 
-function toPrismaCreateInput(input: CreateProductInput): Prisma.ProductCreateInput {
+/**
+ * Create data for one product, connected to its category. Optional fields the caller did not send are omitted, so
+ * Prisma applies the column default.
+ *
+ * @param input - The validated create body.
+ * @returns Prisma's create data.
+ */
+export function toProductCreateData(input: CreateProductInput): Prisma.ProductCreateInput {
 	return {
 		...(input.brand === undefined ? {} : { brand: input.brand }),
 		category: { connect: { id: input.categoryId } },
@@ -71,56 +86,32 @@ function toPrismaCreateInput(input: CreateProductInput): Prisma.ProductCreateInp
 }
 
 /**
- * Update-many input (`updateManyAndReturn` runs the conditional, versioned
- * update), so the category is written as its foreign key column. `version` is
- * the optimistic-lock token — it goes into the update's `where`, not its data.
+ * Update data for one product: only the fields sent. It is an update-many input (the service runs one conditional,
+ * versioned `updateManyAndReturn`), so the category is written as its foreign-key column. `version` is the
+ * optimistic-lock token: it goes into the update's `where`, never into its data.
+ *
+ * @param input - The validated update body.
+ * @returns Prisma's update data (without the version bump and timestamp, which the service adds).
  */
-function toPrismaUpdateInput(input: UpdateProductInput): Prisma.ProductUncheckedUpdateManyInput {
-	const data: Prisma.ProductUncheckedUpdateManyInput = {};
-	if (input.brand !== undefined) {
-		data.brand = input.brand;
-	}
-	if (input.categoryId !== undefined) {
-		data.categoryId = input.categoryId;
-	}
-	if (input.compareAtPrice !== undefined) {
-		data.compareAtPrice = input.compareAtPrice;
-	}
-	if (input.description !== undefined) {
-		data.description = input.description;
-	}
-	if (input.imageUrl !== undefined) {
-		data.imageUrl = input.imageUrl;
-	}
-	if (input.isActive !== undefined) {
-		data.isActive = input.isActive;
-	}
-	if (input.isFeatured !== undefined) {
-		data.isFeatured = input.isFeatured;
-	}
-	if (input.name !== undefined) {
-		data.name = input.name;
-	}
-	if (input.price !== undefined) {
-		data.price = input.price;
-	}
-	if (input.shortDescription !== undefined) {
-		data.shortDescription = input.shortDescription;
-	}
-	if (input.sku !== undefined) {
-		data.sku = input.sku;
-	}
-	if (input.slug !== undefined) {
-		data.slug = input.slug;
-	}
-	if (input.stockQuantity !== undefined) {
-		data.stockQuantity = input.stockQuantity;
-	}
-	if (input.weightGrams !== undefined) {
-		data.weightGrams = input.weightGrams;
-	}
-	return data;
+export function toProductUpdateData(input: UpdateProductInput): Prisma.ProductUncheckedUpdateManyInput {
+	return {
+		...(input.brand === undefined ? {} : { brand: input.brand }),
+		...(input.categoryId === undefined ? {} : { categoryId: input.categoryId }),
+		...(input.compareAtPrice === undefined ? {} : { compareAtPrice: input.compareAtPrice }),
+		...(input.description === undefined ? {} : { description: input.description }),
+		...(input.imageUrl === undefined ? {} : { imageUrl: input.imageUrl }),
+		...(input.isActive === undefined ? {} : { isActive: input.isActive }),
+		...(input.isFeatured === undefined ? {} : { isFeatured: input.isFeatured }),
+		...(input.name === undefined ? {} : { name: input.name }),
+		...(input.price === undefined ? {} : { price: input.price }),
+		...(input.shortDescription === undefined ? {} : { shortDescription: input.shortDescription }),
+		...(input.sku === undefined ? {} : { sku: input.sku }),
+		...(input.slug === undefined ? {} : { slug: input.slug }),
+		...(input.stockQuantity === undefined ? {} : { stockQuantity: input.stockQuantity }),
+		...(input.weightGrams === undefined ? {} : { weightGrams: input.weightGrams }),
+	};
 }
+
 // ── List query → Prisma (explicit field → column mapping; see docs/technical/api/list-queries.md) ──
 
 /** Every whitelisted sort field mapped to its column. */
@@ -134,6 +125,7 @@ export const PRODUCT_SORT_COLUMNS: SortColumns<ProductListSortField, Prisma.Prod
 	createdAt: (direction) => ({ createdAt: direction }),
 };
 
+/** The search: brand, name, sku or slug contains the text (case-insensitive). */
 function buildSearchWhere(search: string): Prisma.ProductWhereInput {
 	return {
 		OR: [
@@ -145,7 +137,12 @@ function buildSearchWhere(search: string): Prisma.ProductWhereInput {
 	};
 }
 
-/** Soft delete + the filter AST + search, one explicit column per whitelisted field. */
+/**
+ * The list's `where`: live rows only, one explicit column per whitelisted filter, and the search.
+ *
+ * @param query - The validated list query.
+ * @returns One `AND` of every condition.
+ */
 export function buildProductListWhere(query: ProductListQuery): Prisma.ProductWhereInput {
 	const filter = query.filter;
 	const conditions: Prisma.ProductWhereInput[] = [
@@ -162,6 +159,12 @@ export function buildProductListWhere(query: ProductListQuery): Prisma.ProductWh
 	return { AND: conditions };
 }
 
+/**
+ * The list's order: the requested (or default) sort, with `id` as the tie-breaker.
+ *
+ * @param query - The validated list query.
+ * @returns The order and whether it is the default (keyset) order.
+ */
 export function buildProductListOrder(query: ProductListQuery): ListOrder<Prisma.ProductOrderByWithRelationInput> {
 	return buildListOrder(productListQuery.resolveSort(query.sort), {
 		columns: PRODUCT_SORT_COLUMNS,
@@ -177,39 +180,3 @@ export const PRODUCT_LIST_KEYSET: ListKeyset<ProductRow, Prisma.ProductWhereInpu
 		OR: [{ createdAt: { lt: position.createdAt } }, { createdAt: position.createdAt, id: { lt: position.id } }],
 	}),
 });
-
-const ProductRepositoryPorts = {
-	toDomain,
-	toCreateInput: toPrismaCreateInput,
-	toUpdateInput: toPrismaUpdateInput,
-	buildListWhere: buildProductListWhere,
-	buildListOrder: buildProductListOrder,
-	listKeyset: PRODUCT_LIST_KEYSET,
-	andWhere: (left: Prisma.ProductWhereInput, right: Prisma.ProductWhereInput): Prisma.ProductWhereInput => ({ AND: [left, right] }),
-	buildFindByIdWhere: (id: string): Prisma.ProductWhereInput => ({ id, deletedAt: null }),
-	// No soft-delete cascade, so no "including deleted" read or `deletedAt` reader: those ports serve only the cascade.
-	buildLiveWhere: (id: string): Prisma.ProductWhereInput => ({ id, deletedAt: null }),
-	buildUniqueWhere: (id: string): Prisma.ProductWhereUniqueInput => ({ id }),
-	// Optimistic locking: the update applies only to the live row still at the version the client read.
-	buildUpdateWhere: (id: string, input: UpdateProductInput): Prisma.ProductWhereInput => ({ id, deletedAt: null, version: input.version }),
-	stampUpdate: (data: Prisma.ProductUncheckedUpdateManyInput): Prisma.ProductUncheckedUpdateManyInput => ({ ...data, version: { increment: 1 }, updatedAt: nowEpochMs() }),
-	stampSoftDelete: (): Prisma.ProductUncheckedUpdateManyInput => ({ deletedAt: nowEpochMs(), updatedAt: nowEpochMs() }),
-	stampRestore: (): Prisma.ProductUncheckedUpdateManyInput => ({ deletedAt: null, updatedAt: nowEpochMs() }),
-};
-
-export class PrismaProductRepository extends PrismaBaseRepository<
-	ProductEntity,
-	CreateProductInput,
-	UpdateProductInput,
-	ProductListQuery,
-	Prisma.ProductGetPayload<Prisma.ProductDefaultArgs>,
-	Prisma.ProductWhereInput,
-	Prisma.ProductOrderByWithRelationInput,
-	Prisma.ProductCreateInput,
-	Prisma.ProductUncheckedUpdateManyInput,
-	Prisma.ProductWhereUniqueInput
-> {
-	public constructor(db: RepositoryDb) {
-		super(db, ProductRepositoryPorts, (client) => client.product, { softDelete: true });
-	}
-}

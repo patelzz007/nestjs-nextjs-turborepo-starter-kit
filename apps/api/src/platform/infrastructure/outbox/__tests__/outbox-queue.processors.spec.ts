@@ -48,7 +48,6 @@ describe("KafkaOutboxPublisher", () => {
 			kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 			kafkaDeliveryTimeoutMs: KAFKA_DELIVERY_TIMEOUT_MS,
 			kafkaConnectBackoff: DEFAULT_KAFKA_CONNECT_BACKOFF,
-			rabbitmqUrl: undefined,
 			healthQueueName: undefined,
 		});
 		const publish = vi.spyOn(producer, "publish").mockResolvedValue(undefined);
@@ -69,7 +68,6 @@ describe("KafkaOutboxPublisher", () => {
 			kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 			kafkaDeliveryTimeoutMs: KAFKA_DELIVERY_TIMEOUT_MS,
 			kafkaConnectBackoff: DEFAULT_KAFKA_CONNECT_BACKOFF,
-			rabbitmqUrl: undefined,
 			healthQueueName: undefined,
 		});
 		vi.spyOn(producer, "publish").mockRejectedValue(new Error("broker down"));
@@ -88,7 +86,6 @@ describe("KafkaOutboxPublisher", () => {
 			kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 			kafkaDeliveryTimeoutMs: KAFKA_DELIVERY_TIMEOUT_MS,
 			kafkaConnectBackoff: DEFAULT_KAFKA_CONNECT_BACKOFF,
-			rabbitmqUrl: undefined,
 			healthQueueName: undefined,
 		});
 		const cause = new KafkaProducerNotConnectedError("platform.sessions", "connecting");

@@ -1029,8 +1029,11 @@ export class InMemoryIdentityStore {
  */
 export class FakeCredentialCrypto implements CredentialCryptoPort {
 	private counter = 0;
+	/** How many times `hash` ran, so tests can prove expensive hashing is not repeated. */
+	public hashCalls = 0;
 
 	public hash(data: string): Promise<string> {
+		this.hashCalls += 1;
 		return Promise.resolve(`hash:${data}`);
 	}
 

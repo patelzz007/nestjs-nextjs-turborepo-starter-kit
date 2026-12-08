@@ -1,4 +1,4 @@
-import { type DynamicModule, type FactoryProvider, type InjectionToken, Logger, type Provider } from "@nestjs/common";
+import { type DynamicModule, type FactoryProvider, type InjectionToken, type Provider } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import Redis from "ioredis";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -12,8 +12,6 @@ import { registerMessagingInfrastructureModule } from "../index";
 import { KafkaHealthIndicator, KafkaProducerService } from "../kafka/kafka-producer.service";
 import { registerKafkaInfrastructureModule } from "../kafka/kafka-infrastructure.module";
 import { type MessagingModuleOptions, resolveMessagingOptions } from "../messaging-options";
-import { registerRabbitMqInfrastructureModule } from "../rabbitmq/rabbitmq-infrastructure.module";
-import { DisabledRabbitMqService, RabbitMqHealthIndicator, RabbitMqService } from "../rabbitmq/rabbitmq.service";
 import { registerRedisInfrastructureModule } from "../redis/redis-infrastructure.module";
 import { MESSAGING_OPTIONS, MESSAGING_QUEUE_NAMES, REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "../tokens";
 
@@ -30,7 +28,6 @@ const DISABLED: MessagingModuleOptions = {
 	kafkaBrokers: undefined,
 	kafkaSecurity: KAFKA_PLAINTEXT_SECURITY,
 	kafkaDeliveryTimeoutMs: 5_000,
-	rabbitmqUrl: undefined,
 };
 
 /** The factory a dynamic module registers for `token`. */
@@ -43,48 +40,13 @@ function factoryFor(module: DynamicModule, token: InjectionToken): FactoryProvid
 }
 
 describe("registerMessagingInfrastructureModule", () => {
-	it("provides the resolved options globally and imports the Redis, BullMQ, Kafka and RabbitMQ modules", () => {
+	it("provides the resolved options globally and imports the Redis, BullMQ and Kafka modules", () => {
 		const module = registerMessagingInfrastructureModule(DISABLED);
 
 		expect(module.global).toBe(true);
 		expect(module.providers).toEqual([{ provide: MESSAGING_OPTIONS, useValue: resolveMessagingOptions(DISABLED) }]);
-		expect(module.imports).toHaveLength(4);
+		expect(module.imports).toHaveLength(3);
 		expect(module.exports).toContain(MESSAGING_OPTIONS);
-	});
-});
-
-describe("RabbitMQ (placeholder)", () => {
-	it("stands in a disabled service when no URL is set", () => {
-		const module = registerRabbitMqInfrastructureModule(resolveMessagingOptions(DISABLED));
-
-		expect(module.providers).toContainEqual({ provide: RabbitMqService, useExisting: DisabledRabbitMqService });
-		expect(new DisabledRabbitMqService().isEnabled()).toBe(false);
-	});
-
-	it("is enabled by a URL, says so at start, and reports configured without echoing the URL", async () => {
-		const log = vi.spyOn(Logger.prototype, "log").mockImplementation((): void => undefined);
-		const options = resolveMessagingOptions({ ...DISABLED, rabbitmqUrl: "amqp://user:secret@rabbit.test:5672" });
-		const service = new RabbitMqService(options);
-		const health = new RabbitMqHealthIndicator(service);
-
-		service.onModuleInit();
-
-		expect(registerRabbitMqInfrastructureModule(options).providers).toEqual([RabbitMqService, RabbitMqHealthIndicator]);
-		expect(service.isEnabled()).toBe(true);
-		expect(log).toHaveBeenCalledTimes(1);
-		expect(await health.isHealthy()).toBe(true);
-		expect(await health.getReport()).toEqual({ backend: "placeholder", url: "configured" });
-		expect(JSON.stringify(await health.getReport())).not.toContain("secret");
-	});
-
-	it("says nothing at start and reports disabled without a URL", async () => {
-		const log = vi.spyOn(Logger.prototype, "log").mockImplementation((): void => undefined);
-		const service = new RabbitMqService(resolveMessagingOptions(DISABLED));
-
-		service.onModuleInit();
-
-		expect(log).not.toHaveBeenCalled();
-		expect(await new RabbitMqHealthIndicator(service).getReport()).toEqual({ backend: "disabled", url: "unset" });
 	});
 });
 

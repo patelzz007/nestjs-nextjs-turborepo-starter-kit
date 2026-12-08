@@ -14,7 +14,9 @@ tags:
   - plan
 ---
 
-**Status (2026-12-07): not started. Waiting for the owner's "go".**
+**Status (2026-12-08): in progress.** The owner said "go" on 2026-12-08 and added two things: fix the CI jobs that
+fail on GitHub (step 0 below), and strict OOP / SOLID with detailed doc comments on every function, which
+**reverses D6 and cancels step 11**. Progress is logged in `docs/history/PROGRESS-2026-12-08.md`.
 
 Why each step exists is in [AUDIT.md](./AUDIT.md); the target shape and the decisions are in
 [PROPOSED-ARCHITECTURE.md §7](./PROPOSED-ARCHITECTURE.md). This file is the working checklist: every step is
@@ -28,7 +30,7 @@ ticked here as it finishes, and logged in `docs/history/PROGRESS-<date>.md`.
 | Security stays the same | RLS, the system-operation registry, generated RLS SQL, authorization and tenant context are not weakened. Generated SQL is never hand-edited. |
 | 100% coverage | All four metrics (statements, branches, functions, lines) stay at 100% in every workspace touched (D7) |
 | Tests move with code | A test that only proves a deleted forwarding layer forwarded is deleted **with** that layer; the behaviour stays covered where it now lives. No test is skipped or weakened. |
-| Doc comments | New or changed functions get a comment that says what, why, and anything non-obvious (D6); no How / Where / Design template |
+| Doc comments | New or changed functions get a detailed comment: what it does, why, how and where to use it, and which OOP / SOLID principle it follows (owner, 2026-12-08; D6 reversed) |
 | No commits | Everything stays uncommitted for review |
 | Database | No schema change or migration is expected in any step. If one turns out to be needed, it's generated with `db:migrate:create`, and the owner runs it. The owner runs seeds (step 9). |
 | Checks | Scoped checks after each step; the full six-command gate runs once, after step 13 |
@@ -46,19 +48,20 @@ ticked here as it finishes, and logged in `docs/history/PROGRESS-<date>.md`.
 
 | Step | Name | Finding | Kind | Waits on | Risk | Status |
 |---|---|---|---|---|---|---|
-| 1 | Login hashes once | F9 | Fix | — | Low | ⬜ |
-| 2 | Remove RabbitMQ | F5 | Remove | — | Low | ⬜ |
-| 3 | Catalog becomes the simple golden example | F1, F2 | Simplify | — | Low | ⬜ |
-| 4 | Remove the generic repository engine | F1 | Remove | 3 | Low | ⬜ |
-| 5 | One transaction helper instead of unit-of-work wiring | F2 | Simplify | 3 | Medium | ⬜ |
-| 6 | No command bus; plain services, context by context (22 sub-steps) | F3, F2 | Remove / simplify | 5 | Medium | ⬜ |
-| 7 | Check the duplicated operation declaration | F14 | Investigate | 3 | Medium | ⬜ |
-| 8 | Tier settings in one query | P2 perf | Fix | — | Low | ⬜ |
-| 9 | `@faker-js/faker` for seeds | F7 | Replace | — | Low–medium | ⬜ |
+| 0 | CI jobs that fail on GitHub: seed time budget, client coverage race, web-apps shard timeout | owner, 2026-12-08 | Fix | — | Low | 🟡 fixed; `ci:local` 35/35 green; GitHub NOT VERIFIED until a new commit runs |
+| 1 | Login hashes once | F9 | Fix | — | Low | ✅ |
+| 2 | Remove RabbitMQ | F5 | Remove | — | Low | ✅ (migration generated; owner runs it) |
+| 3 | Catalog becomes the simple golden example | F1, F2 | Simplify | — | Low | ✅ (port + Prisma adapter: the layer lint is kept, see progress log) |
+| 4 | Remove the generic repository engine | F1 | Remove | 3 | Low | ✅ |
+| 5 | One transaction helper instead of unit-of-work wiring | F2 | Simplify | 3 | Medium | 🟡 `PlatformTransactions` added and used by the catalog; other contexts move during step 6 |
+| 6 | No command bus; plain services, context by context (22 sub-steps) | F3, F2 | Remove / simplify | 5 | Medium | 🟡 3 of 23 sub-steps (6.1, 6.2, 6.5); the bus-free `SystemCommandDispatcher.run` is in place for the rest |
+| 7 | Check the duplicated operation declaration | F14 | Investigate | 3 | Medium | ✅ both kept, reason recorded (route = audit entry + request scope; service = explicit transaction outside HTTP) |
+| 8 | Tier settings in one query | P2 perf | Fix | — | Low | ⏸ not changed: `updatedBy` has no relation to `User`; adding one needs a migration (reported, as agreed) |
+| 9 | `@faker-js/faker` for seeds | F7 | Replace | — | Low–medium | ✅ already done in an earlier round (`@kit/faker` retired; only historical comments name it) |
 | 10 | React Compiler on the Next apps, measured | F11 | Simplify | — | Low–medium | ⬜ |
-| 11 | Drop the doc-comment template | F10 | Remove | — | None | ⬜ |
+| 11 | ~~Drop the doc-comment template~~ | F10 | — | — | — | ❌ cancelled (owner, 2026-12-08: detailed OOP / SOLID doc comments wanted) |
 | 12 | Rules and ADRs describe the simpler defaults | F13 | Simplify | 3–6 | Low | ⬜ |
-| 13 | Record the Go migration as KIV | F15 | Record | — | None | ⬜ |
+| 13 | Record the Go migration as KIV | F15 | Record | — | None | ✅ `docs/history/GO-MIGRATION-KIV-2026-12-07.md`; the Notion status line is the owner's |
 | — | Final gate and the four closing documents | — | Verify | 1–13 | — | ⬜ |
 
 ## 2. Steps in detail
@@ -132,11 +135,11 @@ context.
 
 | Sub-step | Context | Commands | Queries | Ports | Source files | Status |
 |---|---|---|---|---|---|---|
-| 6.1 | saved-views | 0 | 0 | 0 | 7 | ⬜ |
-| 6.2 | privacy | 1 | 1 | 0 | 16 | ⬜ |
+| 6.1 | saved-views | 0 | 0 | 0 | 7 | ✅ nothing to move (no bus) |
+| 6.2 | privacy | 1 | 1 | 0 | 16 | ✅ query + 2 handlers → `PersonalDataExportService`; cron calls the service through `SystemCommandDispatcher.run` |
 | 6.3 | docs-publishing | 5 | 0 | 0 | 24 | ⬜ |
 | 6.4 | reference-data | 0 | 0 | 3 | 24 | ⬜ |
-| 6.5 | audit | 1 | 0 | 3 | 27 | ⬜ |
+| 6.5 | audit | 1 | 0 | 3 | 27 | ✅ handler → `AuditRetentionService` |
 | 6.6 | payments | 1 | 0 | 3 | 28 | ⬜ |
 | 6.7 | tiers | 2 | 1 | 4 | 39 | ⬜ |
 | 6.8 | reporting | 0 | 4 | 8 | 45 | ⬜ |

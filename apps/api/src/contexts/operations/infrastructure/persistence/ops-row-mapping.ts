@@ -46,12 +46,20 @@ export function nullableWhole(value: number | null): bigint | null {
  * Groups `items` by `keyOf`, keeping each group in input order.
  *
  * **Where to use:** turning one ordered query's rows into per-subject series (servers, dependencies).
+ * **Performance:** each group is appended to in place, so the cost is linear in `items`. Until 2026-12-08 every
+ * item rebuilt its group with a spread, which is quadratic: a year of hourly points per server is ~8,760 rows.
+ * **Principle:** single responsibility — the one group-by every history read uses.
  */
 export function groupBy<Key, Item>(items: readonly Item[], keyOf: (item: Item) => Key): Map<Key, Item[]> {
 	const groups = new Map<Key, Item[]>();
 	for (const item of items) {
 		const key: Key = keyOf(item);
-		groups.set(key, [...(groups.get(key) ?? []), item]);
+		const group = groups.get(key);
+		if (group === undefined) {
+			groups.set(key, [item]);
+		} else {
+			group.push(item);
+		}
 	}
 	return groups;
 }

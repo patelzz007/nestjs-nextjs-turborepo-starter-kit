@@ -1,11 +1,10 @@
 // ============================================
-// infrastructure/probes/dependency-probes.ts — the six dependency probes (Strategy)
+// infrastructure/probes/dependency-probes.ts — the five dependency probes (Strategy)
 // ============================================
 // Each probe times its own check and never throws: a failure is `up: false` with a reason. Every
 // value read from a third party (PostgreSQL catalogs, Redis INFO, HTTP answers) is validated or
 // parsed defensively here before it reaches the contract.
 
-import { connect as netConnect } from "node:net";
 import { connect as tlsConnect, type PeerCertificate } from "node:tls";
 
 import type { Prisma } from "@prisma/client";
@@ -212,7 +211,7 @@ export class KafkaProbe implements DependencyProbe {
 	}
 }
 
-// ── RabbitMQ ────────────────────────────────────────────────────────────────
+// ── Public endpoints ────────────────────────────────────────────────────────
 
 /** The part of a socket a probe uses: its lifecycle events, and closing it. */
 export interface ProbeSocket {
@@ -221,53 +220,6 @@ export interface ProbeSocket {
 	end(): void;
 	destroy(): void;
 }
-
-/** Opens a TCP connection (`net.connect`; a test passes a scripted socket). */
-export type TcpConnect = (options: { readonly host: string; readonly port: number; readonly timeout: number }) => ProbeSocket;
-
-/** Opens (and closes) a TCP connection to `host:port`. */
-export function tcpReachable(host: string, port: number, open: TcpConnect = netConnect): Promise<void> {
-	return new Promise((resolve, reject): void => {
-		const socket = open({ host, port, timeout: PROBE_TIMEOUT_MS });
-		socket.once("connect", (): void => {
-			socket.end();
-			resolve();
-		});
-		socket.once("timeout", (): void => {
-			socket.destroy();
-			reject(new Error(`${host}:${String(port)} did not answer`));
-		});
-		socket.once("error", (error: Error): void => {
-			reject(error);
-		});
-	});
-}
-
-const AMQP_PORT = 5672;
-
-/** RabbitMQ is wired as a placeholder in this kit (no client), so the probe checks that the broker accepts connections. */
-export class RabbitMqProbe implements DependencyProbe {
-	public readonly dependency: OpsDependency = "RABBITMQ";
-
-	public constructor(
-		private readonly url: string | undefined,
-		private readonly reach: (host: string, port: number) => Promise<void> = tcpReachable,
-	) {}
-
-	public probe(): Promise<DependencyProbeResult> {
-		const { url } = this;
-		if (url === undefined) {
-			return Promise.resolve({ configured: false });
-		}
-		return timed(async () => {
-			const parsed = new URL(url);
-			await this.reach(parsed.hostname, parsed.port === "" ? AMQP_PORT : Number(parsed.port));
-			return { dependency: "RABBITMQ", connected: true };
-		});
-	}
-}
-
-// ── Public endpoints ────────────────────────────────────────────────────────
 
 /** A TLS socket as the certificate check reads it. */
 export interface ProbeTlsSocket extends ProbeSocket {

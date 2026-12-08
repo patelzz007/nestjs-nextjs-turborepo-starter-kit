@@ -1,5 +1,5 @@
 import type { HealthProbesModuleOptions, ModuleHealthIndicator, RegisteredModuleHealthIndicator } from "@kit/health";
-import { BullMqHealthIndicator, KafkaHealthIndicator, RabbitMqHealthIndicator } from "@kit/messaging/nest";
+import { BullMqHealthIndicator, KafkaHealthIndicator } from "@kit/messaging/nest";
 
 import { AUTHORIZATION_HEALTH_INDICATOR } from "../../../../contexts/authorization/public-api";
 import { CacheHealthIndicator } from "@kit/cache";
@@ -9,7 +9,7 @@ import { MaintenanceSchedulerRegistry } from "@kit/jobs";
 /**
  * Aggregates optional infrastructure health indicators into one injected array.
  *
- * All three messaging indicators are registered as NON-critical: they are
+ * Both messaging indicators are registered as NON-critical: they are
  * reported by `GET /health/ready` and `GET /health/deep`, but a failure does
  * not take the instance out of the load balancer. Jobs and events are
  * buffered (BullMQ retries, transactional outbox) and the request path keeps
@@ -42,7 +42,6 @@ export function registeredModuleHealthIndicators(
 	cacheIndicator: ModuleHealthIndicator,
 	queueIndicator?: ModuleHealthIndicator,
 	kafkaIndicator?: ModuleHealthIndicator,
-	rabbitIndicator?: ModuleHealthIndicator,
 ): readonly RegisteredModuleHealthIndicator[] {
 	const indicators: RegisteredModuleHealthIndicator[] = [
 		{ name: "authorization", indicator: authorizationIndicator, critical: true },
@@ -55,9 +54,6 @@ export function registeredModuleHealthIndicators(
 	}
 	if (kafkaIndicator !== undefined) {
 		indicators.push({ name: "kafka", indicator: kafkaIndicator, critical: false });
-	}
-	if (rabbitIndicator !== undefined) {
-		indicators.push({ name: "rabbitmq", indicator: rabbitIndicator, critical: false });
 	}
 	return indicators;
 }
@@ -75,6 +71,5 @@ export const moduleHealthIndicatorsFactory: HealthProbesModuleOptions["indicator
 		CacheHealthIndicator,
 		{ token: BullMqHealthIndicator, optional: true },
 		{ token: KafkaHealthIndicator, optional: true },
-		{ token: RabbitMqHealthIndicator, optional: true },
 	],
 };

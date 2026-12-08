@@ -13,12 +13,9 @@ import {
 	PostgresProbe,
 	PROBE_TIMEOUT_MS,
 	QueuesProbe,
-	RabbitMqProbe,
 	RedisProbe,
-	tcpReachable,
 	tlsDaysLeft,
 	type ProbeTlsSocket,
-	type TcpConnect,
 	type TlsConnect,
 } from "../dependency-probes";
 
@@ -58,14 +55,6 @@ class ScriptedSocket implements ProbeTlsSocket {
 	public getPeerCertificate(): Pick<PeerCertificate, "valid_to"> {
 		return { valid_to: this.certificate };
 	}
-}
-
-/** `tcpReachable`'s connector over one scripted socket, recording what it was asked to reach. */
-function tcpOver(socket: ScriptedSocket, asked: object[]): TcpConnect {
-	return (options): ScriptedSocket => {
-		asked.push(options);
-		return socket;
-	};
 }
 
 /** `tlsDaysLeft`'s connector over one scripted socket, keeping the handshake callback for the test to fire. */
@@ -276,50 +265,6 @@ describe("KafkaProbe", () => {
 
 		await expect(new KafkaProbe(reachable, 3).probe()).resolves.toMatchObject({ up: true, stats: { dependency: "KAFKA", brokers: 3, consumerLag: null } });
 		await expect(new KafkaProbe(unreachable, 3).probe()).resolves.toMatchObject({ configured: true, up: false, latencyMs: null, error: "no brokers" });
-	});
-});
-
-describe("tcpReachable and RabbitMqProbe", () => {
-	it("connects and closes, and rejects on a timeout (destroying the socket) or a connection error", async () => {
-		const asked: object[] = [];
-		const connecting = new ScriptedSocket();
-		const reached = tcpReachable("rabbit.internal", 5672, tcpOver(connecting, asked));
-		connecting.fire("connect");
-		await expect(reached).resolves.toBeUndefined();
-		expect(connecting.closes).toStrictEqual(["end"]);
-		expect(asked).toStrictEqual([{ host: "rabbit.internal", port: 5672, timeout: PROBE_TIMEOUT_MS }]);
-
-		const silent = new ScriptedSocket();
-		const timedOut = tcpReachable("rabbit.internal", 5672, tcpOver(silent, asked));
-		silent.fire("timeout");
-		await expect(timedOut).rejects.toThrow("rabbit.internal:5672 did not answer");
-		expect(silent.closes).toStrictEqual(["destroy"]);
-
-		const refusing = new ScriptedSocket();
-		const refused = tcpReachable("rabbit.internal", 5672, tcpOver(refusing, asked));
-		refusing.fire("error", new Error("connect ECONNREFUSED"));
-		await expect(refused).rejects.toThrow("connect ECONNREFUSED");
-	});
-
-	it("opens a real TCP connection by default", async () => {
-		await expect(tcpReachable("127.0.0.1", tcpPort)).resolves.toBeUndefined();
-	});
-
-	it("is not configured without a broker URL, and otherwise reaches the broker's port (5672 by default)", async () => {
-		const reached: string[] = [];
-		const reach = (host: string, port: number): Promise<void> => {
-			reached.push(`${host}:${String(port)}`);
-			return Promise.resolve();
-		};
-
-		await expect(new RabbitMqProbe(undefined, reach).probe()).resolves.toStrictEqual({ configured: false });
-		await expect(new RabbitMqProbe("amqp://guest:guest@rabbit.internal", reach).probe()).resolves.toMatchObject({
-			up: true,
-			stats: { dependency: "RABBITMQ", connected: true },
-		});
-		await expect(new RabbitMqProbe("amqp://guest:guest@rabbit.internal:5673", reach).probe()).resolves.toMatchObject({ up: true });
-		await expect(new RabbitMqProbe(`amqp://127.0.0.1:${String(tcpPort)}`).probe()).resolves.toMatchObject({ up: true });
-		expect(reached).toStrictEqual(["rabbit.internal:5672", "rabbit.internal:5673"]);
 	});
 });
 

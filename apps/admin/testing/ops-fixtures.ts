@@ -165,8 +165,7 @@ export function opsDependencies(): readonly OpsDependencyStatus[] {
 			stats: { dependency: "REDIS", usedMemoryBytes: 64 * 1_048_576, maxMemoryBytes: null, hitRatePercent: 98, evictedKeys: 0, opsPerSecond: 250, connectedClients: 8 },
 		},
 		{ ...checked, dependency: "QUEUES", stats: { dependency: "QUEUES", queues: [{ name: "email", waiting: 2, active: 1, delayed: 1, failed: 3 }] } },
-		{ ...checked, dependency: "KAFKA", stats: { dependency: "KAFKA", brokers: 1, consumerLag: null } },
-		{ ...checked, health: "DOWN", latencyMs: null, dependency: "RABBITMQ", stats: { dependency: "RABBITMQ", connected: false } },
+		{ ...checked, health: "DOWN", latencyMs: null, dependency: "KAFKA", stats: { dependency: "KAFKA", brokers: 1, consumerLag: null } },
 		{
 			...checked,
 			dependency: "ENDPOINTS",
@@ -186,10 +185,9 @@ export function quietDependencies(): readonly OpsDependencyStatus[] {
 	const base = { health: "UNKNOWN", latencyMs: null, checkedAt: OPS_FIXTURE_NOW, stats: null };
 	return [
 		OpsDependencyStatusSchema.parse({ ...base, dependency: "KAFKA", configured: false, error: null }),
-		OpsDependencyStatusSchema.parse({ ...base, dependency: "RABBITMQ", configured: true, error: "connect ECONNREFUSED" }),
+		OpsDependencyStatusSchema.parse({ ...base, dependency: "QUEUES", configured: true, error: "connect ECONNREFUSED" }),
 		OpsDependencyStatusSchema.parse({ ...base, dependency: "REDIS", configured: true, error: null }),
 		OpsDependencyStatusSchema.parse({ ...base, dependency: "KAFKA", configured: true, error: null, stats: { dependency: "KAFKA", brokers: 3, consumerLag: 7 } }),
-		OpsDependencyStatusSchema.parse({ ...base, dependency: "RABBITMQ", configured: true, error: null, stats: { dependency: "RABBITMQ", connected: true } }),
 	];
 }
 

@@ -52,7 +52,6 @@ const HEALTHY_PROBES: readonly DependencyProbe[] = [
 		],
 	}),
 	up("KAFKA", { dependency: "KAFKA", brokers: 3, consumerLag: 42 }),
-	up("RABBITMQ", { dependency: "RABBITMQ", connected: true }),
 	up("ENDPOINTS", {
 		dependency: "ENDPOINTS",
 		endpoints: [
@@ -80,7 +79,6 @@ describe("OperationsMonitor.collectMinute", () => {
 			{ dependency: "REDIS", point: { ...figures, ...none, connectionsUsed: 7, memoryUsedBytes: 2_048 } },
 			{ dependency: "QUEUES", point: { ...figures, ...none, backlog: 6, failed: 5 } },
 			{ dependency: "KAFKA", point: { ...figures, ...none, backlog: 42 } },
-			{ dependency: "RABBITMQ", point: { ...figures, ...none } },
 			{ dependency: "ENDPOINTS", point: { ...figures, ...none } },
 		]);
 	});
@@ -139,14 +137,14 @@ describe("OperationsMonitor.collectMinute", () => {
 		const live = new FakeLiveStore();
 		const probes = [
 			new StaticProbe("KAFKA", { configured: true, up: false, latencyMs: null, error: "no brokers answered" }),
-			new StaticProbe("RABBITMQ", { configured: false }),
+			new StaticProbe("QUEUES", { configured: false }),
 		];
 
 		await monitor(store, live, probes).collectMinute();
 
 		expect((await live.dependencies()).map((status) => [status.dependency, status.health, status.error, status.stats])).toEqual([
 			["KAFKA", "DOWN", "no brokers answered", null],
-			["RABBITMQ", "UNKNOWN", null, null],
+			["QUEUES", "UNKNOWN", null, null],
 		]);
 		expect(store.history.dependencyWrites.map((write) => [write.dependency, write.point.upPercent, write.point.backlog])).toEqual([["KAFKA", 0, null]]);
 		expect(store.alerts.rows.map((alert) => alert.message)).toEqual(["KAFKA is down: no brokers answered"]);

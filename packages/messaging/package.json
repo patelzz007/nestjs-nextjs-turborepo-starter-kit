@@ -1,7 +1,7 @@
 {
 	"name": "@kit/messaging",
 	"version": "0.0.0",
-	"description": "Redis, BullMQ, Kafka and RabbitMQ wiring for Node and NestJS: connection supervision, health, Kafka client configuration, security and topic provisioning, and an outbox message envelope. No domain logic.",
+	"description": "Redis, BullMQ and Kafka wiring for Node and NestJS: connection supervision, health, Kafka client configuration, security and topic provisioning, and an outbox message envelope. No domain logic.",
 	"type": "module",
 	"private": true,
 	"license": "MIT",

@@ -3,7 +3,6 @@ import { DynamicModule, Module } from "@nestjs/common";
 import { registerBullMqInfrastructureModule } from "./bullmq/bullmq-infrastructure.module";
 import { registerKafkaInfrastructureModule } from "./kafka/kafka-infrastructure.module";
 import { type MessagingModuleOptions, resolveMessagingOptions } from "./messaging-options";
-import { registerRabbitMqInfrastructureModule } from "./rabbitmq/rabbitmq-infrastructure.module";
 import { registerRedisInfrastructureModule } from "./redis/redis-infrastructure.module";
 import { MESSAGING_OPTIONS } from "./tokens";
 
@@ -23,8 +22,6 @@ export {
 	type KafkaPingResult,
 	type KafkaProducerState,
 } from "./kafka/kafka-producer.service";
-export { RabbitMqInfrastructureModule, registerRabbitMqInfrastructureModule } from "./rabbitmq/rabbitmq-infrastructure.module";
-export { DisabledRabbitMqService, RabbitMqHealthIndicator, RabbitMqService } from "./rabbitmq/rabbitmq.service";
 export { RedisInfrastructureModule, registerRedisInfrastructureModule } from "./redis/redis-infrastructure.module";
 export { REDIS_PUBLISHER, REDIS_SUBSCRIBER } from "./tokens";
 export { MESSAGING_OPTIONS, MESSAGING_QUEUE_NAMES } from "./tokens";
@@ -41,22 +38,18 @@ export { type MessagingModuleOptions, type ResolvedMessagingOptions, resolveMess
 export class MessagingInfrastructureModule {}
 
 /**
- * One-call Nest wiring for Redis, BullMQ, Kafka, and RabbitMQ (placeholder).
+ * One-call Nest wiring for Redis, BullMQ and Kafka.
  * Pass queue names + client id — no domain logic lives in this package.
  *
  * **How to use:** `registerMessagingInfrastructureModule({ clientId, connectionName, queueNames, redisUrl, kafkaBrokers, … })`.
  * **Where to use:** the service's root module, once.
- * **Design:** Facade over the four infrastructure modules (each a Factory of a dynamic module).
+ * **Design:** Facade over the three infrastructure modules (each a Factory of a dynamic module). The RabbitMQ
+ * placeholder was removed on 2026-12-08 (architecture simplification, finding F5): nothing published or consumed.
  */
 export function registerMessagingInfrastructureModule(options: MessagingModuleOptions): DynamicModule {
 	const resolved = resolveMessagingOptions(options);
 
-	const imports = [
-		registerRedisInfrastructureModule(resolved),
-		registerBullMqInfrastructureModule(resolved),
-		registerKafkaInfrastructureModule(resolved),
-		registerRabbitMqInfrastructureModule(resolved),
-	];
+	const imports = [registerRedisInfrastructureModule(resolved), registerBullMqInfrastructureModule(resolved), registerKafkaInfrastructureModule(resolved)];
 
 	return {
 		module: MessagingInfrastructureModule,

@@ -1,5 +1,5 @@
 {
-	"baseline": "20261204135801_init",
+	"baseline": "20261208052517_init",
 	"reason": "Twenty-ninth pre-release reset (2026-12-04, after the owner re-migrated and re-seeded the development database): the single init migration was regenerated from the current schema. It adds what landed since the twenty-eighth reset's 20261203081357_init: the magic-link table (MagicLinkToken) and the social sign-in tables (SocialIdentity, SocialSignInAttempt) of phase 8-8. The row-level security of ADRs 090, 092, 093 and 098 is not migration SQL: it is declared in prisma/security/ and applied by db:apply-security after every migrate, reset and deploy. Everything the earlier resets folded in stays as it was. No shared or deployed database has applied the previous baseline (nothing is deployed yet), so no data migration is required; existing development databases are re-migrated and re-seeded.",
-	"since": "2026-12-04"
+	"since": "2026-12-08"
 }

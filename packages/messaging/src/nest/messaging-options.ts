@@ -31,8 +31,6 @@ export interface MessagingModuleOptions {
 	 * waits for Kafka. Default {@link DEFAULT_KAFKA_CONNECT_BACKOFF}; validated.
 	 */
 	readonly kafkaConnectBackoff?: KafkaConnectBackoffPolicy;
-	/** RabbitMQ URL; `undefined` disables the placeholder service. */
-	readonly rabbitmqUrl: string | undefined;
 	/** Queue polled for BullMQ health checks — defaults to first queue name. */
 	readonly healthQueueName?: string;
 }
@@ -47,7 +45,6 @@ export interface ResolvedMessagingOptions {
 	readonly kafkaSecurity: KafkaSecurityOptions;
 	readonly kafkaDeliveryTimeoutMs: number;
 	readonly kafkaConnectBackoff: KafkaConnectBackoffPolicy;
-	readonly rabbitmqUrl: string | undefined;
 	readonly healthQueueName: string | undefined;
 }
 
@@ -81,7 +78,6 @@ export function resolveMessagingOptions(options: MessagingModuleOptions): Resolv
 		kafkaSecurity: options.kafkaSecurity,
 		kafkaDeliveryTimeoutMs: options.kafkaDeliveryTimeoutMs,
 		kafkaConnectBackoff: KafkaConnectBackoffPolicySchema.parse(options.kafkaConnectBackoff ?? DEFAULT_KAFKA_CONNECT_BACKOFF),
-		rabbitmqUrl: options.rabbitmqUrl !== undefined && options.rabbitmqUrl.length > 0 ? options.rabbitmqUrl : undefined,
 		healthQueueName: options.healthQueueName ?? firstQueueOf(options.queueNames),
 	};
 }
