@@ -17,13 +17,18 @@ const PackageManifestSchema = z.looseObject({
 const WorkflowStepSchema = z.looseObject({
 	name: z.string().optional(),
 	run: z.string().optional(),
+	/** The action a step runs (`owner/repo@sha`), when it runs one. */
+	uses: z.string().optional(),
+	with: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 	env: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 
 const WorkflowJobSchema = z.looseObject({
+	/** The jobs this one waits for: one id or a list. */
+	needs: z.union([z.string(), z.array(z.string())]).optional(),
 	env: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 	steps: z.array(WorkflowStepSchema).optional(),
-	strategy: z.looseObject({ matrix: z.looseObject({ include: z.array(z.looseObject({})).optional() }).optional() }).optional(),
+	strategy: z.looseObject({ matrix: z.looseObject({ include: z.array(z.looseObject({})).optional(), part: z.array(z.number()).optional() }).optional() }).optional(),
 });
 
 const WorkflowSchema = z.looseObject({ jobs: z.record(z.string(), WorkflowJobSchema) });

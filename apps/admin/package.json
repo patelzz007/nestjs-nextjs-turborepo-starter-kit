@@ -11,6 +11,8 @@
 		"format": "oxfmt \"**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}\"",
 		"typecheck": "next typegen && tsrs --noEmit",
 		"test": "vitest run --coverage",
+		"test:part": "vitest run --coverage --coverage.thresholds.lines=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0 --coverage.thresholds.statements=0 --reporter=default --reporter=blob --shard",
+		"test:merge": "vitest run --merge-reports --coverage",
 		"test:browser": "playwright test --project=browser",
 		"showcase:generate": "node scripts/showcase-features.ts && node scripts/showcase-content.ts && node scripts/showcase-api.ts && oxfmt components/component-showcase/generated"
 	},

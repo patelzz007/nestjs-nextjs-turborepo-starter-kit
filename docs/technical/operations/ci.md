@@ -53,6 +53,22 @@ GitHub: measured on 2026-11-02, the Database + API e2e job takes 11.5 min, of wh
 shards save about 3 min; worth it only if this job turns out to be the longest one once the unit tests\
 are split.
 
+**The admin suite runs split over three runners** (jobs `unit-test-admin` and `unit-test-admin-coverage`,\
+2026-12-08). On one runner it outgrew the 20-minute job limit: 1,085 s of tests, 86% of it the showcase\
+sweep (every example of every component, used control by control), and it was cancelled in three runs of\
+four. Each part runs every third test file (`pnpm --filter @workspace/admin test:part <n>/3`, Vitest's\
+`--shard`) and keeps its results and coverage in a blob report; a part's coverage floor is off, since a\
+third of the files covers part of the code by design. The coverage job merges the three reports\
+(`test:merge`) and applies admin's floor (100% on every metric) to the whole suite, as `pnpm test` does\
+locally, where the suite still runs whole in one step. `ci-test-shards.test.ts` fails if a part is left\
+out or the merge stops enforcing the floor. Vitest assigns files to parts by a hash of their path, not by\
+duration: estimated from a runner's per-file timings, the slowest part takes about 7.5 min, the fastest about 5.
+
+**Builds of the Next.js apps run three tasks at a time** (`--concurrency=3`) in both the Build and Browser\
+e2e jobs (`BUILD_CONCURRENCY_FLAG` in `ci-local-plan.ts` for `ci:local`): with no limit (`turbo.json`\
+allows 16) they overlap and peaked at 22.66 GB, above the runner's 16 GB, and the kernel killed them\
+(exit 137); three at once peaked at 10.66 GB.
+
 Only the docs site reads documentation (no other workspace reads a Markdown file or `docs/`), which is\
 what makes the skip safe. Skipping is only ever decided on positive evidence: a push, a manual run, a\
 `git diff` that fails, or an empty list runs everything. The rule and its cases are unit-tested\

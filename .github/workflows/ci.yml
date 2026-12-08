@@ -116,10 +116,7 @@ jobs:
             filters: --filter=@workspace/api
           - shard: mobile
             filters: --filter=@workspace/mobile --filter=@workspace/ui-native
-          # Admin has its own shard: its suite alone took 937 s on a runner (2026-12-07), and with merchant,
-          # web and their dependency builds the old web-apps shard hit the 20-minute limit and was cancelled.
-          - shard: admin
-            filters: --filter=@workspace/admin
+          # Admin is not here: its suite is split over runners of its own (unit-test-admin below).
           - shard: web-apps
             filters: --filter=@workspace/merchant --filter=@workspace/web --filter=@workspace/client
           - shard: ui
@@ -147,6 +144,82 @@ jobs:
       - name: Unit tests
         if: needs.changes.outputs.code == 'true' || matrix.shard == 'docs'
         run: pnpm turbo run test --concurrency=1 ${{ matrix.filters }}
+
+  # The admin suite, split over three runners. On one it outgrew the 20-minute limit: 1,085 s of tests on
+  # 2026-12-08, most of it the showcase sweep (every example of every component, used control by control),
+  # which grows with every example, and it was cancelled in three runs of four. Each part runs every third
+  # test file (Vitest's --shard) and records its coverage in a blob report, with the coverage floor off: a
+  # third of the files covers a part of the code by design. unit-test-admin-coverage merges the three and
+  # applies apps/admin's floor (100% on every metric) to the whole suite, exactly as `pnpm test` does locally.
+  unit-test-admin:
+    name: Unit tests (admin ${{ matrix.part }}/3)
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Check out repository
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up workspace
+        if: needs.changes.outputs.code == 'true'
+        uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # What `turbo run test` builds first (the test task depends on ^build).
+      - name: Build the admin suite's dependencies
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm turbo run build --filter=@workspace/admin^...
+      - name: Unit tests (part)
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --filter @workspace/admin test:part ${{ matrix.part }}/3
+      - name: Keep the part's report for the merge
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: admin-unit-tests-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/admin/.vitest/blob/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  unit-test-admin-coverage:
+    name: Unit tests (admin coverage)
+    needs: [changes, unit-test-admin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up workspace
+        if: needs.changes.outputs.code == 'true'
+        uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          generate-prisma-client: "false"
+      # The merge loads apps/admin's Vitest config and reads its sources for coverage, as a part does.
+      - name: Build the admin suite's dependencies
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm turbo run build --filter=@workspace/admin^...
+      - name: Collect the three parts' reports
+        if: needs.changes.outputs.code == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: admin-unit-tests-*-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apps/admin/.vitest/blob/
+          merge-multiple: true
+      # Every test of every part, and the coverage floor applied to the merged coverage of the whole suite.
+      - name: Merge the parts and check coverage
+        if: needs.changes.outputs.code == 'true'
+        run: pnpm --filter @workspace/admin test:merge
 
   build:
     name: Build
@@ -557,8 +630,10 @@ jobs:
           tenancy-mode: single
           default-tenant-id: 019b76da-a800-7a94-a198-23ad1b4cfdd9
 
+      # Three tasks at a time, as in the Build job: turbo.json allows 16, so the three Next.js builds ran at once
+      # and the kernel killed two of them for memory (exit 137, run 48038731553) on the runner's 16 GB.
       - name: Build the API, web, admin and merchant
-        run: pnpm turbo run build --filter=@workspace/api --filter=@workspace/web --filter=@workspace/admin --filter=@workspace/merchant
+        run: pnpm turbo run build --concurrency=3 --filter=@workspace/api --filter=@workspace/web --filter=@workspace/admin --filter=@workspace/merchant
 
       - name: Restore the pinned geo dataset (the seed downloads and verifies it on a miss)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

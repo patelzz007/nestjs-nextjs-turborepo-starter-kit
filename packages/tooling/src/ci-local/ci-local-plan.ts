@@ -118,6 +118,13 @@ export interface Step {
 export const NON_INTERACTIVE_ENV = Object.freeze({ TURBO_UI: "false" });
 
 /**
+ * How many build tasks run at once wherever the Next.js apps are built (the Build and Browser e2e jobs): with no
+ * limit (turbo.json allows 16) the builds overlap and peaked at 22.66 GB, above a CI runner's 16 GB, and the kernel
+ * killed them (exit 137); three at once peaked at 10.66 GB.
+ */
+export const BUILD_CONCURRENCY_FLAG = "--concurrency=3";
+
+/**
  * The non-database steps, one per CI job (or job step), in workflow order.
  * `errorsOnly` (`ci:local --errors-only`) keeps the same
  * commands but shows only failing tasks' logs (`--output-logs=errors-only`).
@@ -130,7 +137,7 @@ export function staticSteps({ base, noCache, errorsOnly = false }: { base: strin
 		{ id: "typecheck", job: "Typecheck", command: "pnpm", args: turbo("typecheck") },
 		// One workspace's suite at a time (docs/technical/operations/ci.md, "Unit tests").
 		{ id: "test", job: "Unit tests", command: "pnpm", args: [...turbo("test"), "--concurrency=1"] },
-		{ id: "build", job: "Build", command: "pnpm", args: [...turbo("build"), "--concurrency=3"], env: CI_BUILD_ENV },
+		{ id: "build", job: "Build", command: "pnpm", args: [...turbo("build"), BUILD_CONCURRENCY_FLAG], env: CI_BUILD_ENV },
 		{ id: "bundle-budgets", job: "Build", command: "pnpm", args: ["tools", "bundle:check"] },
 		{ id: "rls-manifest", job: "RLS manifest drift", command: "pnpm", args: ["--filter", ws.api, "db:check-rls-manifest"] },
 		{ id: "security-sql", job: "RLS manifest drift", command: "pnpm", args: ["--filter", ws.api, "db:check-security"] },
@@ -284,7 +291,7 @@ export function browserJob({ databaseUrl, apiEnvFile }: { databaseUrl: string; a
 				id: "browser:build",
 				job,
 				command: "pnpm",
-				args: ["turbo", "run", "build", `--filter=${ws.api}`, `--filter=${ws.web}`, `--filter=${ws.admin}`, `--filter=${ws.merchant}`],
+				args: ["turbo", "run", "build", BUILD_CONCURRENCY_FLAG, `--filter=${ws.api}`, `--filter=${ws.web}`, `--filter=${ws.admin}`, `--filter=${ws.merchant}`],
 				env: CI_BUILD_ENV,
 			},
 			{ id: "browser:deploy", job, command: "pnpm", args: ["tools", "db:deploy"], env: api },

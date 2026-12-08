@@ -49,6 +49,24 @@ const DIFFERENT_TWINS = new Map([
 		],
 	],
 	[
+		"pnpm turbo run build --filter=@workspace/admin^...",
+		[
+			"pnpm turbo run test --concurrency=1",
+			"CI builds the admin suite's dependencies before running it in parts; locally `turbo run test` builds them first (the test task depends on ^build)",
+		],
+	],
+	[
+		"pnpm --filter @workspace/admin test:part ${{ matrix.part }}/3",
+		[
+			"pnpm turbo run test --concurrency=1",
+			"CI splits the admin suite over three runners (ci-test-shards.test.ts proves every part runs); one machine runs it whole in one step",
+		],
+	],
+	[
+		"pnpm --filter @workspace/admin test:merge",
+		["pnpm turbo run test --concurrency=1", "CI merges the admin parts and applies the coverage floor to the whole; locally the suite runs whole, floor included"],
+	],
+	[
 		"pnpm exec playwright install --with-deps chromium",
 		["pnpm exec playwright install chromium", "the runner needs Chromium's OS libraries installed; a developer machine already has them"],
 	],

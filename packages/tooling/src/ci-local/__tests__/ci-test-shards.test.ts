@@ -30,6 +30,15 @@ function testedWorkspaces(): string[] {
 }
 
 const shards = ShardsSchema.parse(WORKFLOW.jobs["unit-test"]?.strategy?.matrix?.include);
+
+/** The admin suite runs split over runners of its own (unit-test-admin), its parts merged by unit-test-admin-coverage. */
+const ADMIN_WORKSPACE = "@workspace/admin";
+const adminParts = WORKFLOW.jobs["unit-test-admin"];
+const adminCoverage = WORKFLOW.jobs["unit-test-admin-coverage"];
+/** Where every part leaves its blob report, and where the merge reads them from (Vitest's default for both). */
+const ADMIN_REPORTS = "apps/admin/.vitest/blob/";
+/** A part's command: `test:part <this part>/<how many parts>`. */
+const ADMIN_PART_RUN = /^pnpm --filter @workspace\/admin test:part \$\{\{ matrix\.part \}\}\/(?<count>\d+)$/u;
 /** A private workspace (`@workspace/…`) or a public kit package (`@kit/…`), each named exactly. */
 const FILTER_PATTERN = /^--filter=(?<name>@(?:workspace|kit)\/[a-z0-9-]+)$/u;
 
@@ -46,8 +55,8 @@ const shardWorkspaces = shards.map(({ shard, filters }) => ({
 }));
 
 describe("CI unit-test shards", () => {
-	it("give every workspace with a test script exactly one shard", () => {
-		const assigned = shardWorkspaces.flatMap(({ workspaces }) => workspaces);
+	it("give every workspace with a test script exactly one shard (admin: its own split job)", () => {
+		const assigned = [...shardWorkspaces.flatMap(({ workspaces }) => workspaces), ADMIN_WORKSPACE];
 		expect([...assigned].sort()).toStrictEqual([...testedWorkspaces()].sort());
 	});
 
@@ -64,5 +73,32 @@ describe("CI unit-test shards", () => {
 	it("run each shard one workspace at a time, as the whole suite runs locally", () => {
 		const run = WORKFLOW.jobs["unit-test"]?.steps?.find((step) => step.name === "Unit tests")?.run;
 		expect(run).toBe("pnpm turbo run test --concurrency=1 ${{ matrix.filters }}");
+	});
+});
+
+describe("CI admin suite, split over runners", () => {
+	it("runs every part from 1 to the count its command splits by, so no test file is left out", () => {
+		const run = adminParts?.steps?.find((step) => step.name === "Unit tests (part)")?.run ?? "";
+		const count = Number(ADMIN_PART_RUN.exec(run)?.groups?.count);
+
+		expect(count).toBeGreaterThan(1);
+		expect(adminParts?.strategy?.matrix?.part).toStrictEqual(Array.from({ length: count }, (_: undefined, index: number) => index + 1));
+	});
+
+	it("keeps every part's report, and merges them only once every part has run", () => {
+		const upload = adminParts?.steps?.find((step) => step.uses?.startsWith("actions/upload-artifact@") === true);
+		const download = adminCoverage?.steps?.find((step) => step.uses?.startsWith("actions/download-artifact@") === true);
+
+		expect(upload?.with?.path).toBe(ADMIN_REPORTS);
+		expect(upload?.with?.["if-no-files-found"]).toBe("error");
+		expect(download?.with?.path).toBe(ADMIN_REPORTS);
+		expect(download?.with?.["merge-multiple"]).toBe(true);
+		expect(adminCoverage?.needs).toContain("unit-test-admin");
+	});
+
+	it("applies the coverage floor to the merged suite, not to a part", () => {
+		const runs = (adminCoverage?.steps ?? []).flatMap((step) => step.run ?? []);
+
+		expect(runs).toContain("pnpm --filter @workspace/admin test:merge");
 	});
 });
