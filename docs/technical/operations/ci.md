@@ -69,6 +69,15 @@ e2e jobs (`BUILD_CONCURRENCY_FLAG` in `ci-local-plan.ts` for `ci:local`): with n
 allows 16) they overlap and peaked at 22.66 GB, above the runner's 16 GB, and the kernel killed them\
 (exit 137); three at once peaked at 10.66 GB.
 
+**When a job fails or is cancelled, it records why** (`.github/actions/ci-diagnostics`, the last step of every\
+job; a test fails a new job without it). It keeps the runner's memory, its processes by memory, its disks, the\
+service containers' memory and the kernel log as the artifact `ci-diagnostics-<job>-<run>-<attempt>` (7 days),\
+and its log says at once whether the kernel killed a process for memory: an error annotation per kill on the\
+run's summary page, or a notice that it killed nothing. Read that first: an "exit 137" or a "cancelled" job is\
+otherwise indistinguishable from a failing test. The recording (`packages/tooling/src/ci-diagnostics`) uses\
+Node's built-in modules only, so it also runs when the job failed before `pnpm install`, and it never fails a\
+job itself.
+
 Only the docs site reads documentation (no other workspace reads a Markdown file or `docs/`), which is\
 what makes the skip safe. Skipping is only ever decided on positive evidence: a push, a manual run, a\
 `git diff` that fails, or an empty list runs everything. The rule and its cases are unit-tested\

@@ -16,6 +16,8 @@ const PackageManifestSchema = z.looseObject({
 /** A step of a GitHub workflow job: `env` values may be numbers or booleans in YAML. */
 const WorkflowStepSchema = z.looseObject({
 	name: z.string().optional(),
+	/** When the step runs (an expression), when not always after a success. */
+	if: z.string().optional(),
 	run: z.string().optional(),
 	/** The action a step runs (`owner/repo@sha`), when it runs one. */
 	uses: z.string().optional(),

@@ -1,0 +1,37 @@
+# What a failed or cancelled CI job leaves behind for its post-mortem: the runner's memory, its processes by
+# memory, its disks, the service containers' memory and the kernel log, with any kernel out-of-memory kill
+# printed as an error annotation in the job's log. Without it a job the kernel killed for memory shows only
+# "exit 137" on whichever process happened to be chosen (run 48038731553), and a job cut off at its time limit
+# shows only "cancelled". The recording is packages/tooling/src/ci-diagnostics (unit-tested); it uses Node's
+# built-in modules only, so it still runs when the job failed before `pnpm install`, and it never fails a job.
+#
+# Every job of .github/workflows/ci.yml ends with this step (ci-diagnostics workflow test):
+#   - name: Record diagnostics (failed or cancelled job)
+#     if: failure() || cancelled()
+#     uses: ./.github/actions/ci-diagnostics
+#     with:
+#       name: <the job's id, plus its matrix value in a matrix job>
+name: CI diagnostics
+description: Record memory, processes, disks, container memory and the kernel log of a failed or cancelled job, and keep them as an artifact.
+
+inputs:
+  name:
+    description: >-
+      Names the artifact, so it must differ between the jobs of one run: the job's id, plus its matrix value in a
+      matrix job (every entry of a matrix has the same job id). An artifact name used twice fails the upload.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Record memory, processes, disks and the kernel log
+      shell: bash
+      run: node packages/tooling/src/ci-diagnostics/cli.ts --out .artifacts/ci/diagnostics
+
+    - name: Keep the diagnostics
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ci-diagnostics-${{ inputs.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+        path: .artifacts/ci/diagnostics/
+        if-no-files-found: warn
+        retention-days: 7

@@ -30,6 +30,7 @@ Tools that only fit this starter's architecture are in `src/starter/`. This repo
 | `app-secrets/cli.ts` | Generates app secrets, or adds them to an env file. | You | — |
 | `bundle-budget/cli.ts` | Checks bundle sizes against `budgets/bundle.json`. | GitHub CI, you | `budgets`, `nextApps` |
 | `ci-changes/cli.ts` | Decides whether a pull request touches anything but documentation. | GitHub CI | — |
+| `ci-diagnostics/cli.ts` | Records a failed or cancelled CI job's memory, processes, disks and kernel log, and names any kernel out-of-memory kill (`.github/actions/ci-diagnostics`). | GitHub CI | — |
 | `ci-local/cli.ts` | Runs CI's jobs on this machine. | You | `folders`, `workspaces`, `ports`, `artifacts` |
 | `dependency-exceptions/cli.ts` | Checks dated dependency exceptions. | GitHub CI | — |
 | `docs-guard/cli.ts` | Keeps hand edits out of generated docs, and decides whether a docs sync may merge by itself. | GitHub CI | — |

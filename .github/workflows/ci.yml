@@ -64,6 +64,11 @@ jobs:
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: node packages/tooling/src/ci-changes/cli.ts --event "$GITHUB_EVENT_NAME" --base "$BASE_REF" --output "$GITHUB_OUTPUT"
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: changes
 
   lint:
     name: Lint
@@ -80,6 +85,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Lint (zero errors, zero warnings)
         run: pnpm turbo run lint
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: lint
 
   typecheck:
     name: Typecheck
@@ -98,6 +108,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - name: Typecheck
         run: pnpm turbo run typecheck
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: typecheck
 
   # Every workspace's unit tests, split over several runners: one shard per runner, one workspace's suite
   # at a time inside it, each using every core (docs/technical/operations/ci.md, "Unit tests"). Every
@@ -144,6 +159,11 @@ jobs:
       - name: Unit tests
         if: needs.changes.outputs.code == 'true' || matrix.shard == 'docs'
         run: pnpm turbo run test --concurrency=1 ${{ matrix.filters }}
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: unit-test-${{ matrix.shard }}
 
   # The admin suite, split over three runners. On one it outgrew the 20-minute limit: 1,085 s of tests on
   # 2026-12-08, most of it the showcase sweep (every example of every component, used control by control),
@@ -187,6 +207,11 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: unit-test-admin-${{ matrix.part }}
 
   unit-test-admin-coverage:
     name: Unit tests (admin coverage)
@@ -220,6 +245,11 @@ jobs:
       - name: Merge the parts and check coverage
         if: needs.changes.outputs.code == 'true'
         run: pnpm --filter @workspace/admin test:merge
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: unit-test-admin-coverage
 
   build:
     name: Build
@@ -254,6 +284,11 @@ jobs:
       # budgets/bundle.json (baseline + 10%, decision #57). Raising a budget is a reviewed edit.
       - name: Bundle budgets
         run: pnpm tools bundle:check
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: build
 
   rls-manifest:
     name: RLS manifest drift
@@ -281,6 +316,11 @@ jobs:
       # prisma/rls/*.sql is generated from prisma/security and committed: fail when it is stale.
       - name: Check the generated security SQL is up to date
         run: pnpm --filter @workspace/api db:check-security
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: rls-manifest
 
   dependency-consistency:
     name: Dependency consistency
@@ -300,6 +340,11 @@ jobs:
           generate-prisma-client: "false"
       - name: Shared dependency versions are aligned (syncpack)
         run: pnpm turbo run deps:check
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: dependency-consistency
 
   migration-history:
     name: Migration history (committed migrations are immutable)
@@ -325,6 +370,11 @@ jobs:
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || (github.event_name == 'push' && github.event.before) || 'origin/main' }}
         run: node packages/tooling/src/migration-history/cli.ts --base "$BASE_REF"
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: migration-history
 
   dependency-audit:
     name: Dependency audit (high + critical advisories)
@@ -349,6 +399,11 @@ jobs:
         # or by a scoped override in pnpm-workspace.yaml with the advisory id and
         # a removal condition in its comment (see the existing overrides).
         run: pnpm audit --audit-level=high
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: dependency-audit
 
   # The two checks below are dependency-free Node scripts: no install needed.
   secret-scan:
@@ -367,6 +422,11 @@ jobs:
           package-manager-cache: false
       - name: Reject real secrets in tracked .env.example files
         run: node packages/tooling/src/env-example-secrets/cli.ts
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: secret-scan
 
   docs-links:
     name: Docs link check
@@ -384,6 +444,11 @@ jobs:
           package-manager-cache: false
       - name: Validate internal links in docs/
         run: node apps/docs/scripts/check-links.ts
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: docs-links
 
   # Generated docs are edited at their source, the sync touches only what it owns, and a pull request that changes
   # behaviour says what happened to the docs (ADR 084).
@@ -410,6 +475,11 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_BRANCH: ${{ github.head_ref }}
         run: node packages/tooling/src/docs-guard/cli.ts check --base "$BASE_REF"
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: docs-guard
 
   e2e:
     name: Database + API e2e
@@ -512,6 +582,11 @@ jobs:
       # replayable and a test that still depends on generated values surfaces (plan item P-10, owner decision Q-7).
       - name: Seed the enterprise scenario (additive; proves the scenario still runs)
         run: pnpm db:seed -- --scenario enterprise
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: e2e
 
   e2e-single-tenant:
     name: Single-tenant e2e + RLS
@@ -566,6 +641,11 @@ jobs:
 
       - name: RLS runtime-role suite (DB-001…007)
         run: pnpm --filter @workspace/api test:e2e:rls
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: e2e-single-tenant
 
   browser-e2e:
     name: Browser e2e (Playwright — web + admin)
@@ -689,6 +769,11 @@ jobs:
             .artifacts/ci/
           if-no-files-found: warn
           retention-days: 14
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: browser-e2e
 
   analytics-consumer-e2e:
     name: Analytics consumer e2e (Postgres + Kafka)
@@ -769,3 +854,8 @@ jobs:
 
       - name: Analytics consumer e2e tests
         run: pnpm --filter @workspace/analytics-consumer test:e2e
+      - name: Record diagnostics (failed or cancelled job)
+        if: failure() || cancelled()
+        uses: ./.github/actions/ci-diagnostics
+        with:
+          name: analytics-consumer-e2e
