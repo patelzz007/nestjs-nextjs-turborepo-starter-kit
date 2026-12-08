@@ -155,7 +155,8 @@ jobs:
       # (packages/ui/src/testing/__tests__/axe-page.browser.test.ts).
       - name: Install Chromium for Playwright
         if: needs.changes.outputs.code == 'true' && matrix.shard == 'ui'
-        run: pnpm exec playwright install --with-deps chromium
+        # A download: tried up to three times, ten seconds apart (packages/tooling/src/retry; installs only, never tests).
+        run: node packages/tooling/src/retry/cli.ts -- pnpm exec playwright install --with-deps chromium
       - name: Unit tests
         if: needs.changes.outputs.code == 'true' || matrix.shard == 'docs'
         run: pnpm turbo run test --concurrency=1 ${{ matrix.filters }}
@@ -740,7 +741,8 @@ jobs:
           nohup pnpm --filter @workspace/merchant exec next start --port 3003 > .artifacts/ci/merchant.log 2>&1 &
 
       - name: Install Chromium for Playwright
-        run: pnpm exec playwright install --with-deps chromium
+        # A download: tried up to three times, ten seconds apart (packages/tooling/src/retry; installs only, never tests).
+        run: node packages/tooling/src/retry/cli.ts -- pnpm exec playwright install --with-deps chromium
 
       - name: Wait for readiness (API /health/ready, web, admin login, merchant login)
         run: node packages/tooling/src/wait-for-http/cli.ts --timeout-ms 120000 http://localhost:8080/health/ready http://localhost:3000/ http://localhost:3001/auth/login http://localhost:3003/auth/login

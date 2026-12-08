@@ -78,6 +78,13 @@ otherwise indistinguishable from a failing test. The recording (`packages/toolin
 Node's built-in modules only, so it also runs when the job failed before `pnpm install`, and it never fails a\
 job itself.
 
+**Installs are tried up to three times, ten seconds apart; tests never are.** `pnpm install` and `go install`\
+(`setup-workspace`, so every workflow) and the Chromium download for Playwright run through\
+`packages/tooling/src/retry`: a registry or download that drops a connection fails a step for a reason gone\
+seconds later. Each retry is a warning annotation, so a flaky network shows in the run's summary instead of\
+hiding. A test, build, lint or check is never retried: a failure there is a defect to fix, and a second try\
+would hide it. `retry/__tests__/workflow.test.ts` fails any use that wraps something other than an install.
+
 Only the docs site reads documentation (no other workspace reads a Markdown file or `docs/`), which is\
 what makes the skip safe. Skipping is only ever decided on positive evidence: a push, a manual run, a\
 `git diff` that fails, or an empty list runs everything. The rule and its cases are unit-tested\

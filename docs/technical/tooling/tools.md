@@ -47,6 +47,7 @@ Tools that only fit this starter's architecture are in `src/starter/`. This repo
 | `pre-commit/cli.ts` | The git pre-commit check, with the live dashboard. | Git hook | — |
 | `pre-push/cli.ts` | The git pre-push check, with the live dashboard. | Git hook | — |
 | `project-identity/cli.ts` | Applies or checks `project.json` everywhere. | You | `folders` |
+| `retry/cli.ts` | Runs an install (`pnpm install`, `go install`, `playwright install`) up to three times; never a test. | GitHub CI | — |
 | `rewrite-imports/cli.ts` | Rewrites module specifiers (imports, `require`, `vi.mock`, package.json dependency names, tsconfig `extends`) from one name to another when code moves into a package; nothing else in a file changes (`--map <from>=<to> <folder or file>…`). `--move <old path>=<package>` resolves each relative import against its file and renames the ones that reached the moved path, at any depth, then merges the `import { … }` lines it made duplicate. | You (`pnpm tools rewrite-imports`) | — |
 | `scaffold-package/cli.ts` | Creates a public kit package in the public packages folder: `package.json` (MIT, `"private": true`, `development` exports, an optional `./contracts` entry), README in the `rules/14` shape, tsconfig and oxlint config from `@kit/config` only, vitest at 100% coverage, a first test (`<name> [--nestjs] [--contracts]`). Refuses an existing folder. | You (`pnpm tools scaffold-package`) | `publicPackages` |
 | `run-in-workspace/cli.ts` | Runs a command inside a workspace (lint-staged). | Git hook (lint-staged) | — |

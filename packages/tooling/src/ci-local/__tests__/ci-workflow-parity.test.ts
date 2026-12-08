@@ -67,8 +67,11 @@ const DIFFERENT_TWINS = new Map([
 		["pnpm turbo run test --concurrency=1", "CI merges the admin parts and applies the coverage floor to the whole; locally the suite runs whole, floor included"],
 	],
 	[
-		"pnpm exec playwright install --with-deps chromium",
-		["pnpm exec playwright install chromium", "the runner needs Chromium's OS libraries installed; a developer machine already has them"],
+		"node packages/tooling/src/retry/cli.ts -- pnpm exec playwright install --with-deps chromium",
+		[
+			"pnpm exec playwright install chromium",
+			"the runner needs Chromium's OS libraries installed, and retries the download (a runner's network drops connections); a developer machine already has the libraries",
+		],
 	],
 ]);
 

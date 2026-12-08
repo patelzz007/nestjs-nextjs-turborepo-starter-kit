@@ -35,13 +35,16 @@ runs:
         go-version-file: apps/security-doctor/go.mod
         cache-dependency-path: apps/security-doctor/go.sum
 
+    # Both installs download from the network, where a dropped connection fails a step for a reason gone seconds
+    # later: each is tried up to three times, ten seconds apart (packages/tooling/src/retry, Node built-ins only,
+    # so it runs before anything is installed). Installs only: a test is never retried.
     - name: Install golangci-lint
       shell: bash
-      run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      run: node packages/tooling/src/retry/cli.ts -- go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 
     - name: Install dependencies (frozen lockfile)
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: node packages/tooling/src/retry/cli.ts -- pnpm install --frozen-lockfile
 
     - name: Generate Prisma client
       if: inputs.generate-prisma-client == 'true'
