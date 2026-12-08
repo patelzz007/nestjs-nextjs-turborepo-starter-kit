@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { Producer, type Admin, type MessagesStream } from "@platformatic/kafka";
-import { KafkaTopicDriftError, buildKafkaClientOptions, provisionKafkaTopics, type KafkaTopicSpec } from "@kit/messaging/kafka";
+import { Admin, Producer, type MessagesStream } from "@platformatic/kafka";
+import { KAFKA_CLIENT_RETRY_DELAY_MS, KafkaTopicDriftError, buildKafkaClientOptions, provisionKafkaTopics, type KafkaTopicSpec } from "@kit/messaging/kafka";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadKafkaConnectionEnv, type ConsumerStartPosition, type KafkaConnectionSettings } from "../env";
@@ -20,6 +20,15 @@ const ADMIN_TIMEOUT_MS = 30_000;
 const BACKLOG_SIZE = 3;
 const LATEST_OBSERVATION_MS = 5_000;
 const MS_PER_DAY = 86_400_000;
+/**
+ * How long a group's coordinator may take to become ready. A fresh broker (every CI run) creates
+ * `__consumer_offsets` on the first group lookup and loads each of its partitions; until then it answers
+ * COORDINATOR_NOT_AVAILABLE / NOT_COORDINATOR / COORDINATOR_LOAD_IN_PROGRESS. Measured on a CPU-limited broker:
+ * 1.2–1.7 s, past the consumer's own retry budget (~1 s), so its join failed ("joinGroup failed 4 times").
+ */
+const COORDINATOR_READY_TIMEOUT_MS = 30_000;
+/** Retries that fill {@link COORDINATOR_READY_TIMEOUT_MS} at the shared retry delay. */
+const COORDINATOR_READY_RETRIES = Math.ceil(COORDINATOR_READY_TIMEOUT_MS / KAFKA_CLIENT_RETRY_DELAY_MS);
 
 function spec(topic: string, partitions: number): KafkaTopicSpec {
 	return { topic, partitions, replicationFactor: 1, retentionMs: MS_PER_DAY };
@@ -84,6 +93,21 @@ describe("Kafka (integration)", () => {
 		KAFKA_TEST_TIMEOUT_MS,
 	);
 
+	/**
+	 * Resolves once `groupId`'s coordinator answers, so the consumer's join meets a ready broker. The client
+	 * retries only the errors Kafka marks retriable (a coordinator still being created or loaded); any other
+	 * error, or a coordinator still not ready after {@link COORDINATOR_READY_TIMEOUT_MS}, fails the test.
+	 * Describing a group neither creates it nor commits an offset: the group stays NEW for the assertion.
+	 */
+	async function waitForGroupCoordinator(groupId: string): Promise<void> {
+		const probe = new Admin({ ...buildKafkaClientOptions(settings), retries: COORDINATOR_READY_RETRIES });
+		try {
+			await probe.describeGroups({ groups: [groupId] });
+		} finally {
+			await probe.close();
+		}
+	}
+
 	async function consumeBacklog(startFrom: ConsumerStartPosition, observeMs: number): Promise<string[]> {
 		const topic = `e2e.backlog.${startFrom}.${runId}`;
 		createdTopics.push(topic);
@@ -96,7 +120,9 @@ describe("Kafka (integration)", () => {
 			await producer.close();
 		}
 
-		const consumer = kafka.consumer(`e2e-group-${startFrom}-${runId}`);
+		const groupId = `e2e-group-${startFrom}-${runId}`;
+		await waitForGroupCoordinator(groupId);
+		const consumer = kafka.consumer(groupId);
 		try {
 			return await collectValues(await consumer.consume(buildConsumeOptions([topic], startFrom)), BACKLOG_SIZE, observeMs);
 		} finally {
