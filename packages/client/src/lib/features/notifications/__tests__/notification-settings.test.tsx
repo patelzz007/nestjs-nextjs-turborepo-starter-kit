@@ -468,6 +468,17 @@ describe("NotificationSettings", () => {
 		});
 	});
 
+	// The fixture's zone matches only some machines (the runner is UTC), so both sides of "same zone?" are set up
+	// explicitly from the zone the test runs in, never left to the host's clock.
+	it("offers no switch when the schedule is already in this device's time zone", () => {
+		const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+		mocks.preferences.mockReturnValue({ ...PREFERENCES, schedule: { ...PREFERENCES.schedule, timeZone: zone } });
+		render(<NotificationSettings />, { wrapper: Providers });
+
+		expect(screen.getByText(NOTIFICATION_SETTINGS_LABELS.timeZone(zone))).toBeTruthy();
+		expect(screen.queryByRole("button", { name: NOTIFICATION_SETTINGS_LABELS.useDeviceZone(zone) })).toBeNull();
+	});
+
 	it.each(["updatePreferences", "updateSchedule", "setConsent"])("reloads the settings after %s settles, either way", (name: string) => {
 		const invalidate = vi.spyOn(queryClient, "invalidateQueries");
 		render(<NotificationSettings />, { wrapper: Providers });
