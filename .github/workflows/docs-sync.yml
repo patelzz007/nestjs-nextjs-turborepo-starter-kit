@@ -1,5 +1,9 @@
-# The docs sync (ADR 084): reads the published documents, writes generated Markdown, and opens one docs pull request.
-# Setup: docs/technical/operations/docs-publishing.md
+# The Notion → Git pull (ADR 084): reads the published documents, writes generated Markdown, and opens one docs pull
+# request. Setup: docs/technical/operations/docs-publishing.md
+#
+# This is the OPTIONAL mode where Notion owns the docs. This repository uses the default instead: Git owns the docs and
+# `pnpm docs:sync` mirrors them to Notion (ADR 104). Keep DOCS_SYNC_ENABLED unset here: switched on, this workflow
+# would overwrite the Git-owned docs with Notion's copy every 15 minutes.
 #
 # Starts three ways: the API's `workflow_dispatch` when Notion reports a change (or an operator presses Sync now), the
 # 15-minute schedule that catches anything missed, and the nightly full rebuild that repairs drift.

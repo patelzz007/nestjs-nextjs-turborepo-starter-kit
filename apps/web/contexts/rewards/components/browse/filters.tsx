@@ -149,7 +149,7 @@ function FilterChip({ label, isActive, onClick }: FilterChipProps): React.JSX.El
 			variant={isActive ? "default" : "outline"}
 			aria-pressed={isActive}
 			onClick={onClick}
-			className={cn("h-9 rounded-full px-4 text-sm capitalize", !isActive ? "bg-background" : undefined)}>
+			className={cn("h-8 rounded-full px-3 text-sm capitalize", !isActive ? "bg-background" : undefined)}>
 			{label}
 		</Button>
 	);

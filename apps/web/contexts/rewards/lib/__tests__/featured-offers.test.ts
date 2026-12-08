@@ -79,7 +79,17 @@ describe("selectFeaturedOffers", () => {
 			remaining: 20,
 			total: 50,
 			expiryDate: NOW + DAY_MS,
+			endingSoon: true,
 		});
+	});
+
+	it("marks only offers inside the ending-soon window as ending soon", () => {
+		const featured = selectFeaturedOffers([reward({ title: "Tomorrow", expiryDate: NOW + DAY_MS }), reward({ title: "Next month", expiryDate: NOW + 30 * DAY_MS })], NOW);
+
+		expect(featured.map((offer) => [offer.title, offer.endingSoon])).toEqual([
+			["Tomorrow", true],
+			["Next month", false],
+		]);
 	});
 
 	it("skips sold-out and expired offers", () => {

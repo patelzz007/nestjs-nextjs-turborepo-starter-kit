@@ -1,12 +1,9 @@
 ---
 description: UI kit rules — components, tokens, variants and accessibility
-globs: components/ui/**,lib/ui/**,styles/**,lib/tokens/**
+globs: packages/ui/**,packages/ui-kit-logic/**,packages/ui-native/**,packages/tokens/**
 alwaysApply: false
 ---
 
-You are editing the UI kit. Read `rules/07-ui-system.md` first.
+You are editing the UI kit or the design tokens. Follow `AGENTS.md` and read `rules/07-ui-system.md` first.
 
-- Components stay data-agnostic, controlled, ref-forwarding and accessible (labels, keyboard, focus, `aria-*` only where needed).
-- Style with semantic tokens only; variants through CVA.
-- Theme values live in `lib/tokens` — run `pnpm tokens:generate`, never edit `styles/tokens/*.css` by hand.
-- Every change ships with a test in the folder's `__tests__/`.
+- Design tokens have one source, `packages/tokens/src` (ADR 030). The files in `packages/tokens/generated/` are generated: change the source and run `pnpm tools tokens:generate`, never edit them by hand.

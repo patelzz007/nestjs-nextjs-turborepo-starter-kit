@@ -52,7 +52,7 @@ If either fails, fix the cause and re-run both. Suppression comments, config rel
 
 ## Async
 
-- [ ] Correct transport chosen (HTTP/Kafka/RabbitMQ/BullMQ)
+- [ ] Correct transport chosen (HTTP/Kafka/BullMQ)
 - [ ] Payload schema defined
 - [ ] Idempotency handled — mandatory if payment-related
 - [ ] Retry policy defined

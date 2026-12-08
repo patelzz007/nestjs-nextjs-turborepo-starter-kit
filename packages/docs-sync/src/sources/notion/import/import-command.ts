@@ -12,6 +12,11 @@
 //                              30 days), then imports from scratch
 //   drop                       only that first step: empties both Published databases (to the trash) and clears
 //                              the saved progress; imports nothing
+//   publish [--dry-run] [--force]
+//                              the Git → Notion mirror (`pnpm docs:sync`, ADR 104): creates, updates and trashes
+//                              Notion pages to match the repository, and records what it wrote in
+//                              docs/notion-sync/manifest.json. A page edited in Notion since it was last mirrored is
+//                              refused unless --force; --dry-run only reports the plan
 //
 // --fresh is a flag, never the default: once writers work in Notion, those databases hold their pages, and an import
 // that always emptied them would delete that work. Reads the repository, never changes it. Progress and the review
@@ -25,12 +30,23 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import { parseJson } from "@workspace/docs-content/json";
+import { MANIFEST_PATH as PULL_MANIFEST_PATH, ManifestSchema as PullManifestSchema } from "@workspace/docs-content/manifest";
 import { CaughtValueSchema, caughtValueError } from "@workspace/shared";
 import { z } from "zod";
 
 import { setVariables } from "../../../cli-environment.ts";
 import { LIVE_NOTION_ENVIRONMENT, NotionClient } from "../notion-client.ts";
 import { clearImportTargets, EMPTY_IMPORT_STATE, importRepoDocs, ImportStateSchema, type ImportRepository, type ImportState, type ImportTargets } from "./import-repo-docs.ts";
+import {
+	EMPTY_MIRROR_MANIFEST,
+	MIRROR_MANIFEST_PATH,
+	MirrorManifestSchema,
+	mirrorRepoDocs,
+	sortedManifest,
+	type MirrorAction,
+	type MirrorManifest,
+	type PulledPage,
+} from "./mirror-repo-docs.ts";
 import { applyHomeLayout, HomePageNotEmptyError } from "./notion-home.ts";
 import { NotionWriter } from "./notion-writer.ts";
 
@@ -61,6 +77,33 @@ export class UnreadableImportStateError extends Error {
 		this.name = "UnreadableImportStateError";
 	}
 }
+
+/**
+ * A state file the mirror needs exists but cannot be read. Treating it as empty would match pages by address only and
+ * could create pages twice or overwrite unchecked ones, so the mirror stops.
+ *
+ * **How to use:** thrown by `publish`; fix the file (it is committed, so `git restore` it).
+ * **Where to use:** the import CLI.
+ * **Design:** fail safe, as {@link UnreadableImportStateError} is.
+ */
+export class UnreadableMirrorStateError extends Error {
+	/**
+	 * @param file the state file
+	 * @param cause why it could not be read
+	 *
+	 * **How to use:** see the class.
+	 * **Where to use:** see the class.
+	 * **Design:** the message names the file and the way out.
+	 */
+	public constructor(file: string, cause: Error) {
+		super(`${file} cannot be read (${cause.message}). Fix it or restore it from Git before mirroring.`, { cause });
+		this.name = "UnreadableMirrorStateError";
+	}
+}
+
+/** The order the publish summary lists its counts in. */
+const MIRROR_ACTIONS: readonly MirrorAction[] = ["create", "update", "unchanged", "trash", "refuse"];
+
 /** Folders below `docs/` that are not pages to write in a tool: notes, generated files, sync state. */
 const SKIPPED_FOLDERS: readonly string[] = ["docs/history/", "docs/generated/", "docs/sync/"];
 
@@ -80,6 +123,7 @@ export interface ImportCommandDependencies {
 	readonly importDocs: typeof importRepoDocs;
 	readonly clearTargets: typeof clearImportTargets;
 	readonly layOut: typeof applyHomeLayout;
+	readonly mirrorDocs: typeof mirrorRepoDocs;
 }
 
 /**
@@ -150,6 +194,7 @@ export class ImportCommand {
 			layout: (args) => this.layout(args),
 			drop: (args) => this.drop(args),
 			import: (args) => this.runImport(args),
+			publish: (args) => this.publish(args),
 		};
 		const chosen = subcommands[command];
 		await (chosen === undefined ? this.runImport([command, ...rest].filter((word) => word.length > 0)) : chosen(rest));
@@ -226,6 +271,82 @@ export class ImportCommand {
 	}
 
 	/**
+	 * The `publish` subcommand: mirrors the repository to Notion (or, with --dry-run, only reports what it would do)
+	 * and writes the review list.
+	 *
+	 * **Design:** Single Responsibility — one subcommand; state read and written here, the work done by the mirror.
+	 */
+	private async publish(args: readonly string[]): Promise<void> {
+		const { values } = parseArgs({ args: [...args], options: { "dry-run": { type: "boolean" }, force: { type: "boolean" } }, strict: true });
+		const { writer, targets } = this.importTargets();
+		const { say } = this._dependencies;
+		const dryRun = values["dry-run"] === true;
+		const manifestFile = path.join(this._dependencies.repoRoot, MIRROR_MANIFEST_PATH);
+		const manifestText = await this.readOptional(manifestFile);
+		const manifest = manifestText === null ? EMPTY_MIRROR_MANIFEST : this.parseState(manifestFile, () => MirrorManifestSchema.parse(parseJson(manifestText)));
+		const outcome = await this._dependencies.mirrorDocs(writer, this._repository, targets, manifest, {
+			dryRun,
+			force: values.force === true,
+			pulled: await this.pulledPages(),
+			saveManifest: async (next: MirrorManifest): Promise<void> => {
+				await mkdir(path.dirname(manifestFile), { recursive: true });
+				await writeFile(manifestFile, `${JSON.stringify(sortedManifest(next), null, "\t")}\n`);
+			},
+			say,
+		});
+		await mkdir(this._artifacts, { recursive: true });
+		await writeFile(path.join(this._artifacts, "mirror-review.md"), `# Mirror review\n\n${outcome.reviews.map((review) => `- ${review}`).join("\n")}\n`);
+		const counts = MIRROR_ACTIONS.map((action) => `${action} ${String(outcome.steps.filter((planned) => planned.action === action).length)}`);
+		say(
+			`${dryRun ? "Dry run (nothing written): would " : ""}${counts.join(", ")}; skipped ${String(outcome.skipped.length)}; to check by hand: ${String(outcome.reviews.length)}.`,
+		);
+	}
+
+	/**
+	 * The pages the Notion → Git pull wrote, by file: their Notion page and when Notion last changed them at that pull.
+	 *
+	 * **Design:** a missing pull manifest means no pulled pages; an unreadable one stops the mirror (fail safe).
+	 */
+	private async pulledPages(): Promise<ReadonlyMap<string, PulledPage>> {
+		const file = path.join(this._dependencies.repoRoot, PULL_MANIFEST_PATH);
+		const text = await this.readOptional(file);
+		if (text === null) {
+			return new Map();
+		}
+		const pulled = this.parseState(file, () => PullManifestSchema.parse(parseJson(text)));
+		return new Map(pulled.entries.map((entry): [string, PulledPage] => [entry.filePath, { pageId: entry.sourceId, editedAt: entry.editedAt }]));
+	}
+
+	/**
+	 * A file's text, or null when it does not exist.
+	 *
+	 * **Design:** only "does not exist" counts as empty; any other read error is thrown.
+	 */
+	private async readOptional(file: string): Promise<string | null> {
+		try {
+			return await readFile(file, "utf8");
+		} catch (error) {
+			if (MissingFileErrorSchema.safeParse(error).success) {
+				return null;
+			}
+			throw error;
+		}
+	}
+
+	/**
+	 * Parses a mirror state file, naming the file when it cannot be parsed.
+	 *
+	 * **Design:** fail safe — wraps any parse failure in {@link UnreadableMirrorStateError}.
+	 */
+	private parseState<TState>(file: string, parse: () => TState): TState {
+		try {
+			return parse();
+		} catch (error) {
+			throw new UnreadableMirrorStateError(file, caughtValueError(CaughtValueSchema.safeParse(error).data));
+		}
+	}
+
+	/**
 	 * The write integration and the two Published databases every subcommand but setup needs.
 	 *
 	 * **Design:** environment validated with Zod at the point of use.
@@ -288,5 +409,6 @@ export function liveImportCommandDependencies(repoRoot: string): ImportCommandDe
 		importDocs: importRepoDocs,
 		clearTargets: clearImportTargets,
 		layOut: applyHomeLayout,
+		mirrorDocs: mirrorRepoDocs,
 	};
 }

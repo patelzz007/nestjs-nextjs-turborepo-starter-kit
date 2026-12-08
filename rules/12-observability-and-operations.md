@@ -41,7 +41,7 @@ logger.debug({ requestBody: redactSensitiveFields(req.body) });
 
 ## Metrics
 
-Track request latency, error rate, throughput, queue depth, job failure rate, Kafka consumer lag, RabbitMQ queue depth, Redis health, and database connection pressure. Look at percentiles (p50/p95/p99), not just averages — an average can look perfectly healthy while a meaningful fraction of real users have a terrible experience.
+Track request latency, error rate, throughput, queue depth, job failure rate, Kafka consumer lag, Redis health, and database connection pressure. Look at percentiles (p50/p95/p99), not just averages — an average can look perfectly healthy while a meaningful fraction of real users have a terrible experience.
 
 ## Health checks
 
@@ -54,7 +54,7 @@ A system with no single point of failure is one where any one dependency being d
 ### For every external dependency, decide explicitly
 
 ```text
-For each dependency (database, Redis, Kafka, RabbitMQ, a payment
+For each dependency (database, Redis, Kafka, a payment
 gateway, S3/object storage, a third-party API), answer BEFORE shipping:
 
 1. What's the timeout? (never leave a call with no timeout — an

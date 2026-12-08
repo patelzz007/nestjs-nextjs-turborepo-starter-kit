@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import { parseNavigation } from "@workspace/docs-content/navigation";
@@ -11,7 +12,8 @@ import type { NotionWriter, PageProperties } from "./notion-writer.ts";
 
 /**
  * The one-time import of the repository's pages into Notion (plan §15, phase 2). It reads the repository and never
- * changes it: pages become generated only when the first sync adopts them (`pnpm docs:sync --adopt`).
+ * changes it: pages become generated only when the first pull adopts them (`pnpm docs:pull --adopt`, the optional
+ * mode where Notion owns the docs). Keeping Notion up to date afterwards is the mirror's job (`mirror-repo-docs.ts`).
  *
  * The repository's folders become folder rows of Docs Published, each page sits in its folder, and a row's Slug is
  * only its own part of the address (`notion-tree.ts`). Then two passes, because a link needs the page it points at
@@ -96,7 +98,8 @@ export interface ImportOutcome {
 	readonly reviews: readonly string[];
 }
 
-interface RepoPage {
+/** One repository page as the import and the mirror read it. */
+export interface RepoPage {
 	readonly file: string;
 	readonly collection: DocsCollection;
 	readonly slug: string;
@@ -104,6 +107,14 @@ interface RepoPage {
 	readonly body: string;
 	readonly section: string | null;
 	readonly order: number | null;
+	/** SHA-256 of the whole file and its sidebar place: the mirror republishes a page only when this changes. */
+	readonly contentHash: string;
+}
+
+/** The repository's pages, and the files that could not be read as one. */
+export interface RepoPages {
+	readonly pages: readonly RepoPage[];
+	readonly skipped: readonly string[];
 }
 
 /**
@@ -164,6 +175,8 @@ function parsePage(file: string, text: string, places: ReadonlyMap<string, { rea
 		return null;
 	}
 	const place = places.get(slug);
+	const section = collection === "blog" ? null : (place?.section ?? DEFAULT_SECTION);
+	const order = collection === "blog" ? null : (place?.order ?? unlistedOrder);
 	return {
 		file,
 		collection,
@@ -171,9 +184,36 @@ function parsePage(file: string, text: string, places: ReadonlyMap<string, { rea
 		frontMatter: parsed.data,
 		// `join` reads a missing group as "" (the body group always matches once front matter parsed).
 		body: [groups?.body].join(""),
-		section: collection === "blog" ? null : (place?.section ?? DEFAULT_SECTION),
-		order: collection === "blog" ? null : (place?.order ?? unlistedOrder),
+		section,
+		order,
+		contentHash: createHash("sha256")
+			.update(JSON.stringify([text, section, order]))
+			.digest("hex"),
 	};
+}
+
+/**
+ * The repository's pages (only the given slugs when `only` is not empty), sorted as the repository lists them;
+ * unreadable ones are listed as skipped. Unlisted guides are ordered after every listed one.
+ *
+ * **How to use:** `const { pages, skipped } = await readRepoPages(repository, [])`.
+ * **Where to use:** the import and the mirror.
+ * **Design:** one reader for both directions of writing (DRY); pure over the injected repository port (DIP).
+ */
+export async function readRepoPages(repository: ImportRepository, only: readonly string[]): Promise<RepoPages> {
+	const places = navigationPlaces(await repository.read("docs/meta.json"));
+	const files = await repository.listMarkdown();
+	const pages: RepoPage[] = [];
+	const skipped: string[] = [];
+	for (const [index, file] of files.entries()) {
+		const page = parsePage(file, await repository.read(file), places, places.size + index + 1);
+		if (page === null) {
+			skipped.push(file);
+		} else if (only.length === 0 || only.includes(page.slug)) {
+			pages.push(page);
+		}
+	}
+	return { pages, skipped };
 }
 
 /**
@@ -191,9 +231,11 @@ export function folderOf(slug: string): string | null {
 /**
  * A slug's own last part: what a docs row's Slug holds, because its folders give the rest.
  *
+ * **How to use:** `ownSlugOf("technical/api")` → `"api"`.
+ * **Where to use:** the import and the mirror.
  * **Design:** pure.
  */
-function ownSlugOf(slug: string): string {
+export function ownSlugOf(slug: string): string {
 	return slug.slice(slug.lastIndexOf(SLUG_SEPARATOR) + 1);
 }
 
@@ -227,9 +269,11 @@ function folderKey(folder: string): string {
 /**
  * A page's Notion properties from its front matter and place.
  *
+ * **How to use:** `pagePropertiesOf(page, folderId)`.
+ * **Where to use:** creating (import, mirror) and updating (mirror) a page.
  * **Design:** pure mapping; a docs page's Slug is only its own part.
  */
-function propertiesOf(page: RepoPage, folderId: string | null | undefined): PageProperties {
+export function pagePropertiesOf(page: RepoPage, folderId: string | null | undefined): PageProperties {
 	const { frontMatter } = page;
 	return {
 		title: frontMatter.title,
@@ -249,9 +293,11 @@ function propertiesOf(page: RepoPage, folderId: string | null | undefined): Page
 /**
  * A folder row's Notion properties.
  *
+ * **How to use:** `folderProperties("technical/api", parentId)`.
+ * **Where to use:** creating a folder row (import, mirror).
  * **Design:** pure mapping; folders carry only a title, slug and parent.
  */
-function folderProperties(folder: string, parentId: string | null | undefined): PageProperties {
+export function folderProperties(folder: string, parentId: string | null | undefined): PageProperties {
 	return {
 		title: ownSlugOf(folder),
 		slug: ownSlugOf(folder),
@@ -309,9 +355,9 @@ export function linkedFile(fromFile: string, url: string): string | null {
 }
 
 /**
- * Where a link goes in Notion: another imported page, or the same web address.
+ * Where a link goes in Notion: another page in Notion, or the same web address.
  *
- * **Design:** a closure over the page and the created pages, injected into the converter (DIP).
+ * **Design:** a closure over the page and the known pages, injected into the converter (DIP).
  */
 function linkTargetFor(page: RepoPage, pages: Readonly<Record<string, string>>): (url: string) => string | null {
 	return (url: string): string | null => {
@@ -331,6 +377,79 @@ function linkTargetFor(page: RepoPage, pages: Readonly<Record<string, string>>):
  */
 function imageFile(url: string): string {
 	return `docs/${url.replace(/^(?:\.{1,2}\/)+/u, "").replace(/^\//u, "")}`;
+}
+
+/**
+ * The page's cover as Notion takes it: a web address as it is, a repository image (the docs' own covers,
+ * `docs/images/covers/`) uploaded. One Notion does not take is added to `reviews`, to set by hand.
+ *
+ * **How to use:** `const cover = await notionCoverOf(writer, repository, page, reviews)`.
+ * **Where to use:** creating (import, mirror) and updating (mirror) a page.
+ * **Design:** never fails the page over a cover; it is listed for review instead.
+ */
+export async function notionCoverOf(writer: NotionWriter, repository: Pick<ImportRepository, "readBytes">, page: RepoPage, reviews: string[]): Promise<object | null> {
+	const { coverImage } = page.frontMatter;
+	if (coverImage === undefined) {
+		return null;
+	}
+	if (coverImage.startsWith(HTTPS_PREFIX)) {
+		return { type: "external", external: { url: coverImage } };
+	}
+	const uploadId = await uploadRepositoryImage(writer, repository, imageFile(coverImage));
+	if (uploadId === null) {
+		reviews.push(`${page.file}: the cover ${coverImage} is not an image Notion takes; add it to the page by hand.`);
+		return null;
+	}
+	return { type: "file_upload", file_upload: { id: uploadId } };
+}
+
+/**
+ * Uploads the repository images blocks use. One Notion does not take is dropped and added to `reviews`.
+ *
+ * **Design:** recursive over nested blocks; reports rather than fails.
+ */
+async function withUploads(
+	writer: NotionWriter,
+	repository: Pick<ImportRepository, "readBytes">,
+	page: RepoPage,
+	blocks: readonly NotionBlockInput[],
+	reviews: string[],
+): Promise<readonly NotionBlockInput[]> {
+	const uploaded: NotionBlockInput[] = [];
+	for (const block of blocks) {
+		const children = await withUploads(writer, repository, page, block.children, reviews);
+		if (block.localImage === undefined) {
+			uploaded.push({ ...block, children });
+			continue;
+		}
+		const uploadId = await uploadRepositoryImage(writer, repository, imageFile(block.localImage));
+		if (uploadId === null) {
+			reviews.push(`${page.file}: ${block.localImage} is not an image Notion takes; add it by hand.`);
+			continue;
+		}
+		uploaded.push({ type: "image", content: { ...block.content, type: "file_upload", file_upload: { id: uploadId } }, children: [] });
+	}
+	return uploaded;
+}
+
+/**
+ * A page's body as Notion blocks, with links to other repository pages pointed at their Notion pages and local
+ * images uploaded. What the converter could not carry over is added to `reviews`.
+ *
+ * **How to use:** `await writer.append(pageId, await notionBodyOf(writer, repository, page, pageIds, reviews))`.
+ * **Where to use:** filling (import) and replacing (mirror) a page's body.
+ * **Design:** one conversion path for both directions of writing (DRY).
+ */
+export function notionBodyOf(
+	writer: NotionWriter,
+	repository: Pick<ImportRepository, "readBytes">,
+	page: RepoPage,
+	pageIds: Readonly<Record<string, string>>,
+	reviews: string[],
+): Promise<readonly NotionBlockInput[]> {
+	const { blocks, reviews: converterReviews } = markdownToNotion(page.body, { linkTarget: linkTargetFor(page, pageIds) });
+	reviews.push(...converterReviews.map((review) => `${page.file}: ${review}`));
+	return withUploads(writer, repository, page, blocks, reviews);
 }
 
 /**
@@ -400,20 +519,11 @@ class Import {
 	/**
 	 * The repository's pages (only the pilot slugs when given); unreadable ones are recorded as skipped.
 	 *
-	 * **Design:** unlisted guides are ordered after every listed one.
+	 * **Design:** delegates to the shared reader.
 	 */
 	private async readPages(): Promise<readonly RepoPage[]> {
-		const places = navigationPlaces(await this._repository.read("docs/meta.json"));
-		const files = await this._repository.listMarkdown();
-		const pages: RepoPage[] = [];
-		for (const [index, file] of files.entries()) {
-			const page = parsePage(file, await this._repository.read(file), places, places.size + index + 1);
-			if (page === null) {
-				this._skipped.push(file);
-			} else if (this._options.only.length === 0 || this._options.only.includes(page.slug)) {
-				pages.push(page);
-			}
-		}
+		const { pages, skipped } = await readRepoPages(this._repository, this._options.only);
+		this._skipped.push(...skipped);
 		return pages;
 	}
 
@@ -453,32 +563,14 @@ class Import {
 		}
 		const target = page.collection === "blog" ? this._targets.blog : this._targets.docs;
 		const folderId = page.collection === "blog" ? null : this.folderId(folderOf(page.slug));
-		this._state.pages[page.file] = await this._writer.createPage(target, propertiesOf(page, folderId), await this.coverOf(page));
+		this._state.pages[page.file] = await this._writer.createPage(
+			target,
+			pagePropertiesOf(page, folderId),
+			await notionCoverOf(this._writer, this._repository, page, this._reviews),
+		);
 		this._created += 1;
 		await this._options.saveState(this._state);
 		this._options.say(`Created ${filePathFor(page.slug, page.collection)}`);
-	}
-
-	/**
-	 * The page's cover as Notion takes it at creation: a web address as it is, a repository image (the docs' own
-	 * covers, `docs/images/covers/`) uploaded. One Notion does not take is reported to add by hand.
-	 *
-	 * **Design:** never fails the page over a cover; it is listed for review instead.
-	 */
-	private async coverOf(page: RepoPage): Promise<object | null> {
-		const { coverImage } = page.frontMatter;
-		if (coverImage === undefined) {
-			return null;
-		}
-		if (coverImage.startsWith(HTTPS_PREFIX)) {
-			return { type: "external", external: { url: coverImage } };
-		}
-		const uploadId = await uploadRepositoryImage(this._writer, this._repository, imageFile(coverImage));
-		if (uploadId === null) {
-			this._reviews.push(`${page.file}: the cover ${coverImage} is not an image Notion takes; add it to the page by hand.`);
-			return null;
-		}
-		return { type: "file_upload", file_upload: { id: uploadId } };
 	}
 
 	/**
@@ -491,36 +583,11 @@ class Import {
 		if (pageId === undefined || this._state.filled.includes(page.file)) {
 			return;
 		}
-		const { blocks, reviews } = markdownToNotion(page.body, { linkTarget: linkTargetFor(page, this._state.pages) });
-		this._reviews.push(...reviews.map((review) => `${page.file}: ${review}`));
-		await this._writer.append(pageId, await this.withUploads(page, blocks));
+		await this._writer.append(pageId, await notionBodyOf(this._writer, this._repository, page, this._state.pages, this._reviews));
 		this._state.filled.push(page.file);
 		this._filledNow += 1;
 		await this._options.saveState(this._state);
 		this._options.say(`Filled ${page.file}`);
-	}
-
-	/**
-	 * Uploads the repository images a page uses. One Notion does not take is dropped and reported.
-	 *
-	 * **Design:** recursive over nested blocks; reports rather than fails.
-	 */
-	private async withUploads(page: RepoPage, blocks: readonly NotionBlockInput[]): Promise<readonly NotionBlockInput[]> {
-		const uploaded: NotionBlockInput[] = [];
-		for (const block of blocks) {
-			const children = await this.withUploads(page, block.children);
-			if (block.localImage === undefined) {
-				uploaded.push({ ...block, children });
-				continue;
-			}
-			const uploadId = await uploadRepositoryImage(this._writer, this._repository, imageFile(block.localImage));
-			if (uploadId === null) {
-				this._reviews.push(`${page.file}: ${block.localImage} is not an image Notion takes; add it by hand.`);
-				continue;
-			}
-			uploaded.push({ type: "image", content: { ...block.content, type: "file_upload", file_upload: { id: uploadId } }, children: [] });
-		}
-		return uploaded;
 	}
 }
 

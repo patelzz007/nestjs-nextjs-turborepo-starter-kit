@@ -104,12 +104,42 @@ describe("RewardCard cover", () => {
 });
 
 describe("RewardCard action", () => {
-	it("labels the action with text alone — no trailing arrow icon", () => {
+	it("makes the whole card one link named by the offer's title, with no separate button", () => {
+		const reward = buildRewardResponse();
+		const { container } = render(<RewardCard reward={reward} detailPathPrefix="/rewards" />);
+
+		const links = screen.getAllByRole("link");
+		expect(links.map((link) => link.getAttribute("href"))).toEqual([`/rewards/${reward.id}`]);
+		expect(screen.getByRole("link", { name: reward.title }).closest("h2")).not.toBeNull();
+		// The link's pseudo-element covers the card; the card is its positioned containing block.
+		expect(screen.getByRole("link", { name: reward.title }).className).toContain("after:absolute");
+		expect(container.querySelector("article")?.className).toContain("relative");
+		expect(screen.queryByRole("button")).toBeNull();
+		expect(screen.queryByText("View offer")).toBeNull();
+	});
+
+	it("links a sold-out offer nowhere and says it is unavailable", () => {
+		const reward = buildRewardResponse({ quantityRemaining: 0 });
+		render(<RewardCard reward={reward} />);
+
+		expect(screen.queryByRole("link")).toBeNull();
+		expect(screen.getByRole("heading", { level: 2, name: reward.title })).toBeDefined();
+		expect(screen.getByText("Unavailable")).toBeDefined();
+	});
+
+	it("still opens a locked offer, saying how to unlock it", () => {
+		const reward = buildRewardResponse({ minimumTier: "GOLD" });
+		render(<RewardCard reward={reward} viewerTier="SILVER" />);
+
+		expect(screen.getByRole("link", { name: reward.title })).toBeDefined();
+		expect(screen.getByText("See how to unlock")).toBeDefined();
+	});
+
+	it("adds no unlock or unavailable line to an open offer", () => {
 		render(<RewardCard reward={buildRewardResponse()} />);
 
-		const action = screen.getByRole("link", { name: "View offer" });
-		expect(action.textContent).toBe("View offer");
-		expect(action.querySelector("svg")).toBeNull();
+		expect(screen.queryByText("See how to unlock")).toBeNull();
+		expect(screen.queryByText("Unavailable")).toBeNull();
 	});
 });
 

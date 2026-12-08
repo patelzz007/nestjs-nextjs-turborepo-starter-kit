@@ -11,7 +11,7 @@ Use this as a literal, item-by-item checklist on every PR — not a vague "does 
 
 - [ ] Correct package/layer (`01-repository-architecture.md`, `02-backend-nestjs.md`)
 - [ ] No infrastructure leakage into business logic
-- [ ] No unnecessary abstraction (and no `BaseRepository`/base class quietly accumulating feature-specific methods — `21-oop-and-solid-principles.md`)
+- [ ] No unnecessary abstraction (no generic base repository — deleted 2026-12-08, ADR 102 — and no base class quietly accumulating feature-specific methods — `21-oop-and-solid-principles.md`; no new command/query handlers — ADR 101)
 - [ ] Existing patterns reused, not duplicated
 - [ ] No new circular dependency (package-level or NestJS module-level — `01-repository-architecture.md`)
 - [ ] SOLID principles respected where a class/interface boundary was added or changed (`21-oop-and-solid-principles.md`)

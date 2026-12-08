@@ -63,9 +63,10 @@ If either fails, diagnose and fix the root cause, then run both again. Do not us
 | Code review | `33-code-review-checklist.md`, `skills/independent-code-review/SKILL.md` |
 | Shared module, reusable abstraction, extension point, package boundary | `01-repository-architecture.md`, `21-oop-and-solid-principles.md`, `skills/codebase-design/SKILL.md` |
 | NestJS modules, controllers, services, Prisma access, request lifecycle | `02-backend-nestjs.md`, `21-oop-and-solid-principles.md` |
-| Commands and queries | `02-backend-nestjs.md`, `21-oop-and-solid-principles.md`, `23-quick-reference-decision-trees.md`, ADR 059, `30-cqrs.md` |
+| Commands and queries (use cases) | ADR 101 (plain services, no command bus; contexts migrate one at a time), `02-backend-nestjs.md`, `23-quick-reference-decision-trees.md` |
 | Cross-context interaction | `01-repository-architecture.md`, `02-backend-nestjs.md`, ADR 058, `docs/architecture/context-map.md` |
-| Domain model, aggregates, entities, invariants, domain errors | `02-backend-nestjs.md`, ADR 058, `docs/architecture/ddd-cqrs-spec.md`, `29-domain-driven-design.md` |
+| Domain model, aggregates, entities, invariants, domain errors | ADR 102 (a domain model only where there are invariants), `02-backend-nestjs.md`, ADR 058, `29-domain-driven-design.md` |
+| Persistence, repositories | `02-backend-nestjs.md` ("Persistence: no base repository"), ADR 102 |
 | Domain/integration events or outbox | `02-backend-nestjs.md`, `09-messaging-and-jobs.md`, ADR 015, ADR 059, ADR 060, `30-cqrs.md` |
 | Next.js pages, server/client components, URL state | `03-web-nextjs.md` plus installed Next.js docs |
 | Expo/React Native screens and components | `04-mobile-expo.md` |
@@ -73,13 +74,14 @@ If either fails, diagnose and fix the root cause, then run both again. Do not us
 | TanStack Query/Form/Table, Zustand | `06-tanstack-state-forms-tables.md` |
 | Reusable UI, themes, variants, design tokens | `07-ui-system.md` |
 | Prisma schema, migrations, seed, indexing, soft delete, tenancy | `08-database-prisma.md`, applicable tenancy/security docs |
-| Kafka, RabbitMQ, BullMQ, Redis, jobs, retries, idempotency | `09-messaging-and-jobs.md` |
+| Kafka, BullMQ, Redis, jobs, retries, idempotency (there is no RabbitMQ: ADR 103) | `09-messaging-and-jobs.md` |
 | Auth, roles, permissions, RBAC/ReBAC, RLS, secrets, audit | `10-security-auth-authorization.md` |
 | Tenant isolation and tenant context | `10-security-auth-authorization.md`, ADR 062, `docs/architecture/multi-tenancy-plan.md`, `31-multi-tenancy-and-tenant-isolation.md` |
 | Tests | `11-testing-vitest.md` |
 | Logging, metrics, tracing, resilience, health | `12-observability-and-operations.md` |
 | CI/CD and quality gates | `13-ci-cd-and-quality-gates.md` |
 | README/ADR/runbook updates | `14-documentation.md` |
+| Architecture decision: proposing, superseding or checking an ADR | `14-documentation.md` ("ADR maintenance"), `docs/adr/README.md` (the index), `docs/architecture/overview.md` |
 | Performance, N+1, indexing, caching, concurrency | `19-performance-and-scalability.md` |
 | Uploading/serving files and object storage | `20-object-storage.md` |
 | Classes, interfaces, composition, SOLID | `21-oop-and-solid-principles.md` |
@@ -90,7 +92,7 @@ If either fails, diagnose and fix the root cause, then run both again. Do not us
 | Array index readability | `27-array-index-readability.md` |
 | Runtime validation | `28-runtime-validation.md` |
 | DDD | `29-domain-driven-design.md` (subordinate to hand-written rules/ADRs/architecture docs) |
-| CQRS | `30-cqrs.md` (subordinate to hand-written rules/ADRs/architecture docs) |
+| CQRS | ADR 101 first; `30-cqrs.md` describes the command-bus model being removed and is subordinate to ADR 101 |
 | Tenant isolation | `31-multi-tenancy-and-tenant-isolation.md` (subordinate to hand-written rules/ADRs/architecture docs) |
 | Wrapping up | `18-definition-of-done.md`, `14-documentation.md`, `33-code-review-checklist.md` |
 

@@ -128,11 +128,15 @@ export function MyClaimsPageView({ initialPage, initialReadyCount }: MyClaimsPag
 									<div className="min-w-0 space-y-1">
 										<p className="font-medium text-foreground">{claim.rewardTitle}</p>
 										<p className="text-sm text-muted-foreground">Claimed {formatEpochMs(claim.claimedAt, "dateTime", PLATFORM_DISPLAY_REGION)}</p>
+										{claim.status === "PENDING" ? (
+											<p className="text-sm font-medium text-foreground">Use by {formatEpochMs(claim.claimExpiresAt, "dateTime", PLATFORM_DISPLAY_REGION)}</p>
+										) : null}
 									</div>
 									<div className="flex items-center gap-2">
 										<StatusBadge tone={statusBadge.tone}>{statusBadge.label}</StatusBadge>
 										{claim.status === "PENDING" ? (
-											<Link href={walletClaimPath(claim.id)} className={cn(buttonVariants())}>
+											<Link href={walletClaimPath(claim.id)} className={cn(buttonVariants({ size: "lg" }), "gap-2")}>
+												<QrCode className="size-4" aria-hidden="true" />
 												Show QR
 											</Link>
 										) : null}

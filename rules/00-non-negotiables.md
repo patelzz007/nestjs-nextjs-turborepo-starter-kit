@@ -165,7 +165,7 @@ function getFirstOrThrow(items: readonly string[]): string {
 
 ## Zod is the runtime contract — not just "a validation library we use sometimes"
 
-Every boundary where data enters the system from outside your currently-executing function — HTTP request body/query/params/headers, webhook payloads, Kafka/RabbitMQ/BullMQ message payloads, environment variables, `JSON.parse()` output, a third-party API's response — is validated through a zod schema before that data is treated as trustworthy application data.
+Every boundary where data enters the system from outside your currently-executing function — HTTP request body/query/params/headers, webhook payloads, Kafka/BullMQ message payloads, environment variables, `JSON.parse()` output, a third-party API's response — is validated through a zod schema before that data is treated as trustworthy application data.
 
 ```ts
 const UserIdSchema = z.uuid();

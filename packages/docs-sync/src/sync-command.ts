@@ -1,5 +1,5 @@
 // ============================================
-// sync-command.ts — what `pnpm docs:sync` does (ADR 084)
+// sync-command.ts — what `pnpm docs:pull` does: the optional Notion → Git sync (ADR 084)
 // ============================================
 //   run     --trigger MANUAL|SCHEDULE|WEBHOOK|NIGHTLY [--full] [--adopt]
 //   report  [--pull-request-url <url>] [--commit <sha>]

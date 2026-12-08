@@ -52,7 +52,7 @@ When changing UI, do not redesign existing layouts unless explicitly requested.
 
 When changing data access, do not leak Prisma models into public contracts.
 
-When adding async behavior, first determine whether the correct primitive is HTTP, Kafka, RabbitMQ, BullMQ, or Redis — see the decision matrix in `09-messaging-and-jobs.md`.
+When adding async behavior, first determine whether the correct primitive is HTTP, Kafka, BullMQ, or Redis — see the decision matrix in `09-messaging-and-jobs.md`.
 
 When adding file/media handling, use the object-storage conventions in `20-object-storage.md` (signed URLs, multipart upload) rather than ad hoc SDK calls.
 

@@ -194,7 +194,7 @@ Keep server state in TanStack Query according to repository decisions; do not mi
 
 ### 7.7 Asynchronous and external effects
 
-Choose HTTP, Kafka, RabbitMQ, BullMQ, or Redis based on semantics in `09-messaging-and-jobs.md`. Design idempotency, retry, ordering, outbox, dead-letter, timeout, backpressure, and observability deliberately. Do not put external network I/O inside a database transaction unless a documented design explicitly requires it and its failure semantics are safe.
+Choose HTTP, Kafka, BullMQ, or Redis based on semantics in `09-messaging-and-jobs.md`. Design idempotency, retry, ordering, outbox, dead-letter, timeout, backpressure, and observability deliberately. Do not put external network I/O inside a database transaction unless a documented design explicitly requires it and its failure semantics are safe.
 
 ## 8. Phase 6 — Test-first and feedback loops
 

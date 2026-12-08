@@ -1,5 +1,7 @@
 import type { RewardImageSource, RewardResponse } from "@workspace/shared";
 
+import { isEndingSoon } from "@/contexts/rewards/lib/reward-expiry";
+
 /** How many offers the landing hero previews. */
 export const FEATURED_OFFER_LIMIT = 3;
 
@@ -16,6 +18,8 @@ export interface FeaturedOffer {
 	readonly remaining: number;
 	readonly total: number;
 	readonly expiryDate: number;
+	/** Ends soon (`isEndingSoon`, `reward-expiry.ts`) as of the page's `now` — the hero marks it with the amber urgency cue. */
+	readonly endingSoon: boolean;
 }
 
 /**
@@ -41,6 +45,7 @@ export function selectFeaturedOffers(rewards: readonly RewardResponse[], now: nu
 				remaining: reward.quantityRemaining,
 				total: reward.quantityTotal,
 				expiryDate: reward.expiryDate,
+				endingSoon: isEndingSoon(reward.expiryDate, now),
 			};
 		});
 }

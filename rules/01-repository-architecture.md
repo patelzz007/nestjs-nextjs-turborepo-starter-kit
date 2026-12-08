@@ -299,7 +299,7 @@ A feature owns its schemas, DTO/contract definitions, use cases, authorization p
 
 ## ADRs
 
-Record architecturally meaningful decisions in `docs/adr/` — a short, numbered file per decision. Examples of decisions that warrant one: "Why Kafka instead of RabbitMQ for this specific event," "Why we introduced an outbox pattern here," "Why Zustand owns UI state but TanStack Query owns server state," "Why this particular Prisma transaction strategy," "Why a base repository exists for entity X but not entity Y." See `14-documentation.md` for the ADR template. The point of an ADR isn't to record *what* was decided (the code already shows that) — it's to record *why*, and what alternatives were considered and rejected, so a future engineer questioning the decision doesn't have to re-litigate it from scratch or guess at the reasoning.
+Record architecturally meaningful decisions in `docs/adr/` — a short, numbered file per decision. Examples of decisions that warrant one: "Why Kafka instead of a BullMQ job for this specific event," "Why we introduced an outbox pattern here," "Why Zustand owns UI state but TanStack Query owns server state," "Why this particular Prisma transaction strategy," "Why this context has an aggregate but that one is a plain CRUD service." See `14-documentation.md` for the ADR template. The point of an ADR isn't to record *what* was decided (the code already shows that) — it's to record *why*, and what alternatives were considered and rejected, so a future engineer questioning the decision doesn't have to re-litigate it from scratch or guess at the reasoning.
 
 ## Common architecture smells — a catalog for review
 

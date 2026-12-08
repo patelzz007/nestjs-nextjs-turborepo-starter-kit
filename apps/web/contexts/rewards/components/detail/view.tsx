@@ -25,6 +25,7 @@ import { cn } from "@workspace/ui/lib/core/utils";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { formatCount } from "@workspace/ui/lib/format/number";
 import { Card } from "@workspace/ui/components/card";
+import { daysLeft, isEndingSoon } from "@/contexts/rewards/lib/reward-expiry";
 import { Clock, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -46,22 +47,21 @@ export interface RewardDetailViewProps {
 	readonly tierAvailability?: TierAvailability | undefined;
 }
 
-const DAY_MS = 86_400_000;
-/** An offer ending within this many days is flagged "Ending soon". */
-const ENDING_SOON_DAYS = 3;
 /** How often the page re-reads stock and re-checks the clock. */
 const REFRESH_INTERVAL_MS = 60_000;
+/** Beyond this many days left, the date alone says enough. */
+const COUNTDOWN_DAYS = 7;
 
-/** "Ends today", "Ends tomorrow", "3 days left" — or `null` once more than a week remains (the date says enough). */
+/** "Ends within a day", "3 days left" — or `null` once more than a week remains (the date says enough). */
 function describeTimeLeft(expiryMs: number, nowMs: number): string | null {
-	const daysLeft = Math.ceil((expiryMs - nowMs) / DAY_MS);
-	if (daysLeft <= 0) {
+	const left = daysLeft(expiryMs, nowMs);
+	if (left <= 0) {
 		return null;
 	}
-	if (daysLeft === 1) {
+	if (left === 1) {
 		return "Ends within a day";
 	}
-	return daysLeft <= 7 ? `${String(daysLeft)} days left` : null;
+	return left <= COUNTDOWN_DAYS ? `${String(left)} days left` : null;
 }
 
 /**
@@ -130,7 +130,7 @@ export function RewardDetailView({ rewardId, initialReward, detailPathPrefix = R
 	const isExpired = claimBlockReason === "expired";
 	const isLow = isLowStock(reward.quantityRemaining, reward.quantityTotal);
 	const timeLeft = isExpired ? null : describeTimeLeft(reward.expiryDate, nowMs);
-	const isEndingSoon = timeLeft !== null && Math.ceil((reward.expiryDate - nowMs) / DAY_MS) <= ENDING_SOON_DAYS;
+	const endingSoon = !isExpired && isEndingSoon(reward.expiryDate, nowMs);
 	const { locale } = PLATFORM_DISPLAY_REGION;
 	const offer = formatRewardOffer(reward.rewardType, reward.rewardValue);
 	// "Free item" / "Buy one, get one" already read as the offer — the type badge would only repeat it.
@@ -167,7 +167,7 @@ export function RewardDetailView({ rewardId, initialReward, detailPathPrefix = R
 							{isSoldOut ? <Badge variant="destructive-light">Sold out</Badge> : null}
 							{isExpired ? <Badge variant="destructive-light">Expired</Badge> : null}
 							{isLow ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Almost gone</Badge> : null}
-							{isEndingSoon ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Ending soon</Badge> : null}
+							{endingSoon ? <Badge className="border-transparent bg-tone-yellow-soft text-tone-yellow">Ending soon</Badge> : null}
 						</div>
 						<h1 className="mt-3 text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-3xl">{reward.title}</h1>
 						<p className="mt-2 text-xl font-semibold text-primary tabular-nums">{offer}</p>

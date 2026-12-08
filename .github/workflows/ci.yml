@@ -475,6 +475,8 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_BRANCH: ${{ github.head_ref }}
+          # "true" only in a product where Notion owns the docs (ADR 084's optional mode); unset here: Git owns them (ADR 104).
+          DOCS_SYNC_ENABLED: ${{ vars.DOCS_SYNC_ENABLED }}
         run: node packages/tooling/src/docs-guard/cli.ts check --base "$BASE_REF"
       - name: Record diagnostics (failed or cancelled job)
         if: failure() || cancelled()

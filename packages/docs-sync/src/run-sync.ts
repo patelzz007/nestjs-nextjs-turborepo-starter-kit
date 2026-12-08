@@ -600,7 +600,7 @@ class SyncRun {
  * Runs one sync from `source` into `store`.
  *
  * **How to use:** `const { report, warnings } = await runSync(source, new FileContentStore(root), options)`.
- * **Where to use:** the `docs:sync` command; tests pass fake sources and stores.
+ * **Where to use:** the `docs:pull` command; tests pass fake sources and stores.
  * **Design:** Facade over the {@link SyncRun} method object; the only export of the engine.
  */
 export function runSync(source: DocsSource, store: ContentStore, options: SyncOptions): Promise<SyncOutcome> {

@@ -78,6 +78,25 @@ retrying on failure, and marks rows as published once confirmed.
   consumers (see rules/09-messaging-and-jobs.md).
 ```
 
+Every ADR in this repository opens with an **ADR metadata** table (lifecycle, implementation, validity, supersedes / superseded by, amends / amended by, last verified), and changes to it are dated rows in a **Revision history** table. `docs/adr/README.md` is the one index and defines each value. `apps/docs/src/lib/__tests__/adr-records.test.ts` fails when a record, its links and the index disagree.
+
+### ADR maintenance
+
+These rules are permanent. They live here only; agent-specific files point here instead of copying them.
+
+1. Every significant architectural decision must have an ADR.
+2. Every ADR must describe one meaningful decision.
+3. Accepted ADRs must not automatically be treated as permanently valid. Check the validity field, and the code.
+4. ADRs must be reviewed when their architectural assumptions materially change.
+5. Superseded ADRs must remain available as historical records. Never delete an ADR.
+6. Current architecture documentation (`docs/architecture/overview.md`) must reflect the actual implementation.
+7. A new ADR must explicitly reference the ADR it supersedes or amends, and the older ADR gets the reverse link.
+8. Never silently modify historical architectural decisions. Add a dated row to the record's revision history; the original text stays.
+9. Do not create an ADR for ordinary coding decisions.
+10. Do not let AI agents invent architectural approval. Only the owner accepts or rejects; an agent records the owner's decision and its date, and never sets "Accepted" on its own.
+11. AI agents must identify conflicting ADRs before proposing architectural changes (search `docs/adr/` and the index; report a conflict rather than inventing a compromise).
+12. AI agents must update the relevant documentation (the ADR's metadata and revision history, the index, the architecture overview) when approved architecture changes are implemented, in the same pull request.
+
 ### Runbook
 
 For incidents, migrations, queue recovery, dead-letter handling, and other operational procedures. Lives in `docs/runbooks/`. A good runbook lets an on-call engineer who has never touched this specific system before follow clear steps under pressure, rather than having to reconstruct the procedure from memory or from reading source code at 3am.
@@ -119,9 +138,9 @@ Covers: every guide has a cover of its own, never shared and never a stock-photo
 
 Don't colour diagrams in the `.md` (`classDef`, `style`, `linkStyle`). The docs site colours each flowchart node by what it is for (entry, step, store, decision, outcome, person; `packages/docs-content/src/diagram-roles.ts`) in the reader's theme, and a node the author styled keeps fixed colours instead. Notion draws plain Mermaid, so the Notion import appends a style block with the same colours by the same rules, between `%% docs-sync:style-start` and `%% docs-sync:style-end`, and the sync removes it on the way back (`packages/docs-sync/src/sources/notion/notion-diagram-style.ts`). The block also draws labels as SVG text in one font (Notion measured and drew them in different fonts, which cut long labels off), makes edge labels solid, padded pills (never resize their text: Mermaid sized the pill for it), and draws yes/no edges green/red. In Notion, colour a node you add by putting its id on the matching `class` line.
 
-## Docs written in a tool (ADR 084)
+## Who owns the docs (ADR 104)
 
-Once a page is synced, it is generated: it carries a `source` field in its front matter and is listed in `docs/sync/manifest.json`. Edit it in its writing tool, never in the repository; CI's Docs guard refuses a hand edit. `AGENTS.md`, `CLAUDE.md`, `rules/`, skills and `docs/generated/` are never synced.
+Git owns the docs (ADR 104). Every page in `docs/` is edited here, in the same pull request as the code it describes. Notion holds a mirror that `pnpm docs:sync` refreshes; never edit a page in Notion expecting it to reach Git (the mirror refuses to overwrite such an edit and lists it, and a person copies it into Git). Only `docs/generated/` (the API reference, `pnpm tools docs:api`) is generated. `AGENTS.md`, `CLAUDE.md`, `rules/`, skills, `docs/history/` and `docs/generated/` are never mirrored. (In a product that switches on ADR 084's optional Notion-owned mode with `DOCS_SYNC_ENABLED=true`, pulled pages carry a `source` field and the Docs guard refuses a hand edit to them.)
 
 A pull request that changes behaviour carries one line, checked by the Docs guard: `Docs: updated in <link>` or `Docs: not needed, <reason>`. It is a signal, not proof that the docs are right.
 

@@ -411,7 +411,7 @@ describe("RewardDetailView more from the merchant", () => {
 
 		expect(screen.getByRole("heading", { name: "More from Brew & Bean KL" })).toBeDefined();
 		expect(screen.getByText("Free croissant")).toBeDefined();
-		expect(screen.getAllByRole("link", { name: "View offer" }).map((link) => link.getAttribute("href"))).toEqual([`/rewards/${other.id}`]);
+		expect(screen.getAllByRole("link", { name: other.title }).map((link) => link.getAttribute("href"))).toEqual([`/rewards/${other.id}`]);
 		expect(rewardListUseQuery).toHaveBeenCalledWith(expect.objectContaining({ filter: { tenantId: { eq: "00000000-0000-4000-8000-0000000000aa" } } }));
 	});
 

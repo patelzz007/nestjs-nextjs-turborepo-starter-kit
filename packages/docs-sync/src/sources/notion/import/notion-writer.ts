@@ -2,13 +2,14 @@ import { isStringPrimitive } from "@workspace/shared";
 import { z } from "zod";
 
 import type { NotionClient } from "../notion-client.ts";
+import type { NotionPage } from "../notion-schemas.ts";
 import { FOLDER_KIND, NOTION_PROPERTIES, PAGE_KIND, PUBLISHED_STATUS } from "../notion-source.ts";
 import type { TreeRowKind } from "../notion-tree.ts";
 import type { NotionBlockInput } from "./markdown-to-notion.ts";
 
 /**
- * Everything that writes to Notion, used only by the one-time setup and import with the temporary write token. The
- * sync itself reads: this file is the only place a page is created.
+ * Everything that writes to Notion: the setup, the import and the Git → Notion mirror (`pnpm docs:sync`, ADR 104),
+ * with the write token. The Notion → Git pull only reads: this file is the only place a page is created or changed.
  */
 
 /** Notion's limit on children in one request. */
@@ -18,6 +19,7 @@ const CreatedSchema = z.object({ id: z.string() });
 const CreatedDatabaseSchema = z.object({ id: z.string(), data_sources: z.array(z.object({ id: z.string() })) });
 const AppendedSchema = z.object({ results: z.array(z.object({ id: z.string() })) });
 const FileUploadSchema = z.object({ id: z.string() });
+const EditedPageSchema = z.object({ last_edited_time: z.iso.datetime({ offset: true }) });
 const DataSourceSchema = z.object({
 	parent: z.object({ database_id: z.string() }),
 	properties: z.record(z.string(), z.object({ id: z.string(), type: z.string() })),
@@ -459,6 +461,65 @@ export class NotionWriter {
 	}
 
 	/**
+	 * Every row of a data source, with its properties and when it was last edited.
+	 *
+	 * **How to use:** `const rows = await writer.listPages(dataSourceId)`.
+	 * **Where to use:** the mirror, to find each repository page's Notion page and check nobody edited it.
+	 * **Design:** a complete list or an error (the client refuses a list Notion cut short).
+	 */
+	public listPages(dataSourceId: string): Promise<readonly NotionPage[]> {
+		return this._client.queryAll(dataSourceId, null);
+	}
+
+	/**
+	 * When a page was last edited, in epoch ms (Notion keeps it to the minute).
+	 *
+	 * **How to use:** `const editedAt = await writer.editedAt(pageId)`.
+	 * **Where to use:** the mirror, straight after it writes a page.
+	 * **Design:** validated read.
+	 */
+	public async editedAt(pageId: string): Promise<number> {
+		const page = await this._client.request({ method: "GET", path: `/pages/${pageId}` }, EditedPageSchema);
+		return Date.parse(page.last_edited_time);
+	}
+
+	/**
+	 * Sets an existing page's properties (and its cover, when given).
+	 *
+	 * **How to use:** `await writer.updatePage(pageId, properties, cover)`.
+	 * **Where to use:** the mirror.
+	 * **Design:** one PATCH, the same property mapping as `createPage`.
+	 */
+	public async updatePage(pageId: string, page: PageProperties, cover: object | null): Promise<void> {
+		await this._client.request({ method: "PATCH", path: `/pages/${pageId}`, body: { properties: propertiesOf(page), ...(cover === null ? {} : { cover }) } }, CreatedSchema);
+	}
+
+	/**
+	 * Replaces a page's body: every block it has goes to Notion's trash, then the new blocks are appended.
+	 *
+	 * **How to use:** `await writer.replaceBody(pageId, blocks)`.
+	 * **Where to use:** the mirror.
+	 * **Design:** restorable (trash, never a hard delete); reuses `pageChildren`, `trashBlock` and `append`.
+	 */
+	public async replaceBody(pageId: string, blocks: readonly NotionBlockInput[]): Promise<void> {
+		for (const child of await this.pageChildren(pageId)) {
+			await this.trashBlock(child.id);
+		}
+		await this.append(pageId, blocks);
+	}
+
+	/**
+	 * Moves one page to Notion's trash, where it can be restored for 30 days.
+	 *
+	 * **How to use:** `await writer.trashPage(pageId)`.
+	 * **Where to use:** the mirror, for a page whose file was deleted.
+	 * **Design:** restorable, never a hard delete.
+	 */
+	public async trashPage(pageId: string): Promise<void> {
+		await this._client.request({ method: "PATCH", path: `/pages/${pageId}`, body: { in_trash: true } }, CreatedSchema);
+	}
+
+	/**
 	 * Moves every page of a data source to Notion's trash, where it can be restored for 30 days. Answers how many.
 	 *
 	 * **How to use:** `await writer.trashAllPages(dataSourceId)`.
@@ -468,7 +529,7 @@ export class NotionWriter {
 	public async trashAllPages(dataSourceId: string): Promise<number> {
 		const pages = await this._client.queryAll(dataSourceId, null);
 		for (const page of pages) {
-			await this._client.request({ method: "PATCH", path: `/pages/${page.id}`, body: { in_trash: true } }, CreatedSchema);
+			await this.trashPage(page.id);
 		}
 		return pages.length;
 	}

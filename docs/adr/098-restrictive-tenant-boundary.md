@@ -15,6 +15,19 @@ tags:
   - multi-tenancy
 ---
 
+## ADR metadata
+
+| Field | Value |
+| --- | --- |
+| Lifecycle | Accepted |
+| Implementation | Implemented |
+| Validity | Current |
+| Supersedes | — |
+| Superseded by | — |
+| Amends | [ADR 090](090-permission-level-tenant-rls.md) |
+| Amended by | — |
+| Last verified | 2026-12-08 |
+
 ## Status
 
 Accepted and built (2026-12-03). Amends [ADR 090](090-permission-level-tenant-rls.md): the permissive policies it

@@ -2,30 +2,33 @@
 
 ## The mental model
 
-Every request flows through the same set of layers, in the same order, every time: `HTTP → Auth → Validation → Authorization → Controller → Application service or command/query handler → Domain/policy → Repository → Prisma/PostgreSQL → Mapper → Zod/API response`. Once you understand this flow, "where does this code go?" almost always has one obviously correct answer. The single most common mistake juniors make in a NestJS codebase is putting logic in the wrong layer — usually putting business logic in the controller because it's the first file they opened, or putting a database query directly in the controller because it "worked." This document exists to make the correct layer obvious every time.
+Every request flows through the same set of layers, in the same order, every time: `HTTP → Auth → Validation → Authorization → Controller → Service → Domain/policy (when there are invariants) → Repository or Prisma → PostgreSQL → Mapper → Zod/API response`. Once you understand this flow, "where does this code go?" almost always has one obviously correct answer. The single most common mistake juniors make in a NestJS codebase is putting logic in the wrong layer — usually putting business logic in the controller because it's the first file they opened, or putting a database query directly in the controller because it "worked." This document exists to make the correct layer obvious every time.
 
-Bounded contexts live in `apps/api/src/contexts/<name>/`. Platform code lives in `apps/api/src/platform/`. A controller dispatches a command or query when the use case changes state or reads a model that is not the aggregate. A straightforward CRUD use case stays an application service (ADR 059, `rules/23`). Handlers receive `ActorContext` and a unit of work. Jobs enter through `SystemCommandDispatcher`, not `CommandBus`. Domain events stay in the transaction. In-process integration events run after commit. The outbox is the cross-process path (ADR 015, ADR 060).
+Bounded contexts live in `apps/api/src/contexts/<name>/`. Platform code lives in `apps/api/src/platform/`. A controller calls its service directly; there is no command or query bus in new code (ADR 101). Contexts that still have handlers move off the bus one at a time (`docs/architecture-simplification/implementation.md`, step 6); do not add handlers to them. Plain CRUD is a service calling Prisma inside the RLS transaction; aggregates, entities and repositories exist only where there are invariants (ADR 102, `rules/23`). Services receive `ActorContext`. Jobs and cron enter through `SystemCommandDispatcher.run`, never a bus. Domain events stay in the transaction. In-process integration events run after commit. The outbox is the cross-process path (ADR 015, ADR 060).
 
 ## Module design
 
 ```text
-feature/
+apps/api/src/contexts/<name>/
   application/
-    commands/
-    queries/
-    services/
-  domain/
-    entities/
-    value-objects/
+    services/          use cases, called directly (ADR 101)
+  domain/              only when there are invariants (ADR 102)
+    aggregates/
+    errors/
+    events/
     policies/
+    repositories/      the aggregate's repository interface
+    value-objects/
   infrastructure/
-    prisma/
-    messaging/
+    persistence/       Prisma services and repositories
   presentation/
     http/
-  schemas/
-  feature.module.ts
+  public-api.ts        the only thing other contexts import
+  <name>.module.ts
 ```
+
+Contract schemas live in `packages/shared/src/contexts/<name>/schemas`, not in the API. `commands/` and `queries/`
+folders still exist in contexts that have not moved off the bus yet; new code does not add to them.
 
 Don't force every feature to populate every directory — see `01-repository-architecture.md` for the full package/module boundary discussion, including how to avoid circular module dependencies.
 
@@ -194,59 +197,48 @@ export class OrdersRepository {
 
 Avoid massive `include` trees — fetch only the relations the specific use case actually needs, not "everything, in case something downstream wants it." Prefer explicit `select`/query objects over "fetch everything and filter/pick fields in application code," which wastes a database round trip's worth of bandwidth on data nobody asked for.
 
-## Base repository — how far to take it, and where it stops
+## Persistence: no base repository
 
-A thin, genuinely generic `Repository<TEntity, TId>` interface (and, where the CRUD shape is truly identical across entities, a generic base implementation) is a legitimate, encouraged abstraction — it satisfies every criterion in `00-non-negotiables.md`'s "when to abstract" list: real reuse across many entities, a stable contract, and it removes duplicated boilerplate that would otherwise need to change in twenty places at once if the CRUD pattern itself ever changed.
+There is **no generic repository base class** in this codebase. The `BaseRepository` engine (and the API's
+`PrismaBaseRepository` subclass) was deleted on 2026-12-08 (simplification step 4). Do not recreate it, under that
+name or another. What remains in `@kit/database` are plain list helpers: `fetchListPage`, `mapListResult`,
+`toPaginatedServiceResult`, `fieldWhere`, `buildListOrder`, `defineKeyset` and the Prisma filter translators.
+
+Pick the shape by whether the data has rules to protect:
+
+| The data… | Shape | Real example |
+| --- | --- | --- |
+| Is plain CRUD (no invariant beyond validation, uniqueness and optimistic locking) | A service that calls Prisma inside the RLS transaction. No entity, no repository interface | `apps/api/src/contexts/catalog/infrastructure/persistence/prisma-product.service.ts` |
+| Is an aggregate with real invariants (state machines, counters that must not go negative, compare-and-set saves) | The aggregate in `domain/`, a repository interface beside it, and one plain class implementing it, bound to a `Prisma.TransactionClient` | `apps/api/src/contexts/rewards/infrastructure/persistence/prisma-reward.repository.ts` |
 
 ```ts
-export interface Repository<TEntity, TId> {
-  findById(id: TId): Promise<TEntity | null>;
-  save(entity: TEntity): Promise<TEntity>;
-  delete(id: TId): Promise<void>;
+// ✅ Plain CRUD (catalog): the service runs Prisma inside the RLS-scoped transaction
+public async getById(actor: ActorContext, id: string): Promise<Product> {
+  return this.transactions.runSystemOperation(CATALOG_READ_OPERATION, actor, async ({ db }: TransactionScope): Promise<Product> => {
+    const row = await db.product.findFirst({ where: { id, deletedAt: null } });
+    if (row === null) {
+      throw missingCatalogResource(id);
+    }
+    return toProduct(row);
+  });
 }
 
-export abstract class PrismaBaseRepository<TEntity, TId, TRow> implements Repository<TEntity, TId> {
-  protected constructor(protected readonly prisma: PrismaService) {}
+// ✅ Aggregate with invariants (rewards): a plain class, no base, one transaction client
+export class PrismaRewardRepository implements RewardRepository {
+  public constructor(private readonly db: Prisma.TransactionClient) {}
 
-  public abstract findById(id: TId): Promise<TEntity | null>;
-  public abstract save(entity: TEntity): Promise<TEntity>;
-  public abstract delete(id: TId): Promise<void>;
-  protected abstract toDomain(row: TRow): TEntity;
+  public async getLive(rewardId: string): Promise<Reward> { ... }
 }
 
-export class OrdersRepository extends PrismaBaseRepository<Order, OrderId, PrismaOrderRow> {
-  public async findById(id: OrderId): Promise<Order | null> {
-    const row = await this.prisma.order.findUnique({ where: { id } });
-    return row ? this.toDomain(row) : null;
-  }
-  public async save(entity: Order): Promise<Order> { ... }
-  public async delete(id: OrderId): Promise<void> { ... }
-  protected toDomain(row: PrismaOrderRow): Order { return OrderSchema.parse(row); }
-}
+// ❌ DON'T — a generic base class "so every repository gets CRUD for free"
+export abstract class PrismaBaseRepository<TEntity, TId, TRow> { ... } // deleted on purpose; do not bring it back
 ```
 
-### Where this stops being appropriate
-
-```text
-❌ DON'T — the base repository grows a feature-specific method because ONE
-   caller needed it:
-
-   export abstract class PrismaBaseRepository<TEntity, TId, TRow> {
-     ...
-     // "just for orders" — but now every repository extending this base
-     // carries a method that only makes sense for orders
-     public async findByCustomerIdWithDiscountApplied(customerId: string) { ... }
-   }
-
-✅ DO — the specific need lives on the CONCRETE repository, and the base
-   stays narrow forever:
-
-   export class OrdersRepository extends PrismaBaseRepository<Order, OrderId, PrismaOrderRow> {
-     public async findByCustomerId(customerId: CustomerId): Promise<Order[]> { ... }
-   }
-```
-
-The moment a specific repository needs a method the base doesn't have, that method is added on the **concrete** repository — never pushed into the base "as an optional hook, just in case other repositories want it too." A base repository that slowly accumulates feature-specific methods over time has become exactly the `UniversalManager` anti-pattern `00-non-negotiables.md` warns against, just arrived at gradually instead of all at once. The fix, every time, is: keep the base narrow, put everything else on the concrete class. Full discussion: `21-oop-and-solid-principles.md`.
+A method one caller needs lives on that context's own class. Shared behaviour across contexts is a plain function in
+`@kit/database` only when two or more contexts really use it (`00-non-negotiables.md`, "when to abstract"). Note: some
+contexts still carry repositories and unit-of-work wiring until simplification step 6 reaches them
+(`docs/architecture-simplification/implementation.md`). Follow the target shape above for new code, not the older
+contexts.
 
 ## Transactions
 
@@ -275,7 +267,7 @@ const order = await this.prisma.$transaction(async (tx) => {
 // outbox worker picks this up and sends the confirmation email asynchronously
 ```
 
-Do not keep a database transaction open while calling external HTTP APIs, Kafka, RabbitMQ, email providers, S3/object storage, or other slow I/O. For reliable event publication alongside a DB write, use the outbox pattern (`09-messaging-and-jobs.md`).
+Do not keep a database transaction open while calling external HTTP APIs, Kafka, email providers, S3/object storage, or other slow I/O. For reliable event publication alongside a DB write, use the outbox pattern (`09-messaging-and-jobs.md`).
 
 ## Prisma migrations and seed data
 
@@ -673,7 +665,9 @@ export class OrderCancellationPolicy {
 }
 
 // modules/orders/infrastructure/prisma/orders.repository.ts
-export class OrdersRepository extends PrismaBaseRepository<Order, OrderId, PrismaOrderRow> {
+export class OrdersRepository implements OrderRepository {
+  public constructor(private readonly prisma: Prisma.TransactionClient) {}
+
   public async cancel(id: OrderId, reason: string, cancelledBy: UserId): Promise<Order> {
     // atomic conditional update — race-condition safe per 08-database-prisma.md:
     // only actually cancels if the order is STILL in a cancellable state

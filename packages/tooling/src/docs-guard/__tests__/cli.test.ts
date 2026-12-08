@@ -69,13 +69,21 @@ describe("docs-guard cli", () => {
 		await expect(runCli(load)).resolves.toMatchObject({ exitCode: undefined });
 	});
 
-	it("refuses a person's edit of a generated file", async () => {
+	it("refuses a person's edit of a generated file when Notion owns the docs", async () => {
+		vi.stubEnv("DOCS_SYNC_ENABLED", "true");
 		repository({ diff: spawnResult(0, `M\t${MANIFEST_PATH}\n`) });
 
 		const run = await runCli(load);
 
 		expect(run.exitCode).toBe(1);
 		expect(run.stderr).toBe(`These files are generated: edit them in their writing tool.\n${MANIFEST_PATH}\n`);
+	});
+
+	it("lets a person edit any docs file when Git owns them (the sync is off)", async () => {
+		const manifest = JSON.stringify({ entries: [{ sourceId: "p-1", slug: "guide", section: null, order: null, filePath: "docs/guide.md" }] });
+		repository({ diff: spawnResult(0, `M\tdocs/guide.md\nM\t${MANIFEST_PATH}\n`), manifestBefore: manifest, manifestAfter: manifest });
+
+		await expect(runCli(load)).resolves.toMatchObject({ exitCode: undefined, stderr: "" });
 	});
 
 	it("lets the sync's branch change only what it owns", async () => {

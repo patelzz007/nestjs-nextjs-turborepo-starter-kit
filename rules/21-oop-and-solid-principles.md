@@ -2,7 +2,7 @@
 
 This project leans toward composition, interfaces, and small explicit functions/services over deep class hierarchies — but classic OOP tools (inheritance, polymorphism, abstraction, encapsulation) are still the right choice in specific, narrow situations. This doc says when, with worked examples for each.
 
-Aggregates protect invariants and emit domain events. Ports (`EmailRequestPort`, repository interfaces) are what application code depends on. The only base classes are `PrismaBaseRepository` and an aggregate root. Do not introduce a new `BaseService`. See ADR 058 and ADR 059.
+Aggregates protect invariants and emit domain events, and exist only where there are invariants (ADR 102). Ports stay at real boundaries: vendors (`EmailRequestRelayPort`, storage, payments), the clock, a context's `public-api.ts`, and the repository interface of an aggregate. The base classes are `@kit/core`'s `AggregateRoot`, `DomainEvent` and `DomainError`, plus abstract classes that serve as a port and its injection token (e.g. `ProductApplicationService`). There is no generic base repository (deleted on 2026-12-08) and no `BaseService`. Use cases are services called directly, not dispatched through a bus (ADR 101).
 
 ## Every declaration says which principle it follows (decision E7, 2026-12-04)
 
@@ -90,14 +90,24 @@ export class StripePaymentGateway implements PaymentGateway { ... }
 Reach for inheritance when a genuine "is-a" relationship holds and the shared behavior is stable and unlikely to need per-subclass exceptions that fight the base class.
 
 ```ts
-export abstract class PrismaBaseRepository<TEntity, TId, TRow> {
-  protected constructor(protected readonly prisma: PrismaService) {}
-  public abstract findById(id: TId): Promise<TEntity | null>;
-  protected abstract toDomain(row: TRow): TEntity;
+// packages/core/src/domain/domain-error.ts — every domain error IS-A DomainError
+export abstract class DomainError extends Error {
+  public abstract readonly code: string;
+  public readonly details: DomainErrorDetails;
+
+  protected constructor(message: string, details: DomainErrorDetails = {}) {
+    super(message);
+    this.name = new.target.name;
+    this.details = details;
+  }
+}
+
+export class RewardNotFoundError extends DomainError {
+  public readonly code = 'REWARD_NOT_FOUND';
 }
 ```
 
-**This is not a contradiction of `00-non-negotiables.md`'s "don't create `BaseService`/`BaseController`/`UniversalManager`" rule** — it's the same rule applied consistently. The difference is scope and stability: a base repository's contract (`findById`, `save`, `delete`, `toDomain`) is genuinely identical in shape across every entity and doesn't grow feature-specific branches over time. A `BaseService` or `BaseController` almost always ends up accumulating `if (this.featureName === 'orders') { ... }`-style special cases, because "service" and "controller" aren't actually a shared behavioral contract — they're just a shared file-naming convention.
+**This is not a contradiction of `00-non-negotiables.md`'s "don't create `BaseService`/`BaseController`/`UniversalManager`" rule** — it's the same rule applied consistently. The difference is scope and stability: a domain error's contract (a code, a message, primitive details) is genuinely identical across every error and never grows feature-specific branches. A `BaseService`, `BaseController` or generic base repository almost always ends up accumulating feature-specific hooks and special cases, because "service", "controller" and "repository" aren't a shared behavioral contract — they're a shared file-naming convention. This repository learned that directly: its generic `BaseRepository` engine reached 12 type parameters and about 20 callbacks, had two subclasses, and was deleted on 2026-12-08 (ADR 102).
 
 ```ts
 // ❌ DON'T — a base class that starts narrow and grows exceptions over time
@@ -142,7 +152,7 @@ export interface EventPublisher {
   publish(event: DomainEvent): Promise<void>;
 }
 export class KafkaEventPublisher implements EventPublisher { ... }
-export class RabbitMqEventPublisher implements EventPublisher { ... }
+export class InMemoryEventPublisher implements EventPublisher { ... } // tests
 ```
 
 Discriminated unions (`00-non-negotiables.md`) are frequently a better fit than either form of polymorphism for data/state modeling — reach for polymorphism when you're modeling *behavior* that varies by type, and discriminated unions when you're modeling *data* that varies by type.
@@ -356,7 +366,7 @@ class CachingObjectStorage implements ObjectStorage {
 
 ### Observer pattern
 
-In this codebase, the observer pattern is almost always better served by the event-driven infrastructure already covered in `09-messaging-and-jobs.md` (Kafka/RabbitMQ events, NestJS's own `EventEmitter`) than by a hand-rolled observer implementation — don't build a custom pub/sub mechanism when the project already has one.
+In this codebase, the observer pattern is almost always better served by the event-driven infrastructure already covered in `09-messaging-and-jobs.md` (Kafka events through the outbox, in-process domain and integration events) than by a hand-rolled observer implementation — don't build a custom pub/sub mechanism when the project already has one.
 
 ## When NOT to reach for a pattern
 

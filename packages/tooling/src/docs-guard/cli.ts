@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// `node packages/tooling/src/docs-guard/cli.ts` (ADR 084). Reads the pull request from the environment and answers:
+// `node packages/tooling/src/docs-guard/cli.ts` (ADR 084, ADR 104). Reads the pull request from the environment and answers:
 //
-//   check     CI's Docs guard job: a person's pull request may not edit a generated file and must carry a "Docs:"
-//             line when code changed; the sync's may touch only what the sync owns. Exits 1 with the reason.
+//   check     CI's Docs guard job: a person's pull request must carry a "Docs:" line when code changed; the sync's may
+//             touch only what the sync owns. Only when Notion owns the docs (DOCS_SYNC_ENABLED=true, ADR 084's
+//             optional mode) may a person's pull request not edit a file the Notion → Git sync generates; by default
+//             Git owns the docs (ADR 104) and they are edited here. Exits 1 with the reason.
 //   classify  writes `routine=true|false` to --output: whether the sync's pull request may merge by itself.
 //
 // --base is the branch compared against (origin/main). PR_AUTHOR, PR_BODY and PR_BRANCH come from the workflow's `env`:
@@ -31,6 +33,8 @@ const PullRequestEnvironmentSchema = z.object({
 	PR_AUTHOR: z.string().default(""),
 	PR_BODY: z.string().default(""),
 	PR_BRANCH: z.string().default(""),
+	// The repository variable that switches the Notion → Git sync on; "true" means Notion owns the synced pages.
+	DOCS_SYNC_ENABLED: z.string().default(""),
 });
 
 function git(args: readonly string[]): { readonly ok: boolean; readonly stdout: string } {
@@ -55,7 +59,8 @@ const shown = git(["show", `${base}:${MANIFEST_PATH}`]);
 const before = parseManifestText(shown.ok ? shown.stdout : null);
 const current = git(["show", `HEAD:${MANIFEST_PATH}`]);
 const after = parseManifestText(current.ok ? current.stdout : null);
-const { PR_AUTHOR: author, PR_BODY: body, PR_BRANCH: branch } = PullRequestEnvironmentSchema.parse(process.env);
+const { PR_AUTHOR: author, PR_BODY: body, PR_BRANCH: branch, DOCS_SYNC_ENABLED: syncEnabled } = PullRequestEnvironmentSchema.parse(process.env);
+const notionOwnsDocs = syncEnabled === "true";
 
 function fail(problems: readonly string[]): void {
 	for (const problem of problems) {
@@ -78,7 +83,7 @@ if (mode === "classify") {
 		fail([`The sync may only change what it owns, not:`, ...outOfBounds]);
 	}
 } else {
-	const handEdited = handEditedGeneratedFiles(files, before);
+	const handEdited = notionOwnsDocs ? handEditedGeneratedFiles(files, before) : [];
 	if (handEdited.length > 0) {
 		fail([`These files are generated: edit them in their writing tool.`, ...handEdited]);
 	}

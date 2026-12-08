@@ -102,7 +102,8 @@ describe("DashboardBrowseView locked rewards (ADR 085)", () => {
 		expect(lastQuery().input).toEqual({ page: 1, limit: REWARDS_BROWSE_PAGE_SIZE, includeLocked: true });
 		expect(isPressed("Hide locked")).toBe(false);
 		expect(screen.getByText("Gold only")).toBeTruthy();
-		expect(screen.getByRole("link", { name: "See how to unlock" })).toBeTruthy();
+		expect(screen.getByRole("link", { name: "Gold brunch" })).toBeTruthy();
+		expect(screen.getByText("See how to unlock")).toBeTruthy();
 	});
 
 	it("hides them through the URL, back on page 1, and clears with the other filters", async () => {

@@ -68,7 +68,7 @@ export interface ListPageSpec<TWhere, TOrderBy, TRow> {
  * Shared offset + keyset list pagination. Returns raw rows; map them to domain objects with {@link mapListResult}.
  *
  * **How to use:** `const page = await fetchListPage(query, { where, order, keyset, and, count, findMany })`.
- * **Where to use:** every paginated repository list (`BaseRepository.list` already does).
+ * **Where to use:** every paginated list, in a Prisma service or a repository (the catalog's `PrismaProductService.list` is the reference).
  * **Design:** one implementation for every list (DRY); the spec is a set of ports, so it never knows the ORM (Dependency Inversion).
  */
 export function fetchListPage<TWhere, TOrderBy, TRow>(request: ListPageRequest, spec: ListPageSpec<TWhere, TOrderBy, TRow>): Promise<RepositoryListResult<TRow>> {

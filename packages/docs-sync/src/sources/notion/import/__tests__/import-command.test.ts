@@ -5,15 +5,53 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { NotionClient } from "../../notion-client.ts";
-import { ImportCommand, liveImportCommandDependencies, repoDocsRepository, UnreadableImportStateError, type ImportCommandDependencies } from "../import-command.ts";
+import {
+	ImportCommand,
+	liveImportCommandDependencies,
+	repoDocsRepository,
+	UnreadableImportStateError,
+	UnreadableMirrorStateError,
+	type ImportCommandDependencies,
+} from "../import-command.ts";
 import { applyHomeLayout, HomePageNotEmptyError } from "../notion-home.ts";
 import { clearImportTargets, EMPTY_IMPORT_STATE, importRepoDocs, type ImportOutcome, type ImportState } from "../import-repo-docs.ts";
+import { parseJson } from "@workspace/docs-content/json";
+
+import { MirrorManifestSchema, mirrorRepoDocs, type MirrorOutcome } from "../mirror-repo-docs.ts";
 import { NotionWriter, type DocsDatabases } from "../notion-writer.ts";
 
 const DATABASES: DocsDatabases = { docsPublished: "docs-ds", blogPublished: "blog-ds", docsDrafts: "docs-drafts-ds", blogDrafts: "blog-drafts-ds" };
 const FULL_ENVIRONMENT = { NOTION_WRITE_TOKEN: "write-token", NOTION_DOCS_DATA_SOURCE_ID: "docs-ds", NOTION_BLOG_DATA_SOURCE_ID: "blog-ds" };
 const SAVED: ImportState = { pages: { "docs/a.md": "page-a" }, filled: ["docs/a.md"] };
 const OUTCOME: ImportOutcome = { created: 2, filled: 1, skipped: ["docs/b.md"], reviews: ["docs/a.md: a table was flattened"] };
+const MIRROR_OUTCOME: MirrorOutcome = {
+	steps: [
+		{ file: "docs/a.md", action: "update", pageId: "page-a", reason: null },
+		{ file: "docs/b.md", action: "refuse", pageId: "page-b", reason: "edited" },
+		{ file: "docs/c.md", action: "create", pageId: null, reason: null },
+	],
+	skipped: ["docs/broken.md"],
+	reviews: ["docs/a.md: a table was flattened"],
+};
+/** One entry of the Notion → Git pull's manifest, as the pull wrote them. */
+const PULLED_ENTRY = {
+	source: "NOTION",
+	sourceId: "page-p",
+	sourceUrl: "https://app.notion.com/p/p",
+	collection: "docs",
+	slug: "p",
+	title: "P",
+	previousSlugs: [],
+	section: "More Guides",
+	order: 1,
+	filePath: "docs/p.md",
+	contentHash: "hash",
+	converterVersion: 2,
+	editedAt: 1795627920000,
+	lastRunId: "run-1",
+	links: [],
+	assets: [],
+};
 
 /** A client that is never reached: every step that would call Notion is a test double. */
 function idleClient(): NotionClient {
@@ -43,6 +81,7 @@ interface Harness {
 	readonly importDocs: ReturnType<typeof vi.fn<typeof importRepoDocs>>;
 	readonly clearTargets: ReturnType<typeof vi.fn<typeof clearImportTargets>>;
 	readonly layOut: ReturnType<typeof vi.fn<typeof applyHomeLayout>>;
+	readonly mirrorDocs: ReturnType<typeof vi.fn<typeof mirrorRepoDocs>>;
 	readonly command: (environment?: Readonly<Record<string, string>>) => ImportCommand;
 }
 
@@ -57,6 +96,14 @@ async function harness(): Promise<Harness> {
 		return EMPTY_IMPORT_STATE;
 	});
 	const layOut = vi.fn<typeof applyHomeLayout>().mockResolvedValue("home-page");
+	const mirrorDocs = vi.fn<typeof mirrorRepoDocs>(async (...call) => {
+		const [, , , , options] = call;
+		await options.saveManifest({
+			version: 1,
+			pages: { "docs/z.md": { pageId: "page-z", contentHash: "hz", notionEditedAt: 2 }, "docs/a.md": { pageId: "page-a", contentHash: "ha", notionEditedAt: 1 } },
+		});
+		return MIRROR_OUTCOME;
+	});
 	const dependencies = (environment: Readonly<Record<string, string>>): ImportCommandDependencies => ({
 		repoRoot: root,
 		environment,
@@ -70,8 +117,18 @@ async function harness(): Promise<Harness> {
 		importDocs,
 		clearTargets,
 		layOut,
+		mirrorDocs,
 	});
-	return { root, lines, tokens, importDocs, clearTargets, layOut, command: (environment = FULL_ENVIRONMENT): ImportCommand => new ImportCommand(dependencies(environment)) };
+	return {
+		root,
+		lines,
+		tokens,
+		importDocs,
+		clearTargets,
+		layOut,
+		mirrorDocs,
+		command: (environment = FULL_ENVIRONMENT): ImportCommand => new ImportCommand(dependencies(environment)),
+	};
 }
 
 function artifact(root: string, name: string): Promise<string> {
@@ -255,5 +312,65 @@ describe("liveImportCommandDependencies", () => {
 		expect(live.importDocs).toBe(importRepoDocs);
 		expect(live.clearTargets).toBe(clearImportTargets);
 		expect(live.layOut).toBe(applyHomeLayout);
+		expect(live.mirrorDocs).toBe(mirrorRepoDocs);
+	});
+});
+
+describe("ImportCommand publish", () => {
+	async function writeRepoFile(root: string, file: string, text: string): Promise<void> {
+		await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+		await writeFile(path.join(root, file), text);
+	}
+
+	it("mirrors from nothing, saves the manifest sorted by file, and reports the counts and the review list", async () => {
+		const { root, lines, tokens, mirrorDocs, command } = await harness();
+
+		await command().execute(["publish"]);
+
+		expect(tokens).toStrictEqual(["write-token"]);
+		const [, , targets, manifest, options] = mirrorDocs.mock.calls.at(0) ?? [];
+		expect(targets).toStrictEqual({ docs: "docs-ds", blog: "blog-ds" });
+		expect(manifest).toStrictEqual({ version: 1, pages: {} });
+		expect(options).toMatchObject({ dryRun: false, force: false });
+		expect(options?.pulled.size).toBe(0);
+		const saved = await readFile(path.join(root, "docs/notion-sync/manifest.json"), "utf8");
+		expect(Object.keys(MirrorManifestSchema.parse(parseJson(saved)).pages)).toStrictEqual(["docs/a.md", "docs/z.md"]);
+		expect(saved.endsWith("}\n")).toBe(true);
+		await expect(artifact(root, "mirror-review.md")).resolves.toBe("# Mirror review\n\n- docs/a.md: a table was flattened\n");
+		expect(lines.at(-1)).toBe("create 1, update 1, unchanged 0, trash 0, refuse 1; skipped 1; to check by hand: 1.");
+	});
+
+	it("passes --dry-run and --force through, reads the saved manifest and the pull's pages, and says nothing was written", async () => {
+		const { root, lines, mirrorDocs, command } = await harness();
+		const manifest = { version: 1, pages: { "docs/a.md": { pageId: "page-a", contentHash: "ha", notionEditedAt: 1 } } };
+		await writeRepoFile(root, "docs/notion-sync/manifest.json", JSON.stringify(manifest));
+		await writeRepoFile(root, "docs/sync/manifest.json", JSON.stringify({ version: 1, entries: [PULLED_ENTRY], tombstones: [] }));
+
+		await command().execute(["publish", "--dry-run", "--force"]);
+
+		const [, , , given, options] = mirrorDocs.mock.calls.at(0) ?? [];
+		expect(given).toStrictEqual(manifest);
+		expect(options).toMatchObject({ dryRun: true, force: true });
+		expect(options?.pulled.get("docs/p.md")).toStrictEqual({ pageId: "page-p", editedAt: 1795627920000 });
+		expect(lines.at(-1)).toMatch(/^Dry run \(nothing written\): would create 1, /u);
+	});
+
+	it("stops on a mirror manifest or a pull manifest it cannot read, instead of matching pages by address alone", async () => {
+		const { root, mirrorDocs, command } = await harness();
+		await writeRepoFile(root, "docs/notion-sync/manifest.json", "{ not json");
+
+		await expect(command().execute(["publish"])).rejects.toBeInstanceOf(UnreadableMirrorStateError);
+
+		await writeRepoFile(root, "docs/notion-sync/manifest.json", JSON.stringify({ version: 1, pages: {} }));
+		await writeRepoFile(root, "docs/sync/manifest.json", JSON.stringify({ version: 1, entries: [{ filePath: "docs/p.md" }], tombstones: [] }));
+		await expect(command().execute(["publish"])).rejects.toThrow(/docs\/sync\/manifest\.json cannot be read/u);
+		expect(mirrorDocs).not.toHaveBeenCalled();
+	});
+
+	it("throws a read error other than a missing file as it is", async () => {
+		const { root, command } = await harness();
+		await mkdir(path.join(root, "docs/notion-sync/manifest.json"), { recursive: true });
+
+		await expect(command().execute(["publish"])).rejects.toMatchObject({ code: "EISDIR" });
 	});
 });

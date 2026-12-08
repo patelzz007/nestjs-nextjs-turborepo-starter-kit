@@ -62,7 +62,7 @@ Reuse contracts where runtime-safe. Don't force web-specific UI abstractions ont
 
 ## Step 8 — Add asynchronous work
 
-Choose synchronous HTTP, Kafka, RabbitMQ, or BullMQ based on the semantics you actually need (`09-messaging-and-jobs.md`'s decision matrix), not based on what's already imported in the file you're editing. If it touches a payment gateway, idempotency is designed in from the start, not bolted on after a bug report.
+Choose synchronous HTTP, Kafka, or BullMQ based on the semantics you actually need (`09-messaging-and-jobs.md`'s decision matrix), not based on what's already imported in the file you're editing. If it touches a payment gateway, idempotency is designed in from the start, not bolted on after a bug report.
 
 ## Step 9 — Test
 
@@ -78,7 +78,7 @@ Update relevant documentation and ADRs (`14-documentation.md`).
 
 ## Step 12 — Review
 
-Ask: Is this the correct layer? Is data duplicated? Can another feature reuse this? Is authorization server-side and explicitly mapped? Can duplicate events break it? What happens when Redis/Kafka/RabbitMQ is down (`12-observability-and-operations.md`'s single-point-of-failure checklist)? What happens on retry? What happens during partial deployment? What happens with a second tenant? If this touches payments — is it idempotent? If this creates or edits a record — does the delete path (if any) soft-delete rather than hard-delete? Is there anything here that only works because of a shortcut, and if so, is that shortcut called out explicitly rather than left silent?
+Ask: Is this the correct layer? Is data duplicated? Can another feature reuse this? Is authorization server-side and explicitly mapped? Can duplicate events break it? What happens when Redis/Kafka is down (`12-observability-and-operations.md`'s single-point-of-failure checklist)? What happens on retry? What happens during partial deployment? What happens with a second tenant? If this touches payments — is it idempotent? If this creates or edits a record — does the delete path (if any) soft-delete rather than hard-delete? Is there anything here that only works because of a shortcut, and if so, is that shortcut called out explicitly rather than left silent?
 
 ## Spikes and prototypes — labeled honestly, never shipped as-is
 

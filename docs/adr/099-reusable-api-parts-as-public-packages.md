@@ -14,6 +14,25 @@ tags:
   - packages
 ---
 
+## ADR metadata
+
+| Field | Value |
+| --- | --- |
+| Lifecycle | Accepted |
+| Implementation | Partially implemented |
+| Validity | Current |
+| Supersedes | — |
+| Superseded by | — |
+| Amends | — |
+| Amended by | — |
+| Last verified | 2026-12-08 |
+
+## Revision history
+
+| Date | Change |
+| --- | --- |
+| 2026-12-08 | ADR Zero: partially implemented. The `@kit/*` packages exist in this repository. Publishing them, or splitting them into their own repository, comes later by design (owner's decision D2, 2026-12-07). |
+
 ## Status
 
 Accepted (2026-12-03). Building: the working scope is `@kit/` until the real npm scope is chosen. The packages

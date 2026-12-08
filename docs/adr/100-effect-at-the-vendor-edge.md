@@ -15,6 +15,25 @@ tags:
   - effect
 ---
 
+## ADR metadata
+
+| Field | Value |
+| --- | --- |
+| Lifecycle | Accepted |
+| Implementation | Partially implemented |
+| Validity | Current |
+| Supersedes | — |
+| Superseded by | — |
+| Amends | — |
+| Amended by | — |
+| Last verified | 2026-12-08 |
+
+## Revision history
+
+| Date | Change |
+| --- | --- |
+| 2026-12-08 | ADR Zero, owner's answer Q-6: `@kit/apns` is in scope and moves to Effect. Six vendor kits use Effect today (billplz, chip, hitpay, resend, twilio, fcm); apns does not yet. |
+
 ## Status
 
 Accepted (2026-12-04, the owner's decisions E1, E2 and E8). Building: `@kit/effect` exists; the vendor kits follow in phase 8 of the packages programme.

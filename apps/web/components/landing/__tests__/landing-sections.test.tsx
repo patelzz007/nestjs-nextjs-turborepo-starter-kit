@@ -36,6 +36,7 @@ const OFFERS: readonly FeaturedOffer[] = [
 		remaining: 142,
 		total: 200,
 		expiryDate: EXPIRY_PICKED_DAY,
+		endingSoon: true,
 	},
 	{
 		id: "offer-2",
@@ -47,6 +48,7 @@ const OFFERS: readonly FeaturedOffer[] = [
 		remaining: 95,
 		total: 120,
 		expiryDate: EXPIRY_JUST_AFTER_MALAYSIAN_MIDNIGHT,
+		endingSoon: false,
 	},
 ];
 
@@ -104,6 +106,21 @@ describe("LandingHero", () => {
 		render(<LandingHero featuredOffers={OFFERS} liveOfferCount={12} secondaryAction={SIGN_IN} />);
 
 		expect(within(screen.getByRole("region", { name: "Ending soon" })).getAllByText("Until 15 Nov")).toHaveLength(2);
+	});
+
+	it("marks only the offers inside the ending-soon window with the urgency badge", () => {
+		render(<LandingHero featuredOffers={OFFERS} liveOfferCount={12} secondaryAction={SIGN_IN} />);
+
+		const [first, second] = within(screen.getByRole("region", { name: "Ending soon" })).getAllByRole("link");
+		expect(first === undefined ? null : within(first).queryByText("Ending soon")).not.toBeNull();
+		expect(second === undefined ? null : within(second).queryByText("Ending soon")).toBeNull();
+	});
+
+	it("shows the offers as plain cards — no device mock-up and no drawn underline", () => {
+		render(<LandingHero featuredOffers={OFFERS} liveOfferCount={12} secondaryAction={SIGN_IN} />);
+
+		expect(screen.queryByText("9:41")).toBeNull();
+		expect(screen.getByRole("heading", { level: 1 }).querySelector("svg")).toBeNull();
 	});
 
 	it("hides the preview when there are no claimable offers", () => {

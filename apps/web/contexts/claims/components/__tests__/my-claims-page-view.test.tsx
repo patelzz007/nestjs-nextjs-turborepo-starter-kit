@@ -92,7 +92,18 @@ describe("MyClaimsPageView, one page with a claim to show", () => {
 		render(<MyClaimsPageView initialPage={{ stateKey: "", data: single }} initialReadyCount={READY_COUNT} />, { wrapper: ClientTestProviders });
 
 		expect(screen.getByRole("link", { name: "Show QR" })).toBeTruthy();
+		expect(screen.getByText(/^Use by /)).toBeTruthy();
 		expect(screen.queryByRole("navigation", { name: "Wallet pages" })).toBeNull();
+	});
+
+	it("gives a claim that can no longer be redeemed no QR and no use-by date", () => {
+		const single = claimsPageEnvelope({ claims: [buildRewardClaimResponse({ rewardTitle: "Free scone", status: "REDEEMED" })], total: 1, limit: WALLET_CLAIMS_PAGE_SIZE });
+		answer(loaded(single), loaded(READY_COUNT));
+		window.history.replaceState(null, "", PATH);
+		render(<MyClaimsPageView initialPage={{ stateKey: "", data: single }} initialReadyCount={READY_COUNT} />, { wrapper: ClientTestProviders });
+
+		expect(screen.queryByRole("link", { name: "Show QR" })).toBeNull();
+		expect(screen.queryByText(/^Use by /)).toBeNull();
 	});
 });
 

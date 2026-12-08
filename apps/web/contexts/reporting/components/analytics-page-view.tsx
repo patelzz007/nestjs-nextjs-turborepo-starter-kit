@@ -171,11 +171,17 @@ export function CustomerActivitySections({ dashboard, status }: CustomerActivity
 				</Empty>
 			) : null}
 
-			<div className="grid gap-6 xl:grid-cols-2">
+			{/*
+			 * One trend per row: each chart gets the page's full width, so a long range keeps readable bars and ticks
+			 * instead of squeezing into half a column. Spending is a trend (area); claimed vs redeemed compares two
+			 * counts per period side by side (grouped bars, never stacked — a redemption is one of the claims, so
+			 * stacking would add them up).
+			 */}
+			<div className="grid gap-6">
 				<AnalyticsPanel title="Spending over time" description="What you paid at participating shops, per period">
 					<TimeSeriesChart
 						title="Spending over time"
-						kind="bar"
+						kind="area"
 						points={spending.points}
 						series={CUSTOMER_SPENDING_SERIES}
 						formatValue={formatters.money}
@@ -189,7 +195,7 @@ export function CustomerActivitySections({ dashboard, status }: CustomerActivity
 				<AnalyticsPanel title="Claimed vs redeemed" description="Rewards you claimed and redeemed, per period">
 					<TimeSeriesChart
 						title="Claimed vs redeemed"
-						kind="line"
+						kind="bar"
 						points={engagement.points}
 						series={CUSTOMER_ENGAGEMENT_SERIES}
 						formatValue={formatters.count}
@@ -199,7 +205,7 @@ export function CustomerActivitySections({ dashboard, status }: CustomerActivity
 						state={toChartFrameState(status, engagement.isEmpty, "You didn't claim or redeem a reward in this range.")}
 					/>
 				</AnalyticsPanel>
-				<AnalyticsPanel title="Your claims by status" description="Rewards you claimed in this range, by where they stand now" className="xl:col-span-2">
+				<AnalyticsPanel title="Your claims by status" description="Rewards you claimed in this range, by where they stand now">
 					<ShareBar label="Claims by status" segments={claimStatuses} state={toChartFrameState(status, !hasClaims, "You didn't claim a reward in this range.")} />
 				</AnalyticsPanel>
 			</div>

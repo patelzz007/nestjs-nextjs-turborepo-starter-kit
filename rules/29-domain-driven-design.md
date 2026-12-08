@@ -1,5 +1,10 @@
 # 29 — Domain-Driven Design (generated rulebook, repository-verified)
 
+> **Narrowed (2026-12-08).** ADR 102: a context has aggregates, entities and a repository only when it has invariants
+> to protect; plain CRUD is a service calling Prisma inside the RLS transaction (the catalog context), and there is no
+> generic base repository. ADR 101: use cases are services called directly, not command or query handlers. Where this
+> file assumes a domain model or handlers everywhere, those ADRs win.
+
 > **Status: generated, then verified.** This rulebook was generated outside the repository and added on 2026-10-25. It is general guidance, not a description of this codebase. Every version-sensitive instruction and architectural assumption was checked 2026-10-25 against `main` @ a84ce32d plus this change set; the results are in **Repository verification** below and in the **Repository note** under each affected rule.
 >
 > **Precedence.** Below `00-non-negotiables.md`, `10-security-auth-authorization.md`, the ADRs (058, 059 in particular), `docs/architecture/ddd-cqrs-spec.md`, `docs/architecture/ddd-cqrs-migration-plan.md` and `docs/architecture/context-map.md`. When this file disagrees with one of them, they win — the verification table lists every disagreement found. If you find another, follow the repository document and report the conflict; do not change code to match this file.

@@ -1,5 +1,11 @@
 # 30 — CQRS (generated rulebook, repository-verified)
 
+> **Superseded for new code (2026-12-08).** ADR 101 removes the command and query buses: use cases are services
+> called directly, and contexts move off `@nestjs/cqrs` one at a time. The verification table below describes the
+> codebase as it was on 2026-10-25. Rules here about dispatch, handlers and the bus apply only to contexts that have
+> not moved yet; rules about events, the outbox, idempotency, pagination and concurrency still apply. When this file
+> and ADR 101 disagree, ADR 101 wins.
+
 > **Status: generated, then verified.** This rulebook was generated outside the repository and added on 2026-10-25. It is general guidance, not a description of this codebase. Every version-sensitive instruction and architectural assumption was checked 2026-10-25 against `main` @ a84ce32d plus this change set; the results are in **Repository verification** below and in the **Repository note** under each affected rule.
 >
 > **Precedence.** Below `00-non-negotiables.md`, `10-security-auth-authorization.md`, the ADRs (059, 015, 021, 060, 061 in particular), `docs/architecture/ddd-cqrs-spec.md` and `docs/architecture/ddd-cqrs-migration-plan.md`. When this file disagrees with one of them, they win — the verification table lists every disagreement found. If you find another, follow the repository document and report the conflict; do not change code to match this file.

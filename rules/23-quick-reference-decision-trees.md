@@ -2,31 +2,30 @@
 
 The other documents in `rules/` explain *why*. This one is for the moment you're mid-task and need a fast answer to "which way do I go?" Every tree below links to the full document that justifies it — if the tree's answer surprises you, read that document before overriding it.
 
-## Command handler or application service?
+## Where does a new use case go?
 
-Use this before adding a use case. The classification in `docs/architecture/ddd-cqrs-migration-plan.md` §7 wins when the use case is already listed there.
+Use this before adding a use case. There is no command or query bus in new code (ADR 101); the bus is being removed
+context by context (`docs/architecture-simplification/implementation.md`, step 6). A context that has not moved yet
+keeps its handlers until its step; do not add new handlers to it.
 
 ```text
-Is this use case in §7? ── yes ──► use what §7 says. Stop.
-        │ no (new feature after the migration)
-        ▼
-Does it change state?
-   no ──► Does the read need more than ONE collaborator (several ports, another context,
-          credentials, merchant access, the clock, crypto, a unit of work)?
-            yes ─► Query + QueryHandler. The read port returns a DTO.
-            no  ─► Application service method of that read model (ADR 096): a precondition on the
-                   caller or input, one read-port call, not-found handling. The read port returns a DTO.
-   yes ─► Does ANY of these hold?
+Is it plain CRUD (validation, uniqueness, soft delete, optimistic locking, nothing more)?
+   yes ─► A method on the context's service, calling Prisma inside the RLS transaction.
+          No entity, no repository interface (ADR 102). Example: catalog.
+   no  ─► Does ANY of these hold?
             • a state transition or invariant (status machine, counters, limits)
-            • resource-level authorization beyond the endpoint permission
             • more than one aggregate or context in the same transaction
             • a domain event, outbox record, or email
             • a concurrency hazard (two requests could race)
-          yes ─► Command + CommandHandler + aggregate.
-          no  ─► Application service method (simple path), e.g. catalog CRUD.
+          yes ─► A service method (or, for a large workflow, its own injectable class with one public
+                 method) that loads the aggregate through its repository, calls the aggregate, and saves.
+                 The aggregate holds the rules (ADR 102). Example: rewards.
+          no  ─► A service method.
+In every case: the controller, job or caller calls the service directly. Jobs and cron enter
+through SystemCommandDispatcher.run (audit row + correlation id), never through a bus.
 ```
 
-Catalog (`apps/api/src/contexts/catalog`) is the application-service example. The reward aggregate (`apps/api/src/contexts/rewards/domain/aggregates/reward.aggregate.ts`) is the command example. Jobs and CLI entry points dispatch the command through `SystemCommandDispatcher`, not `CommandBus`.
+Catalog (`apps/api/src/contexts/catalog`) is the plain-CRUD example. The reward aggregate (`apps/api/src/contexts/rewards/domain/aggregates/reward.aggregate.ts`) is the aggregate example; the rewards context itself still dispatches through the bus until its step 6 sub-step lands.
 
 ## Where does this code go?
 
@@ -38,7 +37,7 @@ Is it a business rule ("can this order be cancelled?")?
   YES → apps/api/src/contexts/<context>/domain/policies     (02-backend-nestjs.md)
   NO  ↓
 Does it orchestrate a use case across policies + repositories?
-  YES → apps/api/src/contexts/<context>/application/{commands,queries} (02-backend-nestjs.md, ADR 059)
+  YES → apps/api/src/contexts/<context>/application/services     (02-backend-nestjs.md, ADR 101)
   NO  ↓
 Does it talk to Prisma / Kafka / S3 / Redis?
   YES → .../infrastructure/ (behind an interface)           (21-oop-and-solid-principles.md)
@@ -64,9 +63,6 @@ Do MULTIPLE independent consumers need this event, or does replay/history matter
   NO  ↓
 Is it a background job for ONE worker (email, PDF, image resize, scheduled work)?
   YES → BullMQ
-  NO  ↓
-Is it a command/task needing routing (topic/direct/fanout) between services?
-  YES → RabbitMQ
   NO  ↓
 Is it just a cache, lock, or rate-limit counter?
   YES → Redis (never as the source of truth)

@@ -12,7 +12,11 @@ AI agents and juniors pattern-match on concrete code far more reliably than on p
 | Prisma adapter: plain Prisma calls in `PlatformTransactions` (404 vs 409, soft delete, all-or-nothing batches), bound with `useExisting` (no repository engine, scope factory or token; 2026-12-08) | `apps/api/src/contexts/catalog/infrastructure/persistence/prisma-product.service.ts`, `product.prisma.ts` (row mapper + list whitelist) and `catalog.module.ts` |
 | Cron → audited system command without a bus (`SystemCommandDispatcher.run`, 2026-12-08) | `apps/api/src/contexts/audit/presentation/jobs/audit-record-retention.cron.ts` and `audit/application/services/audit-retention.service.ts` |
 | Aggregate, status machine, concurrency token | `apps/api/src/contexts/rewards/domain/aggregates/reward.aggregate.ts` |
-| Job → command through `SystemCommandDispatcher` | `apps/api/src/contexts/rewards/application/commands/auto-publish-due-rewards/` and `RewardsAutoPublishProcessor` |
+| Plain repository for an aggregate (no base class; compare-and-set saves) | `apps/api/src/contexts/rewards/infrastructure/persistence/prisma-reward.repository.ts` |
+
+Rewards still dispatches its commands through the bus until its step 6 sub-step lands
+(`docs/architecture-simplification/implementation.md`); copy its aggregate and repository, not its
+`application/commands/` folders (ADR 101).
 
 Which of those two styles a new use case uses is the tree in `rules/23-quick-reference-decision-trees.md`.
 
@@ -152,16 +156,17 @@ const REWARD_LIST_KEYSET = timestampIdKeyset<PrismaRewardRow, Prisma.RewardWhere
   ({ at, id }) => ({ OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: id } }] }),
 );
 
-export class RewardsRepository extends PrismaBaseRepository<Reward, RewardId, PrismaRewardRow> {
-  public constructor(prisma: PrismaService) {
-    super(prisma);
-  }
+// A plain class implementing the context's own interface, bound to one transaction client.
+// There is NO generic base repository (deleted 2026-12-08, ADR 102); a CRUD-only resource
+// would not have a repository at all (see catalog).
+export class PrismaRewardsRepository implements RewardsRepository {
+  public constructor(private readonly prisma: Prisma.TransactionClient) {}
 
   public async findById(id: RewardId, tenantId: string): Promise<Reward | null> {
     const row = await this.prisma.reward.findFirst({
       where: { id, tenantId, isDeleted: false }, // tenant boundary is visible in the query
     });
-    return row ? this.toDomain(row) : null;
+    return row ? toReward(row) : null;
   }
 
   public async list(tenantId: string, query: RewardListQuery): Promise<RepositoryListResult<Reward>> {
@@ -182,7 +187,7 @@ export class RewardsRepository extends PrismaBaseRepository<Reward, RewardId, Pr
       count: (where) => this.prisma.reward.count({ where }),
       findMany: (args) => this.prisma.reward.findMany(args), // take bounded by the schema's limit max (100)
     });
-    return mapListResult(result, (row) => this.toDomain(row));
+    return mapListResult(result, toReward);
   }
 
   public async publish(id: RewardId, tenantId: string): Promise<Reward> {
@@ -205,10 +210,12 @@ export class RewardsRepository extends PrismaBaseRepository<Reward, RewardId, Pr
     });
     if (result.count === 0) throw new RewardNotFoundError(id);
   }
+  // No hard-delete method exists: soft delete is the only delete path.
+}
 
-  public async save(entity: Reward): Promise<Reward> { /* ... */ }
-  public async delete(id: RewardId): Promise<void> { /* hard delete intentionally unsupported */ throw new HardDeleteForbiddenError('Reward'); }
-  protected toDomain(row: PrismaRewardRow): Reward { return RewardSchema.parse(mapRow(row)); }
+// The row mapper is a plain function beside the repository (reward.mapper.ts), not an inherited hook.
+function toReward(row: PrismaRewardRow): Reward {
+  return RewardSchema.parse(mapRow(row));
 }
 ```
 
@@ -217,23 +224,24 @@ export class RewardsRepository extends PrismaBaseRepository<Reward, RewardId, Pr
 ## 5. Application service (uses outbox, not direct publish)
 
 ```ts
+// Called directly by the controller: no command class, handler or bus (ADR 101).
 export class PublishRewardService {
   public constructor(
-    private readonly rewards: RewardsRepository,
     private readonly policy: RewardPublishPolicy,
     private readonly outbox: OutboxWriter,
     private readonly prisma: PrismaService,
   ) {}
 
   public async execute(id: RewardId, user: AuthUser): Promise<Reward> {
-    const reward = await this.rewards.findById(id, user.tenantId);
-    if (!reward) throw new RewardNotFoundError(id);
-
-    const decision = this.policy.canPublish(reward);
-    if (!decision.allowed) throw new RewardNotEligibleError(decision.reason);
-
     return this.prisma.$transaction(async (tx) => {
-      const published = await this.rewards.publish(id, user.tenantId);
+      const rewards = new PrismaRewardsRepository(tx); // bound to THIS transaction
+      const reward = await rewards.findById(id, user.tenantId);
+      if (!reward) throw new RewardNotFoundError(id);
+
+      const decision = this.policy.canPublish(reward);
+      if (!decision.allowed) throw new RewardNotEligibleError(decision.reason);
+
+      const published = await rewards.publish(id, user.tenantId);
       await this.outbox.write(tx, { type: 'reward.published.v1', payload: { rewardId: id, tenantId: user.tenantId } });
       return published; // no Kafka call inside the transaction
     });

@@ -21,10 +21,12 @@ import { Button } from "@workspace/ui/components/button";
 import { SkeletonRegion } from "@workspace/ui/components/skeleton-region";
 import { formatEpochMs } from "@workspace/ui/lib/format/date-time";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@workspace/ui/components/empty";
+import { ReferralInviteIllustration } from "@/contexts/referrals/components/referral-invite-illustration";
+import { groupReferralCode } from "@/contexts/referrals/lib/referral-code-display";
 import { Card } from "@workspace/ui/components/card";
 import { toastMessage } from "@workspace/ui/components/toast";
 import { useCopyToClipboard } from "@workspace/ui/hooks/use-copy-to-clipboard";
-import { Check, ChevronLeft, ChevronRight, Copy, Hourglass, UserPlus } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Hourglass } from "lucide-react";
 import * as React from "react";
 import { SIGNUP_REFERRALS_DASHBOARD_PREFETCH_KEY, SIGNUP_REFERRALS_REFEREES_URL_STATE, toSignupReferralRefereesQuery } from "@/contexts/referrals/url-state/signup-referrals";
 import { BRAND_NAME } from "@workspace/tokens";
@@ -93,6 +95,23 @@ function CopyCodeButton({ code }: { readonly code: string }): React.JSX.Element 
 	);
 }
 
+/**
+ * The code in two groups split by space, never by a character: selecting or copying it still yields the one run
+ * the API accepts. `null` (not issued yet) shows a placeholder of dots.
+ */
+function ReferralCodeText({ code }: { readonly code: string | null }): React.JSX.Element {
+	if (code === null) {
+		return <p className="font-mono text-3xl font-semibold tracking-[0.12em] text-muted-foreground sm:text-4xl">········</p>;
+	}
+	const { head, tail } = groupReferralCode(code);
+	return (
+		<p data-slot="referral-code" className="font-mono text-3xl font-semibold tracking-[0.12em] text-foreground sm:text-4xl">
+			<span>{head}</span>
+			<span className="ml-[0.5em]">{tail}</span>
+		</p>
+	);
+}
+
 export function SignupReferralPageView({ initialDashboard, initialReferees }: SignupReferralPageViewProps): React.JSX.Element {
 	const { api } = useAuth();
 	const [urlState, updateUrlState] = useUrlState(SIGNUP_REFERRALS_REFEREES_URL_STATE);
@@ -142,7 +161,7 @@ export function SignupReferralPageView({ initialDashboard, initialReferees }: Si
 							<div className="flex flex-wrap items-end gap-4">
 								<div className="space-y-1">
 									<p className="text-xs text-muted-foreground">Your referral code</p>
-									<p className="font-mono text-3xl font-semibold tracking-[0.35em] text-foreground sm:text-4xl">{dashboard.code ?? "········"}</p>
+									<ReferralCodeText code={dashboard.code} />
 								</div>
 								{codeStateBadge(dashboard.codeState)}
 								{shareableCode !== null ? <CopyCodeButton code={shareableCode} /> : null}
@@ -175,15 +194,15 @@ export function SignupReferralPageView({ initialDashboard, initialReferees }: Si
 						<RefereeRowsBones />
 					</SkeletonRegion>
 				) : referees.length === 0 ? (
-					<Empty className="border bg-card">
-						<EmptyHeader>
-							<EmptyMedia variant="icon">
-								<UserPlus className="size-8" aria-hidden="true" />
+					<Empty className="py-12">
+						<EmptyHeader className="max-w-md">
+							<EmptyMedia>
+								<ReferralInviteIllustration />
 							</EmptyMedia>
 							<EmptyTitle role="heading" aria-level={2}>
 								No one has registered with your code yet.
 							</EmptyTitle>
-							<EmptyDescription>When they do, their name and status will show up here.</EmptyDescription>
+							<EmptyDescription>Invite friends with your code above. When they sign up they show here, and again once they redeem their first reward.</EmptyDescription>
 						</EmptyHeader>
 					</Empty>
 				) : (

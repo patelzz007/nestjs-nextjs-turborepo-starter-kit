@@ -20,8 +20,8 @@ This repo has three apps (API, web, mobile) and a set of shared packages. The AP
                          │                                                 │ HTTP
         ┌────────────────┼──────────────────┐                              │
         ▼                ▼                  ▼                              ▼
-   PostgreSQL       Redis / BullMQ     Kafka / RabbitMQ              (same API)
-   (via Prisma)     (cache, jobs)      (events, commands)
+   PostgreSQL       Redis / BullMQ     Kafka                         (same API)
+   (via Prisma)     (cache, jobs)      (events, via the outbox)
         │
         └── S3 / Firebase Storage (files, via signed URLs)
 ```

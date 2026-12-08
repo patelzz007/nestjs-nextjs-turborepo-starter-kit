@@ -74,6 +74,11 @@ function currentParams(): Record<string, string> {
 	return Object.fromEntries(new URLSearchParams(window.location.search));
 }
 
+/** The referral code as it reads on screen (and as a selection copies it): the groups' text joined, nothing added. */
+function displayedCode(): string | null | undefined {
+	return document.querySelector("[data-slot=referral-code]")?.textContent;
+}
+
 function showDashboard(dashboard: SignupReferralDashboard): void {
 	dashboardUseQuery.mockReturnValue({ data: { data: dashboard } });
 }
@@ -93,16 +98,25 @@ describe("SignupReferralPageView code panel", () => {
 		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: true, codeState: "active" });
 		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
 
-		expect(screen.getByText("AB23CD45")).toBeDefined();
+		expect(displayedCode()).toBe("AB23CD45");
 		expect(screen.getByRole("button", { name: /copy code/i })).toBeDefined();
 		expect(screen.getByText(/valid until/i)).toBeDefined();
+	});
+
+	it("shows the code in two groups split by space, never by a character the API would reject", () => {
+		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: true, codeState: "active" });
+		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
+
+		const groups = [...(document.querySelector("[data-slot=referral-code]")?.children ?? [])].map((group) => group.textContent);
+		expect(groups).toEqual(["AB23", "CD45"]);
+		expect(displayedCode()).not.toMatch(/[\s-]/);
 	});
 
 	it("labels an expired code and does not let it be copied", () => {
 		showDashboard({ code: "AB23CD45", expiresAt: epochMs(EXPIRES_AT), shareable: false, codeState: "expired" });
 		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
 
-		expect(screen.getByText("AB23CD45")).toBeDefined();
+		expect(displayedCode()).toBe("AB23CD45");
 		expect(screen.getByText("Code expired")).toBeDefined();
 		expect(screen.queryByRole("button", { name: /copy code/i })).toBeNull();
 		expect(screen.getByText(/^Expired/)).toBeDefined();
@@ -153,6 +167,9 @@ describe("SignupReferralPageView referee list", () => {
 		render(<SignupReferralPageView />, { wrapper: ClientTestProviders });
 
 		expect(screen.getByText("No one has registered with your code yet.")).toBeDefined();
+		// The illustration is decorative; the empty state has exactly one copy control — the code panel's.
+		expect(document.querySelector("[data-slot=empty] svg[aria-hidden=true]")).not.toBeNull();
+		expect(screen.getAllByRole("button", { name: /copy code/i })).toHaveLength(1);
 	});
 });
 

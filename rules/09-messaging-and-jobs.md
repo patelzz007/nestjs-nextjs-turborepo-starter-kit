@@ -1,4 +1,4 @@
-# 09 — Kafka, RabbitMQ, BullMQ & Redis
+# 09 — Kafka, BullMQ & Redis
 
 These systems are not interchangeable — picking the wrong one for the semantics you need is a common, expensive mistake that's painful to unwind later. Decide from the matrix below, not from familiarity or what's already imported in the file you're editing.
 
@@ -7,13 +7,16 @@ These systems are not interchangeable — picking the wrong one for the semantic
 | Technology | Primary role | Durable | Typical use |
 |---|---|---:|---|
 | Kafka | Event streaming/log | Yes | Domain/integration events, analytics pipelines, replayable streams |
-| RabbitMQ | Message broker (not wired in this starter: the placeholder was removed on 2026-12-08; add it with its own ADR when a product needs work routing) | Yes | Work distribution, routing, commands, request/task messaging |
 | BullMQ | Job processing | Redis-backed | Delayed/retry/background jobs in Node |
 | Redis | Cache/coordination | Depends on config | Cache, rate limits, locks, ephemeral state |
 
+There is **no RabbitMQ** (or other AMQP broker) in this starter: the unused placeholder was removed on 2026-12-08
+(ADR 103). Do not add one to solve a problem the table above already covers. A product that genuinely needs broker-style
+work routing between separate services adds it with its own ADR, producers, consumers and health check.
+
 ## Kafka
 
-Use when multiple consumers need the event, replay matters, ordering/partitioning matters, event history is valuable, or stream processing is required. Do not use Kafka merely because the task is asynchronous — that's what BullMQ/RabbitMQ are for.
+Use when multiple consumers need the event, replay matters, ordering/partitioning matters, event history is valuable, or stream processing is required. Do not use Kafka merely because the task is asynchronous — that's what BullMQ is for.
 
 ```text
 ❌ DON'T — using Kafka to send a single "welcome email" job that has
@@ -26,10 +29,6 @@ Use when multiple consumers need the event, replay matters, ordering/partitionin
 ```
 
 Events are versioned: `reward.published.v1`, `order.created.v1`. Consumer logic must be idempotent — see the idempotency section below.
-
-## RabbitMQ
-
-Use for task/work distribution, routing, commands between services, acknowledgements, dead-lettering. Do not treat RabbitMQ as a permanent event store — that's Kafka's job; RabbitMQ messages are typically consumed once and gone.
 
 ## BullMQ
 
@@ -62,7 +61,7 @@ BEGIN
   outbox insert
 COMMIT
 
-outbox worker → Kafka/RabbitMQ → consumer
+outbox worker → Kafka → consumer
 ```
 
 This avoids the classic failure of "DB commit succeeds, event publish fails" (or the reverse) leaving the system in an inconsistent state that's hard to detect and hard to reconcile after the fact.
@@ -84,7 +83,7 @@ await prisma.$transaction(async (tx) => {
 
 ## Idempotency — mandatory wherever a duplicate effect would be wrong
 
-Every consumer/job handler must consider duplicate delivery — at-least-once delivery is the default assumption for Kafka, RabbitMQ, and BullMQ retries alike, which means **your code will, eventually, be asked to process the exact same message twice.** Use an idempotency key or a durable "already processed" record where business correctness depends on not double-applying an effect.
+Every consumer/job handler must consider duplicate delivery — at-least-once delivery is the default assumption for Kafka and BullMQ retries alike, which means **your code will, eventually, be asked to process the exact same message twice.** Use an idempotency key or a durable "already processed" record where business correctness depends on not double-applying an effect.
 
 ```ts
 // ❌ DON'T — a consumer that sends an email every time it's invoked, with
@@ -146,7 +145,7 @@ Every dead-lettered message/job needs an operational path a human can act on, no
 
 A messaging layer that itself becomes a single point of failure defeats the purpose of decoupling work through it in the first place. Concrete practices:
 
-- **Don't let a synchronous request-response flow depend on a queue/broker being up.** If Redis, Kafka, or RabbitMQ is down, a *user-facing, synchronous* request (e.g. "place an order") should still succeed for the parts that don't genuinely need the queue — degrade gracefully (e.g. write the outbox row and let the worker catch up later) rather than failing the entire request because a downstream message couldn't be published immediately.
+- **Don't let a synchronous request-response flow depend on a queue/broker being up.** If Redis or Kafka is down, a *user-facing, synchronous* request (e.g. "place an order") should still succeed for the parts that don't genuinely need the queue — degrade gracefully (e.g. write the outbox row and let the worker catch up later) rather than failing the entire request because a downstream message couldn't be published immediately.
 - **Run consumers/workers with more than one instance** wherever the workload justifies it, so a single worker crashing doesn't stall an entire queue.
 - **Design for the "what if this dependency is down right now" question explicitly**, for every external dependency, not just messaging — see `12-observability-and-operations.md`'s "Resilience" section for the full checklist (timeouts, circuit breaking, fallback behavior) that applies here too.
 - **Don't build a critical path that has no fallback if Redis is unavailable** — e.g. if a distributed lock via Redis is used to prevent duplicate processing, decide up front what happens if Redis itself is briefly unreachable (fail closed and reject the request cleanly, vs. fail open and risk a duplicate) rather than leaving it as undefined behavior that whichever code path happens to run first will determine.
@@ -219,28 +218,6 @@ Every scheduled job needs the same idempotency consideration as any other job �
 ## Message ordering
 
 Kafka guarantees ordering only WITHIN a single partition, not across an entire topic. If a consumer's correctness depends on processing events for a given entity (e.g. all events for one specific order) in the order they happened, that entity's ID must be used as the partition key, so all of its events land on the same partition and are processed in order relative to each other. Don't assume global ordering across a topic — it doesn't exist, and code that silently depends on it will work fine in local testing (usually one partition) and misbehave unpredictably in production (multiple partitions, genuinely concurrent consumers).
-
-## RabbitMQ exchange types — chosen deliberately, not defaulted
-
-```text
-❌ DON'T — default to a direct exchange (or whatever the first tutorial
-   you read used) for every queue, regardless of the actual routing
-   need — this either forces awkward workarounds later or silently
-   under-delivers messages to consumers that should have received them.
-
-✅ DO — choose the exchange type that actually matches the routing
-   semantics needed:
-   - direct: route by an exact routing key match (e.g. "send this
-     specific job type to this specific worker queue")
-   - topic: route by a pattern match on a dot-separated routing key
-     (e.g. "order.*.created" reaching multiple interested queues based
-     on a wildcard) — the right choice when several distinct consumers
-     care about different SLICES of the same event space
-   - fanout: broadcast to every bound queue, no routing key logic at
-     all — the right choice when every consumer genuinely needs every message
-```
-
-Document the chosen exchange topology explicitly (`01-repository-architecture.md`'s ADR guidance) rather than leaving it to be reverse-engineered from broker configuration later.
 
 ## BullMQ flows — dependent, multi-step jobs
 

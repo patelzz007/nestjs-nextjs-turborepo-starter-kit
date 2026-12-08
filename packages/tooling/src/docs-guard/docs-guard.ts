@@ -3,7 +3,8 @@ import { z } from "zod";
 /**
  * The checks around synced docs (ADR 084, plan §2 and §4). Pure, so every path through them is tested:
  *
- * - a generated file is edited at its source, never in a pull request by hand;
+ * - when Notion owns the docs (ADR 084's optional mode), a generated file is edited at its source, never in a pull
+ *   request by hand; by default Git owns them (ADR 104) and the CLI skips this check;
  * - the sync's pull request touches only what the sync owns;
  * - a routine edit may merge by itself, and everything else waits for a person;
  * - a pull request that changes behaviour says what happened to the docs.

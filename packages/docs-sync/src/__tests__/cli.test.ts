@@ -16,7 +16,7 @@ vi.mock("../sync-command.ts", () => ({
 	},
 }));
 
-describe("docs:sync entry", () => {
+describe("docs:pull entry", () => {
 	const originalArgv = process.argv;
 
 	afterEach(() => {

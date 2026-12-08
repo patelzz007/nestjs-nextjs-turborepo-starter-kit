@@ -126,7 +126,7 @@ const form = useForm({ validators: { onChange: CreateOrderSchema } });
 
 ## Request validation — every external input, no exceptions
 
-Every externally supplied value is untrusted: HTTP body, query params, route params, headers, webhook payloads, message payloads, Kafka events, RabbitMQ messages, job payloads. Validate before application logic runs — never after, never "just this once because it's an internal admin tool."
+Every externally supplied value is untrusted: HTTP body, query params, route params, headers, webhook payloads, message payloads, Kafka events, job payloads. Validate before application logic runs — never after, never "just this once because it's an internal admin tool."
 
 ```text
 ❌ DON'T — "this endpoint is only called by our own internal admin panel,
